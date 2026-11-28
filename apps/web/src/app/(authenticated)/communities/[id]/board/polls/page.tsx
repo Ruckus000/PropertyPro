@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/components/board/board-chrome.tsx
 import { BoardPollsPanel } from '@/components/board/board-polls-panel';
 import { requirePageAuthenticatedUserId } from '@/lib/request/page-auth-context';
 import { requirePageCommunityMembership } from '@/lib/request/page-community-context';
