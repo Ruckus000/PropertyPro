@@ -21,7 +21,6 @@ import { getFeaturesForCommunity, isAdminRole } from '@propertypro/shared';
 import { FeatureGate } from '@/components/billing/feature-gate';
 import { ArcSubmissionsTab } from '@/components/violations/ArcSubmissionsTab';
 import { ResidentArcRequests } from '@/components/violations/ResidentArcRequests';
-import { describeAccess } from '@/lib/access/describe-access';
 
 interface PageProps {
   searchParams: Promise<SearchParams>;
@@ -53,15 +52,14 @@ export default async function ArcRequestsPage({ searchParams }: PageProps) {
 
   const isReviewer = isAdminRole(membership.role);
 
-  // A resident sees only their own units' requests; a manager sees the queue.
-  const about = describeAccess(membership.communityType, 'arc_submissions', 'own');
-
+  // No About sentence: the matrix says residents may write, but only submit and
+  // withdraw their own, and managers cannot submit, so a generated sentence would overstate.
   return (
     <FeatureGate feature="hasARC" communityId={communityId}>
       {isReviewer ? (
-        <ArcSubmissionsTab communityId={communityId} about={about} />
+        <ArcSubmissionsTab communityId={communityId} />
       ) : (
-        <ResidentArcRequests communityId={communityId} userId={userId} about={about} />
+        <ResidentArcRequests communityId={communityId} userId={userId} />
       )}
     </FeatureGate>
   );

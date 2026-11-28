@@ -29,7 +29,6 @@ import {
   SectionError,
   SectionFirstRun,
 } from '@propertypro/ui/components/shared/section';
-import type { AccessSentence } from '@propertypro/ui/components/shared/side-panel';
 import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
@@ -47,11 +46,9 @@ interface ResidentArcRequestsProps {
   communityId: number;
   /** The signed-in user — Withdraw shows only on requests they submitted. */
   userId: string;
-  /** Built by the server page with describeAccess. */
-  about?: AccessSentence;
 }
 
-export function ResidentArcRequests({ communityId, userId, about }: ResidentArcRequestsProps) {
+export function ResidentArcRequests({ communityId, userId }: ResidentArcRequestsProps) {
   const { data: submissions, isLoading, isError, refetch } = useArcSubmissions(communityId);
   const withdrawMutation = useWithdrawArcSubmission(communityId);
   const [pendingId, setPendingId] = useState<number | null>(null);
@@ -209,8 +206,6 @@ export function ResidentArcRequests({ communityId, userId, about }: ResidentArcR
           }
         />
       }
-      // "About" alone is not drawn as a panel: PageLayout puts the sentence under the header.
-      panel={{ template: 'list', about }}
     >
       {/* Cards carry their own borders, so the section draws none; the states keep the box. */}
       <Section bare={hasCards} aria-busy={isLoading}>

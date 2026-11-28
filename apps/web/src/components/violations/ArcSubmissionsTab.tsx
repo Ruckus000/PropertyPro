@@ -5,7 +5,7 @@
  * rows. Each title opens the Review slide-over, which holds the read-only
  * detail and the decision form.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ClipboardCheck } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { RecordList, RecordRow } from '@propertypro/ui/components/shared/record-row';
@@ -15,7 +15,6 @@ import {
   SectionFirstRun,
   SectionToolbar,
 } from '@propertypro/ui/components/shared/section';
-import type { AccessSentence } from '@propertypro/ui/components/shared/side-panel';
 import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/shared/page-header';
@@ -38,17 +37,29 @@ function firstLine(text: string): string | undefined {
 
 interface ArcSubmissionsTabProps {
   communityId: number;
-  /** Built by the server page with describeAccess. */
-  about?: AccessSentence;
 }
 
 // A title that opens a panel is a button: 44px tall below 768px.
 const TITLE_BUTTON =
-  'inline-flex min-h-11 max-w-full items-center rounded-sm text-left font-medium text-content-link hover:underline md:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2';
+  'inline-flex min-h-11 max-w-full items-center rounded-sm text-left font-medium text-content hover:underline md:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2';
 
-export function ArcSubmissionsTab({ communityId, about }: ArcSubmissionsTabProps) {
+export function ArcSubmissionsTab({ communityId }: ArcSubmissionsTabProps) {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selectedSubmission, setSelectedSubmission] = useState<ArcSubmission | null>(null);
+  // The slide-over has no Radix trigger, so on close focus would fall to <body>.
+  const openerRef = useRef<HTMLButtonElement | null>(null);
+  const filterBarRef = useRef<HTMLDivElement | null>(null);
+
+  function returnFocus(event: Event) {
+    event.preventDefault();
+    const opener = openerRef.current;
+    if (opener?.isConnected) {
+      opener.focus();
+    } else {
+      // The row left the current filter (a decision moved it): the active tab is the next stop.
+      filterBarRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+    }
+  }
 
   const apiFilter =
     statusFilter === 'all'
@@ -111,12 +122,14 @@ export function ArcSubmissionsTab({ communityId, about }: ArcSubmissionsTabProps
       <>
         <SectionToolbar
           filters={
-            <QuickFilterTabs
-              tabs={filterTabs}
-              active={statusFilter}
-              onChange={setStatusFilter}
-              tone="ink"
-            />
+            <div ref={filterBarRef}>
+              <QuickFilterTabs
+                tabs={filterTabs}
+                active={statusFilter}
+                onChange={setStatusFilter}
+                tone="ink"
+              />
+            </div>
           }
         />
         {rows.length === 0 ? (
@@ -136,7 +149,10 @@ export function ArcSubmissionsTab({ communityId, about }: ArcSubmissionsTabProps
                 title={
                   <button
                     type="button"
-                    onClick={() => setSelectedSubmission(submission)}
+                    onClick={(e) => {
+                      openerRef.current = e.currentTarget;
+                      setSelectedSubmission(submission);
+                    }}
                     className={TITLE_BUTTON}
                   >
                     <span className="truncate">{submission.title}</span>
@@ -147,7 +163,7 @@ export function ArcSubmissionsTab({ communityId, about }: ArcSubmissionsTabProps
                 meta={[
                   submission.projectType,
                   submission.unitLabel ?? `Unit #${submission.unitId}`,
-                  `Submitted ${formatShortDate(submission.createdAt)}`,
+                  formatShortDate(submission.createdAt),
                 ]}
               />
             ))}
@@ -168,8 +184,6 @@ export function ArcSubmissionsTab({ communityId, about }: ArcSubmissionsTabProps
           description="Review architectural review submissions for your community."
         />
       }
-      // "About" alone is not drawn as a panel: PageLayout puts the sentence under the header.
-      panel={{ template: 'list', about }}
     >
       <Section aria-busy={isLoading}>{body}</Section>
 
@@ -180,6 +194,7 @@ export function ArcSubmissionsTab({ communityId, about }: ArcSubmissionsTabProps
         title={selectedSubmission?.title ?? 'ARC Submission'}
         description={`${selectedSubmission?.unitLabel ?? `Unit #${selectedSubmission?.unitId ?? ''}`} - ${selectedSubmission?.projectType ?? ''}`}
         width="md"
+        onCloseAutoFocus={returnFocus}
       >
         {selectedSubmission && (
           <>

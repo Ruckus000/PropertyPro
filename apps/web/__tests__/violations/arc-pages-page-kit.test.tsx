@@ -7,7 +7,8 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { useArcSubmissionsMock, createMock, pushMock } = vi.hoisted(() => ({
+const { useArcSubmissionsMock, createMock, pushMock, withdrawMock } = vi.hoisted(() => ({
+  withdrawMock: vi.fn(),
   useArcSubmissionsMock: vi.fn(),
   createMock: vi.fn(),
   pushMock: vi.fn(),
@@ -15,7 +16,9 @@ const { useArcSubmissionsMock, createMock, pushMock } = vi.hoisted(() => ({
 
 vi.mock('@/hooks/use-arc', () => ({
   useArcSubmissions: useArcSubmissionsMock,
-  useWithdrawArcSubmission: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useWithdrawArcSubmission: () => ({ mutateAsync: withdrawMock, isPending: false }),
+  useReviewArcSubmission: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useDecideArcSubmission: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useCreateArcSubmission: () => ({ mutateAsync: createMock, isPending: false }),
 }));
 
@@ -27,11 +30,6 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
-}));
-
-// The decision form has its own test file; here it only has to appear in the panel.
-vi.mock('@/components/violations/ArcDecisionForm', () => ({
-  ArcDecisionForm: () => <div data-testid="decision-form" />,
 }));
 
 import { ArcSubmissionsTab } from '@/components/violations/ArcSubmissionsTab';
@@ -87,7 +85,7 @@ describe('reviewer queue', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
     // Status word, project type, unit and date share the meta line; the preview is the first line only.
     expect(
-      screen.getByText('Submitted · Windows or doors · Unit 1B · Submitted Apr 1, 2026'),
+      screen.getByText('Submitted · Windows or doors · Unit 1B · Apr 1, 2026'),
     ).toBeVisible();
     expect(screen.getAllByText('Mahogany, same footprint.')).toHaveLength(2);
     expect(screen.queryByText(/Second line/)).toBeNull();
@@ -133,7 +131,42 @@ describe('reviewer queue', () => {
     render(<ArcSubmissionsTab communityId={42} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Replace front door' }));
-    expect(screen.getByTestId('decision-form')).toBeVisible();
+    // The real decision form, found by its label.
+    expect(screen.getByLabelText('Review notes')).toBeVisible();
+  });
+
+  it('returns focus to the title button when the panel closes', async () => {
+    mockList([makeSubmission()]);
+    render(<ArcSubmissionsTab communityId={42} />);
+
+    const opener = screen.getByRole('button', { name: 'Replace front door' });
+    fireEvent.click(opener);
+    fireEvent.keyDown(screen.getByLabelText('Review notes'), { key: 'Escape' });
+
+    await vi.waitFor(() => expect(screen.queryByLabelText('Review notes')).toBeNull());
+    await vi.waitFor(() => expect(opener).toHaveFocus());
+  });
+
+  it('falls back to the active filter tab when the row has left the list', async () => {
+    mockList([makeSubmission()]);
+    const { rerender } = render(<ArcSubmissionsTab communityId={42} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Replace front door' }));
+    // A decision moved the request out of this list.
+    mockList([makeSubmission({ id: 9, title: 'Another request' })]);
+    rerender(<ArcSubmissionsTab communityId={42} />);
+    fireEvent.keyDown(screen.getByLabelText('Review notes'), { key: 'Escape' });
+
+    await vi.waitFor(() => expect(screen.queryByLabelText('Review notes')).toBeNull());
+    await vi.waitFor(() =>
+      expect(screen.getByRole('button', { name: /^All/ })).toHaveFocus(),
+    );
+  });
+
+  it('does not paint an About sentence claiming managers can add requests', () => {
+    mockList([makeSubmission()]);
+    render(<ArcSubmissionsTab communityId={42} />);
+    expect(screen.queryByText(/Managers can add/)).toBeNull();
   });
 
   it('shows skeletons under the real header while loading', () => {
@@ -176,6 +209,24 @@ describe('resident list', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent(/couldn't load your requests/i);
     expect(screen.queryByRole('link', { name: 'New request' })).toBeNull();
+  });
+
+  it('offers Withdraw only on the viewer\'s own open requests, after confirm', () => {
+    const confirmMock = vi.fn().mockReturnValue(true);
+    vi.stubGlobal('confirm', confirmMock);
+    withdrawMock.mockResolvedValue({});
+    mockList([
+      makeSubmission({ id: 1, title: 'Mine open', status: 'under_review' }),
+      makeSubmission({ id: 2, title: 'Mine approved', status: 'approved' }),
+      makeSubmission({ id: 3, title: 'Spouse open', submittedByUserId: 'resident-2' }),
+    ]);
+    render(<ResidentArcRequests communityId={42} userId="resident-1" />);
+
+    const buttons = screen.getAllByRole('button', { name: 'Withdraw' });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0] as HTMLElement);
+    expect(confirmMock).toHaveBeenCalledWith('Withdraw "Mine open"? This cannot be undone.');
+    expect(withdrawMock).toHaveBeenCalledWith({ id: 1 });
   });
 
   it('puts the rule reference above the committee notes', () => {
