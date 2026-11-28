@@ -29,6 +29,7 @@ export default async function BoardLayout({ children, params }: LayoutProps) {
       <BoardProvider
         communityId={communityId}
         electionsEnabled={features.hasVoting && membership.electionsAttorneyReviewed}
+        electionsPendingReview={features.hasVoting && !membership.electionsAttorneyReviewed}
       >
         {children}
       </BoardProvider>

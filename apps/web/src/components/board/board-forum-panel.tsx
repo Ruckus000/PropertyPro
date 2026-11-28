@@ -14,14 +14,16 @@ import { Section, SectionError, SectionFirstRun } from '@propertypro/ui/componen
 import { BoardFrame } from '@/components/board/board-chrome';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { formatShortDate } from '@/lib/utils/format-date';
 import { getEmptyStateConfig } from '@/lib/constants/empty-states';
 import { useBoardForumThreads, type BoardForumThreadListItem } from '@/hooks/use-board';
 
 const THREADS_EMPTY = getEmptyStateConfig('no_board_threads');
 
 // Opened on demand, so it stays out of the page's first load (perf-check budget).
-const CreateThreadDialog = dynamic(() =>
-  import('@/components/board/forum/create-thread-dialog').then((m) => m.CreateThreadDialog),
+const CreateThreadDialog = dynamic(
+  () => import('@/components/board/forum/create-thread-dialog').then((m) => m.CreateThreadDialog),
+  { loading: () => <p role="status" className="sr-only">Loading the thread form</p> },
 );
 
 interface BoardForumPanelProps {
@@ -43,11 +45,16 @@ function firstLine(body: string): string {
 export function BoardForumPanel({ communityId }: BoardForumPanelProps) {
   const query = useBoardForumThreads(communityId, { limit: 50, offset: 0 });
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  // Mounted on first open and kept, so it animates closed and a half-typed draft survives.
+  const [dialogMounted, setDialogMounted] = useState(false);
   const threads = query.data ?? [];
   const isFirstRun = query.isSuccess && threads.length === 0;
 
   const newThreadButton = (
-    <Button type="button" onClick={() => setCreateDialogOpen(true)}>
+    <Button type="button" onClick={() => {
+        setDialogMounted(true);
+        setCreateDialogOpen(true);
+      }}>
       New Thread
     </Button>
   );
@@ -61,7 +68,7 @@ export function BoardForumPanel({ communityId }: BoardForumPanelProps) {
         actions={isFirstRun ? undefined : newThreadButton}
       >
         <Section>
-          {query.isLoading ? (
+          {query.isPending ? (
             <div className="space-y-3 p-4" role="status" aria-label="Loading forum threads">
               <Skeleton className="h-12 w-full" />
               <Skeleton className="h-12 w-full" />
@@ -90,13 +97,13 @@ export function BoardForumPanel({ communityId }: BoardForumPanelProps) {
                   title={
                     <Link
                       href={`/communities/${communityId}/board/forum/${thread.id}`}
-                      className="inline-flex min-h-11 max-w-full items-center rounded-sm text-content-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:min-h-0"
+                      className="inline-flex min-h-11 max-w-full items-center rounded-sm font-medium text-content hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:min-h-0"
                     >
                       <span className="truncate">{thread.title}</span>
                     </Link>
                   }
                   statusWord={threadStatusWord(thread)}
-                  meta={[new Date(thread.createdAt).toLocaleDateString()]}
+                  meta={[formatShortDate(thread.createdAt)]}
                   preview={firstLine(thread.body)}
                 />
               ))}
@@ -105,7 +112,7 @@ export function BoardForumPanel({ communityId }: BoardForumPanelProps) {
         </Section>
       </BoardFrame>
 
-      {createDialogOpen ? (
+      {dialogMounted ? (
         <CreateThreadDialog
           communityId={communityId}
           open={createDialogOpen}

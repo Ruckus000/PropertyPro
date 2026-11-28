@@ -19,6 +19,12 @@ import { PageHeader } from '@/components/shared/page-header';
 interface BoardContextValue {
   communityId: number;
   electionsEnabled: boolean;
+  /**
+   * The plan and community type have elections but attorney review is not
+   * complete. Not the same as !electionsEnabled: an apartment, or a plan
+   * without voting, will never get elections, so it is not promised them.
+   */
+  electionsPendingReview: boolean;
 }
 
 const BoardContext = createContext<BoardContextValue | null>(null);
@@ -26,10 +32,13 @@ const BoardContext = createContext<BoardContextValue | null>(null);
 export function BoardProvider({
   communityId,
   electionsEnabled,
+  electionsPendingReview,
   children,
 }: BoardContextValue & { children: React.ReactNode }) {
   return (
-    <BoardContext.Provider value={{ communityId, electionsEnabled }}>{children}</BoardContext.Provider>
+    <BoardContext.Provider value={{ communityId, electionsEnabled, electionsPendingReview }}>
+      {children}
+    </BoardContext.Provider>
   );
 }
 
@@ -125,10 +134,10 @@ export function BoardFrame({
   omitPendingNote = false,
   children,
 }: BoardFrameProps) {
-  const { communityId, electionsEnabled } = useBoardContext();
-  // While elections are gated behind attorney review the page says so; with
-  // elections live there is nothing to explain.
-  const text = electionsEnabled || omitPendingNote ? description : `${description} ${PENDING_NOTE}`;
+  const { communityId, electionsEnabled, electionsPendingReview } = useBoardContext();
+  // While elections wait on attorney review the page says so; with elections
+  // live, or never coming (apartment, no voting on the plan), it says nothing.
+  const text = electionsPendingReview && !omitPendingNote ? `${description} ${PENDING_NOTE}` : description;
   return (
     <PageLayout
       template="list"

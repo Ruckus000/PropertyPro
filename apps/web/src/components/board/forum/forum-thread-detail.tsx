@@ -20,6 +20,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
+import { formatInCommunityTimezone } from '@/lib/utils/format-date';
 import { useUserNames } from '@/hooks/use-user-names';
 import {
   useBoardForumThread,
@@ -27,6 +28,9 @@ import {
   useDeleteForumReply,
   useUpdateForumThread,
 } from '@/hooks/use-board';
+
+// The board shows no community time zone, so times read in the viewer's own (no seconds).
+const VIEWER_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 interface ForumThreadDetailProps {
   communityId: number;
@@ -113,7 +117,7 @@ export function ForumThreadDetail({
           <PageHeader
             title={thread.title}
             icon={<MessagesSquare />}
-            description={`Started by ${getName(thread.authorUserId)} · ${new Date(thread.createdAt).toLocaleString()}`}
+            description={`Started by ${getName(thread.authorUserId)} · ${formatInCommunityTimezone(thread.createdAt, VIEWER_ZONE)}`}
             status={
               thread.isPinned || thread.isLocked ? (
                 <span className="flex flex-wrap gap-2">
@@ -207,7 +211,7 @@ export function ForumThreadDetail({
                       ) : null}
                     </div>
                     <p className="mt-3 text-xs text-content-secondary">
-                      {getName(reply.authorUserId)} · {new Date(reply.createdAt).toLocaleString()}
+                      {getName(reply.authorUserId)} · {formatInCommunityTimezone(reply.createdAt, VIEWER_ZONE)}
                     </p>
                   </li>
                 ))}

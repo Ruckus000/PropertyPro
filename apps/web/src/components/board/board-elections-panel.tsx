@@ -13,12 +13,16 @@ import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/sh
 import { BoardFrame } from '@/components/board/board-chrome';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { formatInCommunityTimezone } from '@/lib/utils/format-date';
 import { getEmptyStateConfig } from '@/lib/constants/empty-states';
 import {
   useBoardElectionReceipt,
   useBoardElections,
   useSnapshotEligibility,
 } from '@/hooks/use-board';
+
+// The board shows no community time zone, so times read in the viewer's own (no seconds).
+const VIEWER_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 const ELECTIONS_EMPTY = getEmptyStateConfig('no_board_elections');
 
@@ -30,7 +34,7 @@ const ElectionDetailDialog = dynamic(() =>
 const ELECTION_STATUS: Record<string, { kind: StatusGlyphKind; word: string }> = {
   draft: { kind: 'not-started', word: 'Draft' },
   open: { kind: 'in-progress', word: 'Open' },
-  closed: { kind: 'attention', word: 'Closed' },
+  closed: { kind: 'done', word: 'Closed' },
   certified: { kind: 'done', word: 'Certified' },
   canceled: { kind: 'not-started', word: 'Canceled' },
 };
@@ -76,7 +80,7 @@ function ElectionReceiptSummary({
   return (
     <div className="space-y-1 text-xs text-content-tertiary">
       <p>
-        Ballot received {data.submittedAt ? new Date(data.submittedAt).toLocaleString() : 'recently'}.
+        Ballot received {data.submittedAt ? formatInCommunityTimezone(data.submittedAt, VIEWER_ZONE) : 'recently'}.
       </p>
       <p>
         Receipt: <span className="font-medium text-content">{data.submissionFingerprint}</span>
@@ -133,7 +137,7 @@ export function BoardElectionsPanel({
   return (
     <>
       <BoardFrame records="cards" description="Statutory elections for your association, and your ballot receipts.">
-        {query.isLoading ? (
+        {query.isPending ? (
           <Section bare>
             <div className="space-y-3" role="status" aria-label="Loading elections">
               <Skeleton className="h-28 w-full" />
@@ -235,7 +239,7 @@ function ElectionCard({
             <p className="text-sm text-content-secondary">{election.description}</p>
           ) : null}
           <p className="text-xs text-content-secondary">
-            Opens {new Date(election.opensAt).toLocaleString()} and closes {new Date(election.closesAt).toLocaleString()}
+            Opens {formatInCommunityTimezone(election.opensAt, VIEWER_ZONE)} and closes {formatInCommunityTimezone(election.closesAt, VIEWER_ZONE)}
           </p>
         </div>
         <div className="shrink-0">

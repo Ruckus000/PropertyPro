@@ -5,6 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 const {
   pathnameMock,
@@ -12,12 +13,18 @@ const {
   useBoardPollMyVoteMock,
   useBoardForumThreadsMock,
   useBoardForumThreadMock,
+  useBoardElectionsMock,
+  useBoardElectionReceiptMock,
+  detailDialogMock,
 } = vi.hoisted(() => ({
   pathnameMock: vi.fn(() => '/communities/42/board/polls'),
   useBoardPollsMock: vi.fn(),
   useBoardPollMyVoteMock: vi.fn(),
   useBoardForumThreadsMock: vi.fn(),
   useBoardForumThreadMock: vi.fn(),
+  useBoardElectionsMock: vi.fn(),
+  useBoardElectionReceiptMock: vi.fn(),
+  detailDialogMock: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -37,6 +44,9 @@ vi.mock('@/hooks/use-board', () => ({
   useBoardPollMyVote: useBoardPollMyVoteMock,
   useBoardForumThreads: useBoardForumThreadsMock,
   useBoardForumThread: useBoardForumThreadMock,
+  useBoardElections: useBoardElectionsMock,
+  useBoardElectionReceipt: useBoardElectionReceiptMock,
+  useSnapshotEligibility: () => ({ isPending: false, mutateAsync: vi.fn() }),
   useCreateForumReply: () => ({ isPending: false, error: null, mutateAsync: vi.fn() }),
   useDeleteForumReply: () => ({ isPending: false, error: null, mutateAsync: vi.fn() }),
   useUpdateForumThread: () => ({ isPending: false, error: null, mutateAsync: vi.fn() }),
@@ -47,6 +57,12 @@ vi.mock('@/hooks/use-user-names', () => ({
 }));
 
 // The cards' bodies have their own tests; here they only need to render.
+vi.mock('@/components/board/elections/election-detail-dialog', () => ({
+  ElectionDetailDialog: (props: { open: boolean; electionId: number | null }) => {
+    detailDialogMock(props);
+    return props.open ? <div role="dialog">Election detail {props.electionId}</div> : null;
+  },
+}));
 vi.mock('@/components/board/polls/poll-voting-section', () => ({
   PollVotingSection: () => <div>voting</div>,
 }));
@@ -61,12 +77,17 @@ import {
 } from '../../src/components/board/board-chrome';
 import { BoardPollsPanel } from '../../src/components/board/board-polls-panel';
 import { BoardForumPanel, threadStatusWord } from '../../src/components/board/board-forum-panel';
+import { BoardElectionsPanel } from '../../src/components/board/board-elections-panel';
 import { BoardElectionsPending } from '../../src/components/board/board-elections-pending';
 import { ForumThreadDetail } from '../../src/components/board/forum/forum-thread-detail';
 
-function onBoard(ui: React.ReactElement, electionsEnabled = true) {
+function onBoard(ui: React.ReactElement, electionsEnabled = true, electionsPendingReview = false) {
   return render(
-    <BoardProvider communityId={42} electionsEnabled={electionsEnabled}>
+    <BoardProvider
+      communityId={42}
+      electionsEnabled={electionsEnabled}
+      electionsPendingReview={electionsPendingReview}
+    >
       {ui}
     </BoardProvider>,
   );
@@ -162,6 +183,99 @@ describe('Polls tab', () => {
   });
 });
 
+describe('Polls tab, query not yet settled', () => {
+  it('shows skeletons for a paused first load that is neither loading nor errored', () => {
+    // Offline first load: status 'pending' with fetchStatus 'paused', so isLoading is false.
+    useBoardPollsMock.mockReturnValue({
+      data: undefined,
+      isPending: true,
+      isLoading: false,
+      isError: false,
+      isSuccess: false,
+    });
+    onBoard(<BoardPollsPanel communityId={42} isAdmin />);
+    expect(screen.getByRole('status', { name: 'Loading polls' })).toBeVisible();
+    expect(screen.queryByText('No active polls yet')).not.toBeInTheDocument();
+  });
+});
+
+describe('Header note about elections', () => {
+  const emptyPolls = { data: [], isPending: false, isLoading: false, isError: false, isSuccess: true };
+
+  it('says elections follow attorney review only when review is what they wait on', () => {
+    useBoardPollsMock.mockReturnValue(emptyPolls);
+    onBoard(<BoardPollsPanel communityId={42} isAdmin />, false, true);
+    expect(screen.getByText(/Elections appear after attorney review is complete\./)).toBeVisible();
+  });
+
+  it('promises nothing where elections will never come (apartment or a plan without voting)', () => {
+    useBoardPollsMock.mockReturnValue(emptyPolls);
+    onBoard(<BoardPollsPanel communityId={42} isAdmin />, false, false);
+    expect(screen.queryByText(/attorney review/)).not.toBeInTheDocument();
+  });
+});
+
+describe('Elections panel', () => {
+  const election = (id: number, status: string) => ({
+    id,
+    title: `Election ${id}`,
+    description: null,
+    electionType: 'board',
+    status,
+    opensAt: '2026-12-12T16:28:39.000Z',
+    closesAt: '2026-12-19T16:28:39.000Z',
+  });
+
+  beforeEach(() => {
+    useBoardElectionReceiptMock.mockReturnValue({ data: { hasVoted: false }, isLoading: false, error: null });
+  });
+
+  it('offers Snapshot Eligibility only for a draft the viewer can administer, and View Details opens the dialog', async () => {
+    useBoardElectionsMock.mockReturnValue({
+      data: [election(1, 'draft'), election(2, 'open')],
+      isPending: false,
+      isError: false,
+    });
+    const user = userEvent.setup();
+    onBoard(<BoardElectionsPanel communityId={42} isAdmin canAdminister userId="u" />);
+
+    const cards = screen.getAllByRole('button', { expanded: false });
+    await user.click(cards[0]!);
+    expect(screen.getByRole('button', { name: 'Snapshot Eligibility' })).toBeVisible();
+    await user.click(cards[1]!);
+    expect(screen.getAllByRole('button', { name: 'Snapshot Eligibility' })).toHaveLength(1);
+
+    await user.click(screen.getAllByRole('button', { name: 'View Details' })[0]!);
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Election detail 1');
+  });
+
+  it('hides Snapshot Eligibility from a viewer who cannot administer', async () => {
+    useBoardElectionsMock.mockReturnValue({ data: [election(1, 'draft')], isPending: false, isError: false });
+    const user = userEvent.setup();
+    onBoard(<BoardElectionsPanel communityId={42} isAdmin={false} canAdminister={false} userId="u" />);
+    await user.click(screen.getByRole('button', { expanded: false }));
+    expect(screen.getByRole('button', { name: 'View Details' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Snapshot Eligibility' })).not.toBeInTheDocument();
+  });
+
+  it('words Closed and Certified as finished and prints dates without seconds', () => {
+    useBoardElectionsMock.mockReturnValue({
+      data: [election(1, 'closed'), election(2, 'certified'), election(3, 'canceled')],
+      isPending: false,
+      isError: false,
+    });
+    onBoard(<BoardElectionsPanel communityId={42} isAdmin canAdminister userId="u" />);
+    expect(screen.getByText('Closed')).toBeVisible();
+    expect(screen.getByText('Certified')).toBeVisible();
+    // StatusGlyph 'done' colours its wrapper success; 'attention' would be warning.
+    expect(screen.getByText('Closed').parentElement).toHaveClass('text-status-success');
+    expect(screen.getByText('Certified').parentElement).toHaveClass('text-status-success');
+    expect(screen.getByText('Canceled').parentElement).toHaveClass('text-content-tertiary');
+    expect(screen.getAllByText(/Opens Dec 1\d, 2026, \d{1,2}:\d{2} (AM|PM) and closes/)[0]).toBeVisible();
+    expect(document.body.textContent).not.toMatch(/:39/);
+  });
+});
+
 describe('Forum tab', () => {
   const threads = [
     {
@@ -206,6 +320,24 @@ describe('Forum tab', () => {
     expect(rows[0]!).toHaveTextContent('Pinned');
     expect(rows[1]!).toHaveTextContent('Locked');
     expect(screen.getAllByRole('button', { name: 'New Thread' })).toHaveLength(1);
+  });
+
+  it('shows skeletons for a paused first load', () => {
+    useBoardForumThreadsMock.mockReturnValue({
+      data: undefined,
+      isPending: true,
+      isLoading: false,
+      isError: false,
+      isSuccess: false,
+    });
+    onBoard(<BoardForumPanel communityId={42} />);
+    expect(screen.getByRole('status', { name: 'Loading forum threads' })).toBeVisible();
+  });
+
+  it('prints the thread date as a short date', () => {
+    useBoardForumThreadsMock.mockReturnValue({ data: threads, isLoading: false, isError: false, isSuccess: true });
+    onBoard(<BoardForumPanel communityId={42} />);
+    expect(screen.getByText(/Apr 10, 2026/)).toBeVisible();
   });
 
   it('words a thread that is both pinned and locked', () => {
@@ -258,6 +390,37 @@ describe('Forum thread page', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Replies' })).toBeVisible();
   });
 
+  it('shows no Pin or Lock controls to a viewer who is not an admin', () => {
+    useBoardForumThreadMock.mockReturnValue({
+      data: {
+        thread: {
+          id: 10,
+          title: 'Landscape plan',
+          body: 'Shade trees?',
+          authorUserId: 'author-1',
+          isPinned: false,
+          isLocked: false,
+          createdAt: '2026-04-10T14:00:00.000Z',
+          updatedAt: '2026-04-10T14:00:00.000Z',
+        },
+        replies: [],
+      },
+      isLoading: false,
+      error: null,
+    });
+    render(
+      <ForumThreadDetail
+        communityId={42}
+        threadId={10}
+        currentUserId="u"
+        isAdmin={false}
+        canModerateReplies={false}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Pin Thread|Unpin Thread/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Lock Thread|Unlock Thread/ })).not.toBeInTheDocument();
+  });
+
   it('keeps one <h1> when the thread cannot be found', () => {
     useBoardForumThreadMock.mockReturnValue({ data: undefined, isLoading: false, error: null });
     render(
@@ -277,7 +440,7 @@ describe('Forum thread page', () => {
 describe('Elections tab, attorney review incomplete', () => {
   it('explains the gate inside the board frame and links back to the polls', () => {
     pathnameMock.mockReturnValue('/communities/42/board/elections');
-    onBoard(<BoardElectionsPending communityId={42} />, false);
+    onBoard(<BoardElectionsPending communityId={42} />, false, true);
 
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(

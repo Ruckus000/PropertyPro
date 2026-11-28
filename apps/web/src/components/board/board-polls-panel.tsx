@@ -14,14 +14,19 @@ import { PollResultsSection } from '@/components/board/polls/poll-results-sectio
 import { PollVotingSection } from '@/components/board/polls/poll-voting-section';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { formatInCommunityTimezone } from '@/lib/utils/format-date';
 import { getEmptyStateConfig } from '@/lib/constants/empty-states';
 import { useBoardPollMyVote, useBoardPolls } from '@/hooks/use-board';
+
+// The board shows no community time zone, so times read in the viewer's own (no seconds).
+const VIEWER_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 const POLLS_EMPTY = getEmptyStateConfig('no_board_polls');
 
 // Only managers open it, so it loads on demand (perf-check budget).
-const CreatePollDialog = dynamic(() =>
-  import('@/components/board/polls/create-poll-dialog').then((m) => m.CreatePollDialog),
+const CreatePollDialog = dynamic(
+  () => import('@/components/board/polls/create-poll-dialog').then((m) => m.CreatePollDialog),
+  { loading: () => <p role="status" className="sr-only">Loading the poll form</p> },
 );
 
 interface BoardPollsPanelProps {
@@ -32,11 +37,16 @@ interface BoardPollsPanelProps {
 export function BoardPollsPanel({ communityId, isAdmin }: BoardPollsPanelProps) {
   const query = useBoardPolls(communityId);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  // Mounted on first open and kept, so it animates closed and a half-typed draft survives.
+  const [dialogMounted, setDialogMounted] = useState(false);
   const polls = query.data ?? [];
   const isFirstRun = query.isSuccess && polls.length === 0;
 
   const createButton = isAdmin ? (
-    <Button type="button" onClick={() => setCreateDialogOpen(true)}>
+    <Button type="button" onClick={() => {
+        setDialogMounted(true);
+        setCreateDialogOpen(true);
+      }}>
       Create Poll
     </Button>
   ) : null;
@@ -49,7 +59,7 @@ export function BoardPollsPanel({ communityId, isAdmin }: BoardPollsPanelProps) 
         // The first-run block owns the one action while there is nothing to list.
         actions={isFirstRun ? undefined : (createButton ?? undefined)}
       >
-        {query.isLoading ? (
+        {query.isPending ? (
           <Section bare>
             <div className="space-y-3" role="status" aria-label="Loading polls">
               <Skeleton className="h-24 w-full" />
@@ -93,7 +103,7 @@ export function BoardPollsPanel({ communityId, isAdmin }: BoardPollsPanelProps) 
                     ) : null}
                     {poll.endsAt ? (
                       <p className="text-xs text-content-secondary">
-                        Ends {new Date(poll.endsAt).toLocaleString()}
+                        Ends {formatInCommunityTimezone(poll.endsAt, VIEWER_ZONE)}
                       </p>
                     ) : null}
                   </div>
@@ -120,7 +130,7 @@ export function BoardPollsPanel({ communityId, isAdmin }: BoardPollsPanelProps) 
         )}
       </BoardFrame>
 
-      {isAdmin && createDialogOpen ? (
+      {isAdmin && dialogMounted ? (
         <CreatePollDialog
           communityId={communityId}
           open={createDialogOpen}
