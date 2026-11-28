@@ -1,19 +1,48 @@
 'use client';
 
+/**
+ * Board > Elections on the page kit: the Community Board frame (title, tabs)
+ * and one card per election. A card expands to the viewer's ballot receipt,
+ * "View Details" (the dialog stays a dialog) and, for a draft the viewer may
+ * run, "Snapshot Eligibility".
+ */
 import { useState } from 'react';
-import { AlertBanner } from '@/components/shared/alert-banner';
-import { EmptyState } from '@/components/shared/empty-state';
-import { PropScene } from '@propertypro/ui';
-import { StatusBadge } from '@/components/shared/status-badge';
-import { ElectionDetailDialog } from '@/components/board/elections/election-detail-dialog';
+import dynamic from 'next/dynamic';
+import { Section, SectionError, SectionFirstRun } from '@propertypro/ui/components/shared/section';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
+import { BoardFrame } from '@/components/board/board-chrome';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
+import { getEmptyStateConfig } from '@/lib/constants/empty-states';
 import {
   useBoardElectionReceipt,
   useBoardElections,
   useSnapshotEligibility,
 } from '@/hooks/use-board';
+
+const ELECTIONS_EMPTY = getEmptyStateConfig('no_board_elections');
+
+// Only an opened election needs it, so it loads on demand (perf-check budget).
+const ElectionDetailDialog = dynamic(() =>
+  import('@/components/board/elections/election-detail-dialog').then((m) => m.ElectionDetailDialog),
+);
+
+const ELECTION_STATUS: Record<string, { kind: StatusGlyphKind; word: string }> = {
+  draft: { kind: 'not-started', word: 'Draft' },
+  open: { kind: 'in-progress', word: 'Open' },
+  closed: { kind: 'attention', word: 'Closed' },
+  certified: { kind: 'done', word: 'Certified' },
+  canceled: { kind: 'not-started', word: 'Canceled' },
+};
+
+function electionStatus(status: string): { kind: StatusGlyphKind; word: string } {
+  return (
+    ELECTION_STATUS[status] ?? {
+      kind: 'not-started',
+      word: status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, ' '),
+    }
+  );
+}
 
 function ElectionReceiptSummary({
   communityId,
@@ -95,59 +124,72 @@ export function BoardElectionsPanel({
   canAdminister,
   userId,
 }: BoardElectionsPanelProps) {
-  const { data, isLoading, error } = useBoardElections(communityId, { limit: 25 });
+  const query = useBoardElections(communityId, { limit: 25 });
   const [selectedElectionId, setSelectedElectionId] = useState<number | null>(null);
-
-  if (isLoading) {
-    return (
-      <div className="space-y-3">
-        <Skeleton className="h-28 w-full" />
-        <Skeleton className="h-28 w-full" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <AlertBanner
-        status="danger"
-        title="We couldn't load elections."
-        description={error instanceof Error ? error.message : 'Please try again.'}
-      />
-    );
-  }
-
-  if (!data || data.length === 0) {
-    return <EmptyState preset="no_board_elections" size="section" illustration={<PropScene size="section" prop="clipboard" />} />;
-  }
+  // Mounted on first open and kept, so the dialog can animate closed.
+  const [detailMounted, setDetailMounted] = useState(false);
+  const elections = query.data ?? [];
 
   return (
     <>
-      <div className="space-y-4">
-        {data.map((election) => (
-          <ElectionCard
-            key={election.id}
-            communityId={communityId}
-            election={election}
-            canAdminister={canAdminister}
-            onOpen={() => setSelectedElectionId(election.id)}
-          />
-        ))}
-      </div>
+      <BoardFrame records="cards" description="Statutory elections for your association, and your ballot receipts.">
+        {query.isLoading ? (
+          <Section bare>
+            <div className="space-y-3" role="status" aria-label="Loading elections">
+              <Skeleton className="h-28 w-full" />
+              <Skeleton className="h-28 w-full" />
+            </div>
+          </Section>
+        ) : query.isError ? (
+          <Section>
+            <SectionError
+              message={`We couldn't load elections. ${
+                query.error instanceof Error ? query.error.message : 'Please try again.'
+              }`}
+              onRetry={() => void query.refetch()}
+            />
+          </Section>
+        ) : elections.length === 0 ? (
+          <Section>
+            <SectionFirstRun
+              headingLevel={2}
+              title={ELECTIONS_EMPTY.title}
+              description={ELECTIONS_EMPTY.description}
+            />
+          </Section>
+        ) : (
+          <Section bare className="space-y-4">
+            {elections.map((election) => (
+              <ElectionCard
+                key={election.id}
+                communityId={communityId}
+                election={election}
+                canAdminister={canAdminister}
+                onOpen={() => {
+                  setDetailMounted(true);
+                  setSelectedElectionId(election.id);
+                }}
+              />
+            ))}
+          </Section>
+        )}
+      </BoardFrame>
 
-      <ElectionDetailDialog
-        communityId={communityId}
-        electionId={selectedElectionId}
-        isAdmin={isAdmin}
-        canAdminister={canAdminister}
-        userId={userId}
-        open={selectedElectionId !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setSelectedElectionId(null);
-          }
-        }}
-      />
+      {detailMounted ? (
+        <ElectionDetailDialog
+          communityId={communityId}
+          electionId={selectedElectionId}
+          isAdmin={isAdmin}
+          canAdminister={canAdminister}
+          userId={userId}
+          open={selectedElectionId !== null}
+          onOpenChange={(open) => {
+            if (!open) {
+              setSelectedElectionId(null);
+            }
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -174,7 +216,7 @@ function ElectionCard({
 
   return (
     <article
-      className={cn('cursor-pointer rounded-xl border border-edge bg-surface-card p-5 transition-colors hover:border-interactive')}
+      className="cursor-pointer rounded-md border border-edge bg-surface-card p-4 transition-colors hover:border-interactive"
       onClick={() => setExpanded((current) => !current)}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -188,15 +230,17 @@ function ElectionCard({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-2">
-          <h2 className="text-lg font-semibold text-content">{election.title}</h2>
+          <h2 className="text-base font-semibold text-content">{election.title}</h2>
           {election.description ? (
             <p className="text-sm text-content-secondary">{election.description}</p>
           ) : null}
-          <p className="text-xs text-content-tertiary">
+          <p className="text-xs text-content-secondary">
             Opens {new Date(election.opensAt).toLocaleString()} and closes {new Date(election.closesAt).toLocaleString()}
           </p>
         </div>
-        <StatusBadge status={election.status} />
+        <div className="shrink-0">
+          <StatusGlyph kind={electionStatus(election.status).kind} label={electionStatus(election.status).word} />
+        </div>
       </div>
 
       {expanded ? (

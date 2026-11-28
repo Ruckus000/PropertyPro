@@ -11,6 +11,7 @@ const {
   requirePageCommunityMembershipMock,
   requirePermissionMock,
   boardElectionsPanelMock,
+  boardElectionsPendingMock,
   redirectMock,
 } = vi.hoisted(() => ({
   getEffectiveFeaturesForPageMock: vi.fn(),
@@ -18,6 +19,7 @@ const {
   requirePageCommunityMembershipMock: vi.fn(),
   requirePermissionMock: vi.fn(),
   boardElectionsPanelMock: vi.fn(() => null),
+  boardElectionsPendingMock: vi.fn(() => null),
   redirectMock: vi.fn(),
 }));
 
@@ -43,36 +45,15 @@ vi.mock('@/components/board/board-elections-panel', () => ({
   BoardElectionsPanel: boardElectionsPanelMock,
 }));
 
+vi.mock('@/components/board/board-elections-pending', () => ({
+  BoardElectionsPending: boardElectionsPendingMock,
+}));
+
 vi.mock('next/navigation', () => ({
   redirect: redirectMock,
 }));
 
 import BoardElectionsPage from '../../../src/app/(authenticated)/communities/[id]/board/elections/page';
-
-function textContent(node: unknown): string {
-  if (typeof node === 'string' || typeof node === 'number') return String(node);
-  if (Array.isArray(node)) return node.map(textContent).join('');
-  if (node && typeof node === 'object' && 'props' in node) {
-    return textContent((node as { props: { children?: unknown } }).props.children);
-  }
-  return '';
-}
-
-function hrefForText(node: unknown, label: string): string | undefined {
-  if (Array.isArray(node)) {
-    for (const child of node) {
-      const href = hrefForText(child, label);
-      if (href) return href;
-    }
-    return undefined;
-  }
-  if (node && typeof node === 'object' && 'props' in node) {
-    const props = (node as { props: { children?: unknown; href?: string } }).props;
-    if (textContent(props.children).trim() === label) return props.href;
-    return hrefForText(props.children, label);
-  }
-  return undefined;
-}
 
 describe('BoardElectionsPage', () => {
   const membership = {
@@ -90,12 +71,15 @@ describe('BoardElectionsPage', () => {
     getEffectiveFeaturesForPageMock.mockResolvedValue({ hasVoting: true });
   });
 
-  it('shows the attorney-review explanation and a safe board return for a disabled community', async () => {
+  // The explanation's words and the "Go to polls" href are now painted by
+  // BoardElectionsPending, so they are asserted in
+  // __tests__/board/board-pages.test.tsx; here the page must hand that
+  // component the right community and never reach the elections panel.
+  it('shows the attorney-review state for a community whose review is incomplete', async () => {
     const page = await BoardElectionsPage({ params: Promise.resolve({ id: '42' }) });
 
-    expect(textContent(page)).toContain('Attorney review required before elections');
-    expect(textContent(page)).toContain('Polls and forum discussions are available now.');
-    expect(hrefForText(page, 'Go to polls')).toBe('/communities/42/board/polls');
+    expect(page.type).toBe(boardElectionsPendingMock);
+    expect(page.props).toEqual({ communityId: 42 });
     expect(requirePermissionMock).not.toHaveBeenCalled();
     expect(boardElectionsPanelMock).not.toHaveBeenCalled();
   });
