@@ -342,7 +342,7 @@ export function RadioGroupField<T extends string>(props: {
 }
 
 const SELECT_CLASS =
-  'flex h-9 w-full rounded-md border border-edge bg-surface-card px-3 py-1 text-sm text-content shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50';
+  'flex h-9 w-full rounded-md border border-edge-control bg-surface-card px-3 py-1 text-sm text-content shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50';
 
 export function NativeSelect(
   props: FieldA11y & {

@@ -114,7 +114,7 @@ export function ReservationCreateSheet({
             // A preselected amenity that is not open for booking is never shown or sent.
             value={selected ? amenityId : ''}
             onChange={(e) => setAmenityId(e.target.value)}
-            className="mt-1 block w-full rounded-md border border-edge-strong px-3 py-2 text-sm"
+            className="mt-1 block w-full rounded-md border border-edge-control px-3 py-2 text-sm"
           >
             <option value="">(Select an amenity)</option>
             {bookable.map((a) => (
@@ -132,7 +132,7 @@ export function ReservationCreateSheet({
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="mt-1 block w-full rounded-md border border-edge-strong px-3 py-2 text-sm"
+            className="mt-1 block w-full rounded-md border border-edge-control px-3 py-2 text-sm"
           />
         </div>
         <div className="grid grid-cols-2 gap-4">
@@ -143,7 +143,7 @@ export function ReservationCreateSheet({
               type="time"
               value={startTime}
               onChange={(e) => setStartTime(e.target.value)}
-              className="mt-1 block w-full rounded-md border border-edge-strong px-3 py-2 text-sm"
+              className="mt-1 block w-full rounded-md border border-edge-control px-3 py-2 text-sm"
             />
           </div>
           <div>
@@ -153,7 +153,7 @@ export function ReservationCreateSheet({
               type="time"
               value={endTime}
               onChange={(e) => setEndTime(e.target.value)}
-              className="mt-1 block w-full rounded-md border border-edge-strong px-3 py-2 text-sm"
+              className="mt-1 block w-full rounded-md border border-edge-control px-3 py-2 text-sm"
             />
           </div>
         </div>
@@ -166,7 +166,7 @@ export function ReservationCreateSheet({
               min={1}
               value={unitId}
               onChange={(e) => setUnitId(e.target.value)}
-              className="mt-1 block w-full rounded-md border border-edge-strong px-3 py-2 text-sm"
+              className="mt-1 block w-full rounded-md border border-edge-control px-3 py-2 text-sm"
             />
           </div>
         )}
@@ -177,7 +177,7 @@ export function ReservationCreateSheet({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={2}
-            className="mt-1 block w-full rounded-md border border-edge-strong px-3 py-2 text-sm"
+            className="mt-1 block w-full rounded-md border border-edge-control px-3 py-2 text-sm"
           />
         </div>
         {error ? (

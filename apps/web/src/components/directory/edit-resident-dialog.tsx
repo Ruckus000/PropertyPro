@@ -150,7 +150,7 @@ export function EditResidentDialog({
               required
               value={unitId}
               onChange={(e) => setUnitId(e.target.value)}
-              className="flex h-10 w-full rounded-md border border-edge bg-surface-card px-3 text-base text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="flex h-10 w-full rounded-md border border-edge-control bg-surface-card px-3 text-base text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
               <option value="" disabled>
                 Choose a unit

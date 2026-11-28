@@ -81,7 +81,7 @@ export function AddResidentDialog({
             type="checkbox"
             checked={sendInvitation}
             onChange={(e) => onSendInvitationChange(e.target.checked)}
-            className="h-4 w-4 rounded border-edge-strong"
+            className="h-4 w-4 rounded border-edge-control"
           />
           <span className="text-sm text-content-secondary">
             Send invitation email

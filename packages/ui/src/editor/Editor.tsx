@@ -41,7 +41,7 @@ export interface EditorProps {
 
 const surfaceStyle: React.CSSProperties = {
   borderRadius: 'var(--radius-md, 10px)',
-  border: '1px solid var(--border-default)',
+  border: '1px solid var(--border-control)',
   background: 'var(--surface-card)',
   display: 'flex',
   flexDirection: 'column',

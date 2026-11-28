@@ -182,7 +182,7 @@ export function AdminReviewList({ communityId }: { communityId?: number } = {}) 
               </label>
               <textarea
                 id={`deny-notes-${r.id}`}
-                className="w-full min-h-[72px] rounded-md border border-edge bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="w-full min-h-[72px] rounded-md border border-edge-control bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 placeholder="e.g. Unit number doesn't match our records. Please provide your lease or closing document."
                 value={denyNotes}
                 onChange={(e) => setDenyNotes(e.target.value)}

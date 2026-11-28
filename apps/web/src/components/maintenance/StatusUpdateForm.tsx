@@ -89,7 +89,7 @@ export function StatusUpdateForm({ request, communityId, onUpdated }: StatusUpda
           id={statusId}
           value={newStatus}
           onChange={(e) => setNewStatus(e.target.value)}
-          className="flex h-11 w-full rounded-sm border border-edge-strong bg-transparent px-3 text-base focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus md:h-8 md:text-sm"
+          className="flex h-11 w-full rounded-sm border border-edge-control bg-transparent px-3 text-base focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus md:h-8 md:text-sm"
         >
           <option value="">Keep current status ({getStatusConfig(currentStatus).label})</option>
           {allowed.map((s) => (
