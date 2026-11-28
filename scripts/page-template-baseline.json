@@ -1,10 +1,6 @@
 [
   "apps/web/src/app/(auth)/signup/page.tsx",
   "apps/web/src/app/(authenticated)/account/join-community/page.tsx",
-  "apps/web/src/app/(authenticated)/communities/[id]/board/elections/page.tsx",
-  "apps/web/src/app/(authenticated)/communities/[id]/board/forum/[threadId]/page.tsx",
-  "apps/web/src/app/(authenticated)/communities/[id]/board/forum/page.tsx",
-  "apps/web/src/app/(authenticated)/communities/[id]/board/polls/page.tsx",
   "apps/web/src/app/(authenticated)/communities/[id]/compliance/page.tsx",
   "apps/web/src/app/(authenticated)/communities/[id]/documents/author/[draftId]/page.tsx",
   "apps/web/src/app/(authenticated)/communities/[id]/documents/author/new/page.tsx",

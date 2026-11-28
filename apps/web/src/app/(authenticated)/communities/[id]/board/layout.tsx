@@ -1,6 +1,6 @@
 import { requirePageAuthenticatedUserId } from '@/lib/request/page-auth-context';
 import { requirePageCommunityMembership } from '@/lib/request/page-community-context';
-import { BoardChrome } from '@/components/board/board-chrome';
+import { BoardProvider } from '@/components/board/board-chrome';
 import { FeatureGate } from '@/components/billing/feature-gate';
 import { requireCommunityBoardEnabled } from '@/lib/polls/common';
 import { getEffectiveFeaturesForPage } from '@/lib/middleware/plan-guard';
@@ -26,13 +26,13 @@ export default async function BoardLayout({ children, params }: LayoutProps) {
 
   return (
     <FeatureGate feature="hasCommunityBoard" communityId={communityId}>
-      <BoardChrome
+      <BoardProvider
         communityId={communityId}
-        communityName={membership.communityName}
         electionsEnabled={features.hasVoting && membership.electionsAttorneyReviewed}
+        electionsPendingReview={features.hasVoting && !membership.electionsAttorneyReviewed}
       >
         {children}
-      </BoardChrome>
+      </BoardProvider>
     </FeatureGate>
   );
 }
