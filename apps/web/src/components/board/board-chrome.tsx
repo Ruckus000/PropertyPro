@@ -1,15 +1,46 @@
 'use client';
 
+/**
+ * The Community Board's shared frame. The layout checks the gates and wraps its
+ * children in `BoardProvider`; each tab page then renders `BoardFrame`, which
+ * is the page's `PageLayout` (title, one description, the page's own action)
+ * with the Polls / Forum / Elections tabs in the layout's `tabs` slot.
+ *
+ * The forum thread page is a detail page and does not use this frame.
+ */
+import { createContext, useContext } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { MessagesSquare } from 'lucide-react';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '@/components/shared/page-header';
 
-interface BoardChromeProps {
+interface BoardContextValue {
   communityId: number;
-  communityName: string;
   electionsEnabled: boolean;
-  children: React.ReactNode;
+}
+
+const BoardContext = createContext<BoardContextValue | null>(null);
+
+export function BoardProvider({
+  communityId,
+  electionsEnabled,
+  children,
+}: BoardContextValue & { children: React.ReactNode }) {
+  return (
+    <BoardContext.Provider value={{ communityId, electionsEnabled }}>{children}</BoardContext.Provider>
+  );
+}
+
+function useBoardContext(): BoardContextValue {
+  const value = useContext(BoardContext);
+  if (!value) {
+    // A tab page outside the layout would otherwise hide the Elections tab
+    // without saying why.
+    throw new Error('Board pages must render inside BoardProvider (the board layout).');
+  }
+  return value;
 }
 
 const BOARD_TABS = [
@@ -34,57 +65,80 @@ export function isBoardTabActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function BoardChrome({
+// The same underline tabs the Visitors page uses: the selected one is marked by
+// an ink underline, heavier text and aria-current, not by a solid fill.
+const TAB_BASE =
+  'inline-flex min-h-11 items-center border-b-2 px-3 py-2 text-sm font-medium transition-colors duration-quick md:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus';
+const TAB_ACTIVE = 'border-content font-semibold text-content';
+const TAB_IDLE = 'border-transparent text-content-tertiary hover:text-content';
+
+export function BoardTabs({
   communityId,
-  communityName,
   electionsEnabled,
-  children,
-}: BoardChromeProps) {
+}: {
+  communityId: number;
+  electionsEnabled: boolean;
+}) {
   const pathname = usePathname();
   const tabs = BOARD_TABS.filter((tab) => tab.id !== 'elections' || electionsEnabled);
   return (
-    <div className="space-y-6">
-      <header className="space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-[0.24em] text-content-tertiary">
-          {communityName}
-        </p>
-        <PageHeader title="Community Board" />
-        {/* Not a lede: while elections are gated behind attorney review, the
-            page says so. With elections live there is nothing to explain. */}
-        {!electionsEnabled && (
-          <p className="max-w-2xl text-sm text-content-secondary">
-            Polls and forum discussions live here. Elections appear after attorney review is complete.
-          </p>
-        )}
-      </header>
+    <nav
+      className="flex flex-wrap items-center gap-1 border-b border-edge-strong"
+      aria-label="Board sections"
+    >
+      {tabs.map((tab) => {
+        const href = tab.href(communityId);
+        const active = isBoardTabActive(pathname, href);
+        return (
+          <Link
+            key={tab.id}
+            href={href}
+            aria-current={active ? 'page' : undefined}
+            className={cn(TAB_BASE, active ? TAB_ACTIVE : TAB_IDLE)}
+          >
+            {tab.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
 
-      <nav
-        className="flex flex-wrap items-center gap-2 border-b border-edge pb-3"
-        aria-label="Board sections"
-      >
-        {tabs.map((tab) => {
-          const href = tab.href(communityId);
-          const active = isBoardTabActive(pathname, href);
+interface BoardFrameProps {
+  /** 'rows' for the forum, 'cards' for polls and elections. */
+  records: 'rows' | 'cards';
+  /** One sentence for this tab. */
+  description: string;
+  /** The tab's own primary action, if it has one. */
+  actions?: React.ReactNode;
+  /** The Elections tab says why it is gated in its own body, so it skips the note. */
+  omitPendingNote?: boolean;
+  children: React.ReactNode;
+}
 
-          return (
-            <Link
-              key={tab.id}
-              href={href}
-              aria-current={active ? 'page' : undefined}
-              className={cn(
-                'inline-flex min-h-11 md:min-h-0 items-center rounded-full px-4 py-2 text-sm font-medium transition-colors duration-quick',
-                active
-                  ? 'bg-interactive text-content-inverse shadow-sm'
-                  : 'bg-surface-muted text-content-secondary hover:bg-surface-hover hover:text-content',
-              )}
-            >
-              {tab.label}
-            </Link>
-          );
-        })}
-      </nav>
+const PENDING_NOTE = 'Elections appear after attorney review is complete.';
 
-      <div className="space-y-6">{children}</div>
-    </div>
+export function BoardFrame({
+  records,
+  description,
+  actions,
+  omitPendingNote = false,
+  children,
+}: BoardFrameProps) {
+  const { communityId, electionsEnabled } = useBoardContext();
+  // While elections are gated behind attorney review the page says so; with
+  // elections live there is nothing to explain.
+  const text = electionsEnabled || omitPendingNote ? description : `${description} ${PENDING_NOTE}`;
+  return (
+    <PageLayout
+      template="list"
+      records={records}
+      header={
+        <PageHeader title="Community Board" icon={<MessagesSquare />} description={text} actions={actions} />
+      }
+      tabs={<BoardTabs communityId={communityId} electionsEnabled={electionsEnabled} />}
+    >
+      {children}
+    </PageLayout>
   );
 }
