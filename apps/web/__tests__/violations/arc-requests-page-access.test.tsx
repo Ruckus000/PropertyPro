@@ -87,6 +87,18 @@ describe('/arc-requests access', () => {
     );
   });
 
+  it.each(['resident', 'property_manager'])(
+    'passes no About sentence to the %s view (the matrix would overstate who can add)',
+    async (role) => {
+      requireMembershipMock.mockResolvedValue(membership(role));
+
+      const page = (await renderPage(role)) as React.ReactElement<{ children: React.ReactElement }>;
+      const view = page.props.children;
+
+      expect(view.props).not.toHaveProperty('about');
+    },
+  );
+
   it('rejects an invalid communityId before touching auth', async () => {
     await expect(
       ArcRequestsPage({ searchParams: Promise.resolve({ communityId: 'nope' }) } as never),

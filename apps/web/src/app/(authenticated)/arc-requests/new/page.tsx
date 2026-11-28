@@ -1,3 +1,5 @@
+// breadcrumbs:exempt — delegated to apps/web/src/components/violations/ArcNewRequestPage.tsx
+// page-template: delegated to apps/web/src/components/violations/ArcNewRequestPage.tsx
 /**
  * Submit an ARC application. Residents only.
  *
@@ -13,7 +15,6 @@
  * produce a 403 after they had filled it in.
  */
 import { redirect } from 'next/navigation';
-import Link from 'next/link';
 import type { SearchParams } from 'next/dist/server/request/search-params';
 import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/lib/request/page-auth-context';
 import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
@@ -21,8 +22,7 @@ import { getFeaturesForCommunity } from '@propertypro/shared';
 import { createScopedClient } from '@propertypro/db';
 import { getActorUnitIds, isResidentRole } from '@/lib/violations/common';
 import { FeatureGate } from '@/components/billing/feature-gate';
-import { ArcSubmissionForm } from '@/components/violations/ArcSubmissionForm';
-import { PageHeader } from '@/components/shared/page-header';
+import { ArcNewRequestPage } from '@/components/violations/ArcNewRequestPage';
 import { withUnitLabels } from '@/lib/units/unit-labels';
 
 interface PageProps {
@@ -66,38 +66,11 @@ export default async function NewArcRequestPage({ searchParams }: PageProps) {
 
   return (
     <FeatureGate feature="hasARC" communityId={communityId}>
-      <PageHeader
-        title="New ARC Request"
-        description="Submit exterior changes for architectural review before work begins."
+      <ArcNewRequestPage
+        communityId={communityId}
+        units={units}
+        defaultUnitId={unitIds.length === 1 ? (unitIds[0] as number) : null}
       />
-
-      {unitIds.length === 0 ? (
-        <div className="rounded-md border border-edge bg-surface-card p-6">
-          <h2 className="text-sm font-semibold text-content">
-            Your account isn&apos;t linked to a unit yet
-          </h2>
-          <p className="mt-2 text-sm text-content-secondary">
-            An architectural request has to be attached to a specific home, and your
-            account isn&apos;t associated with one. Ask your property manager to link
-            your unit, then come back — nothing you enter here would be lost, because
-            the request cannot be created without it.
-          </p>
-          <Link
-            href={`/arc-requests?communityId=${communityId}`}
-            className="mt-4 inline-block text-sm font-medium text-interactive hover:underline"
-          >
-            Back to ARC requests
-          </Link>
-        </div>
-      ) : (
-        <div className="max-w-2xl">
-          <ArcSubmissionForm
-            communityId={communityId}
-            units={units}
-            defaultUnitId={unitIds.length === 1 ? (unitIds[0] as number) : null}
-          />
-        </div>
-      )}
     </FeatureGate>
   );
 }

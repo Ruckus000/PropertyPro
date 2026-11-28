@@ -1,93 +1,36 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import type { ColumnDef } from '@/components/shared/data-table-types';
+/**
+ * The reviewer's ARC queue on the page kit: a status filter over a list of
+ * rows. Each title opens the Review slide-over, which holds the read-only
+ * detail and the decision form.
+ */
+import { useMemo, useRef, useState } from 'react';
+import { ClipboardCheck } from 'lucide-react';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { RecordList, RecordRow } from '@propertypro/ui/components/shared/record-row';
+import {
+  Section,
+  SectionError,
+  SectionFirstRun,
+  SectionToolbar,
+} from '@propertypro/ui/components/shared/section';
+import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { AlertBanner } from '@/components/shared/alert-banner';
-import { DataTable } from '@/components/shared/data-table';
+import { PageHeader } from '@/components/shared/page-header';
 import { QuickFilterTabs } from '@/components/shared/quick-filter-tabs';
 import { SlideOverPanel } from '@/components/shared/slide-over-panel';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useArcSubmissions, type ArcSubmission, type ArcSubmissionStatus } from '@/hooks/use-arc';
 import { cn } from '@/lib/utils';
 import { ArcDecisionForm } from './ArcDecisionForm';
-import { STATUS_BADGE_CLASSES, STATUS_LABELS } from './arc-status';
+import { STATUS_BADGE_CLASSES, STATUS_GLYPH, STATUS_LABELS } from './arc-status';
 import { formatShortDate } from '@/lib/utils/format-date';
 
-/* ─────── Helpers ─────── */
-
-/* ─────── Columns ─────── */
-
-function buildColumns(
-  onReview: (submission: ArcSubmission) => void,
-): ColumnDef<ArcSubmission, unknown>[] {
-  return [
-    {
-      accessorKey: 'title',
-      header: 'Title',
-      cell: ({ row }) => (
-        <span className="text-sm font-medium">{row.original.title}</span>
-      ),
-    },
-    {
-      accessorKey: 'projectType',
-      header: 'Project Type',
-      cell: ({ row }) => (
-        <span className="text-sm text-content-secondary">
-          {row.original.projectType}
-        </span>
-      ),
-    },
-    {
-      accessorKey: 'unitId',
-      header: 'Unit',
-      cell: ({ row }) => (
-        <span className="text-sm text-content-secondary">
-          {row.original.unitLabel ?? `Unit #${row.original.unitId}`}
-        </span>
-      ),
-    },
-    {
-      accessorKey: 'status',
-      header: 'Status',
-      cell: ({ row }) => {
-        const status = row.original.status;
-        return (
-          <Badge
-            variant="outline"
-            className={cn('capitalize', STATUS_BADGE_CLASSES[status])}
-          >
-            {STATUS_LABELS[status] ?? status}
-          </Badge>
-        );
-      },
-    },
-    {
-      accessorKey: 'createdAt',
-      header: 'Submitted',
-      cell: ({ row }) => (
-        <span className="whitespace-nowrap text-sm text-content-secondary">
-          {formatShortDate(row.original.createdAt)}
-        </span>
-      ),
-    },
-    {
-      id: 'actions',
-      header: '',
-      cell: ({ row }) => (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onReview(row.original);
-          }}
-          className="rounded-md border border-edge bg-surface-card px-2.5 py-1 text-xs font-medium hover:bg-accent hover:text-content"
-        >
-          Review
-        </button>
-      ),
-    },
-  ];
+/** The first line of a free-text description, for a row's preview. */
+function firstLine(text: string): string | undefined {
+  const line = text.split('\n').find((l) => l.trim() !== '');
+  return line?.trim();
 }
 
 /* ─────── Component ─────── */
@@ -96,9 +39,27 @@ interface ArcSubmissionsTabProps {
   communityId: number;
 }
 
+// A title that opens a panel is a button: 44px tall below 768px.
+const TITLE_BUTTON =
+  'inline-flex min-h-11 max-w-full items-center rounded-sm text-left font-medium text-content hover:underline md:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2';
+
 export function ArcSubmissionsTab({ communityId }: ArcSubmissionsTabProps) {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selectedSubmission, setSelectedSubmission] = useState<ArcSubmission | null>(null);
+  // The slide-over has no Radix trigger, so on close focus would fall to <body>.
+  const openerRef = useRef<HTMLButtonElement | null>(null);
+  const filterBarRef = useRef<HTMLDivElement | null>(null);
+
+  function returnFocus(event: Event) {
+    event.preventDefault();
+    const opener = openerRef.current;
+    if (opener?.isConnected) {
+      opener.focus();
+    } else {
+      // The row left the current filter (a decision moved it): the active tab is the next stop.
+      filterBarRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+    }
+  }
 
   const apiFilter =
     statusFilter === 'all'
@@ -123,45 +84,108 @@ export function ArcSubmissionsTab({ communityId }: ArcSubmissionsTabProps) {
     // we might not have the full list. This is acceptable since the API re-fetches.
   }, [submissions]);
 
-  const columns = useMemo(
-    () => buildColumns(setSelectedSubmission),
-    [],
-  );
+  const rows = submissions ?? [];
+  // Nothing at all in the queue (not merely nothing under a filter): the first-run block.
+  const isFirstRun = !isLoading && !isError && statusFilter === 'all' && rows.length === 0;
 
-  // Ahead of the tabs and the table, both of which report a failed fetch as an
-  // empty queue: `data` is undefined either way, so the table falls back to
-  // "No ARC submissions found." and every tab count renders 0. A reviewer who
-  // reads that as a clear queue stops checking, and submissions sit unanswered
-  // past the review window the declaration sets.
-  if (isError) {
-    return (
-      <AlertBanner
-        status="danger"
-        title="We couldn't load the ARC queue"
-        description="This is a problem on our end. Submissions may be waiting — please try again rather than treating the queue as empty."
-        action={
-          <Button variant="outline" size="sm" onClick={() => void refetch()}>
-            Try again
-          </Button>
-        }
+  let body: React.ReactNode;
+  if (isLoading) {
+    body = (
+      <div className="space-y-3 px-4 py-3" role="status" aria-label="Loading ARC requests">
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-12 w-full" />
+      </div>
+    );
+  } else if (isError) {
+    // Ahead of the tabs and the rows, both of which report a failed fetch as an
+    // empty queue: `data` is undefined either way, so the list would read
+    // "No ARC submissions found." and every tab count would render 0. A reviewer
+    // who reads that as a clear queue stops checking, and submissions sit
+    // unanswered past the review window the declaration sets.
+    body = (
+      <SectionError
+        message="We couldn't load the ARC queue. Submissions may be waiting, so please try again rather than treating the queue as empty."
+        onRetry={() => void refetch()}
       />
+    );
+  } else if (isFirstRun) {
+    body = (
+      <SectionFirstRun
+        title="No ARC submissions found."
+        headingLevel={2}
+        description="When a resident submits an architectural request it appears here for review."
+      />
+    );
+  } else {
+    body = (
+      <>
+        <SectionToolbar
+          filters={
+            <div ref={filterBarRef}>
+              <QuickFilterTabs
+                tabs={filterTabs}
+                active={statusFilter}
+                onChange={setStatusFilter}
+                tone="ink"
+              />
+            </div>
+          }
+        />
+        {rows.length === 0 ? (
+          <p className="px-4 py-6 text-sm text-content-secondary">No ARC submissions found.</p>
+        ) : (
+          <RecordList>
+            {rows.map((submission) => (
+              <RecordRow
+                key={submission.id}
+                lead={
+                  <StatusGlyph
+                    kind={STATUS_GLYPH[submission.status]}
+                    label={STATUS_LABELS[submission.status] ?? submission.status}
+                    hideLabel
+                  />
+                }
+                title={
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      openerRef.current = e.currentTarget;
+                      setSelectedSubmission(submission);
+                    }}
+                    className={TITLE_BUTTON}
+                  >
+                    <span className="truncate">{submission.title}</span>
+                  </button>
+                }
+                preview={firstLine(submission.description)}
+                statusWord={STATUS_LABELS[submission.status] ?? submission.status}
+                meta={[
+                  submission.projectType,
+                  submission.unitLabel ?? `Unit #${submission.unitId}`,
+                  formatShortDate(submission.createdAt),
+                ]}
+              />
+            ))}
+          </RecordList>
+        )}
+      </>
     );
   }
 
   return (
-    <div className="space-y-4">
-      <QuickFilterTabs
-        tabs={statusFilter === 'all' ? filterTabs : filterTabs}
-        active={statusFilter}
-        onChange={setStatusFilter}
-      />
-
-      <DataTable
-        columns={columns}
-        data={submissions ?? []}
-        isLoading={isLoading}
-        emptyMessage="No ARC submissions found."
-      />
+    <PageLayout
+      template="list"
+      records="rows"
+      header={
+        <PageHeader
+          title="ARC Requests"
+          icon={<ClipboardCheck />}
+          description="Review architectural review submissions for your community."
+        />
+      }
+    >
+      <Section aria-busy={isLoading}>{body}</Section>
 
       {/* Detail Slide-Over */}
       <SlideOverPanel
@@ -170,6 +194,7 @@ export function ArcSubmissionsTab({ communityId }: ArcSubmissionsTabProps) {
         title={selectedSubmission?.title ?? 'ARC Submission'}
         description={`${selectedSubmission?.unitLabel ?? `Unit #${selectedSubmission?.unitId ?? ''}`} - ${selectedSubmission?.projectType ?? ''}`}
         width="md"
+        onCloseAutoFocus={returnFocus}
       >
         {selectedSubmission && (
           <>
@@ -190,7 +215,7 @@ export function ArcSubmissionsTab({ communityId }: ArcSubmissionsTabProps) {
           </>
         )}
       </SlideOverPanel>
-    </div>
+    </PageLayout>
   );
 }
 

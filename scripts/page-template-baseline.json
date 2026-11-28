@@ -1,8 +1,6 @@
 [
   "apps/web/src/app/(auth)/signup/page.tsx",
   "apps/web/src/app/(authenticated)/account/join-community/page.tsx",
-  "apps/web/src/app/(authenticated)/arc-requests/new/page.tsx",
-  "apps/web/src/app/(authenticated)/arc-requests/page.tsx",
   "apps/web/src/app/(authenticated)/communities/[id]/board/elections/page.tsx",
   "apps/web/src/app/(authenticated)/communities/[id]/board/forum/[threadId]/page.tsx",
   "apps/web/src/app/(authenticated)/communities/[id]/board/forum/page.tsx",
