@@ -1,82 +1,117 @@
 'use client';
 
+/**
+ * Board > Forum on the page kit: the Community Board frame (title, tabs), one
+ * row per thread linking to the thread's own page, and "New Thread" for every
+ * member. The list API returns no author name or reply count, so a row shows
+ * only what it has: the title, the first line, Pinned / Locked and the date.
+ */
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { AlertBanner } from '@/components/shared/alert-banner';
-import { EmptyState } from '@/components/shared/empty-state';
-import { PropScene } from '@propertypro/ui';
-import { StatusBadge } from '@/components/shared/status-badge';
-import { CreateThreadDialog } from '@/components/board/forum/create-thread-dialog';
+import { RecordList, RecordRow } from '@propertypro/ui/components/shared/record-row';
+import { Section, SectionError, SectionFirstRun } from '@propertypro/ui/components/shared/section';
+import { BoardFrame } from '@/components/board/board-chrome';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
-import { useBoardForumThreads } from '@/hooks/use-board';
+import { getEmptyStateConfig } from '@/lib/constants/empty-states';
+import { useBoardForumThreads, type BoardForumThreadListItem } from '@/hooks/use-board';
+
+const THREADS_EMPTY = getEmptyStateConfig('no_board_threads');
+
+// Opened on demand, so it stays out of the page's first load (perf-check budget).
+const CreateThreadDialog = dynamic(() =>
+  import('@/components/board/forum/create-thread-dialog').then((m) => m.CreateThreadDialog),
+);
 
 interface BoardForumPanelProps {
   communityId: number;
 }
 
+/** Pinned and Locked are the thread's states; a plain thread is just open. */
+export function threadStatusWord(thread: Pick<BoardForumThreadListItem, 'isPinned' | 'isLocked'>): string {
+  const words = [thread.isPinned ? 'Pinned' : null, thread.isLocked ? 'Locked' : null].filter(
+    (word): word is string => word !== null,
+  );
+  return words.length > 0 ? words.join(' · ') : 'Open';
+}
+
+function firstLine(body: string): string {
+  return body.split('\n').find((line) => line.trim() !== '')?.trim() ?? '';
+}
+
 export function BoardForumPanel({ communityId }: BoardForumPanelProps) {
-  const { data, isLoading, error } = useBoardForumThreads(communityId, { limit: 50, offset: 0 });
+  const query = useBoardForumThreads(communityId, { limit: 50, offset: 0 });
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const threads = query.data ?? [];
+  const isFirstRun = query.isSuccess && threads.length === 0;
 
-  if (isLoading) {
-    return (
-      <div className="space-y-3">
-        <Skeleton className="h-28 w-full" />
-        <Skeleton className="h-28 w-full" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <AlertBanner
-        status="danger"
-        title="We couldn't load forum threads."
-        description={error instanceof Error ? error.message : 'Please try again.'}
-      />
-    );
-  }
+  const newThreadButton = (
+    <Button type="button" onClick={() => setCreateDialogOpen(true)}>
+      New Thread
+    </Button>
+  );
 
   return (
     <>
-      <div className="space-y-4">
-        <div className="flex justify-end">
-          <Button type="button" onClick={() => setCreateDialogOpen(true)}>
-            New Thread
-          </Button>
-        </div>
+      <BoardFrame
+        records="rows"
+        description="Start a conversation with your neighbors and the board."
+        // The first-run block owns the one action while there is nothing to list.
+        actions={isFirstRun ? undefined : newThreadButton}
+      >
+        <Section>
+          {query.isLoading ? (
+            <div className="space-y-3 p-4" role="status" aria-label="Loading forum threads">
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          ) : query.isError ? (
+            <SectionError
+              message={`We couldn't load forum threads. ${
+                query.error instanceof Error ? query.error.message : 'Please try again.'
+              }`}
+              onRetry={() => void query.refetch()}
+            />
+          ) : isFirstRun ? (
+            <SectionFirstRun
+              headingLevel={2}
+              title={THREADS_EMPTY.title}
+              description={THREADS_EMPTY.description}
+              action={newThreadButton}
+            />
+          ) : (
+            <RecordList aria-label="Forum threads">
+              {threads.map((thread) => (
+                <RecordRow
+                  key={thread.id}
+                  lead={null}
+                  title={
+                    <Link
+                      href={`/communities/${communityId}/board/forum/${thread.id}`}
+                      className="inline-flex min-h-11 max-w-full items-center rounded-sm text-content-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:min-h-0"
+                    >
+                      <span className="truncate">{thread.title}</span>
+                    </Link>
+                  }
+                  statusWord={threadStatusWord(thread)}
+                  meta={[new Date(thread.createdAt).toLocaleDateString()]}
+                  preview={firstLine(thread.body)}
+                />
+              ))}
+            </RecordList>
+          )}
+        </Section>
+      </BoardFrame>
 
-        {!data || data.length === 0 ? (
-          <EmptyState preset="no_board_threads" size="section" illustration={<PropScene size="section" prop="bell" />} />
-        ) : (
-          data.map((thread) => (
-            <Link
-              key={thread.id}
-              href={`/communities/${communityId}/board/forum/${thread.id}`}
-              className={cn('block rounded-xl border border-edge bg-surface-card p-5 transition-colors hover:border-interactive')}
-            >
-              <article className="flex items-start justify-between gap-3">
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-lg font-semibold text-content">{thread.title}</h2>
-                    {thread.isPinned ? <StatusBadge status="submitted" label="Pinned" /> : null}
-                  </div>
-                  <p className="line-clamp-3 text-sm text-content-secondary">{thread.body}</p>
-                </div>
-                {thread.isLocked ? <StatusBadge status="closed" label="Locked" /> : null}
-              </article>
-            </Link>
-          ))
-        )}
-      </div>
-
-      <CreateThreadDialog
-        communityId={communityId}
-        open={createDialogOpen}
-        onOpenChange={setCreateDialogOpen}
-      />
+      {createDialogOpen ? (
+        <CreateThreadDialog
+          communityId={communityId}
+          open={createDialogOpen}
+          onOpenChange={setCreateDialogOpen}
+        />
+      ) : null}
     </>
   );
 }
