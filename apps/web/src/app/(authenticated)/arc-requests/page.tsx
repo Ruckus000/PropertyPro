@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/components/violations/ArcSubmissionsTab.tsx, apps/web/src/components/violations/ResidentArcRequests.tsx
 /**
  * ARC requests — one route, two audiences.
  *
@@ -20,9 +21,7 @@ import { getFeaturesForCommunity, isAdminRole } from '@propertypro/shared';
 import { FeatureGate } from '@/components/billing/feature-gate';
 import { ArcSubmissionsTab } from '@/components/violations/ArcSubmissionsTab';
 import { ResidentArcRequests } from '@/components/violations/ResidentArcRequests';
-import { PageHeader } from '@/components/shared/page-header';
-import { Button } from '@/components/ui/button';
-import Link from 'next/link';
+import { describeAccess } from '@/lib/access/describe-access';
 
 interface PageProps {
   searchParams: Promise<SearchParams>;
@@ -54,27 +53,15 @@ export default async function ArcRequestsPage({ searchParams }: PageProps) {
 
   const isReviewer = isAdminRole(membership.role);
 
+  // A resident sees only their own units' requests; a manager sees the queue.
+  const about = describeAccess(membership.communityType, 'arc_submissions', 'own');
+
   return (
     <FeatureGate feature="hasARC" communityId={communityId}>
-      <PageHeader
-        title="ARC Requests"
-        description={
-          isReviewer
-            ? 'Review architectural review submissions for your community.'
-            : 'Request approval for exterior changes to your home, and track where each request stands.'
-        }
-        actions={
-          isReviewer ? undefined : (
-            <Button asChild>
-              <Link href={`/arc-requests/new?communityId=${communityId}`}>New request</Link>
-            </Button>
-          )
-        }
-      />
       {isReviewer ? (
-        <ArcSubmissionsTab communityId={communityId} />
+        <ArcSubmissionsTab communityId={communityId} about={about} />
       ) : (
-        <ResidentArcRequests communityId={communityId} userId={userId} />
+        <ResidentArcRequests communityId={communityId} userId={userId} about={about} />
       )}
     </FeatureGate>
   );
