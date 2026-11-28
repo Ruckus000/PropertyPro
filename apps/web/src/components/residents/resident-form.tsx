@@ -178,7 +178,7 @@ export function ResidentForm({
           required
           value={values.fullName}
           onChange={(event) => setValues((prev) => ({ ...prev, fullName: event.target.value }))}
-          className="w-full rounded-md border border-edge-strong px-3 py-2"
+          className="w-full rounded-md border border-edge-control px-3 py-2"
         />
       </label>
 
@@ -191,7 +191,7 @@ export function ResidentForm({
               setHousehold(event.target.checked);
               onHouseholdChange?.(event.target.checked);
             }}
-            className="mt-1 h-4 w-4 rounded border-edge-strong accent-interactive"
+            className="mt-1 h-4 w-4 rounded border-edge-control accent-interactive"
             aria-describedby="resident-household-hint"
           />
           <span className="flex flex-col gap-0.5">
@@ -211,7 +211,7 @@ export function ResidentForm({
           type="email"
           value={values.email}
           onChange={(event) => setValues((prev) => ({ ...prev, email: event.target.value }))}
-          className="w-full rounded-md border border-edge-strong px-3 py-2"
+          className="w-full rounded-md border border-edge-control px-3 py-2"
         />
       </label>
 
@@ -220,7 +220,7 @@ export function ResidentForm({
         <input
           value={values.phone}
           onChange={(event) => setValues((prev) => ({ ...prev, phone: event.target.value }))}
-          className="w-full rounded-md border border-edge-strong px-3 py-2"
+          className="w-full rounded-md border border-edge-control px-3 py-2"
         />
       </label>
 
@@ -241,7 +241,7 @@ export function ResidentForm({
                 : null,
             }));
           }}
-          className="w-full rounded-md border border-edge-strong px-3 py-2"
+          className="w-full rounded-md border border-edge-control px-3 py-2"
         >
           {availableRoles.map((opt) => (
             <option key={opt.key} value={opt.key}>
@@ -264,7 +264,7 @@ export function ResidentForm({
               const value = event.target.value;
               setValues((prev) => ({ ...prev, unitId: value === '' ? null : Number(value) }));
             }}
-            className="w-full rounded-md border border-edge-strong bg-surface-card px-3 py-2 text-base"
+            className="w-full rounded-md border border-edge-control bg-surface-card px-3 py-2 text-base"
           >
             <option value="" disabled>
               {unitOptions.length === 0 ? 'Add a unit before adding residents' : 'Choose a unit'}
@@ -292,7 +292,7 @@ export function ResidentForm({
                 unitId: value === '' ? null : Number(value),
               }));
             }}
-            className="w-full rounded-md border border-edge-strong px-3 py-2"
+            className="w-full rounded-md border border-edge-control px-3 py-2"
           />
         </label>
       ) : null}

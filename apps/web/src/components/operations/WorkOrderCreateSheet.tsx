@@ -68,7 +68,7 @@ export function WorkOrderCreateSheet({ open, onClose, communityId }: WorkOrderCr
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             maxLength={240}
-            className="mt-1 block w-full rounded-md border border-edge-strong px-3 py-2 text-sm"
+            className="mt-1 block w-full rounded-md border border-edge-control px-3 py-2 text-sm"
           />
         </div>
         <div>
@@ -79,7 +79,7 @@ export function WorkOrderCreateSheet({ open, onClose, communityId }: WorkOrderCr
             onChange={(e) => setDescription(e.target.value)}
             maxLength={5000}
             rows={3}
-            className="mt-1 block w-full rounded-md border border-edge-strong px-3 py-2 text-sm"
+            className="mt-1 block w-full rounded-md border border-edge-control px-3 py-2 text-sm"
           />
         </div>
         <div className="grid grid-cols-2 gap-4">
@@ -89,7 +89,7 @@ export function WorkOrderCreateSheet({ open, onClose, communityId }: WorkOrderCr
               id="wo-priority"
               value={priority}
               onChange={(e) => setPriority(e.target.value as typeof priority)}
-              className="mt-1 block w-full rounded-md border border-edge-strong px-3 py-2 text-sm"
+              className="mt-1 block w-full rounded-md border border-edge-control px-3 py-2 text-sm"
             >
               {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
@@ -100,7 +100,7 @@ export function WorkOrderCreateSheet({ open, onClose, communityId }: WorkOrderCr
               id="wo-vendor"
               value={vendorId}
               onChange={(e) => setVendorId(e.target.value)}
-              className="mt-1 block w-full rounded-md border border-edge-strong px-3 py-2 text-sm"
+              className="mt-1 block w-full rounded-md border border-edge-control px-3 py-2 text-sm"
             >
               <option value="">(Assign later)</option>
               {vendorsQuery.data?.filter((v) => v.isActive).map((v) => (
@@ -118,7 +118,7 @@ export function WorkOrderCreateSheet({ open, onClose, communityId }: WorkOrderCr
               min={1}
               value={unitId}
               onChange={(e) => setUnitId(e.target.value)}
-              className="mt-1 block w-full rounded-md border border-edge-strong px-3 py-2 text-sm"
+              className="mt-1 block w-full rounded-md border border-edge-control px-3 py-2 text-sm"
             />
           </div>
           <div>
@@ -129,7 +129,7 @@ export function WorkOrderCreateSheet({ open, onClose, communityId }: WorkOrderCr
               min={1}
               value={slaResponseHours}
               onChange={(e) => setSlaResponseHours(e.target.value)}
-              className="mt-1 block w-full rounded-md border border-edge-strong px-3 py-2 text-sm"
+              className="mt-1 block w-full rounded-md border border-edge-control px-3 py-2 text-sm"
             />
           </div>
         </div>
@@ -141,7 +141,7 @@ export function WorkOrderCreateSheet({ open, onClose, communityId }: WorkOrderCr
             min={1}
             value={slaCompletionHours}
             onChange={(e) => setSlaCompletionHours(e.target.value)}
-            className="mt-1 block w-full rounded-md border border-edge-strong px-3 py-2 text-sm"
+            className="mt-1 block w-full rounded-md border border-edge-control px-3 py-2 text-sm"
           />
         </div>
         <div>
@@ -151,7 +151,7 @@ export function WorkOrderCreateSheet({ open, onClose, communityId }: WorkOrderCr
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={2}
-            className="mt-1 block w-full rounded-md border border-edge-strong px-3 py-2 text-sm"
+            className="mt-1 block w-full rounded-md border border-edge-control px-3 py-2 text-sm"
           />
         </div>
         {error ? (
