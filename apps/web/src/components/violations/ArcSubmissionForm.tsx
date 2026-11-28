@@ -8,6 +8,8 @@
  * The server re-checks that (`createArcSubmissionForCommunity` rejects a unit
  * the submitter does not hold), so this is convenience, not the control.
  *
+ * The page header carries Cancel; Submit sits in the form's footer bar.
+ *
  * Fields mirror `createArcBodySchema` exactly. Dates are optional there and
  * optional here; sending `''` would fail the `yyyy-MM-dd` regex, so empty
  * values are normalised to `null`.
@@ -135,7 +137,7 @@ export function ArcSubmissionForm({
   );
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form onSubmit={handleSubmit} className="space-y-5 p-4">
       {serverError && (
         <div role="alert" className="rounded-md bg-status-danger-bg px-3 py-2 text-sm text-status-danger">
           {serverError}
@@ -151,7 +153,7 @@ export function ArcSubmissionForm({
             id="arc-unit"
             value={unitId ?? ''}
             onChange={(e) => setUnitId(e.target.value ? Number(e.target.value) : null)}
-            className="w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+            className="w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
           >
             <option value="">Select a unit</option>
             {units.map((unit) => (
@@ -177,7 +179,7 @@ export function ArcSubmissionForm({
           maxLength={200}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="e.g., Replace front door"
-          className="w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+          className="w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
         />
         {fieldErrors.title && <p className="mt-1 text-xs text-status-danger">{fieldErrors.title}</p>}
       </div>
@@ -190,7 +192,7 @@ export function ArcSubmissionForm({
           id="arc-project-type"
           value={projectTypeChoice}
           onChange={(e) => setProjectTypeChoice(e.target.value)}
-          className="w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+          className="w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
         >
           <option value="">Select a project type</option>
           {PROJECT_TYPES.map((type) => (
@@ -208,7 +210,7 @@ export function ArcSubmissionForm({
             onChange={(e) => setOtherProjectType(e.target.value)}
             placeholder="Describe the type of project"
             aria-label="Describe the type of project"
-            className="mt-2 w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+            className="mt-2 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
           />
         )}
         {fieldErrors.projectType && (
@@ -227,7 +229,7 @@ export function ArcSubmissionForm({
           maxLength={4000}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Describe the work, the materials and colors, and who will carry it out."
-          className="w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+          className="w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
         />
         <p className="mt-1 text-xs text-content-disabled">
           The more specific you are, the less likely the committee has to come back
@@ -248,7 +250,7 @@ export function ArcSubmissionForm({
             type="date"
             value={estimatedStartDate}
             onChange={(e) => setEstimatedStartDate(e.target.value)}
-            className="w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+            className="w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
           />
         </div>
         <div>
@@ -260,7 +262,7 @@ export function ArcSubmissionForm({
             type="date"
             value={estimatedCompletionDate}
             onChange={(e) => setEstimatedCompletionDate(e.target.value)}
-            className="w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+            className="w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
           />
           {fieldErrors.estimatedCompletionDate && (
             <p className="mt-1 text-xs text-status-danger">
