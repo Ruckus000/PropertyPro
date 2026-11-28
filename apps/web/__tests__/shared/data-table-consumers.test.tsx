@@ -1,8 +1,8 @@
 /**
  * A smoke test for every screen that renders the shared table.
  *
- * Eight components consume `DataTable` (the Leases page left it for its own
- * roster table in Leases v3) — including the finance ledger and the
+ * Seven components consume `DataTable` (the Leases page left it for its own
+ * roster table in Leases v3, and the ARC queue left it for page-kit rows) — including the finance ledger and the
  * delinquency table — and before this file not one of them had a test of any
  * kind. They are gathered here rather than split across nine files because each
  * asks the same question of a different screen: given one row, does a row of
@@ -60,20 +60,6 @@ vi.mock('@/hooks/use-finance', () => ({
       },
     ]),
   useWaiveLateFees: mutation,
-}));
-
-vi.mock('@/hooks/use-arc', () => ({
-  useArcSubmissions: () =>
-    query([
-      {
-        id: 1,
-        title: 'Repaint front door',
-        projectType: 'exterior_paint',
-        unitId: 7,
-        status: 'pending',
-        createdAt: '2026-03-01T00:00:00.000Z',
-      },
-    ]),
 }));
 
 vi.mock('@/hooks/use-denied-visitors', () => ({
@@ -145,7 +131,6 @@ vi.mock('@/hooks/use-visitors', () => ({
 import { DocumentsTable } from '@/components/documents/documents-table';
 import { DelinquencyTable } from '@/components/finance/delinquency-table';
 import { LedgerTable } from '@/components/finance/ledger-table';
-import { ArcSubmissionsTab } from '@/components/violations/ArcSubmissionsTab';
 import { DeniedVisitorsTab } from '@/components/visitors/DeniedVisitorsTab';
 import { PackagesStaffPage } from '@/components/packages/packages-staff-page';
 import { VisitorsStaffPage } from '@/components/visitors/visitors-staff-page';
@@ -214,11 +199,6 @@ describe('finance', () => {
 });
 
 describe('governance and operations', () => {
-  it('renders an ARC submission row', () => {
-    render(<ArcSubmissionsTab communityId={1} />);
-    expect(screen.getByText('Repaint front door')).toBeDefined();
-  });
-
   it('renders a denied-visitor row', () => {
     render(<DeniedVisitorsTab communityId={1} />);
     expect(screen.getByText('Chris Vaughn')).toBeDefined();
