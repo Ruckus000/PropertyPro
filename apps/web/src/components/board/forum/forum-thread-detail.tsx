@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2, Trash2 } from 'lucide-react';
+import { Loader2, MessagesSquare, Trash2 } from 'lucide-react';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { Section, SectionError, SectionFirstRun, SectionHeader } from '@propertypro/ui/components/shared/section';
 import { AlertBanner } from '@/components/shared/alert-banner';
-import { EmptyState } from '@/components/shared/empty-state';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { PageHeader } from '@/components/shared/page-header';
 import {
@@ -17,7 +18,6 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useUserNames } from '@/hooks/use-user-names';
@@ -59,182 +59,217 @@ export function ForumThreadDetail({
   const [replyBody, setReplyBody] = useState('');
   const [replyPendingRemoval, setReplyPendingRemoval] = useState<number | null>(null);
 
+  // Every state keeps the page's frame, so the title and the way back are
+  // there while the thread loads and when it cannot be shown.
   if (isLoading) {
     return (
-      <div className="space-y-4">
-        <Skeleton className="h-10 w-1/3" />
-        <Skeleton className="h-32 w-full" />
-        <Skeleton className="h-24 w-full" />
-      </div>
+      <PageLayout template="detail" header={<PageHeader title="Forum thread" icon={<MessagesSquare />} />}>
+        <Section>
+          <div className="space-y-4 p-4" role="status" aria-label="Loading thread">
+            <Skeleton className="h-10 w-1/3" />
+            <Skeleton className="h-32 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        </Section>
+      </PageLayout>
     );
   }
 
   if (error) {
     return (
-      <AlertBanner
-        status="danger"
-        title="We couldn't load this thread."
-        description={error instanceof Error ? error.message : 'Please try again.'}
-      />
+      <PageLayout template="detail" header={<PageHeader title="Forum thread" icon={<MessagesSquare />} />}>
+        <Section>
+          <SectionError
+            message={`We couldn't load this thread. ${
+              error instanceof Error ? error.message : 'Please try again.'
+            }`}
+          />
+        </Section>
+      </PageLayout>
     );
   }
 
   if (!data) {
-    return <EmptyState title="Thread not found" description="This discussion is unavailable." icon="inbox" />;
+    return (
+      <PageLayout template="detail" header={<PageHeader title="Forum thread" icon={<MessagesSquare />} />}>
+        <Section>
+          <SectionFirstRun
+            headingLevel={2}
+            title="Thread not found"
+            description="This discussion is unavailable."
+          />
+        </Section>
+      </PageLayout>
+    );
   }
 
   const { thread, replies } = data;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={thread.title}
-        description={`Started by ${getName(thread.authorUserId)} · ${new Date(thread.createdAt).toLocaleString()}`}
-        actions={
-          thread.isPinned || thread.isLocked ? (
-            <div className="flex flex-wrap gap-2">
-              {thread.isPinned ? <StatusBadge status="submitted" label="Pinned" /> : null}
-              {thread.isLocked ? <StatusBadge status="closed" label="Locked" /> : null}
-            </div>
-          ) : undefined
-        }
-      />
-
-      <div className="space-y-4 rounded-xl border border-edge bg-surface-card p-5">
-        <p className="whitespace-pre-wrap text-sm leading-6 text-content">{thread.body}</p>
-
-        {isAdmin ? (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              loading={updateThread.isPending && updateThread.variables?.isPinned !== undefined}
-              onClick={() => void updateThread.mutateAsync({ isPinned: !thread.isPinned })}
-            >
-              {thread.isPinned ? 'Unpin' : 'Pin'} Thread
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              loading={updateThread.isPending && updateThread.variables?.isLocked !== undefined}
-              onClick={() => void updateThread.mutateAsync({ isLocked: !thread.isLocked })}
-            >
-              {thread.isLocked ? 'Unlock' : 'Lock'} Thread
-            </Button>
-          </div>
-        ) : null}
-
-        {updateThread.error ? (
-          <AlertBanner
-            status="danger"
-            variant="subtle"
-            title="We couldn't update this thread."
-            description={updateThread.error instanceof Error ? updateThread.error.message : 'Please try again.'}
-          />
-        ) : null}
-      </div>
-
-      <Separator />
-
-      <div className="space-y-4">
-        <h2 className="text-lg font-semibold text-content">Replies</h2>
-        {replies.length === 0 ? (
-          <EmptyState title="No replies yet" description="Be the first to continue this discussion." icon="inbox" size="sm" />
-        ) : (
-          replies.map((reply) => (
-            <div key={reply.id} className="rounded-xl border border-edge bg-surface-card p-4">
-              <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                <div className="min-w-0 flex-1 space-y-3">
-                  {reply.deletedAt ? (
-                    <div className="rounded-lg border border-dashed border-edge bg-surface-subtle p-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <StatusBadge status="closed" label="Reply deleted" subtle />
-                      </div>
-                      <p className="mt-2 text-sm text-content-secondary">
-                        The content has been hidden; conversation order is preserved.
-                      </p>
-                    </div>
-                  ) : (
-                    <p className="whitespace-pre-wrap text-sm leading-6 text-content">{reply.body}</p>
-                  )}
-                </div>
-
-                {(canModerateReplies || reply.authorUserId === currentUserId) && !reply.deletedAt ? (
+    <>
+      <PageLayout
+        template="detail"
+        header={
+          <PageHeader
+            title={thread.title}
+            icon={<MessagesSquare />}
+            description={`Started by ${getName(thread.authorUserId)} · ${new Date(thread.createdAt).toLocaleString()}`}
+            status={
+              thread.isPinned || thread.isLocked ? (
+                <span className="flex flex-wrap gap-2">
+                  {thread.isPinned ? <StatusBadge status="submitted" label="Pinned" /> : null}
+                  {thread.isLocked ? <StatusBadge status="closed" label="Locked" /> : null}
+                </span>
+              ) : undefined
+            }
+            actions={
+              isAdmin ? (
+                <>
                   <Button
                     type="button"
-                    variant="ghost"
-                    className="shrink-0 px-3 text-content-secondary hover:bg-status-danger-bg hover:text-status-danger"
-                    disabled={deleteReply.isPending}
-                    loading={deleteReply.isPending && replyPendingRemoval === reply.id}
-                    title="Delete reply"
-                    onClick={() => setReplyPendingRemoval(reply.id)}
+                    variant="outline"
+                    loading={updateThread.isPending && updateThread.variables?.isPinned !== undefined}
+                    onClick={() => void updateThread.mutateAsync({ isPinned: !thread.isPinned })}
                   >
-                    {!(deleteReply.isPending && replyPendingRemoval === reply.id) && (
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    )}
-                    Delete reply
+                    {thread.isPinned ? 'Unpin' : 'Pin'} Thread
                   </Button>
-                ) : null}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    loading={updateThread.isPending && updateThread.variables?.isLocked !== undefined}
+                    onClick={() => void updateThread.mutateAsync({ isLocked: !thread.isLocked })}
+                  >
+                    {thread.isLocked ? 'Unlock' : 'Lock'} Thread
+                  </Button>
+                </>
+              ) : undefined
+            }
+          />
+        }
+      >
+        <div className="flex flex-col gap-5">
+          {updateThread.error ? (
+            <AlertBanner
+              status="danger"
+              variant="subtle"
+              title="We couldn't update this thread."
+              description={updateThread.error instanceof Error ? updateThread.error.message : 'Please try again.'}
+            />
+          ) : null}
+
+          <Section>
+            <p className="whitespace-pre-wrap p-4 text-sm leading-6 text-content">{thread.body}</p>
+          </Section>
+
+          <Section>
+            <SectionHeader title="Replies" />
+            {replies.length === 0 ? (
+              <SectionFirstRun
+                headingLevel={3}
+                title="No replies yet"
+                description="Be the first to continue this discussion."
+              />
+            ) : (
+              <ul className="divide-y divide-edge">
+                {replies.map((reply) => (
+                  <li key={reply.id} className="px-4 py-3">
+                    <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                      <div className="min-w-0 flex-1 space-y-3">
+                        {reply.deletedAt ? (
+                          <div className="rounded-md border border-dashed border-edge bg-surface-subtle p-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <StatusBadge status="closed" label="Reply deleted" subtle />
+                            </div>
+                            <p className="mt-2 text-sm text-content-secondary">
+                              The content has been hidden; conversation order is preserved.
+                            </p>
+                          </div>
+                        ) : (
+                          <p className="whitespace-pre-wrap text-sm leading-6 text-content">{reply.body}</p>
+                        )}
+                      </div>
+
+                      {(canModerateReplies || reply.authorUserId === currentUserId) && !reply.deletedAt ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="shrink-0 px-3 text-content-secondary hover:bg-status-danger-bg hover:text-status-danger"
+                          disabled={deleteReply.isPending}
+                          loading={deleteReply.isPending && replyPendingRemoval === reply.id}
+                          title="Delete reply"
+                          onClick={() => setReplyPendingRemoval(reply.id)}
+                        >
+                          {!(deleteReply.isPending && replyPendingRemoval === reply.id) && (
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          )}
+                          Delete reply
+                        </Button>
+                      ) : null}
+                    </div>
+                    <p className="mt-3 text-xs text-content-secondary">
+                      {getName(reply.authorUserId)} · {new Date(reply.createdAt).toLocaleString()}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {deleteReply.error && replyPendingRemoval === null ? (
+              <div className="border-t border-edge p-4">
+                <AlertBanner
+                  status="danger"
+                  variant="subtle"
+                  title="We couldn't delete this reply."
+                  description={deleteReply.error instanceof Error ? deleteReply.error.message : 'Please try again.'}
+                />
               </div>
-              <p className="mt-3 text-xs text-content-secondary">
-                {getName(reply.authorUserId)} · {new Date(reply.createdAt).toLocaleString()}
-              </p>
+            ) : null}
+          </Section>
+
+          <Section>
+            <SectionHeader title="Reply" />
+            <div className="space-y-3 p-4">
+              {createReply.error ? (
+                <AlertBanner
+                  status="danger"
+                  variant="subtle"
+                  title="We couldn't post this reply."
+                  description={createReply.error instanceof Error ? createReply.error.message : 'Please try again.'}
+                />
+              ) : null}
+
+              {thread.isLocked ? (
+                <AlertBanner status="warning" variant="subtle" title="This thread is locked" description="Replies are disabled until a moderator unlocks the discussion." />
+              ) : null}
+
+              <Textarea
+                value={replyBody}
+                onChange={(event) => setReplyBody(event.target.value)}
+                maxLength={8000}
+                className="min-h-32"
+                disabled={thread.isLocked || createReply.isPending}
+                placeholder="Write your reply"
+                aria-label="Reply"
+              />
+
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  disabled={thread.isLocked || replyBody.trim().length === 0}
+                  loading={createReply.isPending}
+                  onClick={() => {
+                    void createReply.mutateAsync({ body: replyBody.trim() }).then(() => {
+                      setReplyBody('');
+                    });
+                  }}
+                >
+                  Post Reply
+                </Button>
+              </div>
             </div>
-          ))
-        )}
-
-        {deleteReply.error && replyPendingRemoval === null ? (
-          <AlertBanner
-            status="danger"
-            variant="subtle"
-            title="We couldn't delete this reply."
-            description={deleteReply.error instanceof Error ? deleteReply.error.message : 'Please try again.'}
-          />
-        ) : null}
-      </div>
-
-      <Separator />
-
-      <div className="space-y-3 rounded-xl border border-edge bg-surface-card p-4">
-        <h2 className="text-base font-semibold text-content">Reply</h2>
-
-        {createReply.error ? (
-          <AlertBanner
-            status="danger"
-            variant="subtle"
-            title="We couldn't post this reply."
-            description={createReply.error instanceof Error ? createReply.error.message : 'Please try again.'}
-          />
-        ) : null}
-
-        {thread.isLocked ? (
-          <AlertBanner status="warning" variant="subtle" title="This thread is locked" description="Replies are disabled until a moderator unlocks the discussion." />
-        ) : null}
-
-        <Textarea
-          value={replyBody}
-          onChange={(event) => setReplyBody(event.target.value)}
-          maxLength={8000}
-          className="min-h-32"
-          disabled={thread.isLocked || createReply.isPending}
-          placeholder="Write your reply"
-        />
-
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            disabled={thread.isLocked || replyBody.trim().length === 0}
-            loading={createReply.isPending}
-            onClick={() => {
-              void createReply.mutateAsync({ body: replyBody.trim() }).then(() => {
-                setReplyBody('');
-              });
-            }}
-          >
-            Post Reply
-          </Button>
+          </Section>
         </div>
-      </div>
+      </PageLayout>
 
       <AlertDialog
         open={replyPendingRemoval !== null}
@@ -280,6 +315,6 @@ export function ForumThreadDetail({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }
