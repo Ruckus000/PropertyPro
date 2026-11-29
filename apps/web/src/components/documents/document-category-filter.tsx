@@ -35,7 +35,8 @@ export function DocumentCategoryFilter({
         <button
           type="button"
           onClick={() => onCategoryChange(null)}
-          className="min-h-11 md:min-h-0 w-fit rounded-full bg-interactive px-4 py-1.5 text-sm font-medium text-white"
+          aria-pressed={selectedCategoryId === null}
+          className="min-h-11 md:min-h-0 w-fit rounded-full bg-surface-muted px-4 py-1.5 text-sm font-semibold text-content"
         >
           All
         </button>
@@ -51,10 +52,11 @@ export function DocumentCategoryFilter({
       <button
         type="button"
         onClick={() => onCategoryChange(null)}
+        aria-pressed={selectedCategoryId === null}
         className={`min-h-11 md:min-h-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
           selectedCategoryId === null
-            ? 'bg-interactive text-white'
-            : 'bg-surface-muted text-content-secondary hover:bg-surface-muted'
+            ? 'bg-surface-muted font-semibold text-content'
+            : 'text-content-secondary hover:bg-surface-hover'
         }`}
       >
         All
@@ -64,10 +66,11 @@ export function DocumentCategoryFilter({
           key={category.id}
           type="button"
           onClick={() => onCategoryChange(category.id)}
+          aria-pressed={selectedCategoryId === category.id}
           className={`min-h-11 md:min-h-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
             selectedCategoryId === category.id
-              ? 'bg-interactive text-white'
-              : 'bg-surface-muted text-content-secondary hover:bg-surface-muted'
+              ? 'bg-surface-muted font-semibold text-content'
+              : 'text-content-secondary hover:bg-surface-hover'
           }`}
         >
           {category.name}
