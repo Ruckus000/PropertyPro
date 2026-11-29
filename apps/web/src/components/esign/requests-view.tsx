@@ -89,35 +89,35 @@ export function RequestsView({
     <Section>
       <SectionToolbar
         filters={
-          // Six pills do not fit 375px; the toolbar's filters slot is a
-          // scroller, so the last filters stay reachable on a phone.
-          <QuickFilterTabs
-            className="w-max"
-            tone="ink"
-            tabs={ESIGN_STATUS_FILTERS.map(([value, label]) => ({
-              value,
-              label,
-              count: counts[value] ?? 0,
-            }))}
-            active={status}
-            onChange={(next) => changeFilter(() => setStatus(next))}
-          />
-        }
-        search={
-          <label className="relative block w-36 sm:w-64">
-            <span className="sr-only">Filter by document or signer</span>
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-content-tertiary"
+          // Pills wrap and the search takes its own full-width row on a phone,
+          // so nothing here scrolls sideways at 375px.
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <QuickFilterTabs
+              className="min-w-0"
+              tone="ink"
+              tabs={ESIGN_STATUS_FILTERS.map(([value, label]) => ({
+                value,
+                label,
+                count: counts[value] ?? 0,
+              }))}
+              active={status}
+              onChange={(next) => changeFilter(() => setStatus(next))}
             />
-            <Input
-              type="search"
-              value={query}
-              placeholder="Filter document or signer…"
-              onChange={(e) => changeFilter(() => setQuery(e.target.value))}
-              className="pl-9"
-            />
-          </label>
+            <label className="relative block w-full sm:ml-auto sm:w-64">
+              <span className="sr-only">Filter by document or signer</span>
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-content-tertiary"
+              />
+              <Input
+                type="search"
+                value={query}
+                placeholder="Filter document or signer…"
+                onChange={(e) => changeFilter(() => setQuery(e.target.value))}
+                className="pl-9"
+              />
+            </label>
+          </div>
         }
       />
 
@@ -178,7 +178,7 @@ export function RequestsView({
                 <th scope="col" className="w-1/2 px-3 py-2 text-left font-medium text-content-tertiary">
                   {COLUMNS[0]}
                 </th>
-                <th scope="col" className="px-3 py-2 text-left font-medium text-content-tertiary">
+                <th scope="col" className="hidden px-3 py-2 text-left font-medium text-content-tertiary sm:table-cell">
                   {COLUMNS[1]}
                 </th>
                 <th scope="col" className="hidden px-3 py-2 text-left font-medium text-content-tertiary md:table-cell">

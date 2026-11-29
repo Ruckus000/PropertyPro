@@ -17,7 +17,7 @@
 
 import { Check, Clock, Copy, Send } from 'lucide-react';
 import { toast } from 'sonner';
-import { Badge } from '@propertypro/ui';
+import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { ESIGN_MAX_REMINDERS } from '@propertypro/shared';
 import { Button } from '@/components/ui/button';
 import { useSendEsignReminder } from '@/hooks/use-esign-submissions';
@@ -31,7 +31,7 @@ import {
   type EsignRequestSigner,
 } from '@/lib/esign/submission-status';
 import { ESIGN_FIELD_COLORS } from './esign-field-colors';
-import { esignStatusDisplay } from './esign-status-config';
+import { esignStatusGlyph } from './esign-status-config';
 
 export interface SignerRowProps {
   communityId: number;
@@ -53,8 +53,7 @@ export function SignerRow({ communityId, request, signer }: SignerRowProps) {
   const blocker = blockingPriorSignerFor(request, signer);
   const shareable = canShareLink(request, signer);
   const remindable = canRemind(request, signer);
-  const status = esignStatusDisplay(signer.status);
-  const StatusIcon = status.icon;
+  const status = esignStatusGlyph(signer.status, 'signer');
 
   // Colour is derived here, not passed in, so the two callers cannot disagree.
   // It keys on position, whereas the PDF overlay keys on signer ROLE — two
@@ -92,12 +91,7 @@ export function SignerRow({ communityId, request, signer }: SignerRowProps) {
             Waiting its turn
           </span>
         ) : (
-          <Badge variant={status.variant} size="sm">
-            <Badge.Icon>
-              <StatusIcon className="size-3" />
-            </Badge.Icon>
-            <Badge.Label>{status.label}</Badge.Label>
-          </Badge>
+          <StatusGlyph kind={status.kind} label={status.label} />
         )}
 
         {shareable && signer.slug ? (

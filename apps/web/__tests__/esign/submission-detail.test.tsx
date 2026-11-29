@@ -16,7 +16,9 @@ vi.mock('@/hooks/use-esign-submissions', () => ({
 }));
 vi.mock('@/hooks/use-copy-to-clipboard', () => ({ useCopyToClipboard: () => ({ copy: vi.fn() }) }));
 vi.mock('@/components/pdf/pdf-viewer', () => ({
-  PdfViewer: () => <div data-testid="pdf-viewer" />,
+  PdfViewer: (props: { fitToWidth?: boolean }) => (
+    <div data-testid="pdf-viewer" data-fit={String(Boolean(props.fitToWidth))} />
+  ),
 }));
 
 import { SubmissionDetail } from '@/components/esign/submission-detail';
@@ -51,14 +53,16 @@ beforeEach(() => {
 });
 
 describe('SubmissionDetail frame', () => {
-  // First in the file on purpose: next/dynamic caches the loaded component, so
-  // once any earlier test has rendered the viewer it appears synchronously.
   it('loads the PDF viewer on demand, showing a skeleton first', async () => {
-    renderDetail();
-    // A static import would render the viewer on the first pass.
+    // A fresh module graph, so a viewer another test already loaded (next/dynamic
+    // caches it) cannot make this pass; a static import would render it at once.
+    vi.resetModules();
+    const { SubmissionDetail: Fresh } = await import('@/components/esign/submission-detail');
+    render(<Fresh communityId={3} submissionId={7} />);
     expect(screen.queryByTestId('pdf-viewer')).toBeNull();
     expect(screen.getByRole('status', { name: 'Loading PDF preview' })).toBeDefined();
-    expect(await screen.findByTestId('pdf-viewer')).toBeDefined();
+    // Fit to the card, so a phone does not clip the page.
+    expect((await screen.findByTestId('pdf-viewer')).getAttribute('data-fit')).toBe('true');
   });
 
   it('is a detail page with the subject as its one h1 and the status word beside it', () => {

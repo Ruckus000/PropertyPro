@@ -9,7 +9,7 @@
 import { useCallback, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { Badge } from '@propertypro/ui';
+import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
@@ -25,8 +25,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { ESIGN_STATUS_DISPLAY, EVENT_ICONS } from './esign-status-config';
-import type { EsignStatusConfigEntry } from './esign-status-config';
+import { EVENT_ICONS, esignStatusGlyph } from './esign-status-config';
 import { ESIGN_MAX_REMINDERS } from '@propertypro/shared';
 import {
   useEsignSubmission,
@@ -71,8 +70,6 @@ interface SubmissionDetailProps {
   communityId: number;
   submissionId: number;
 }
-
-const DEFAULT_STATUS: EsignStatusConfigEntry = ESIGN_STATUS_DISPLAY['pending']!
 
 function formatDateTime(date: Date | string | null): string {
   if (!date) return '\u2014';
@@ -197,8 +194,7 @@ export function SubmissionDetail({
 
   const { submission, signers, events } = data;
   const effectiveStatus = submission.effectiveStatus ?? submission.status;
-  const submissionConfig = ESIGN_STATUS_DISPLAY[effectiveStatus] ?? DEFAULT_STATUS;
-  const SubIcon = submissionConfig.icon;
+  const submissionGlyph = esignStatusGlyph(effectiveStatus);
   const isPending = effectiveStatus === 'pending';
 
   const title = submission.messageSubject ?? fallbackTitle;
@@ -212,12 +208,7 @@ export function SubmissionDetail({
           title={title}
           icon={<FileSignature />}
           status={
-            <Badge variant={submissionConfig.variant} size="sm">
-              <Badge.Icon>
-                <SubIcon className="h-3 w-3" />
-              </Badge.Icon>
-              <Badge.Label>{submissionConfig.label}</Badge.Label>
-            </Badge>
+            <StatusGlyph kind={submissionGlyph.kind} label={submissionGlyph.label} />
           }
           actions={
             downloadUrl || isPending ? (
@@ -267,6 +258,7 @@ export function SubmissionDetail({
                     setCurrentPage((page) => Math.min(page, Math.max(totalPages - 1, 0)));
                   }}
                   scale={1}
+                  fitToWidth
                 />
               </div>
             ) : (
@@ -324,9 +316,7 @@ export function SubmissionDetail({
             </h3>
             <div className="space-y-3">
               {signers.map((signer: EsignSignerRecord) => {
-                const signerConfig =
-                  ESIGN_STATUS_DISPLAY[signer.status] ?? DEFAULT_STATUS;
-                const SIcon = signerConfig.icon;
+                const signerGlyph = esignStatusGlyph(signer.status, 'signer');
                 const blockedBySequence =
                   findBlockingPriorSigner(submission.signingOrder, signers, signer) !== null;
                 const showSigningLink =
@@ -353,12 +343,7 @@ export function SubmissionDetail({
                         <span className="text-sm font-medium text-content truncate">
                           {signer.name ?? 'Unnamed'}
                         </span>
-                        <Badge variant={signerConfig.variant} size="sm">
-                          <Badge.Icon>
-                            <SIcon className="h-3 w-3" />
-                          </Badge.Icon>
-                          <Badge.Label>{signerConfig.label}</Badge.Label>
-                        </Badge>
+                        <StatusGlyph kind={signerGlyph.kind} label={signerGlyph.label} />
                       </div>
                       <p className="text-xs text-content-tertiary truncate">
                         {signer.email}

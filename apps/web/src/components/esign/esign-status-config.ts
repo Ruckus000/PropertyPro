@@ -80,3 +80,44 @@ export function esignStatusDisplay(status: string): EsignStatusConfigEntry {
     : undefined;
   return own ?? (ESIGN_STATUS_DISPLAY['pending'] as EsignStatusConfigEntry);
 }
+
+export type EsignGlyphKind = 'not-started' | 'in-progress' | 'attention' | 'overdue' | 'done';
+
+const REQUEST_GLYPH: Record<string, EsignGlyphKind> = {
+  pending: 'in-progress',
+  processing: 'in-progress',
+  completed: 'done',
+  cancelled: 'not-started',
+  expired: 'overdue',
+  declined: 'overdue',
+  processing_failed: 'attention',
+};
+
+// A signer who has not acted yet has not started; one who opened it is under way.
+const SIGNER_GLYPH: Record<string, EsignGlyphKind> = {
+  pending: 'not-started',
+  opened: 'in-progress',
+  completed: 'done',
+  declined: 'overdue',
+};
+
+const own = (table: Record<string, EsignGlyphKind>, key: string) =>
+  Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
+
+/**
+ * The status as a `StatusGlyph` reading: a kind plus its word in sentence case.
+ * An unknown status keeps its raw word (and the neutral kind) rather than being
+ * reported as something it is not.
+ */
+export function esignStatusGlyph(
+  status: string,
+  scope: 'request' | 'signer' = 'request',
+): { kind: EsignGlyphKind; label: string } {
+  const kind = own(scope === 'signer' ? SIGNER_GLYPH : REQUEST_GLYPH, status);
+  if (!kind) return { kind: 'not-started', label: status };
+  const label = Object.prototype.hasOwnProperty.call(ESIGN_STATUS_CONFIG, status)
+    ? ESIGN_STATUS_CONFIG[status as keyof typeof ESIGN_STATUS_CONFIG].label
+    : status;
+  const words = label.replace(/_/g, ' ').toLowerCase();
+  return { kind, label: words.charAt(0).toUpperCase() + words.slice(1) };
+}
