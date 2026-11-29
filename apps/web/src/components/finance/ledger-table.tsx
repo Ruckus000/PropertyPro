@@ -50,13 +50,14 @@ const columns: ColumnDef<LedgerEntry, unknown>[] = [
         : row.original.unitId
           ? `Unit #${row.original.unitId}`
           : null;
-      const subLine = [unit, row.original.description].filter(Boolean).join(' · ');
+      const type = row.original.entryType.charAt(0).toUpperCase() + row.original.entryType.slice(1);
+      const subLine = [type, unit, row.original.description].filter(Boolean).join(' · ');
       return (
         <div>
           <span className="whitespace-nowrap text-sm text-content-secondary">
             {formatShortDate(row.original.createdAt)}
           </span>
-          {/* The Unit and Description columns drop out below md; their figures live here. */}
+          {/* Type, Unit and Description drop out below md; their figures live here. */}
           {subLine ? (
             <p data-testid="ledger-subline" className="text-xs text-content-secondary md:hidden">
               {subLine}
@@ -69,6 +70,7 @@ const columns: ColumnDef<LedgerEntry, unknown>[] = [
   {
     accessorKey: 'entryType',
     header: 'Type',
+    meta: { hideBelow: 'md' },
     cell: ({ row }) => {
       const type = row.original.entryType;
       return (
@@ -117,7 +119,7 @@ const columns: ColumnDef<LedgerEntry, unknown>[] = [
       return (
         <div
           className={cn(
-            'text-right text-sm font-medium',
+            'whitespace-nowrap text-right text-sm font-medium',
             isPositive ? 'text-status-danger' : 'text-status-success',
           )}
         >
@@ -198,12 +200,13 @@ export function LedgerTable({ communityId, unitId, onShowAllUnits }: LedgerTable
           ))}
         </select>
 
+        <div className="flex w-full items-center gap-2 md:w-auto">
         <input
           type="date"
           value={startDate}
           onChange={(e) => setStartDate(e.target.value)}
           aria-label="Start date"
-          className="h-11 rounded-md border border-edge-control bg-transparent px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 md:h-9"
+          className="h-11 min-w-0 flex-1 rounded-md border border-edge-control bg-transparent px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 md:h-9 md:flex-none"
         />
         <span className="text-sm text-content-secondary">to</span>
         <input
@@ -211,8 +214,9 @@ export function LedgerTable({ communityId, unitId, onShowAllUnits }: LedgerTable
           value={endDate}
           onChange={(e) => setEndDate(e.target.value)}
           aria-label="End date"
-          className="h-11 rounded-md border border-edge-control bg-transparent px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 md:h-9"
+          className="h-11 min-w-0 flex-1 rounded-md border border-edge-control bg-transparent px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 md:h-9 md:flex-none"
         />
+        </div>
 
         <div className="ml-auto">
           <CsvExportButton

@@ -25,14 +25,14 @@ import { DelinquencyTable } from '@/components/finance/delinquency-table';
 import { RecentPayments } from '@/components/finance/recent-payments';
 
 describe('mobile sub-lines', () => {
-  it('ledger: unit label and description sit under the date, hidden from md', () => {
+  it('ledger: type, unit label and description sit under the date, hidden from md', () => {
     h.ledger.mockReturnValue({
       data: [{ id: 1, createdAt: '2026-03-01T00:00:00.000Z', entryType: 'payment', description: 'March assessment', unitId: 7, unitLabel: '7A', amountCents: -12500 }],
       isLoading: false,
     });
     render(<LedgerTable communityId={1} />);
     const sub = screen.getByTestId('ledger-subline');
-    expect(sub).toHaveTextContent('7A · March assessment');
+    expect(sub).toHaveTextContent('Payment · 7A · March assessment');
     expect(sub).toHaveClass('md:hidden');
   });
 
