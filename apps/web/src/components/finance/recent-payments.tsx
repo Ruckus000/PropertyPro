@@ -73,6 +73,11 @@ export function RecentPayments({ communityId }: { communityId: number }) {
               </td>
               <td className="whitespace-nowrap px-4 py-2 text-right text-base text-content">
                 {formatCents(item.amountCents)}
+                {item.lateFeeCents > 0 && (
+                  <span className="block text-xs text-content-tertiary md:hidden">
+                    Late fee {formatCents(item.lateFeeCents)}
+                  </span>
+                )}
               </td>
               <td className="hidden whitespace-nowrap px-4 py-2 text-right text-base text-content-tertiary md:table-cell">
                 {item.lateFeeCents > 0 ? formatCents(item.lateFeeCents) : '-'}

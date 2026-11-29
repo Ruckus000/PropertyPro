@@ -52,8 +52,13 @@ export function DelinquencyTable({ communityId }: DelinquencyTableProps) {
               {row.original.unitLabel ?? `Unit #${row.original.unitId}`}
             </span>
             {/* The two figures that drop out below md live under the unit. */}
-            <p className="text-xs text-content-secondary md:hidden">
-              {row.original.daysOverdue} days overdue
+            {row.original.ownerName ? (
+              <p data-testid="delinquency-owner" className="text-xs text-content-secondary lg:hidden">
+                {row.original.ownerName}
+              </p>
+            ) : null}
+            <p data-testid="delinquency-subline" className="text-xs text-content-secondary md:hidden">
+              {row.original.daysOverdue} {row.original.daysOverdue === 1 ? 'day' : 'days'} overdue
               {row.original.lienEligible ? ' · Lien eligible' : ''}
             </p>
           </div>

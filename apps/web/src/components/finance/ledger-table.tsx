@@ -44,11 +44,27 @@ const columns: ColumnDef<LedgerEntry, unknown>[] = [
   {
     accessorKey: 'createdAt',
     header: 'Date',
-    cell: ({ row }) => (
-      <span className="whitespace-nowrap text-sm text-content-secondary">
-        {formatShortDate(row.original.createdAt)}
-      </span>
-    ),
+    cell: ({ row }) => {
+      const unit = row.original.unitLabel
+        ? row.original.unitLabel
+        : row.original.unitId
+          ? `Unit #${row.original.unitId}`
+          : null;
+      const subLine = [unit, row.original.description].filter(Boolean).join(' · ');
+      return (
+        <div>
+          <span className="whitespace-nowrap text-sm text-content-secondary">
+            {formatShortDate(row.original.createdAt)}
+          </span>
+          {/* The Unit and Description columns drop out below md; their figures live here. */}
+          {subLine ? (
+            <p data-testid="ledger-subline" className="text-xs text-content-secondary md:hidden">
+              {subLine}
+            </p>
+          ) : null}
+        </div>
+      );
+    },
   },
   {
     accessorKey: 'entryType',

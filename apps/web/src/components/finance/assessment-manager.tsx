@@ -55,7 +55,7 @@ const FREQUENCY_LABELS: Record<string, string> = {
 };
 
 const STATUS_GLYPH: Record<string, StatusGlyphKind> = {
-  pending: 'in-progress',
+  pending: 'not-started',
   overdue: 'overdue',
   paid: 'done',
   waived: 'not-started',
@@ -108,13 +108,13 @@ export function AssessmentManager({ communityId, communityType, userId, userRole
           onCreate={() => setShowCreate(true)}
         />
       ) : (
-        <Section>
+        <Section bare>
           <SectionHeader
             title="Assessments"
             description="Create and manage community assessments and dues."
             action={<Button onClick={() => setShowCreate(true)}>Create Assessment</Button>}
           />
-          <div className="grid gap-3 p-4">
+          <div className="grid gap-3 pt-4">
             {assessments?.map((assessment) => (
               <AssessmentCard
                 key={assessment.id}
