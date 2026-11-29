@@ -1,15 +1,19 @@
 'use client';
 
 /**
- * SubmissionDetail — Two-column layout showing PDF preview and
- * signer status / event timeline for a single e-sign submission.
+ * SubmissionDetail — one e-sign request on the page kit: the PDF preview on
+ * the left, signers and the activity timeline on the right (split at `xl`).
+ * The status word sits beside the title; Download and Cancel are header actions.
  */
 
 import { useCallback, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { Badge } from '@propertypro/ui';
+import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { Section } from '@propertypro/ui/components/shared/section';
 import { PageHeader } from '@/components/shared/page-header';
 import {
   AlertDialog,
@@ -21,15 +25,24 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { ESIGN_STATUS_DISPLAY, EVENT_ICONS } from './esign-status-config';
-import type { EsignStatusConfigEntry } from './esign-status-config';
+import { EVENT_ICONS, esignStatusGlyph } from './esign-status-config';
 import { ESIGN_MAX_REMINDERS } from '@propertypro/shared';
 import {
   useEsignSubmission,
   useCancelEsignSubmission,
   useSendEsignReminder,
 } from '@/hooks/use-esign-submissions';
-import { PdfViewer } from '@/components/pdf/pdf-viewer';
+
+// pdfjs is the heaviest module on this route and the preview is only one half
+// of the page, so it loads on demand and never in the initial bundle.
+const PdfViewer = dynamic(() => import('@/components/pdf/pdf-viewer').then((m) => m.PdfViewer), {
+  ssr: false,
+  loading: () => (
+    <div className="space-y-3" role="status" aria-label="Loading PDF preview">
+      <Skeleton className="h-[500px] w-full" />
+    </div>
+  ),
+});
 import type {
   EsignSignerRecord,
   EsignEventRecord,
@@ -57,8 +70,6 @@ interface SubmissionDetailProps {
   communityId: number;
   submissionId: number;
 }
-
-const DEFAULT_STATUS: EsignStatusConfigEntry = ESIGN_STATUS_DISPLAY['pending']!
 
 function formatDateTime(date: Date | string | null): string {
   if (!date) return '\u2014';
@@ -123,62 +134,108 @@ export function SubmissionDetail({
     [remindMutation, submissionId],
   );
 
+  // The header is the same in every state, so the page never loses its <h1>
+  // (and the breadcrumb its leaf) while the request loads or fails.
+  const fallbackTitle = `Submission #${submissionId}`;
+
   if (isLoading) {
     return (
-      <div className="space-y-6">
-        <div className="rounded-lg border border-edge p-6 space-y-4">
-          <Skeleton className="h-6 w-[250px]" />
-          <Skeleton className="h-4 w-[180px]" />
-          <div className="flex gap-3">
-            <Skeleton className="h-6 w-[80px] rounded-full" />
-            <Skeleton className="h-6 w-[100px] rounded-full" />
+      <PageLayout
+        template="detail"
+        header={<PageHeader title={fallbackTitle} icon={<FileSignature />} />}
+      >
+        <div className="space-y-6" role="status" aria-label="Loading signing request">
+          <div className="rounded-md border border-edge p-6 space-y-4">
+            <Skeleton className="h-6 w-[250px]" />
+            <Skeleton className="h-4 w-[180px]" />
+            <div className="flex gap-3">
+              <Skeleton className="h-6 w-[80px] rounded-full" />
+              <Skeleton className="h-6 w-[100px] rounded-full" />
+            </div>
+          </div>
+          <div className="rounded-md border border-edge p-6 space-y-3">
+            <Skeleton className="h-5 w-[120px]" />
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <Skeleton className="h-8 w-8 rounded-full" />
+                <Skeleton className="h-4 w-[180px]" />
+                <Skeleton className="h-6 w-[70px] rounded-full ml-auto" />
+              </div>
+            ))}
           </div>
         </div>
-        <div className="rounded-lg border border-edge p-6 space-y-3">
-          <Skeleton className="h-5 w-[120px]" />
-          {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-3">
-              <Skeleton className="h-8 w-8 rounded-full" />
-              <Skeleton className="h-4 w-[180px]" />
-              <Skeleton className="h-6 w-[70px] rounded-full ml-auto" />
-            </div>
-          ))}
-        </div>
-      </div>
+      </PageLayout>
     );
   }
 
   if (error || !data) {
     return (
-      <Card className="p-8 text-center">
-        <AlertTriangle className="h-8 w-8 mx-auto text-status-warning mb-2" />
-        <p className="text-sm text-content-secondary">
-          {error
-            ? (error as Error).message
-            : 'Submission not found.'}
-        </p>
-        <Link
-          href={`/esign?communityId=${communityId}`}
-          className="text-sm text-content-link hover:underline mt-4 inline-block"
-        >
-          Back to E-Sign
-        </Link>
-      </Card>
+      <PageLayout
+        template="detail"
+        header={<PageHeader title={fallbackTitle} icon={<FileSignature />} />}
+      >
+        <Section className="p-8 text-center">
+          <AlertTriangle aria-hidden="true" className="h-8 w-8 mx-auto text-status-warning mb-2" />
+          <p className="text-sm text-content-secondary">
+            {error
+              ? (error as Error).message
+              : 'Submission not found.'}
+          </p>
+          <Link
+            href={`/esign?communityId=${communityId}`}
+            className="text-sm text-content-link hover:underline mt-4 inline-flex min-h-11 items-center md:min-h-0"
+          >
+            Back to E-Sign
+          </Link>
+        </Section>
+      </PageLayout>
     );
   }
 
   const { submission, signers, events } = data;
   const effectiveStatus = submission.effectiveStatus ?? submission.status;
-  const submissionConfig = ESIGN_STATUS_DISPLAY[effectiveStatus] ?? DEFAULT_STATUS;
-  const SubIcon = submissionConfig.icon;
+  const submissionGlyph = esignStatusGlyph(effectiveStatus);
   const isPending = effectiveStatus === 'pending';
 
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title={submission.messageSubject ?? `Submission #${submission.id}`}
-      />
+  const title = submission.messageSubject ?? fallbackTitle;
+  const downloadUrl = data.downloadUrl;
 
+  return (
+    <PageLayout
+      template="detail"
+      header={
+        <PageHeader
+          title={title}
+          icon={<FileSignature />}
+          status={
+            <StatusGlyph kind={submissionGlyph.kind} label={submissionGlyph.label} />
+          }
+          actions={
+            downloadUrl || isPending ? (
+              <>
+                {downloadUrl ? (
+                  <Button variant="outline" onClick={() => openDownload(downloadUrl)}>
+                    <Download className="h-4 w-4 mr-2" aria-hidden="true" />
+                    Download Signed Document
+                  </Button>
+                ) : null}
+                {isPending ? (
+                  <Button
+                    variant="outline"
+                    className="border-status-danger-border text-status-danger hover:text-status-danger hover:bg-status-danger-bg"
+                    onClick={() => setCancelDialogOpen(true)}
+                    disabled={cancelMutation.isPending}
+                  >
+                    <Ban className="h-4 w-4 mr-1" aria-hidden="true" />
+                    Cancel Request
+                  </Button>
+                ) : null}
+              </>
+            ) : undefined
+          }
+        />
+      }
+    >
       {/* Two-column layout — split at `xl`, not `lg`.
           At exactly 1024 the authenticated content column is 684px (viewport less
           the 260px pushing sidebar and the page gutter), so a 5-track grid with
@@ -201,6 +258,7 @@ export function SubmissionDetail({
                     setCurrentPage((page) => Math.min(page, Math.max(totalPages - 1, 0)));
                   }}
                   scale={1}
+                  fitToWidth
                 />
               </div>
             ) : (
@@ -220,17 +278,7 @@ export function SubmissionDetail({
         <div className="xl:col-span-2 space-y-4">
           {/* Status header */}
           <Card className="p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-lg font-semibold text-content">
-                {submission.messageSubject ?? `Submission #${submission.id}`}
-              </h2>
-              <Badge variant={submissionConfig.variant} size="sm">
-                <Badge.Icon>
-                  <SubIcon className="h-3 w-3" />
-                </Badge.Icon>
-                <Badge.Label>{submissionConfig.label}</Badge.Label>
-              </Badge>
-            </div>
+            <h2 className="text-sm font-medium text-content mb-3">Details</h2>
             <dl className="grid grid-cols-2 gap-2 text-sm">
               <div>
                 <dt className="text-content-tertiary">Created</dt>
@@ -268,9 +316,7 @@ export function SubmissionDetail({
             </h3>
             <div className="space-y-3">
               {signers.map((signer: EsignSignerRecord) => {
-                const signerConfig =
-                  ESIGN_STATUS_DISPLAY[signer.status] ?? DEFAULT_STATUS;
-                const SIcon = signerConfig.icon;
+                const signerGlyph = esignStatusGlyph(signer.status, 'signer');
                 const blockedBySequence =
                   findBlockingPriorSigner(submission.signingOrder, signers, signer) !== null;
                 const showSigningLink =
@@ -297,12 +343,7 @@ export function SubmissionDetail({
                         <span className="text-sm font-medium text-content truncate">
                           {signer.name ?? 'Unnamed'}
                         </span>
-                        <Badge variant={signerConfig.variant} size="sm">
-                          <Badge.Icon>
-                            <SIcon className="h-3 w-3" />
-                          </Badge.Icon>
-                          <Badge.Label>{signerConfig.label}</Badge.Label>
-                        </Badge>
+                        <StatusGlyph kind={signerGlyph.kind} label={signerGlyph.label} />
                       </div>
                       <p className="text-xs text-content-tertiary truncate">
                         {signer.email}
@@ -384,21 +425,6 @@ export function SubmissionDetail({
             </div>
           </Card>
 
-          {/* Action buttons */}
-          {isPending && (
-            <div className="flex gap-2">
-              <Button
-                variant="ghost"
-                className="text-status-danger hover:text-status-danger hover:bg-status-danger-bg"
-                onClick={() => setCancelDialogOpen(true)}
-                disabled={cancelMutation.isPending}
-              >
-                <Ban className="h-4 w-4 mr-1" />
-                Cancel Request
-              </Button>
-            </div>
-          )}
-
           <AlertDialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
             <AlertDialogContent>
               <AlertDialogHeader>
@@ -419,17 +445,6 @@ export function SubmissionDetail({
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-
-          {data.downloadUrl && (
-            <Button
-              variant="outline"
-              className="w-full"
-              onClick={() => openDownload(data.downloadUrl!)}
-            >
-              <Download className="h-4 w-4 mr-2" />
-              Download Signed Document
-            </Button>
-          )}
 
           {/* Event timeline */}
           <Card className="p-4">
@@ -469,7 +484,7 @@ export function SubmissionDetail({
           </Card>
         </div>
       </div>
-    </div>
+    </PageLayout>
   );
 }
 

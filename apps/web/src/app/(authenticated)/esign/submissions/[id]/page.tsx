@@ -1,4 +1,5 @@
 // breadcrumbs:exempt — delegated to apps/web/src/components/esign/submission-detail.tsx
+// page-template: delegated to apps/web/src/components/esign/submission-detail.tsx
 /**
  * E-Sign submission detail page.
  *

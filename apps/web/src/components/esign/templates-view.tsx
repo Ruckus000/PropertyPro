@@ -18,11 +18,11 @@
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { Badge } from '@propertypro/ui';
+import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import type { EsignFieldsSchema } from '@propertypro/shared';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Section, SectionError } from '@propertypro/ui/components/shared/section';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AlertBanner } from '@/components/shared/alert-banner';
 import { EmptyState } from '@/components/shared/empty-state';
 import { DocumentsScene } from '@propertypro/ui';
 import { formatShortDate } from '@/lib/utils/format-date';
@@ -38,11 +38,6 @@ const TYPE_LABELS: Record<string, string> = {
   custom: 'Custom',
 };
 
-const STATUS_VARIANT: Record<string, 'success' | 'neutral'> = {
-  active: 'success',
-  archived: 'neutral',
-};
-
 function fieldCount(schema: EsignFieldsSchema | null): number {
   return schema?.fields?.length ?? 0;
 }
@@ -56,35 +51,30 @@ export function TemplatesView({ communityId }: TemplatesViewProps) {
 
   if (error) {
     return (
-      <AlertBanner
-        status="danger"
-        variant="subtle"
-        title="Couldn't load your templates"
-        description="Something went wrong while loading them."
-        action={
-          <Button size="sm" onClick={() => refetch()}>
-            Try again
-          </Button>
-        }
-      />
+      <Section>
+        <SectionError
+          message="Couldn't load your templates. Something went wrong while loading them."
+          onRetry={() => void refetch()}
+        />
+      </Section>
     );
   }
 
   if (isLoading) {
     return (
-      <Card className="p-4">
-        <div className="space-y-3">
+      <Section>
+        <div className="space-y-3 p-4" role="status" aria-label="Loading templates">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-12 w-full" />
           ))}
         </div>
-      </Card>
+      </Section>
     );
   }
 
   if (!templates || templates.length === 0) {
     return (
-      <Card className="p-6">
+      <Section className="p-6">
         <EmptyState
           size="section"
           illustration={<DocumentsScene size="section" />}
@@ -98,12 +88,12 @@ export function TemplatesView({ communityId }: TemplatesViewProps) {
             </Button>
           }
         />
-      </Card>
+      </Section>
     );
   }
 
   return (
-    <Card className="overflow-hidden">
+    <Section>
       {/* Owned wrapper: shadcn's `Table` nests an `overflow-auto` div with no
           `tabIndex`, which a keyboard-only user cannot scroll. */}
       <div
@@ -118,16 +108,16 @@ export function TemplatesView({ communityId }: TemplatesViewProps) {
               <th scope="col" className="px-5 py-2 text-left font-medium text-content-tertiary">
                 Name
               </th>
-              <th scope="col" className="px-5 py-2 text-left font-medium text-content-tertiary">
+              <th scope="col" className="hidden px-5 py-2 text-left font-medium text-content-tertiary sm:table-cell">
                 Type
               </th>
-              <th scope="col" className="px-5 py-2 text-center font-medium text-content-tertiary">
+              <th scope="col" className="hidden px-5 py-2 text-center font-medium text-content-tertiary sm:table-cell">
                 Fields
               </th>
               <th scope="col" className="px-5 py-2 text-left font-medium text-content-tertiary">
                 Status
               </th>
-              <th scope="col" className="px-5 py-2 text-left font-medium text-content-tertiary">
+              <th scope="col" className="hidden px-5 py-2 text-left font-medium text-content-tertiary sm:table-cell">
                 Created
               </th>
             </tr>
@@ -135,10 +125,10 @@ export function TemplatesView({ communityId }: TemplatesViewProps) {
           <tbody className="divide-y divide-edge-subtle">
             {templates.map((template) => (
               <tr key={template.id} className="transition-colors hover:bg-surface-subtle">
-                <td className="px-5 py-4">
+                <td className="w-full max-w-0 px-5 py-4 sm:w-auto sm:max-w-none">
                   <Link
                     href={`/esign/templates/${template.id}?communityId=${communityId}`}
-                    className="text-sm font-medium text-content-link hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                    className="text-sm font-medium text-content hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
                   >
                     {template.name}
                   </Link>
@@ -147,25 +137,35 @@ export function TemplatesView({ communityId }: TemplatesViewProps) {
                       {template.description}
                     </p>
                   ) : null}
+                  {/* Below sm the Type, Fields and Created columns fold in here. */}
+                  <p className="mt-0.5 text-xs text-content-tertiary sm:hidden">
+                    {TYPE_LABELS[template.templateType ?? ''] ?? template.templateType ?? 'Unknown'}
+                    {' · '}
+                    {fieldCount(template.fieldsSchema as EsignFieldsSchema | null)} fields
+                    {' · '}
+                    {formatShortDate(template.createdAt as string | Date)}
+                  </p>
                 </td>
-                <td className="px-5 py-4">
+                <td className="hidden px-5 py-4 sm:table-cell">
                   <Badge variant="brand" size="sm">
                     {TYPE_LABELS[template.templateType ?? ''] ??
                       template.templateType ??
                       'Unknown'}
                   </Badge>
                 </td>
-                <td className="px-5 py-4 text-center">
+                <td className="hidden px-5 py-4 text-center sm:table-cell">
                   <span className="text-sm tabular-nums text-content-secondary">
                     {fieldCount(template.fieldsSchema as EsignFieldsSchema | null)}
                   </span>
                 </td>
                 <td className="px-5 py-4">
-                  <Badge variant={STATUS_VARIANT[template.status] ?? 'neutral'} size="sm">
-                    {template.status}
-                  </Badge>
+                  <StatusGlyph
+                    kind={template.status === 'active' ? 'done' : 'not-started'}
+                    label={template.status.charAt(0).toUpperCase() + template.status.slice(1)}
+                    className="whitespace-nowrap"
+                  />
                 </td>
-                <td className="px-5 py-4 text-sm text-content-secondary">
+                <td className="hidden px-5 py-4 text-sm text-content-secondary sm:table-cell">
                   {formatShortDate(template.createdAt as string | Date)}
                 </td>
               </tr>
@@ -173,6 +173,6 @@ export function TemplatesView({ communityId }: TemplatesViewProps) {
           </tbody>
         </table>
       </div>
-    </Card>
+    </Section>
   );
 }

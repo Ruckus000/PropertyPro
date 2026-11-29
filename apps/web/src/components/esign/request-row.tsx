@@ -18,7 +18,7 @@
 import { Fragment, useCallback, type KeyboardEvent, type RefObject } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, ChevronRight, Clock } from 'lucide-react';
-import { Badge } from '@propertypro/ui';
+import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { formatShortDate } from '@/lib/utils/format-date';
@@ -30,7 +30,7 @@ import {
   type EsignRequest,
   type ExpiryTone,
 } from '@/lib/esign/submission-status';
-import { esignStatusDisplay } from './esign-status-config';
+import { esignStatusGlyph } from './esign-status-config';
 import { SignerRow } from './signer-row';
 
 /**
@@ -50,6 +50,29 @@ const EXPIRY_ICON: Record<ExpiryTone, typeof Clock | null> = {
   warning: Clock,
   danger: AlertTriangle,
 };
+
+/**
+ * What the Expires cell says. A countdown means something only while the
+ * request can still be signed; for a finished one it would read as a deadline
+ * that no longer applies ("19 days left" on a completed request).
+ */
+export function describeRequestExpiry(
+  request: EsignRequest,
+  now: Date,
+): { label: string; tone: ExpiryTone } | null {
+  switch (request.effectiveStatus) {
+    case 'pending':
+    case 'processing':
+    case 'expired':
+      return describeExpiry(request.expiresAt, now);
+    case 'completed':
+      return request.completedAt
+        ? { label: `Signed ${formatShortDate(request.completedAt)}`, tone: 'neutral' }
+        : null;
+    default:
+      return null;
+  }
+}
 
 export interface RequestRowProps {
   communityId: number;
@@ -76,9 +99,8 @@ export function RequestRow({
 }: RequestRowProps) {
   const title = requestTitle(request);
   const progress = signatureProgress(request);
-  const expiry = describeExpiry(request.expiresAt, now);
-  const status = esignStatusDisplay(request.effectiveStatus);
-  const StatusIcon = status.icon;
+  const status = esignStatusGlyph(request.effectiveStatus);
+  const expiry = describeRequestExpiry(request, now);
   const ExpiryIcon = expiry ? EXPIRY_ICON[expiry.tone] : null;
   const panelId = `esign-request-${request.id}-signers`;
 
@@ -132,7 +154,7 @@ export function RequestRow({
             <div className="min-w-0 flex-1">
               <Link
                 href={`/esign/submissions/${request.id}?communityId=${communityId}`}
-                className="block truncate font-medium text-content hover:text-content-link hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                className="block truncate font-medium text-content hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
               >
                 {title}
               </Link>
@@ -149,7 +171,7 @@ export function RequestRow({
           </div>
         </td>
 
-        <td className="px-3 py-3">
+        <td className="hidden px-3 py-3 sm:table-cell">
           {/* The bar is decoration; the text beside it is the accessible value. */}
           <div
             aria-hidden="true"
@@ -175,17 +197,16 @@ export function RequestRow({
               {expiry.label}
             </span>
           ) : (
-            <span className="text-sm text-content-tertiary">Does not expire</span>
+            <span className="text-sm text-content-tertiary">
+              {request.effectiveStatus === 'pending' || request.effectiveStatus === 'processing'
+                ? 'Does not expire'
+                : '\u2014'}
+            </span>
           )}
         </td>
 
         <td className="px-3 py-3">
-          <Badge variant={status.variant} size="sm">
-            <Badge.Icon>
-              <StatusIcon className="size-3" />
-            </Badge.Icon>
-            <Badge.Label>{status.label}</Badge.Label>
-          </Badge>
+          <StatusGlyph kind={status.kind} label={status.label} className="whitespace-nowrap" />
         </td>
       </tr>
 

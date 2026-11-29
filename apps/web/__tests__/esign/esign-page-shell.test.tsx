@@ -262,3 +262,47 @@ describe('states', () => {
     expect(screen.getByText(/Send your first document for signature/i)).toBeDefined();
   });
 });
+
+describe('the page frame', () => {
+  it('is a list page with one h1, and the view tabs sit in the tabs slot below the header', () => {
+    const { container } = renderShell();
+
+    expect(container.querySelector('[data-page-template="list"]')).not.toBeNull();
+    const headings = screen.getAllByRole('heading', { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]!.textContent).toBe('E-Sign');
+
+    const header = container.querySelector('[data-page-header]')!;
+    const tablist = screen.getByRole('tablist', { name: 'View' });
+    // Not in the header's toolbar, and after it in the page.
+    expect(header.contains(tablist)).toBe(false);
+    expect(
+      header.compareDocumentPosition(tablist) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('has exactly one Send Document action while the list has rows', () => {
+    renderShell();
+    expect(screen.getAllByRole('link', { name: /Send Document/i })).toHaveLength(1);
+  });
+
+  it('puts the status pills and the search in one section with the requests table', () => {
+    renderShell();
+    const search = screen.getByRole('searchbox', { name: 'Filter by document or signer' });
+    const table = screen.getByRole('region', { name: 'Signature requests' });
+    const section = search.closest('section');
+    expect(section).not.toBeNull();
+    expect(section!.contains(table)).toBe(true);
+    expect(section!.contains(screen.getByRole('button', { name: /^All/ }))).toBe(true);
+    // Form fields on moved pages use the control border.
+    expect(search.className).toContain('border-edge-control');
+  });
+
+  it('keeps the page header while the list loads', () => {
+    listState = { isLoading: true, isError: false };
+    requests = [];
+    renderShell();
+    expect(screen.getByRole('heading', { level: 1, name: 'E-Sign' })).toBeDefined();
+    expect(screen.getByRole('status', { name: 'Loading signature requests' })).toBeDefined();
+  });
+});
