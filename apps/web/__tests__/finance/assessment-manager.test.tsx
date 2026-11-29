@@ -8,7 +8,7 @@
  * frequency display, and active/inactive status.
  */
 import { describe, expect, it, vi, beforeEach, type Mock } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PropsWithChildren } from 'react';
 
@@ -276,6 +276,35 @@ describe('AssessmentManager', () => {
       expect(bodyText).toContain('Quarterly');
       expect(bodyText).toContain('Annual');
     }, { timeout: 10000 });
+  });
+
+  it('shows each line item status as a word, a billed charge with nothing paid as Pending', async () => {
+    mockAssessmentsSuccess([makeAssessment({ id: 1, title: 'Monthly Maintenance' })]);
+    const item = { assessmentId: 1, amountCents: 35000, dueDate: '2026-09-01', lateFeeCents: 0, paidAt: null };
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({
+        data: [
+          { ...item, id: 10, unitId: 2, unitLabel: 'Unit 1B', status: 'pending' },
+          { ...item, id: 11, unitId: 3, unitLabel: 'Unit 2A', status: 'overdue' },
+          { ...item, id: 12, unitId: 4, unitLabel: 'Unit 3C', status: 'paid' },
+        ],
+      }),
+    });
+
+    const AssessmentManager = await importAssessmentManager();
+    const { Wrapper } = createWrapper();
+    render(
+      <Wrapper>
+        <AssessmentManager communityId={42} communityType="condo_718" userId="user-1" userRole="board_president" timeZone="America/New_York" />
+      </Wrapper>,
+    );
+    fireEvent.click(await screen.findByText('Monthly Maintenance', {}, { timeout: 10000 }));
+
+    const rowOf = async (unit: string) => (await screen.findByText(unit, {}, { timeout: 10000 })).closest('tr') as HTMLElement;
+    expect(within(await rowOf('Unit 1B')).getByText('Pending')).toBeInTheDocument();
+    expect(within(await rowOf('Unit 2A')).getByText('Overdue')).toBeInTheDocument();
+    expect(within(await rowOf('Unit 3C')).getByText('Paid')).toBeInTheDocument();
   });
 
   it('names each line item\'s unit by its number, not its database id', async () => {
