@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/components/storm-damage/storm-damage-section.tsx
 /**
  * Storm-damage intake page (Wave 1 differentiation).
  *
@@ -18,7 +19,6 @@ import { redirect } from 'next/navigation';
 import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/lib/request/page-auth-context';
 import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
 import { getEffectiveFeaturesForPage } from '@/lib/middleware/plan-guard';
-import { PageHeader } from '@/components/shared/page-header';
 import { StormDamageSection } from '@/components/storm-damage/storm-damage-section';
 
 interface PageProps {
@@ -47,16 +47,5 @@ export default async function StormDamagePage({ params }: PageProps) {
     redirect('/dashboard?reason=feature-not-available');
   }
 
-  return (
-    <>
-      <PageHeader
-        title="Storm Damage"
-        description="Record post-storm damage to your building and common areas so your association has it on file. These are records for the association's reference — submitting one does not start an insurance claim."
-      />
-
-      <div className="mt-8">
-        <StormDamageSection communityId={communityId} canManage={membership.isAdmin} />
-      </div>
-    </>
-  );
+  return <StormDamageSection communityId={communityId} canManage={membership.isAdmin} />;
 }

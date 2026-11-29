@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/components/reserves/reserve-transparency-section.tsx
 /**
  * Reserve-transparency register page (Wave 1 differentiation).
  *
@@ -20,7 +21,6 @@ import { isAdminRole } from '@propertypro/shared';
 import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/lib/request/page-auth-context';
 import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
 import { getEffectiveFeaturesForPage } from '@/lib/middleware/plan-guard';
-import { PageHeader } from '@/components/shared/page-header';
 import { ReserveTransparencySection } from '@/components/reserves/reserve-transparency-section';
 
 interface PageProps {
@@ -49,16 +49,5 @@ export default async function ReservesPage({ params }: PageProps) {
     redirect('/dashboard?reason=feature-not-available');
   }
 
-  return (
-    <>
-      <PageHeader
-        title="Reserve Register"
-        description="Your association's major components with a remaining-useful-life countdown. This shows the data the association entered — it is not a reserve study or an assessment of whether reserves are adequate."
-      />
-
-      <div className="mt-8">
-        <ReserveTransparencySection communityId={communityId} canManage={isAdminRole(membership.role)} />
-      </div>
-    </>
-  );
+  return <ReserveTransparencySection communityId={communityId} canManage={isAdminRole(membership.role)} />;
 }

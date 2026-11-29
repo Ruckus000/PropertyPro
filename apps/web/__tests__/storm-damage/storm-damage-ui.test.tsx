@@ -14,7 +14,7 @@
  * (§626.854); no claim/coverage logic is asserted here.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import React from 'react';
@@ -223,5 +223,77 @@ describe('StormDamageSection — the §626.854 notice stays verbatim and visible
     render(<StormDamageSection communityId={42} canManage />, { wrapper: makeWrapper() });
     expect(notice()).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'One place for every damage report' })).not.toBeInTheDocument();
+  });
+});
+
+describe('StormDamageSection — page frame and focus return', () => {
+  const header = () => document.querySelector('[data-page-header]') as HTMLElement;
+
+  it('paints the title as the one h1 (no duplicate section h2)', () => {
+    useStormDamageReportsMock.mockReturnValue({ data: [REPORT], isLoading: false, isError: false, refetch: vi.fn() });
+    render(<StormDamageSection communityId={42} canManage />, { wrapper: makeWrapper() });
+    expect(screen.getAllByRole('heading', { level: 1, name: 'Storm Damage' })).toHaveLength(1);
+    expect(screen.queryByRole('heading', { level: 2, name: 'Storm Damage' })).toBeNull();
+  });
+
+  it('with reports the header holds the one Report Damage; while empty the header holds none', () => {
+    useStormDamageReportsMock.mockReturnValue({ data: [REPORT], isLoading: false, isError: false, refetch: vi.fn() });
+    const { unmount } = render(<StormDamageSection communityId={42} canManage={false} />, { wrapper: makeWrapper() });
+    expect(header().textContent).toContain('Report Damage');
+    unmount();
+
+    useStormDamageReportsMock.mockReturnValue({ data: [], isLoading: false, isError: false, refetch: vi.fn() });
+    render(<StormDamageSection communityId={42} canManage={false} />, { wrapper: makeWrapper() });
+    expect(header().textContent).not.toContain('Report Damage');
+  });
+
+  it('closing the dialog returns focus to the header Report Damage that opened it', async () => {
+    useStormDamageReportsMock.mockReturnValue({ data: [REPORT], isLoading: false, isError: false, refetch: vi.fn() });
+    render(<StormDamageSection communityId={42} canManage={false} />, { wrapper: makeWrapper() });
+    const opener = screen.getByRole('button', { name: 'Report Damage' });
+    opener.focus();
+    fireEvent.click(opener);
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    fireEvent.click(cancel);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
+
+  it('focus returns to the opener even when the click never focused it (Safari, macOS Firefox)', async () => {
+    useStormDamageReportsMock.mockReturnValue({ data: [REPORT], isLoading: false, isError: false, refetch: vi.fn() });
+    render(<StormDamageSection communityId={42} canManage={false} />, { wrapper: makeWrapper() });
+    const opener = screen.getByRole('button', { name: 'Report Damage' });
+    // No opener.focus(): activeElement is <body> when the click lands.
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.click(opener);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
+
+  it('empty hero: focus returns to the hero button after Cancel, even when the click never focused it', async () => {
+    useStormDamageReportsMock.mockReturnValue({ data: [], isLoading: false, isError: false, refetch: vi.fn() });
+    render(<StormDamageSection communityId={42} canManage={false} />, { wrapper: makeWrapper() });
+    const hero = screen.getByRole('button', { name: 'Report damage' });
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.click(hero);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(hero).toHaveFocus());
+  });
+
+  it('after the first report replaces the empty hero, focus lands on the header Report Damage', async () => {
+    useStormDamageReportsMock.mockReturnValue({ data: [], isLoading: false, isError: false, refetch: vi.fn() });
+    const view = render(<StormDamageSection communityId={42} canManage={false} />, { wrapper: makeWrapper() });
+    const hero = screen.getByRole('button', { name: 'Report damage' });
+    hero.focus();
+    fireEvent.click(hero);
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    // The report lands: the list replaces the hero, so the opener is gone.
+    useStormDamageReportsMock.mockReturnValue({ data: [REPORT], isLoading: false, isError: false, refetch: vi.fn() });
+    view.rerender(<StormDamageSection communityId={42} canManage={false} />);
+    fireEvent.click(cancel);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(within(header()).getByRole('button', { name: 'Report Damage' })).toHaveFocus());
   });
 });

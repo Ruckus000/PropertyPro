@@ -1,11 +1,14 @@
 'use client';
 
 import * as React from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Landmark, Pencil, Plus, Trash2 } from 'lucide-react';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { Section } from '@propertypro/ui/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AlertBanner } from '@/components/shared/alert-banner';
+import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PropScene } from '@propertypro/ui';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -85,14 +88,14 @@ export function ReserveAssetCard({
   return (
     <Card>
       <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-1">
           <CardTitle className="text-base">{asset.name}</CardTitle>
           <p className="text-sm text-content-tertiary">
             {RESERVE_ASSET_CATEGORY_LABELS[asset.category]} · Installed {asset.yearInstalled} ·{' '}
             {asset.usefulLifeYears}-year expected life
           </p>
         </div>
-        <StatusBadge status={badge.status} label={badge.label} subtle />
+        <StatusBadge status={badge.status} label={badge.label} subtle className="shrink-0 whitespace-nowrap" />
       </CardHeader>
 
       <CardContent className="space-y-4">
@@ -159,12 +162,14 @@ export function ReserveAssetCard({
   );
 }
 
+
 /**
- * Reserve-transparency register section.
+ * Reserve-transparency register page body.
  *
- * Owner-first by construction: the transparent register is the primary content
- * for every member, and management controls are additive for admins. Displays
- * FACTUAL DATA ONLY — never an adequacy assessment.
+ * Owns the PageLayout (the route's `page.tsx` does the auth and feature gates,
+ * then renders this). Owner-first by construction: the transparent register is
+ * the primary content for every member, and management controls are additive
+ * for admins. Displays FACTUAL DATA ONLY — never an adequacy assessment.
  */
 export function ReserveTransparencySection({ communityId, canManage }: ReserveTransparencySectionProps) {
   const { data: assets, isLoading, isError, refetch } = useReserveAssets({ communityId });
@@ -181,79 +186,88 @@ export function ReserveTransparencySection({ communityId, canManage }: ReserveTr
     setDialogOpen(true);
   };
 
+  const isEmpty = !isLoading && !isError && assets !== undefined && assets.length === 0;
+
   return (
-    <section className="space-y-4" aria-labelledby="reserve-transparency-heading">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h2 id="reserve-transparency-heading" className="text-xl font-semibold text-content">
-            Reserve Register
-          </h2>
-          <p className="max-w-2xl text-sm text-content-tertiary">
-            {RESERVE_TRANSPARENCY_DISCLAIMER}
-          </p>
-        </div>
-        {canManage && (
-          <Button onClick={openCreate} size="sm">
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add Asset
-          </Button>
-        )}
-      </div>
-
-      {isLoading && (
-        <div className="space-y-3">
-          <Skeleton className="h-40 w-full" />
-        </div>
-      )}
-
-      {isError && (
-        <AlertBanner
-          status="danger"
-          title="We couldn't load the reserve register"
-          description="Please try again."
-          action={
-            <Button variant="outline" size="sm" onClick={() => void refetch()}>
-              Retry
-            </Button>
+    <PageLayout
+      template="list"
+      records="cards"
+      header={
+        <PageHeader
+          title="Reserve Register"
+          icon={<Landmark />}
+          description="Your association's major components with a remaining-useful-life countdown. This shows the data the association entered — it is not a reserve study or an assessment of whether reserves are adequate."
+          actions={
+            // While the register is empty its EmptyState owns the one Add Asset.
+            canManage && !isEmpty ? (
+              <Button onClick={openCreate}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add Asset
+              </Button>
+            ) : undefined
           }
         />
-      )}
+      }
+    >
+      {/* Cards carry their own borders, so the section draws none. */}
+      <Section bare className="space-y-4" aria-label="Reserve Register" aria-busy={isLoading}>
+        <p className="max-w-2xl text-sm text-content-tertiary">{RESERVE_TRANSPARENCY_DISCLAIMER}</p>
 
-      {!isLoading && !isError && assets && assets.length === 0 && (
-        <Card>
-          <CardContent className="pt-4">
-            <EmptyState
-              size="section"
-              illustration={<PropScene size="section" prop="coins" />}
-              preset={
-                canManage ? 'reserve_transparency_empty_admin' : 'reserve_transparency_empty_resident'
-              }
-              action={
-                canManage ? (
-                  <Button onClick={openCreate} size="sm">
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    Add Asset
-                  </Button>
-                ) : undefined
-              }
-            />
-          </CardContent>
-        </Card>
-      )}
+        {isLoading && (
+          <div className="space-y-3" role="status" aria-label="Loading the reserve register">
+            <Skeleton className="h-40 w-full" />
+          </div>
+        )}
 
-      {!isLoading && !isError && assets && assets.length > 0 && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {assets.map((asset) => (
-            <ReserveAssetCard
-              key={asset.id}
-              asset={asset}
-              communityId={communityId}
-              canManage={canManage}
-              onEdit={openEdit}
-            />
-          ))}
-        </div>
-      )}
+        {isError && (
+          <AlertBanner
+            status="danger"
+            title="We couldn't load the reserve register"
+            description="Please try again."
+            action={
+              <Button variant="outline" size="sm" onClick={() => void refetch()}>
+                Retry
+              </Button>
+            }
+          />
+        )}
+
+        {isEmpty && (
+          <Section>
+            <div className="p-4">
+              <EmptyState
+                size="section"
+                illustration={<PropScene size="section" prop="coins" />}
+                preset={
+                  canManage ? 'reserve_transparency_empty_admin' : 'reserve_transparency_empty_resident'
+                }
+                action={
+                  canManage ? (
+                    <Button onClick={openCreate} size="sm">
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      Add Asset
+                    </Button>
+                  ) : undefined
+                }
+              />
+            </div>
+          </Section>
+        )}
+
+        {!isLoading && !isError && assets && assets.length > 0 && (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {assets.map((asset) => (
+              <ReserveAssetCard
+                key={asset.id}
+                asset={asset}
+                communityId={communityId}
+                canManage={canManage}
+                onEdit={openEdit}
+              />
+            ))}
+          </div>
+        )}
+      </Section>
 
       {canManage && (
         <ReserveAssetFormDialog
@@ -263,6 +277,6 @@ export function ReserveTransparencySection({ communityId, canManage }: ReserveTr
           editing={editing}
         />
       )}
-    </section>
+    </PageLayout>
   );
 }

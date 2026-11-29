@@ -87,7 +87,7 @@ export function StormDamageEmpty({
 }: {
   communityId: number;
   canManage: boolean;
-  onReport: () => void;
+  onReport: (event: React.MouseEvent<HTMLElement>) => void;
 }) {
   return (
     <div className="flex flex-col gap-6">
@@ -121,7 +121,7 @@ export function StormDamageEmpty({
   );
 }
 
-function ManagerSetup({ communityId, onReport }: { communityId: number; onReport: () => void }) {
+function ManagerSetup({ communityId, onReport }: { communityId: number; onReport: (event: React.MouseEvent<HTMLElement>) => void }) {
   const steps: SetupStep[] = [
     {
       id: 'log',
