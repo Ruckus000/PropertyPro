@@ -63,7 +63,7 @@ export function DocumentSearch({ communityId, initialQuery }: DocumentSearchProp
         }}
       >
         <input
-          className="w-full rounded-md border border-edge-strong px-3 py-2 text-sm"
+          className="w-full rounded-md border border-edge-control px-3 py-2 text-sm"
           placeholder="Search documents"
           value={query}
           onChange={(event) => setQuery(event.target.value)}

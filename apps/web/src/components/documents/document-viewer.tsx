@@ -184,6 +184,7 @@ function DocumentViewerInner({
                   setCurrentPage((page) => Math.min(page, Math.max(totalPages - 1, 0)));
                 }}
                 scale={1}
+                fitToWidth
               />
             </div>
           )}
@@ -261,12 +262,14 @@ function DocumentViewerInner({
   return (
     <>
       <div className="flex h-full flex-col rounded-md border border-edge bg-surface-card">
-        <div className="flex items-center justify-between border-b border-edge px-4 py-3">
-          <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-edge px-4 py-3">
+          <div className="min-w-48 flex-1">
             <h3 className="truncate font-medium text-content">{document.title}</h3>
-            <p className="text-sm text-content-tertiary">{document.fileName}</p>
+            <p className="truncate text-sm text-content-tertiary" title={document.fileName}>
+              {document.fileName}
+            </p>
           </div>
-          <div className="ml-4 flex flex-wrap items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {showEditAction && (
               <Link
                 href={editHref}
@@ -288,7 +291,7 @@ function DocumentViewerInner({
             {showDownloadAction && (
               <a
                 href={downloadHref}
-                className="rounded-md bg-interactive px-3 py-1.5 text-sm font-medium text-white hover:bg-interactive-hover"
+                className="rounded-md border border-edge-strong px-3 py-1.5 text-sm text-content-secondary hover:bg-surface-hover"
               >
                 Download
               </a>
