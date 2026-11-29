@@ -20,9 +20,8 @@ import { Plus } from 'lucide-react';
 import { Badge } from '@propertypro/ui';
 import type { EsignFieldsSchema } from '@propertypro/shared';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Section, SectionError } from '@propertypro/ui/components/shared/section';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AlertBanner } from '@/components/shared/alert-banner';
 import { EmptyState } from '@/components/shared/empty-state';
 import { DocumentsScene } from '@propertypro/ui';
 import { formatShortDate } from '@/lib/utils/format-date';
@@ -56,35 +55,30 @@ export function TemplatesView({ communityId }: TemplatesViewProps) {
 
   if (error) {
     return (
-      <AlertBanner
-        status="danger"
-        variant="subtle"
-        title="Couldn't load your templates"
-        description="Something went wrong while loading them."
-        action={
-          <Button size="sm" onClick={() => refetch()}>
-            Try again
-          </Button>
-        }
-      />
+      <Section>
+        <SectionError
+          message="Couldn't load your templates. Something went wrong while loading them."
+          onRetry={() => void refetch()}
+        />
+      </Section>
     );
   }
 
   if (isLoading) {
     return (
-      <Card className="p-4">
-        <div className="space-y-3">
+      <Section>
+        <div className="space-y-3 p-4" role="status" aria-label="Loading templates">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-12 w-full" />
           ))}
         </div>
-      </Card>
+      </Section>
     );
   }
 
   if (!templates || templates.length === 0) {
     return (
-      <Card className="p-6">
+      <Section className="p-6">
         <EmptyState
           size="section"
           illustration={<DocumentsScene size="section" />}
@@ -98,12 +92,12 @@ export function TemplatesView({ communityId }: TemplatesViewProps) {
             </Button>
           }
         />
-      </Card>
+      </Section>
     );
   }
 
   return (
-    <Card className="overflow-hidden">
+    <Section>
       {/* Owned wrapper: shadcn's `Table` nests an `overflow-auto` div with no
           `tabIndex`, which a keyboard-only user cannot scroll. */}
       <div
@@ -138,7 +132,7 @@ export function TemplatesView({ communityId }: TemplatesViewProps) {
                 <td className="px-5 py-4">
                   <Link
                     href={`/esign/templates/${template.id}?communityId=${communityId}`}
-                    className="text-sm font-medium text-content-link hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                    className="text-sm font-medium text-content hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
                   >
                     {template.name}
                   </Link>
@@ -173,6 +167,6 @@ export function TemplatesView({ communityId }: TemplatesViewProps) {
           </tbody>
         </table>
       </div>
-    </Card>
+    </Section>
   );
 }

@@ -10,10 +10,9 @@
  */
 
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AlertBanner } from '@/components/shared/alert-banner';
+import { Section, SectionError } from '@propertypro/ui/components/shared/section';
 import { EmptyState } from '@/components/shared/empty-state';
 import { DocumentsScene } from '@propertypro/ui';
 import {
@@ -44,29 +43,24 @@ export function WaitingView({
 }: WaitingViewProps) {
   if (isError) {
     return (
-      <AlertBanner
-        status="danger"
-        variant="subtle"
-        title="Couldn't load what's outstanding"
-        description="Something went wrong while loading your signature requests."
-        action={
-          <Button size="sm" onClick={onRetry}>
-            Try again
-          </Button>
-        }
-      />
+      <Section>
+        <SectionError
+          message="Couldn't load what's outstanding. Something went wrong while loading your signature requests."
+          onRetry={onRetry}
+        />
+      </Section>
     );
   }
 
   if (isLoading) {
     return (
-      <Card className="p-4">
-        <div className="space-y-3">
+      <Section>
+        <div className="space-y-3 p-4" role="status" aria-label="Loading what's outstanding">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-16 w-full" />
           ))}
         </div>
-      </Card>
+      </Section>
     );
   }
 
@@ -74,9 +68,9 @@ export function WaitingView({
 
   if (outstanding.length === 0) {
     return (
-      <Card className="p-6">
+      <Section className="p-6">
         <EmptyState preset="no_esign_waiting" size="section" illustration={<DocumentsScene size="section" next={false} />} />
-      </Card>
+      </Section>
     );
   }
 
@@ -103,7 +97,7 @@ export function WaitingView({
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
               <Link
                 href={`/esign/submissions/${request.id}?communityId=${communityId}`}
-                className="font-medium text-content hover:text-content-link hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                className="font-medium text-content hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
               >
                 {requestTitle(request)}
               </Link>

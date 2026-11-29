@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/components/esign/esign-page-shell.tsx
 /**
  * E-Sign landing page.
  *

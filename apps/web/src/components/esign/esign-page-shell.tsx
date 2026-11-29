@@ -22,7 +22,8 @@
 
 import { useCallback, useMemo } from 'react';
 import Link from 'next/link';
-import { Plus } from 'lucide-react';
+import { FileSignature, Plus } from 'lucide-react';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '@/components/shared/page-header';
@@ -36,6 +37,13 @@ import { UrgentRequestStrip } from './urgent-request-strip';
 import { WaitingView } from './waiting-view';
 
 type EsignView = 'requests' | 'waiting' | 'templates';
+
+// The same underline tabs the Community Board uses (components/board/board-chrome.tsx):
+// the selected tab is marked by an ink underline and heavier text, not a fill.
+const TABS_LIST =
+  'h-auto w-full justify-start gap-1 rounded-none border-b border-edge-strong bg-transparent p-0 text-content-tertiary';
+const TAB_TRIGGER =
+  'min-h-11 rounded-none border-b-2 border-transparent px-3 py-2 text-content-tertiary hover:text-content md:min-h-0 data-[state=active]:border-content data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-content data-[state=active]:shadow-none';
 
 const VIEWS: ReadonlyArray<{ value: EsignView; label: string }> = [
   { value: 'requests', label: 'Requests' },
@@ -107,44 +115,64 @@ export function EsignPageShell({
       </Button>
     );
 
+  const tabs = (
+    <Tabs value={view} onValueChange={setView}>
+      <TabsList aria-label="View" className={TABS_LIST}>
+        {VIEWS.map((option) => (
+          <TabsTrigger key={option.value} value={option.value} className={TAB_TRIGGER}>
+            {option.label}
+            {option.value === 'waiting' && owed > 0 ? (
+              <>
+                {' '}
+                <span className="rounded-full bg-status-warning-subtle px-1.5 text-xs font-semibold text-status-warning">
+                  {owed}
+                </span>
+                <span className="sr-only"> outstanding</span>
+              </>
+            ) : null}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  );
+
+  // No `about` sentence: describeAccess is not checked against this page's
+  // admin-only gate, and the owner approves the description wording.
   return (
-    <div className="space-y-6">
-      <PageHeader title="E-Sign" actions={primaryAction}>
-        <Tabs value={view} onValueChange={setView}>
-          <TabsList aria-label="View">
-            {VIEWS.map((option) => (
-              <TabsTrigger key={option.value} value={option.value}>
-                {option.label}
-                {option.value === 'waiting' && owed > 0 ? (
-                  <>
-                    {' '}
-                    <span className="rounded-full bg-status-warning-subtle px-1.5 text-xs font-semibold text-status-warning">
-                      {owed}
-                    </span>
-                    <span className="sr-only"> outstanding</span>
-                  </>
-                ) : null}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-      </PageHeader>
+    <PageLayout
+      template="list"
+      records="table"
+      header={<PageHeader title="E-Sign" icon={<FileSignature />} actions={primaryAction} />}
+      tabs={tabs}
+    >
+      <div className="flex flex-col gap-5">
+        {view === 'requests' ? (
+          <>
+            <AwaitingYouPanel
+              communityId={communityId}
+              requests={requests}
+              now={now}
+              viewerUserId={viewerUserId}
+              viewerEmail={viewerEmail}
+            />
 
-      {view === 'requests' ? (
-        <>
-          <AwaitingYouPanel
-            communityId={communityId}
-            requests={requests}
-            now={now}
-            viewerUserId={viewerUserId}
-            viewerEmail={viewerEmail}
-          />
+            {urgent && !urgentIsAlreadyShown ? (
+              <UrgentRequestStrip communityId={communityId} request={urgent} now={now} />
+            ) : null}
 
-          {urgent && !urgentIsAlreadyShown ? (
-            <UrgentRequestStrip communityId={communityId} request={urgent} now={now} />
-          ) : null}
+            <RequestsView
+              communityId={communityId}
+              requests={requests}
+              now={now}
+              isLoading={submissionsQuery.isLoading}
+              isError={submissionsQuery.isError}
+              onRetry={onRetry}
+            />
+          </>
+        ) : null}
 
-          <RequestsView
+        {view === 'waiting' ? (
+          <WaitingView
             communityId={communityId}
             requests={requests}
             now={now}
@@ -152,21 +180,10 @@ export function EsignPageShell({
             isError={submissionsQuery.isError}
             onRetry={onRetry}
           />
-        </>
-      ) : null}
+        ) : null}
 
-      {view === 'waiting' ? (
-        <WaitingView
-          communityId={communityId}
-          requests={requests}
-          now={now}
-          isLoading={submissionsQuery.isLoading}
-          isError={submissionsQuery.isError}
-          onRetry={onRetry}
-        />
-      ) : null}
-
-      {view === 'templates' ? <TemplatesView communityId={communityId} /> : null}
-    </div>
+        {view === 'templates' ? <TemplatesView communityId={communityId} /> : null}
+      </div>
+    </PageLayout>
   );
 }
