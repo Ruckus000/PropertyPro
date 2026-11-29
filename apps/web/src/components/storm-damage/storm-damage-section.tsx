@@ -129,8 +129,10 @@ export function StormDamageSection({ communityId, canManage }: Props) {
   // opened the dialog: on close, send focus to the header's Report Damage.
   const openerRef = React.useRef<HTMLElement | null>(null);
   const reportButtonRef = React.useRef<HTMLButtonElement>(null);
-  const openDialog = () => {
-    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  // The clicked control, not document.activeElement: Safari and macOS Firefox
+  // do not focus a button on mouse click, so activeElement would be <body>.
+  const openDialog = (event: React.MouseEvent<HTMLElement>) => {
+    openerRef.current = event.currentTarget;
     setDialogOpen(true);
   };
 
@@ -214,7 +216,7 @@ export function StormDamageSection({ communityId, canManage }: Props) {
           // Damage when that control is gone (the first report replaces the hero).
           event.preventDefault();
           const opener = openerRef.current;
-          (opener?.isConnected ? opener : reportButtonRef.current)?.focus();
+          (opener?.isConnected && opener !== document.body ? opener : reportButtonRef.current)?.focus();
         }}
       />
     </PageLayout>
