@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import type { ColumnDef } from '@/components/shared/data-table-types';
+import { Section } from '@propertypro/ui/components/shared/section';
 import { Badge } from '@/components/ui/badge';
 import { DataTable } from '@/components/shared/data-table';
 import { CsvExportButton } from '@/components/shared/csv-export-button';
@@ -43,15 +44,33 @@ const columns: ColumnDef<LedgerEntry, unknown>[] = [
   {
     accessorKey: 'createdAt',
     header: 'Date',
-    cell: ({ row }) => (
-      <span className="whitespace-nowrap text-sm text-content-secondary">
-        {formatShortDate(row.original.createdAt)}
-      </span>
-    ),
+    cell: ({ row }) => {
+      const unit = row.original.unitLabel
+        ? row.original.unitLabel
+        : row.original.unitId
+          ? `Unit #${row.original.unitId}`
+          : null;
+      const type = row.original.entryType.charAt(0).toUpperCase() + row.original.entryType.slice(1);
+      const subLine = [type, unit, row.original.description].filter(Boolean).join(' · ');
+      return (
+        <div>
+          <span className="whitespace-nowrap text-sm text-content-secondary">
+            {formatShortDate(row.original.createdAt)}
+          </span>
+          {/* Type, Unit and Description drop out below md; their figures live here. */}
+          {subLine ? (
+            <p data-testid="ledger-subline" className="text-xs text-content-secondary md:hidden">
+              {subLine}
+            </p>
+          ) : null}
+        </div>
+      );
+    },
   },
   {
     accessorKey: 'entryType',
     header: 'Type',
+    meta: { hideBelow: 'md' },
     cell: ({ row }) => {
       const type = row.original.entryType;
       return (
@@ -70,6 +89,7 @@ const columns: ColumnDef<LedgerEntry, unknown>[] = [
   {
     accessorKey: 'description',
     header: 'Description',
+    meta: { hideBelow: 'md' },
     cell: ({ row }) => (
       <span className="block max-w-xs truncate text-sm">
         {row.original.description}
@@ -79,6 +99,7 @@ const columns: ColumnDef<LedgerEntry, unknown>[] = [
   {
     accessorKey: 'unitId',
     header: 'Unit',
+    meta: { hideBelow: 'md' },
     cell: ({ row }) => (
       <span className="text-sm text-content-secondary">
         {row.original.unitLabel
@@ -98,7 +119,7 @@ const columns: ColumnDef<LedgerEntry, unknown>[] = [
       return (
         <div
           className={cn(
-            'text-right text-sm font-medium',
+            'whitespace-nowrap text-right text-sm font-medium',
             isPositive ? 'text-status-danger' : 'text-status-success',
           )}
         >
@@ -150,17 +171,17 @@ export function LedgerTable({ communityId, unitId, onShowAllUnits }: LedgerTable
   );
 
   return (
-    <div className="space-y-4">
+    <Section>
       {/* Filters + Export */}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 border-b border-edge px-4 py-3">
         {unitId !== undefined ? (
-          <span className="inline-flex h-9 items-center gap-2 rounded-md border border-edge bg-surface-subtle px-3 text-sm text-content">
+          <span className="inline-flex min-h-11 items-center md:min-h-0 md:h-9 gap-2 rounded-md border border-edge bg-surface-subtle px-3 text-sm text-content">
             {entries?.[0]?.unitLabel ?? 'One unit'} only
             {onShowAllUnits ? (
               <button
                 type="button"
                 onClick={onShowAllUnits}
-                className="font-medium text-content-link underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="min-h-11 font-medium text-content-link underline-offset-2 md:min-h-0 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 Show all units
               </button>
@@ -170,7 +191,7 @@ export function LedgerTable({ communityId, unitId, onShowAllUnits }: LedgerTable
         <select
           value={entryType}
           onChange={(e) => setEntryType(e.target.value)}
-          className="h-9 rounded-md border border-edge bg-transparent px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+          className="h-11 rounded-md border border-edge-control bg-transparent px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 md:h-9"
         >
           {ENTRY_TYPE_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
@@ -179,12 +200,13 @@ export function LedgerTable({ communityId, unitId, onShowAllUnits }: LedgerTable
           ))}
         </select>
 
+        <div className="flex w-full items-center gap-2 md:w-auto">
         <input
           type="date"
           value={startDate}
           onChange={(e) => setStartDate(e.target.value)}
           aria-label="Start date"
-          className="h-9 rounded-md border border-edge bg-transparent px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+          className="h-11 min-w-0 flex-1 rounded-md border border-edge-control bg-transparent px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 md:h-9 md:flex-none"
         />
         <span className="text-sm text-content-secondary">to</span>
         <input
@@ -192,8 +214,9 @@ export function LedgerTable({ communityId, unitId, onShowAllUnits }: LedgerTable
           value={endDate}
           onChange={(e) => setEndDate(e.target.value)}
           aria-label="End date"
-          className="h-9 rounded-md border border-edge bg-transparent px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+          className="h-11 min-w-0 flex-1 rounded-md border border-edge-control bg-transparent px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 md:h-9 md:flex-none"
         />
+        </div>
 
         <div className="ml-auto">
           <CsvExportButton
@@ -205,11 +228,12 @@ export function LedgerTable({ communityId, unitId, onShowAllUnits }: LedgerTable
       </div>
 
       <DataTable
+        bare
         columns={columns}
         data={entries ?? []}
         isLoading={isLoading}
         emptyMessage="No ledger entries found."
       />
-    </div>
+    </Section>
   );
 }

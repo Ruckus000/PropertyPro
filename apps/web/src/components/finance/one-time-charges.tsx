@@ -132,7 +132,7 @@ export function OneTimeCharges({ communityId, assessment, timeZone, onCharged }:
             className="w-auto md:w-auto"
           />
         </div>
-        <Button ref={submitButton} type="submit" disabled={generate.isPending}>
+        <Button ref={submitButton} type="submit" variant="outline" disabled={generate.isPending}>
           Generate charges
         </Button>
       </form>

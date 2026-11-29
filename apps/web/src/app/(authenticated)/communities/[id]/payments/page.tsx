@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/components/finance/payments-resident-page.tsx and ./_components/AdminPaymentsTabs.tsx
 import { redirect } from 'next/navigation';
 import { createScopedClient, units } from '@propertypro/db';
 import { getFeaturesForCommunity } from '@propertypro/shared';
@@ -5,10 +6,13 @@ import { checkPermissionV2 } from '@/lib/db/access-control';
 import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/lib/request/page-auth-context';
 import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
 import { FeatureGate } from '@/components/billing/feature-gate';
-import { PaymentPortal } from '@/components/finance/payment-portal';
+import { PaymentsResidentPage } from '@/components/finance/payments-resident-page';
 import { AdminPaymentsTabs } from './_components/AdminPaymentsTabs';
 import { listActorUnitIds } from '@/lib/units/actor-units';
 import { getCommunityContact } from '@/lib/services/community-contact-service';
+import { CreditCard } from 'lucide-react';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { Section } from '@propertypro/ui/components/shared/section';
 import { PageHeader } from '@/components/shared/page-header';
 
 interface PageProps {
@@ -31,10 +35,11 @@ export default async function PaymentsPage({ params, searchParams }: PageProps) 
 
   if (!Number.isFinite(communityId) || communityId <= 0) {
     return (
-      <div className="mx-auto max-w-2xl">
-        <PageHeader title="Payments" />
-        <p className="mt-2 text-sm text-status-danger">Invalid community ID</p>
-      </div>
+      <PageLayout template="focus" header={<PageHeader title="Payments" icon={<CreditCard />} />}>
+        <Section>
+          <p className="p-4 text-sm text-status-danger">Invalid community ID</p>
+        </Section>
+      </PageLayout>
     );
   }
 
@@ -65,7 +70,6 @@ export default async function PaymentsPage({ params, searchParams }: PageProps) 
   if (!isResidentRole) {
     return (
       <FeatureGate feature="hasFinance" communityId={communityId}>
-        <PageHeader title="Payments" />
         <AdminPaymentsTabs
           communityId={communityId}
           communityType={membership.communityType}
@@ -114,8 +118,7 @@ export default async function PaymentsPage({ params, searchParams }: PageProps) 
 
   return (
     <FeatureGate feature="hasFinance" communityId={communityId}>
-      <PageHeader title="Payments" />
-      <PaymentPortal
+      <PaymentsResidentPage
         communityId={communityId}
         userRole={membership.role}
         mode="unit"
