@@ -41,7 +41,9 @@ vi.mock('next/link', () => ({
 import { InsuranceHubPage } from '@/components/insurance/insurance-hub-page';
 import { WindMitigationReportDetail } from '@/components/insurance/wind-mitigation-report-detail';
 import {
+  INSURANCE_POLICY_EXPIRED_BANNER,
   INSURANCE_SUMMARY_DISCLAIMER,
+  WIND_MITIGATION_EXPIRED_WARNING,
   WIND_MITIGATION_CARD_DISCLAIMER,
   WIND_MITIGATION_DISCLAIMER,
   WIND_MITIGATION_EXPIRY_CAPTION,
@@ -219,5 +221,96 @@ describe('WindMitigationReportDetail', () => {
     expect(screen.getByRole('link', { name: 'Back to Insurance' }).getAttribute('href')).toBe(
       '/communities/7/insurance',
     );
+  });
+});
+
+describe('empty lists', () => {
+  beforeEach(() => {
+    h.policies.mockReturnValue({ data: [], isLoading: false, isError: false, refetch: vi.fn() });
+    h.reports.mockReturnValue({ data: [], isLoading: false, isError: false, refetch: vi.fn() });
+  });
+
+  it('shows a manager exactly one Add Policy and one Add Report', () => {
+    renderHub(true);
+    expect(screen.getAllByRole('button', { name: 'Add Policy' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Add Report' })).toHaveLength(1);
+  });
+
+  it('shows an owner no add button and keeps both disclaimers', () => {
+    renderHub(false);
+    expect(screen.queryByRole('button', { name: 'Add Policy' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add Report' })).toBeNull();
+    expect(screen.getByText(INSURANCE_SUMMARY_DISCLAIMER)).toBeTruthy();
+    expect(screen.getByText(WIND_MITIGATION_DISCLAIMER)).toBeTruthy();
+  });
+});
+
+describe('expired records', () => {
+  it('shows the expired banner and the Expired word for an expired policy', () => {
+    h.policies.mockReturnValue({
+      data: [{ ...policy, expiryBand: 'expired', daysUntilExpiry: -3, expiresAt: '2020-01-10' }],
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    renderHub(false);
+    expect(screen.getByText(INSURANCE_POLICY_EXPIRED_BANNER('January 10, 2020'))).toBeTruthy();
+    expect(screen.getByText('Expired')).toBeTruthy();
+  });
+
+  it('asks for confirmation with the expired warning before an expired report downloads', () => {
+    h.reports.mockReturnValue({
+      data: [{ ...report, expiryBand: 'expired', daysUntilExpiry: -3, expiresAt: '2020-01-10' }],
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    renderDetail(false);
+    screen.getByRole('button', { name: /Download Report/ }).click();
+    expect(confirm).toHaveBeenCalledWith(WIND_MITIGATION_EXPIRED_WARNING('January 10, 2020'));
+    confirm.mockRestore();
+  });
+
+  it('does not ask for confirmation for a current report', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    renderDetail(false);
+    screen.getByRole('button', { name: /Download Report/ }).click();
+    expect(confirm).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+});
+
+describe('certificate request button', () => {
+  it('is disabled with the hint when the policy has no agent email', () => {
+    h.policies.mockReturnValue({
+      data: [{ ...policy, agentEmail: null }],
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    renderHub(false);
+    const button = screen.getByRole('button', { name: /Request a Certificate for My Lender/ }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(screen.getByText('Add the agent’s email to this policy to enable certificate requests.')).toBeTruthy();
+  });
+
+  it('is enabled and hintless when the agent email is on file', () => {
+    renderHub(false);
+    const button = screen.getByRole('button', { name: /Request a Certificate for My Lender/ }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    expect(screen.queryByText(/to enable certificate requests/)).toBeNull();
+  });
+
+  it('is hidden for a manager with no unit of their own, and shown to an owner with none linked', () => {
+    const noUnits = (canManage: boolean) =>
+      render(
+        <InsuranceHubPage communityId={7} communityName="Sunset Condos" canManage={canManage} ownUnits={[]} />,
+      );
+    const { unmount } = noUnits(true);
+    expect(screen.queryByRole('button', { name: /Request a Certificate for My Lender/ })).toBeNull();
+    unmount();
+    noUnits(false);
+    expect(screen.getByRole('button', { name: /Request a Certificate for My Lender/ })).toBeTruthy();
   });
 });

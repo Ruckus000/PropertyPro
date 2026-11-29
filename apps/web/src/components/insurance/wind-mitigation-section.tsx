@@ -269,9 +269,10 @@ export function WindMitigationSection({
 
   return (
     <Section bare>
-      <SectionHeader title="Wind Mitigation" description={WIND_MITIGATION_DISCLAIMER} action={headerAction} />
+      <SectionHeader title="Wind Mitigation" action={headerAction} />
 
       <div className="space-y-3 pt-4">
+        <p className="max-w-2xl text-sm text-content-secondary">{WIND_MITIGATION_DISCLAIMER}</p>
         {isLoading && (
           <div role="status" aria-label="Loading wind-mitigation reports">
             <Skeleton className="h-40 w-full" />

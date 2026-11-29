@@ -208,9 +208,10 @@ export function InsuranceSummarySection({ communityId, canManage, ownUnits }: Pr
 
   return (
     <Section bare>
-      <SectionHeader title="Master Policy" description={INSURANCE_SUMMARY_DISCLAIMER} action={headerAction} />
+      <SectionHeader title="Master Policy" action={headerAction} />
 
       <div className="space-y-3 pt-4">
+        <p className="max-w-2xl text-sm text-content-secondary">{INSURANCE_SUMMARY_DISCLAIMER}</p>
         {isLoading && (
           <div role="status" aria-label="Loading insurance summary">
             <Skeleton className="h-40 w-full" />
