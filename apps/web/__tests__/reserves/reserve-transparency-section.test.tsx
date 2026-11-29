@@ -10,14 +10,23 @@
  *  2. The funding-figures disclaimer must render beneath the entered cost pair
  *     so the two dollar figures never imply a shortfall/adequacy verdict.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-import { ReserveAssetCard, rulBadge } from '@/components/reserves/reserve-transparency-section';
+import { ReserveAssetCard, ReserveTransparencySection, rulBadge } from '@/components/reserves/reserve-transparency-section';
 import type { ReserveAssetRecord, ReserveAssetRulBand } from '@/components/reserves/types';
 import { STATUS_CONFIG } from '@/lib/constants/status';
-import { RESERVE_FUNDING_FIGURES_DISCLAIMER } from '@/lib/constants/reserve-disclaimers';
+import {
+  RESERVE_FUNDING_FIGURES_DISCLAIMER,
+  RESERVE_TRANSPARENCY_DISCLAIMER,
+} from '@/lib/constants/reserve-disclaimers';
+
+const { useReserveAssetsMock } = vi.hoisted(() => ({ useReserveAssetsMock: vi.fn() }));
+vi.mock('@/hooks/use-reserve-assets', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-reserve-assets')>()),
+  useReserveAssets: useReserveAssetsMock,
+}));
 
 const VALENT_KEYS = new Set(['compliant', 'overdue', 'due_soon', 'pending', 'completed', 'rejected']);
 const VALENT_VARIANTS = new Set(['success', 'danger', 'warning']);
@@ -85,5 +94,61 @@ describe('ReserveAssetCard — funding-figures disclaimer', () => {
   it('omits the disclaimer when the association entered no dollar figures', () => {
     renderCard({ replacementCostCents: null, currentReserveCents: null });
     expect(screen.queryByText(RESERVE_FUNDING_FIGURES_DISCLAIMER)).toBeNull();
+  });
+});
+
+const ASSET: ReserveAssetRecord = {
+  id: 1,
+  communityId: 1,
+  name: 'Main Roof',
+  category: 'roof',
+  yearInstalled: 2015,
+  usefulLifeYears: 25,
+  replacementCostCents: null,
+  currentReserveCents: null,
+  notes: null,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  rulBand: 'healthy',
+  yearsRemaining: 14,
+  endOfLifeYear: 2040,
+};
+
+function renderSection(state: Record<string, unknown>, canManage: boolean) {
+  useReserveAssetsMock.mockReturnValue({ data: undefined, isLoading: false, isError: false, refetch: vi.fn(), ...state });
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ReserveTransparencySection communityId={1} canManage={canManage} />
+    </QueryClientProvider>,
+  );
+}
+
+describe('ReserveTransparencySection — page frame', () => {
+  it('paints the title as the one h1 and keeps the disclaimer visible in every state', () => {
+    for (const state of [{ isLoading: true }, { isError: true }, { data: [] }, { data: [ASSET] }]) {
+      const { unmount } = renderSection(state, true);
+      expect(screen.getAllByRole('heading', { level: 1, name: 'Reserve Register' })).toHaveLength(1);
+      // The old section h2 duplicated the title.
+      expect(screen.queryByRole('heading', { level: 2, name: 'Reserve Register' })).toBeNull();
+      expect(screen.getByText(RESERVE_TRANSPARENCY_DISCLAIMER)).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('manager: Add Asset is in the header once there are assets, and only in the empty state while empty', () => {
+    const { unmount } = renderSection({ data: [ASSET] }, true);
+    const header = document.querySelector('[data-page-header]') as HTMLElement;
+    expect(header.textContent).toContain('Add Asset');
+    expect(screen.getAllByRole('button', { name: 'Add Asset' })).toHaveLength(1);
+    unmount();
+
+    renderSection({ data: [] }, true);
+    expect((document.querySelector('[data-page-header]') as HTMLElement).textContent).not.toContain('Add Asset');
+    expect(screen.getAllByRole('button', { name: 'Add Asset' })).toHaveLength(1);
+  });
+
+  it('resident: no Add Asset anywhere', () => {
+    renderSection({ data: [ASSET] }, false);
+    expect(screen.queryByRole('button', { name: 'Add Asset' })).toBeNull();
   });
 });
