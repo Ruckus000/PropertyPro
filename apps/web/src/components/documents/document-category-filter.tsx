@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { QuickFilterTabs } from '@/components/shared/quick-filter-tabs';
 import { useDocumentCategories } from '@/hooks/use-document-categories';
 
 interface DocumentCategoryFilterProps {
@@ -32,14 +33,12 @@ export function DocumentCategoryFilter({
   if (categories.length === 0) {
     return (
       <div className="flex flex-col gap-2">
-        <button
-          type="button"
-          onClick={() => onCategoryChange(null)}
-          aria-pressed={selectedCategoryId === null}
-          className="min-h-11 md:min-h-0 w-fit rounded-full bg-surface-muted px-4 py-1.5 text-sm font-semibold text-content"
-        >
-          All
-        </button>
+        <QuickFilterTabs
+          tone="ink"
+          active="all"
+          onChange={() => onCategoryChange(null)}
+          tabs={[{ label: 'All', value: 'all' }]}
+        />
         <p className="text-sm text-content-secondary">
           No categories configured yet.
         </p>
@@ -47,35 +46,17 @@ export function DocumentCategoryFilter({
     );
   }
 
+  // The same ink-toned pills as the record filter above the table, so the two
+  // rows read as one system. Values are strings; "all" is the null selection.
   return (
-    <div className="flex flex-wrap gap-2">
-      <button
-        type="button"
-        onClick={() => onCategoryChange(null)}
-        aria-pressed={selectedCategoryId === null}
-        className={`min-h-11 md:min-h-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-          selectedCategoryId === null
-            ? 'bg-surface-muted font-semibold text-content'
-            : 'text-content-secondary hover:bg-surface-hover'
-        }`}
-      >
-        All
-      </button>
-      {categories.map((category) => (
-        <button
-          key={category.id}
-          type="button"
-          onClick={() => onCategoryChange(category.id)}
-          aria-pressed={selectedCategoryId === category.id}
-          className={`min-h-11 md:min-h-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-            selectedCategoryId === category.id
-              ? 'bg-surface-muted font-semibold text-content'
-              : 'text-content-secondary hover:bg-surface-hover'
-          }`}
-        >
-          {category.name}
-        </button>
-      ))}
-    </div>
+    <QuickFilterTabs
+      tone="ink"
+      active={selectedCategoryId === null ? 'all' : String(selectedCategoryId)}
+      onChange={(value) => onCategoryChange(value === 'all' ? null : Number(value))}
+      tabs={[
+        { label: 'All', value: 'all' },
+        ...categories.map((category) => ({ label: category.name, value: String(category.id) })),
+      ]}
+    />
   );
 }

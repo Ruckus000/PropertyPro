@@ -669,7 +669,7 @@ export function DocumentLibrary({
               className={`grid min-h-[500px] ${selectedDocument ? 'xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]' : ''}`}
             >
               <div
-                className={`min-w-0 p-6 ${selectedDocument ? 'hidden xl:block xl:border-r xl:border-edge' : ''}`}
+                className={`min-w-0 ${view === 'list' ? '' : 'p-6'} ${selectedDocument ? 'hidden xl:block xl:border-r xl:border-edge' : ''}`}
               >
                 {view === 'list' && (
                   <DocumentsTable

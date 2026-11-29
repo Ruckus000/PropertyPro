@@ -171,7 +171,7 @@ export function DocumentsTable({
         // document evidence rather than a file.
         // `truncate` below needs a width floor or it sets the table's width
         // instead of yielding to it — see `clamp` in shared/data-table.tsx.
-        meta: { hideBelow: 'sm', clamp: true },
+        meta: { hideBelow: 'sm' },
         cell: ({ row }) => {
           // Both row kinds carry `requirement`; only a document's can be null.
           const { requirement } = row.original;
@@ -179,10 +179,10 @@ export function DocumentsTable({
             return <span className="text-content-tertiary">—</span>;
           }
           return (
-            <div className="min-w-0">
-              <p className="truncate text-content">{requirement.title}</p>
+            <div className="min-w-40">
+              <p className="text-content">{requirement.title}</p>
               {requirement.statuteReference && (
-                <p className="truncate text-xs tabular-nums text-content-tertiary">
+                <p className="text-xs tabular-nums text-content-tertiary">
                   {requirement.statuteReference}
                 </p>
               )}
@@ -233,6 +233,7 @@ export function DocumentsTable({
       columns={columns}
       data={rows}
       isLoading={isLoading}
+      bare
       emptyMessage={emptyMessage}
       {...(emptyAction ? { emptyAction } : {})}
       getRowId={(row) => `${row.kind}-${row.id}`}
