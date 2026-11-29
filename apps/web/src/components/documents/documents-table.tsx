@@ -25,6 +25,7 @@ import { AlertTriangle, FileText } from 'lucide-react';
 import { useMemo } from 'react';
 import { DataTable } from '@/components/shared/data-table';
 import { formatBytes } from '@/lib/utils/format-bytes';
+import { formatShortDate } from '@/lib/utils/format-date';
 import type { DocumentRow, DocumentState, LibraryRow } from '@/lib/documents/document-state';
 import { ExtractionStatusBadge } from './extraction-status-badge';
 
@@ -55,7 +56,7 @@ function StateBadge({ state }: { state: DocumentState }) {
 function formatDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  return formatShortDate(date);
 }
 
 export interface DocumentsTableProps {
