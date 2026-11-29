@@ -3,7 +3,11 @@
 import { useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import type { CommunityType } from '@propertypro/shared';
+import { Section, SectionHeader } from '@propertypro/ui/components/shared/section';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
 import { AlertBanner } from '@/components/shared/alert-banner';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   useAssessmentLineItems,
   useAssessments,
@@ -50,6 +54,13 @@ const FREQUENCY_LABELS: Record<string, string> = {
   one_time: 'One-Time',
 };
 
+const STATUS_GLYPH: Record<string, StatusGlyphKind> = {
+  pending: 'not-started',
+  overdue: 'overdue',
+  paid: 'done',
+  waived: 'not-started',
+};
+
 const STATUS_STYLES: Record<string, string> = {
   pending: 'bg-status-warning-bg text-status-warning',
   overdue: 'bg-status-danger-bg text-status-danger',
@@ -68,10 +79,14 @@ export function AssessmentManager({ communityId, communityType, userId, userRole
 
   if (isLoading) {
     return (
-      <div className="animate-pulse space-y-4">
-        <div className="h-10 w-48 rounded bg-surface-muted" />
-        <div className="h-64 rounded-md bg-surface-muted" />
-      </div>
+      <Section>
+        <SectionHeader title="Assessments" description="Create and manage community assessments and dues." />
+        <div role="status" aria-busy="true" className="space-y-3 p-4">
+          <span className="sr-only">Loading assessments</span>
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+        </div>
+      </Section>
     );
   }
 
@@ -84,24 +99,8 @@ export function AssessmentManager({ communityId, communityType, userId, userRole
   const isEmpty = assessments?.length === 0;
 
   return (
-    <div className="space-y-6">
-      {/* Header: hidden while empty, when the first-run hero owns the action (spec D19). */}
-      {!isEmpty && (
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-semibold text-content">Assessments</h2>
-            <p className="text-sm text-content-secondary">Create and manage community assessments and dues.</p>
-          </div>
-          <button
-            onClick={() => setShowCreate(true)}
-            className="rounded-md bg-interactive px-4 py-2 text-sm font-medium text-content-inverse hover:bg-interactive-hover"
-          >
-            Create Assessment
-          </button>
-        </div>
-      )}
-
-      {/* Assessment List */}
+    <div className="space-y-5">
+      {/* The header with its one primary is hidden while empty, when the first-run hero owns the action (spec D19). */}
       {isEmpty ? (
         <AssessmentsFirstRun
           communityId={communityId}
@@ -109,17 +108,24 @@ export function AssessmentManager({ communityId, communityType, userId, userRole
           onCreate={() => setShowCreate(true)}
         />
       ) : (
-        <div className="grid gap-4">
-          {assessments?.map((assessment) => (
-            <AssessmentCard
-              key={assessment.id}
-              assessment={assessment}
-              onClick={() => setSelectedAssessment(assessment)}
-              onEdit={() => setEditingAssessment(assessment)}
-              isSelected={selectedAssessment?.id === assessment.id}
-            />
-          ))}
-        </div>
+        <Section bare>
+          <SectionHeader
+            title="Assessments"
+            description="Create and manage community assessments and dues."
+            action={<Button onClick={() => setShowCreate(true)}>Create Assessment</Button>}
+          />
+          <div className="grid gap-3 pt-4">
+            {assessments?.map((assessment) => (
+              <AssessmentCard
+                key={assessment.id}
+                assessment={assessment}
+                onClick={() => setSelectedAssessment(assessment)}
+                onEdit={() => setEditingAssessment(assessment)}
+                isSelected={selectedAssessment?.id === assessment.id}
+              />
+            ))}
+          </div>
+        </Section>
       )}
 
       {/* Line Items Detail */}
@@ -194,7 +200,7 @@ function AssessmentCard({
           <p className="text-xs text-content-tertiary">{FREQUENCY_LABELS[assessment.frequency] || assessment.frequency}</p>
         </div>
       </div>
-      <div className="mt-3 flex items-center gap-3 text-xs text-content-tertiary">
+      <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-content-tertiary">
         <span className={`inline-flex rounded-full px-2 py-0.5 font-medium ${assessment.isActive ? 'bg-status-success-bg text-status-success' : 'bg-surface-muted text-content-secondary'}`}>
           {assessment.isActive ? 'Active' : 'Inactive'}
         </span>
@@ -202,12 +208,14 @@ function AssessmentCard({
         {assessment.lateFeeAmountCents > 0 && (
           <span>Late fee: {formatCents(assessment.lateFeeAmountCents)} after {assessment.lateFeeDaysGrace}d</span>
         )}
-        <button
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={(e) => { e.stopPropagation(); onEdit(); }}
-          className="ml-auto rounded px-2 py-0.5 text-xs font-medium text-interactive hover:bg-interactive-subtle hover:text-interactive-hover"
+          className="ml-auto"
         >
           Edit
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -239,14 +247,14 @@ function LineItemsPanel({
   ) ?? {};
 
   return (
-    <div className="rounded-md border border-edge bg-surface-card">
-      <div className="flex items-center justify-between border-b border-edge px-4 py-3">
+    <Section>
+      <div className="flex items-center justify-between gap-3 border-b border-edge-strong px-4 py-3">
         <div>
           <h3 ref={headingRef} tabIndex={-1} className="text-sm font-semibold text-content">
             {assessment.title} — Line Items
           </h3>
           {lineItems && (
-            <div className="mt-1 flex gap-2">
+            <div className="mt-1 flex flex-wrap gap-2">
               {Object.entries(statusCounts).map(([status, count]) => (
                 <span
                   key={status}
@@ -260,7 +268,7 @@ function LineItemsPanel({
         </div>
         <button
           onClick={onClose}
-          className="rounded-md p-1 text-content-disabled hover:bg-surface-muted hover:text-content-secondary"
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-md p-1 text-content-disabled hover:bg-surface-muted hover:text-content-secondary md:size-8"
         >
           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -270,10 +278,11 @@ function LineItemsPanel({
 
       <div className="p-4">
         {isLoading ? (
-          <div className="animate-pulse space-y-2">
-            <div className="h-8 rounded bg-surface-muted" />
-            <div className="h-8 rounded bg-surface-muted" />
-            <div className="h-8 rounded bg-surface-muted" />
+          <div role="status" aria-busy="true" className="space-y-2">
+            <span className="sr-only">Loading charges</span>
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
           </div>
         ) : lineItems && lineItems.length === 0 ? (
           assessment.frequency === 'one_time' ? (
@@ -289,39 +298,47 @@ function LineItemsPanel({
             </p>
           )
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-edge">
-              <thead>
-                <tr>
-                  <th className="px-3 py-2 text-left text-xs font-medium uppercase text-content-tertiary">Unit</th>
-                  <th className="px-3 py-2 text-left text-xs font-medium uppercase text-content-tertiary">Due Date</th>
-                  <th className="px-3 py-2 text-left text-xs font-medium uppercase text-content-tertiary">Status</th>
-                  <th className="px-3 py-2 text-right text-xs font-medium uppercase text-content-tertiary">Amount</th>
-                  <th className="px-3 py-2 text-right text-xs font-medium uppercase text-content-tertiary">Late Fee</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-edge-subtle">
-                {lineItems?.map((li) => (
-                  <tr key={li.id} className="hover:bg-surface-hover">
-                    <td className="whitespace-nowrap px-3 py-2 text-sm text-content">{li.unitLabel ?? `Unit #${li.unitId}`}</td>
-                    <td className="whitespace-nowrap px-3 py-2 text-sm text-content-secondary">{formatDateOnly(li.dueDate)}</td>
-                    <td className="px-3 py-2">
-                      <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[li.status] || ''}`}>
-                        {li.status.charAt(0).toUpperCase() + li.status.slice(1)}
+          <table className="w-full divide-y divide-edge">
+            <thead>
+              <tr>
+                <th className="px-3 py-2 text-left text-sm font-medium text-content-secondary">Unit</th>
+                <th className="px-3 py-2 text-left text-sm font-medium text-content-secondary">Due date</th>
+                <th className="px-3 py-2 text-left text-sm font-medium text-content-secondary">Status</th>
+                <th className="px-3 py-2 text-right text-sm font-medium text-content-secondary">Amount</th>
+                <th className="hidden px-3 py-2 text-right text-sm font-medium text-content-secondary md:table-cell">Late fee</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-edge-subtle">
+              {lineItems?.map((li) => (
+                <tr key={li.id} className="hover:bg-surface-hover">
+                  <td className="px-3 py-2 text-sm text-content">
+                    {li.unitLabel ?? `Unit #${li.unitId}`}
+                  </td>
+                  <td className="px-3 py-2 text-sm text-content-secondary">{formatDateOnly(li.dueDate)}</td>
+                  <td className="px-3 py-2">
+                    <StatusGlyph
+                      kind={STATUS_GLYPH[li.status] ?? 'not-started'}
+                      label={li.status.charAt(0).toUpperCase() + li.status.slice(1)}
+                    />
+                  </td>
+                  <td className="px-3 py-2 text-right text-sm text-content">
+                    {formatCents(li.amountCents)}
+                    {li.lateFeeCents > 0 && (
+                      <span className="block text-xs text-content-tertiary md:hidden">
+                        Late fee {formatCents(li.lateFeeCents)}
                       </span>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right text-sm text-content">{formatCents(li.amountCents)}</td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right text-sm text-content-tertiary">
-                      {li.lateFeeCents > 0 ? formatCents(li.lateFeeCents) : '-'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    )}
+                  </td>
+                  <td className="hidden whitespace-nowrap px-3 py-2 text-right text-sm text-content-tertiary md:table-cell">
+                    {li.lateFeeCents > 0 ? formatCents(li.lateFeeCents) : '-'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </div>
-    </div>
+    </Section>
   );
 }
 
@@ -408,7 +425,7 @@ function CreateAssessmentDialog({
               value={formData.title}
               onChange={(e) => updateField('title', e.target.value)}
               placeholder="Monthly Maintenance Assessment"
-              className="mt-1 w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+              className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
             />
           </div>
 
@@ -418,7 +435,7 @@ function CreateAssessmentDialog({
               value={formData.description}
               onChange={(e) => updateField('description', e.target.value)}
               rows={2}
-              className="mt-1 w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+              className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
             />
           </div>
 
@@ -432,7 +449,7 @@ function CreateAssessmentDialog({
                 value={formData.amountDollars}
                 onChange={(e) => updateField('amountDollars', e.target.value)}
                 placeholder="350.00"
-                className="mt-1 w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
               />
             </div>
             <div>
@@ -440,7 +457,7 @@ function CreateAssessmentDialog({
               <select
                 value={formData.frequency}
                 onChange={(e) => updateField('frequency', e.target.value)}
-                className="mt-1 w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
               >
                 <option value="monthly">Monthly</option>
                 <option value="quarterly">Quarterly</option>
@@ -459,7 +476,7 @@ function CreateAssessmentDialog({
                 max="31"
                 value={formData.dueDay}
                 onChange={(e) => updateField('dueDay', e.target.value)}
-                className="mt-1 w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
               />
             </div>
             <div>
@@ -471,7 +488,7 @@ function CreateAssessmentDialog({
                 value={formData.lateFeeDollars}
                 onChange={(e) => updateField('lateFeeDollars', e.target.value)}
                 placeholder="25.00"
-                className="mt-1 w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
               />
             </div>
             <div>
@@ -481,7 +498,7 @@ function CreateAssessmentDialog({
                 min="0"
                 value={formData.lateFeeDaysGrace}
                 onChange={(e) => updateField('lateFeeDaysGrace', e.target.value)}
-                className="mt-1 w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
               />
             </div>
           </div>
@@ -599,7 +616,7 @@ function EditAssessmentDialog({
               type="text"
               value={formData.title}
               onChange={(e) => updateField('title', e.target.value)}
-              className="mt-1 w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+              className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
             />
           </div>
 
@@ -609,7 +626,7 @@ function EditAssessmentDialog({
               value={formData.description}
               onChange={(e) => updateField('description', e.target.value)}
               rows={2}
-              className="mt-1 w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+              className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
             />
           </div>
 
@@ -622,7 +639,7 @@ function EditAssessmentDialog({
                 min="0.01"
                 value={formData.amountDollars}
                 onChange={(e) => updateField('amountDollars', e.target.value)}
-                className="mt-1 w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
               />
             </div>
             <div>
@@ -630,7 +647,7 @@ function EditAssessmentDialog({
               <select
                 value={formData.frequency}
                 onChange={(e) => updateField('frequency', e.target.value)}
-                className="mt-1 w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
               >
                 <option value="monthly">Monthly</option>
                 <option value="quarterly">Quarterly</option>
@@ -649,7 +666,7 @@ function EditAssessmentDialog({
                 max="31"
                 value={formData.dueDay}
                 onChange={(e) => updateField('dueDay', e.target.value)}
-                className="mt-1 w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
               />
             </div>
             <div>
@@ -660,7 +677,7 @@ function EditAssessmentDialog({
                 min="0"
                 value={formData.lateFeeDollars}
                 onChange={(e) => updateField('lateFeeDollars', e.target.value)}
-                className="mt-1 w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
               />
             </div>
             <div>
@@ -670,7 +687,7 @@ function EditAssessmentDialog({
                 min="0"
                 value={formData.lateFeeDaysGrace}
                 onChange={(e) => updateField('lateFeeDaysGrace', e.target.value)}
-                className="mt-1 w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
               />
             </div>
           </div>

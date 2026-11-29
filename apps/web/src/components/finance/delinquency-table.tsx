@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import type { ColumnDef } from '@/components/shared/data-table-types';
+import { Section, SectionFirstRun } from '@propertypro/ui/components/shared/section';
 import { Badge } from '@/components/ui/badge';
 import { DataTable } from '@/components/shared/data-table';
 import {
@@ -46,14 +47,27 @@ export function DelinquencyTable({ communityId }: DelinquencyTableProps) {
         accessorKey: 'unitId',
         header: 'Unit',
         cell: ({ row }) => (
-          <span className="text-sm font-medium">
-            {row.original.unitLabel ?? `Unit #${row.original.unitId}`}
-          </span>
+          <div>
+            <span className="text-sm font-medium">
+              {row.original.unitLabel ?? `Unit #${row.original.unitId}`}
+            </span>
+            {/* The two figures that drop out below md live under the unit. */}
+            {row.original.ownerName ? (
+              <p data-testid="delinquency-owner" className="text-xs text-content-secondary lg:hidden">
+                {row.original.ownerName}
+              </p>
+            ) : null}
+            <p data-testid="delinquency-subline" className="text-xs text-content-secondary md:hidden">
+              {row.original.daysOverdue} {row.original.daysOverdue === 1 ? 'day' : 'days'} overdue
+              {row.original.lienEligible ? ' · Lien eligible' : ''}
+            </p>
+          </div>
         ),
       },
       {
         accessorKey: 'ownerName',
         header: 'Owner / Resident',
+        meta: { hideBelow: 'lg' },
         cell: ({ row }) => (
           <span className="text-sm text-content-secondary">
             {row.original.ownerName ?? '-'}
@@ -72,6 +86,7 @@ export function DelinquencyTable({ communityId }: DelinquencyTableProps) {
       {
         accessorKey: 'daysOverdue',
         header: 'Days overdue',
+        meta: { hideBelow: 'md' },
         cell: ({ row }) => (
           <span className="text-sm">{row.original.daysOverdue}</span>
         ),
@@ -79,6 +94,7 @@ export function DelinquencyTable({ communityId }: DelinquencyTableProps) {
       {
         accessorKey: 'lienEligible',
         header: 'Lien eligible',
+        meta: { hideBelow: 'md' },
         cell: ({ row }) =>
           row.original.lienEligible ? (
             <Badge variant="destructive" className="text-xs">
@@ -96,7 +112,7 @@ export function DelinquencyTable({ communityId }: DelinquencyTableProps) {
           const isConfirming = confirmUnitId === unitId;
 
           return (
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               {errorUnitId === unitId && !isConfirming && (
                 <span role="alert" className="text-xs text-status-danger">
                   Couldn&apos;t waive. Try again.
@@ -119,14 +135,14 @@ export function DelinquencyTable({ communityId }: DelinquencyTableProps) {
                         },
                       });
                     }}
-                    className="rounded-md bg-interactive px-2.5 py-1 text-xs font-medium text-white hover:bg-interactive-hover disabled:opacity-50"
+                    className="rounded-md bg-interactive min-h-11 px-2.5 py-1 text-xs font-medium md:min-h-0 text-white hover:bg-interactive-hover disabled:opacity-50"
                   >
                     Confirm waive
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmUnitId(null)}
-                    className="rounded-md border border-edge bg-surface-card px-2.5 py-1 text-xs font-medium hover:bg-accent"
+                    className="rounded-md border border-edge bg-surface-card min-h-11 px-2.5 py-1 text-xs font-medium md:min-h-0 hover:bg-accent"
                   >
                     Cancel
                   </button>
@@ -140,7 +156,7 @@ export function DelinquencyTable({ communityId }: DelinquencyTableProps) {
                     setConfirmUnitId(unitId);
                   }}
                   className={cn(
-                    'rounded-md border border-edge bg-surface-card px-2.5 py-1 text-xs font-medium',
+                    'rounded-md border border-edge bg-surface-card min-h-11 px-2.5 py-1 text-xs font-medium md:min-h-0',
                     'hover:bg-accent hover:text-content disabled:opacity-50',
                   )}
                 >
@@ -157,34 +173,25 @@ export function DelinquencyTable({ communityId }: DelinquencyTableProps) {
 
   if (!isLoading && units.length === 0) {
     return (
-      <div className="rounded-md border border-status-success-border bg-status-success-bg p-8 text-center">
-        <svg
-          className="mx-auto h-10 w-10 text-status-success"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          strokeWidth={1.5}
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-          />
-        </svg>
-        <p className="mt-2 text-sm font-medium text-status-success">No delinquent units</p>
-        <p className="text-sm text-status-success">
-          All units are current on their assessments.
-        </p>
-      </div>
+      <Section>
+        <SectionFirstRun
+          headingLevel={2}
+          title="No delinquent units"
+          description="All units are current on their assessments."
+        />
+      </Section>
     );
   }
 
   return (
-    <DataTable
-      columns={columns}
-      data={units}
-      isLoading={isLoading}
-      emptyMessage="No delinquent units."
-    />
+    <Section>
+      <DataTable
+        bare
+        columns={columns}
+        data={units}
+        isLoading={isLoading}
+        emptyMessage="No delinquent units."
+      />
+    </Section>
   );
 }

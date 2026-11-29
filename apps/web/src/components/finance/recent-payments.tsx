@@ -1,22 +1,15 @@
 'use client';
 
+import { Section, SectionHeader } from '@propertypro/ui/components/shared/section';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useRecentPayments } from '@/hooks/use-finance';
 import { Table } from '@/components/ui/table';
+import { formatShortDate } from '@/lib/utils/format-date';
 
 /* ─────── Helpers ─────── */
 
 function formatCents(cents: number): string {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
-}
-
-function formatDateTime(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
 }
 
 /* ─────── Component ─────── */
@@ -29,50 +22,70 @@ function formatDateTime(dateStr: string): string {
  *
  * Shares `useRecentPayments` with FinanceKpiRow's "Collected This Month", so
  * on the overview the two read one request.
+ *
+ * Four columns, no scroll: below `md` Late Fee drops out (the dollar figure that
+ * matters is Amount), and it is the only column that does.
  */
 export function RecentPayments({ communityId }: { communityId: number }) {
   const { data: items, isLoading: loading } = useRecentPayments(communityId);
 
   if (loading) {
-    return <div className="h-48 animate-pulse rounded-md bg-surface-muted" />;
+    return (
+      <Section>
+        <SectionHeader title="Recent payments" />
+        <div role="status" aria-busy="true" className="space-y-2 p-4">
+          <span className="sr-only">Loading recent payments</span>
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
+        </div>
+      </Section>
+    );
   }
 
   if (!items || items.length === 0) {
     return (
-      <div className="rounded-md border border-edge bg-surface-card p-8 text-center">
-        <p className="text-sm text-content-tertiary">No payments received yet.</p>
-      </div>
+      <Section>
+        <SectionHeader title="Recent payments" />
+        <p className="p-6 text-center text-sm text-content-tertiary">No payments received yet.</p>
+      </Section>
     );
   }
 
   return (
-    <div className="overflow-hidden rounded-md border border-edge bg-surface-card">
+    <Section>
+      <SectionHeader title="Recent payments" />
       <Table className="min-w-full divide-y divide-edge">
         <thead className="bg-surface-page">
           <tr>
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-content-tertiary">Unit</th>
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-content-tertiary">Paid On</th>
-            <th className="px-4 py-3 text-right text-xs font-medium uppercase text-content-tertiary">Amount</th>
-            <th className="px-4 py-3 text-right text-xs font-medium uppercase text-content-tertiary">Late Fee</th>
+            <th className="px-4 py-2 text-left text-sm font-medium text-content-secondary">Unit</th>
+            <th className="px-4 py-2 text-left text-sm font-medium text-content-secondary">Paid on</th>
+            <th className="px-4 py-2 text-right text-sm font-medium text-content-secondary">Amount</th>
+            <th className="hidden px-4 py-2 text-right text-sm font-medium text-content-secondary md:table-cell">Late fee</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-edge-subtle">
           {items.slice(0, 25).map((item) => (
             <tr key={item.id} className="hover:bg-surface-hover">
-              <td className="whitespace-nowrap px-4 py-3 text-sm text-content">{item.unitLabel ?? `Unit #${item.unitId}`}</td>
-              <td className="whitespace-nowrap px-4 py-3 text-sm text-content-secondary">
-                {item.paidAt ? formatDateTime(item.paidAt) : '-'}
+              <td className="whitespace-nowrap px-4 py-2 text-base text-content">{item.unitLabel ?? `Unit #${item.unitId}`}</td>
+              <td className="whitespace-nowrap px-4 py-2 text-base text-content-secondary">
+                {item.paidAt ? formatShortDate(item.paidAt) : '-'}
               </td>
-              <td className="whitespace-nowrap px-4 py-3 text-right text-sm text-content">
+              <td className="whitespace-nowrap px-4 py-2 text-right text-base text-content">
                 {formatCents(item.amountCents)}
+                {item.lateFeeCents > 0 && (
+                  <span className="block text-xs text-content-tertiary md:hidden">
+                    Late fee {formatCents(item.lateFeeCents)}
+                  </span>
+                )}
               </td>
-              <td className="whitespace-nowrap px-4 py-3 text-right text-sm text-content-tertiary">
+              <td className="hidden whitespace-nowrap px-4 py-2 text-right text-base text-content-tertiary md:table-cell">
                 {item.lateFeeCents > 0 ? formatCents(item.lateFeeCents) : '-'}
               </td>
             </tr>
           ))}
         </tbody>
       </Table>
-    </div>
+    </Section>
   );
 }
