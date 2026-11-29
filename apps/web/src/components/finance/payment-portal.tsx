@@ -27,7 +27,22 @@ export type { PaymentPortalMode };
 // (and loadStripe with it) loads on demand and never on the server.
 const PaymentDialog = dynamic(() => import('./payment-dialog').then((m) => m.PaymentDialog), {
   ssr: false,
+  loading: () => (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div
+        role="status"
+        className="rounded-md bg-surface-card px-6 py-4 text-sm text-content shadow-lg"
+      >
+        Loading payment form…
+      </div>
+    </div>
+  ),
 });
+
+/** Warm the dialog chunk when a resident reaches for Pay Now. */
+function preloadPaymentDialog() {
+  void import('./payment-dialog');
+}
 
 /* ─────── Types ─────── */
 
@@ -622,7 +637,7 @@ function UpcomingAssessments({
           <tr>
             {showUnitColumn && <th className={TH}>Unit</th>}
             <th className={TH}>Due date</th>
-            <th className={TH}>Status</th>
+            <th className={`${TH} hidden md:table-cell`}>Status</th>
             <th className={`${TH_RIGHT} hidden md:table-cell`}>Amount</th>
             <th className={`${TH_RIGHT} hidden md:table-cell`}>Late fee</th>
             <th className={TH_RIGHT}>Total</th>
@@ -637,12 +652,15 @@ function UpcomingAssessments({
                 {showUnitColumn && <td className={TD}>{unitLabel(item)}</td>}
                 <td className={TD}>
                   <span className="whitespace-nowrap">{formatDate(item.dueDate)}</span>
+                  <span className="mt-1 block md:hidden">
+                    <LineItemStatusGlyph status={item.status} />
+                  </span>
                   <span className="mt-1 block text-xs text-content-tertiary md:hidden">
                     {formatCents(item.amountCents)}
                     {item.lateFeeCents > 0 && ` + ${formatCents(item.lateFeeCents)} late fee`}
                   </span>
                 </td>
-                <td className="px-3 py-2 align-top">
+                <td className="hidden px-3 py-2 align-top md:table-cell">
                   <LineItemStatusGlyph status={item.status} />
                 </td>
                 <td className={`${TD_RIGHT} hidden whitespace-nowrap md:table-cell`}>{formatCents(item.amountCents)}</td>
@@ -651,8 +669,15 @@ function UpcomingAssessments({
                 </td>
                 <td className={`${TD_RIGHT} whitespace-nowrap font-medium`}>{formatCents(totalCents)}</td>
                 {canPay && (
-                  <td className="whitespace-nowrap px-3 py-2 text-right align-top">
-                    <Button type="button" variant="outline" size="sm" onClick={() => onPay(item)}>
+                  <td className="px-3 py-2 text-right align-top">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onPointerEnter={preloadPaymentDialog}
+                      onFocus={preloadPaymentDialog}
+                      onClick={() => onPay(item)}
+                    >
                       Pay Now
                     </Button>
                   </td>
@@ -692,7 +717,7 @@ function PaymentHistory({
           <th className={TH}>Due date</th>
           <th className={`${TH} hidden md:table-cell`}>Paid on</th>
           <th className={TH_RIGHT}>Amount</th>
-          <th className={TH}>Status</th>
+          <th className={`${TH} hidden md:table-cell`}>Status</th>
         </tr>
       </thead>
       <tbody className="divide-y divide-edge-subtle">
@@ -701,17 +726,16 @@ function PaymentHistory({
             {showUnitColumn && <td className={TD}>{unitLabel(item)}</td>}
             <td className={TD}>
               <span className="whitespace-nowrap">{formatDate(item.dueDate)}</span>
-              {item.paidAt && (
-                <span className="mt-1 block text-xs text-content-tertiary md:hidden">
-                  Paid {formatShortDate(item.paidAt)}
-                </span>
-              )}
+              <span className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-content-tertiary md:hidden">
+                <LineItemStatusGlyph status="paid" />
+                {item.paidAt && <span>{formatShortDate(item.paidAt)}</span>}
+              </span>
             </td>
             <td className={`${TD} hidden whitespace-nowrap text-content-secondary md:table-cell`}>
               {item.paidAt ? formatShortDate(item.paidAt) : '-'}
             </td>
             <td className={`${TD_RIGHT} whitespace-nowrap`}>{formatCents(item.amountCents)}</td>
-            <td className="px-3 py-2 align-top">
+            <td className="hidden px-3 py-2 align-top md:table-cell">
               <LineItemStatusGlyph status="paid" />
             </td>
           </tr>
