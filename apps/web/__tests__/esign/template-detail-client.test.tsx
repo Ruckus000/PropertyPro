@@ -228,8 +228,20 @@ describe('TemplateDetailClient', () => {
     const filled = (el: HTMLElement) => el.className.includes('bg-interactive');
     expect(filled(screen.getByRole('link', { name: /Send for Signing/i }))).toBe(true);
     expect(filled(screen.getByRole('link', { name: /Edit Fields/i }))).toBe(false);
-    expect(filled(screen.getByRole('button', { name: /Clone/ }))).toBe(false);
-    expect(filled(screen.getByRole('button', { name: /Archive/ }))).toBe(false);
+    expect(filled(screen.getByRole('button', { name: 'More actions' }))).toBe(false);
+    // Clone and Archive live in the menu, not the header row.
+    expect(screen.queryByRole('button', { name: /^Clone/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Archive/ })).toBeNull();
+  });
+
+  it('opens Clone and Archive from the More actions menu', () => {
+    setPdf({ data: { pdfUrl: 'https://signed.example/proxy.pdf' } });
+    render(<TemplateDetailClient communityId={1} templateId={5} />);
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' });
+    expect(screen.getByRole('menuitem', { name: 'Archive' })).toBeDefined();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Clone' }));
+    expect(screen.getByRole('heading', { name: 'Clone Template' })).toBeDefined();
   });
 
   it('keeps the page header while the template loads', () => {

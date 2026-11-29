@@ -15,17 +15,23 @@
  * pointing at the builder seeded from this template.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Archive, Copy, FileSignature, Loader2, PenLine, Send } from 'lucide-react';
+import { Archive, Copy, FileSignature, Loader2, MoreHorizontal, PenLine, Send } from 'lucide-react';
 import type { EsignFieldsSchema } from '@propertypro/shared';
 import dynamic from 'next/dynamic';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Section, SectionError, SectionHeader } from '@propertypro/ui/components/shared/section';
 import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/shared/page-header';
@@ -129,6 +135,13 @@ export function TemplateDetailClient({
   const [pageDimensions, setPageDimensions] = useState<PageDimension[]>([]);
   const [showCloneDialog, setShowCloneDialog] = useState(false);
   const [cloneName, setCloneName] = useState('');
+  const moreRef = useRef<HTMLButtonElement>(null);
+
+  const closeCloneDialog = useCallback(() => {
+    setShowCloneDialog(false);
+    // The dialog opened from the menu, so focus goes back to its trigger.
+    moreRef.current?.focus();
+  }, []);
 
   // Presigned PDF URL — fetched only when the template has a source document.
   const {
@@ -186,10 +199,10 @@ export function TemplateDetailClient({
   const handleClone = useCallback(async () => {
     if (!cloneName.trim()) return;
     await cloneMutation.mutateAsync({ templateId, name: cloneName.trim() });
-    setShowCloneDialog(false);
+    closeCloneDialog();
     setCloneName('');
     router.push(templateListHref(communityId));
-  }, [cloneMutation, templateId, cloneName, communityId, router]);
+  }, [cloneMutation, templateId, cloneName, communityId, router, closeCloneDialog]);
 
   // -----------------------------------------------------------------------
   // Loading / error states
@@ -258,27 +271,38 @@ export function TemplateDetailClient({
                     </Link>
                   </Button>
                 )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setCloneName(`${template.name} (copy)`);
-                    setShowCloneDialog(true);
-                  }}
-                >
-                  <Copy aria-hidden="true" />
-                  Clone
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void handleArchive()}
-                  disabled={archiveMutation.isPending}
-                  className="text-status-danger"
-                >
-                  <Archive aria-hidden="true" />
-                  Archive
-                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      ref={moreRef}
+                      type="button"
+                      variant="outline"
+                      aria-label="More actions"
+                    >
+                      <MoreHorizontal aria-hidden="true" />
+                      More
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        setCloneName(`${template.name} (copy)`);
+                        setShowCloneDialog(true);
+                      }}
+                    >
+                      <Copy className="mr-2 size-4" aria-hidden="true" />
+                      Clone
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={archiveMutation.isPending}
+                      onSelect={() => void handleArchive()}
+                      className="text-status-danger focus:text-status-danger"
+                    >
+                      <Archive className="mr-2 size-4" aria-hidden="true" />
+                      Archive
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             }
           />
@@ -360,7 +384,7 @@ export function TemplateDetailClient({
             ) : (
               <div className="flex flex-col items-center justify-center gap-4 rounded-md border border-edge bg-surface-card p-12">
                 <p className="text-sm text-status-danger">We couldn&apos;t load the PDF preview. Please try again.</p>
-                <Button type="button" onClick={() => void refetchPdf()}>
+                <Button type="button" variant="outline" onClick={() => void refetchPdf()}>
                   Retry
                 </Button>
               </div>
@@ -392,14 +416,14 @@ export function TemplateDetailClient({
               aria-label="Template name"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void handleClone();
-                if (e.key === 'Escape') setShowCloneDialog(false);
+                if (e.key === 'Escape') closeCloneDialog();
               }}
             />
             {cloneMutation.error && (
               <p className="mt-2 text-xs text-status-danger">{cloneMutation.error.message}</p>
             )}
             <div className="mt-4 flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setShowCloneDialog(false)}>
+              <Button type="button" variant="outline" onClick={closeCloneDialog}>
                 Cancel
               </Button>
               <Button

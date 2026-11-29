@@ -30,6 +30,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Section } from '@propertypro/ui/components/shared/section';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { TemplateFieldEditor } from '@/components/esign/template-field-editor';
 import { ESIGN_FIELD_COLORS } from '@/components/esign/esign-field-colors';
 import {
@@ -406,7 +407,6 @@ export function EsignBuilder({
       }
     >
       <Section bare className="flex flex-col gap-5">
-        <div className="flex flex-col gap-5">
           {error && (
             <div
               role="alert"
@@ -458,9 +458,8 @@ export function EsignBuilder({
 
             {state.step === 4 && <StepReview state={state} />}
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-edge bg-surface-card px-4 py-3">
+        <div className={cn('flex flex-wrap items-center justify-between gap-3 rounded-md border border-edge bg-surface-card px-4 py-3', bodyWidth)}>
           <Button
             type="button"
             variant="outline"
