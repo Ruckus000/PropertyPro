@@ -41,7 +41,7 @@ export function BuilderStepper({ current, labels, canReach, onSelect }: BuilderS
                 disabled={!reachable}
                 aria-current={isCurrent ? 'step' : undefined}
                 className={cn(
-                  'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors',
+                  'flex min-h-11 items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors md:min-h-0',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive',
                   isCurrent
                     ? 'font-semibold text-content'

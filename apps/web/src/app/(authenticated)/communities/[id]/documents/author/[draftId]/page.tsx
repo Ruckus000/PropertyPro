@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/components/documents/author/author-editor-client.tsx, apps/web/src/components/documents/author/author-pages.tsx
 // breadcrumbs:exempt — delegated to apps/web/src/components/documents/author/author-editor-client.tsx
 //
 // The breadcrumb is rendered inside AuthorEditorClient via PageHeader so the
@@ -7,7 +8,7 @@ import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/
 import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
 import { requirePermission } from '@/lib/db/access-control';
 import { AuthorEditorClient } from '@/components/documents/author/author-editor-client';
-import { PageHeader } from '@/components/shared/page-header';
+import { AuthorMessagePage } from '@/components/documents/author/author-pages';
 
 interface PageProps {
   params: Promise<{ id: string; draftId: string }>;
@@ -18,20 +19,10 @@ export default async function AuthorDocumentEditorPage({ params }: PageProps) {
   const communityId = Number(id);
   const draftId = Number(rawDraftId);
   if (!Number.isInteger(communityId) || communityId <= 0) {
-    return (
-      <div className="mx-auto max-w-2xl">
-        <PageHeader title="Author document" />
-        <p className="mt-2 text-sm text-status-danger">Invalid community ID.</p>
-      </div>
-    );
+    return <AuthorMessagePage message="Invalid community ID." />;
   }
   if (!Number.isInteger(draftId) || draftId <= 0) {
-    return (
-      <div className="mx-auto max-w-2xl">
-        <PageHeader title="Author document" />
-        <p className="mt-2 text-sm text-status-danger">Invalid draft ID.</p>
-      </div>
-    );
+    return <AuthorMessagePage message="Invalid draft ID." />;
   }
 
   const userId = await requireAuthenticatedUserId();
@@ -43,8 +34,6 @@ export default async function AuthorDocumentEditorPage({ params }: PageProps) {
       communityId={communityId}
       draftId={draftId}
       currentUserId={userId}
-      parentLabel="Documents"
-      parentHref={`/communities/${communityId}/documents`}
     />
   );
 }

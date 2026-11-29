@@ -494,7 +494,7 @@ function QueueRowItem({
                   value={row.title}
                   disabled={disabled}
                   onChange={(event) => onChange({ title: event.target.value })}
-                  className="w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 ring-focus"
+                  className="w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 ring-focus"
                 />
               </div>
               <div>
@@ -585,7 +585,7 @@ function QueueRowItem({
                     value={row.description}
                     disabled={disabled}
                     onChange={(event) => onChange({ description: event.target.value })}
-                    className="w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 ring-focus"
+                    className="w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 ring-focus"
                   />
                 </div>
               ) : (

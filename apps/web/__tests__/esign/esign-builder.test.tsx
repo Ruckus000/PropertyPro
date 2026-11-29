@@ -196,3 +196,53 @@ describe('EsignBuilder — seeded from a template', () => {
     expect(props.pdfData).toBeNull();
   });
 });
+
+describe('EsignBuilder — page frame', () => {
+  it('has one h1, named for the mode', () => {
+    const { unmount } = render(<EsignBuilder communityId={1} mode="send" />);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1, name: 'Send for signature' })).toBeDefined();
+    unmount();
+
+    render(<EsignBuilder communityId={1} mode="template" />);
+    expect(screen.getByRole('heading', { level: 1, name: 'New template' })).toBeDefined();
+  });
+
+  it('puts Cancel alone in the header, back to the E-Sign home', () => {
+    render(<EsignBuilder communityId={1} mode="send" />);
+
+    const cancel = screen.getByRole('link', { name: 'Cancel' });
+    expect(cancel.getAttribute('href')).toBe('/esign?communityId=1');
+    // Cancel is the header's only action; Back / Next / commit are in the footer bar.
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDefined();
+  });
+
+  it('cancels an edit back to the template it was editing', () => {
+    useEsignTemplateMock.mockReturnValue({ data: TEMPLATE, isLoading: false });
+    render(<EsignBuilder communityId={1} mode="template" templateId={5} isEdit />);
+
+    expect(screen.getByRole('link', { name: 'Cancel' }).getAttribute('href')).toBe(
+      '/esign/templates/5?communityId=1',
+    );
+  });
+
+  it('holds the commit button back until the Review step', () => {
+    useEsignTemplateMock.mockReturnValue({ data: TEMPLATE, isLoading: false });
+    useEsignTemplatePdfUrlMock.mockReturnValue({ data: { pdfUrl: 'https://signed.example/p.pdf' } });
+    render(<EsignBuilder communityId={1} mode="template" templateId={5} isEdit />);
+
+    // Step 3 of 4: Next, no commit.
+    expect(screen.queryByRole('button', { name: /Save changes/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByRole('button', { name: /Save changes/ })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+  });
+
+  it('keeps the no-community hint on the page frame', async () => {
+    const { EsignBuilderNoCommunity } = await import('@/components/esign/builder/esign-builder');
+    render(<EsignBuilderNoCommunity />);
+    expect(screen.getByRole('heading', { level: 1, name: 'New Template' })).toBeDefined();
+    expect(screen.getByText(/query parameter to create a template/)).toBeDefined();
+  });
+});

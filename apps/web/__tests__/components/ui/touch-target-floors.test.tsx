@@ -69,14 +69,16 @@ describe('shared controls carry a 44px touch floor below md', () => {
     expect(t).toContain('md:-m-1.5');
   });
 
-  it('Documents category chips have a 44px minimum below md', () => {
+  // The category chips render QuickFilterTabs (page kit batch 4), whose floor is a fixed
+  // height rather than a min-height: 44px below md, 32px from md.
+  it('Documents category chips are 44px below md', () => {
     render(
       <DocumentCategoryFilter communityId={1} selectedCategoryId={null} onCategoryChange={() => {}} />,
     );
     for (const name of ['All', 'Bylaws']) {
       const t = tokens(screen.getByRole('button', { name }));
-      expect(t, name).toContain('min-h-11');
-      expect(t, name).toContain('md:min-h-0');
+      expect(t, name).toContain('h-11');
+      expect(t, name).toContain('md:h-8');
     }
   });
 });

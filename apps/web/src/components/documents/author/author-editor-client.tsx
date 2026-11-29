@@ -9,7 +9,11 @@ import * as React from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { FileText } from 'lucide-react';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { Section, SectionError } from '@propertypro/ui/components/shared/section';
 import { PageHeader } from '@/components/shared/page-header';
+import { Button } from '@/components/ui/button';
 import { DocumentLinkPicker } from '@/components/documents/author/document-link-picker';
 import { RedactionAttestationField } from '@/components/documents/redaction-attestation-field';
 import {
@@ -33,10 +37,6 @@ interface AuthorEditorClientProps {
   communityId: number;
   draftId: number;
   currentUserId: string;
-  /** Breadcrumb section name for the parent crumb. Defaults to "Documents". */
-  parentLabel?: string;
-  /** Optional href for the parent crumb. Defaults to /communities/[id]/documents. */
-  parentHref?: string;
 }
 
 function formatTimeShort(d: Date): string {
@@ -47,8 +47,6 @@ export function AuthorEditorClient({
   communityId,
   draftId,
   currentUserId,
-  parentLabel = 'Documents',
-  parentHref,
 }: AuthorEditorClientProps) {
   const router = useRouter();
   const draftQuery = useDocumentDraft(communityId, draftId);
@@ -181,20 +179,32 @@ export function AuthorEditorClient({
     }
   };
 
-  if (draftQuery.isLoading) {
-    return <div className="px-4 py-6 text-sm text-content-secondary">Loading draft…</div>;
-  }
-  if (draftQuery.error) {
+  if (draftQuery.isLoading || draftQuery.error) {
     return (
-      <div role="alert" className="rounded-md border border-status-danger bg-status-danger-subtle p-4 text-sm text-status-danger">
-        Couldn&apos;t load this draft. {draftQuery.error.message}
-      </div>
+      <PageLayout
+        template="canvas"
+        header={
+          <PageHeader
+            title="Author document"
+            icon={<FileText />}
+            description="Author a new document. Drafts autosave every few seconds."
+          />
+        }
+      >
+        <Section>
+          {draftQuery.error ? (
+            <SectionError message={`Couldn't load this draft. ${draftQuery.error.message}`} />
+          ) : (
+            <div role="status" className="px-4 py-6 text-sm text-content-secondary">
+              Loading draft…
+            </div>
+          )}
+        </Section>
+      </PageLayout>
     );
   }
   if (!draftQuery.data) return null;
 
-  const breadcrumbHref =
-    parentHref ?? `/communities/${communityId}/documents`;
   const savedLabel = savedAt
     ? `Saved · ${formatTimeShort(savedAt)}`
     : autosave.isSaving
@@ -202,125 +212,123 @@ export function AuthorEditorClient({
     : 'Not saved yet';
 
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title={title || 'Untitled'}
-        description="Author a new document. Drafts autosave every few seconds."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              aria-live="polite"
-              className="text-xs text-content-secondary"
-            >
-              {savedLabel}
-            </span>
-            <button
-              type="button"
-              onClick={handleCancel}
-              className="rounded-md border border-edge-strong px-3 py-2 text-sm font-medium text-content-secondary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive"
-            >
-              Discard
-            </button>
-            <button
-              type="button"
-              onClick={handlePublish}
-              disabled={publish.isPending || !redactionAttested}
-              className="rounded-md bg-interactive px-3 py-2 text-sm font-medium text-white hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive disabled:opacity-60"
-            >
-              {publish.isPending ? 'Generating PDF…' : 'Publish'}
-            </button>
+    <PageLayout
+      template="canvas"
+      header={
+        <PageHeader
+          title={title || 'Untitled'}
+          icon={<FileText />}
+          description="Author a new document. Drafts autosave every few seconds."
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <span aria-live="polite" className="text-xs text-content-secondary">
+                {savedLabel}
+              </span>
+              <Button type="button" variant="outline" onClick={handleCancel}>
+                Discard
+              </Button>
+              <Button
+                type="button"
+                onClick={handlePublish}
+                disabled={publish.isPending || !redactionAttested}
+              >
+                {publish.isPending ? 'Generating PDF…' : 'Publish'}
+              </Button>
+            </div>
+          }
+        />
+      }
+    >
+      <div className="space-y-5">
+        {lockWarning && (
+          <div role="alert" className="rounded-md border border-status-warning bg-status-warning-subtle p-3 text-sm text-status-warning">
+            {lockWarning}
           </div>
-        }
-      />
+        )}
 
-      {lockWarning && (
-        <div role="alert" className="rounded-md border border-status-warning bg-status-warning-subtle p-3 text-sm text-status-warning">
-          {lockWarning}
-        </div>
-      )}
+        {/* Always asked: this screen does not know the draft's category name.
+            The server decides by category, as uploads do, and always requires
+            it for minutes, which have no category. */}
+        <RedactionAttestationField
+          id="author-redaction-attested"
+          heading="Confirm redaction before publishing"
+          checked={redactionAttested}
+          onChange={setRedactionAttested}
+          disabled={publish.isPending}
+        />
 
-      {/* Always asked: this screen does not know the draft's category name.
-          The server decides by category, as uploads do, and always requires
-          it for minutes, which have no category. */}
-      <RedactionAttestationField
-        id="author-redaction-attested"
-        heading="Confirm redaction before publishing"
-        checked={redactionAttested}
-        onChange={setRedactionAttested}
-        disabled={publish.isPending}
-      />
+        {publish.isPending && (
+          <div className="rounded-md border border-edge bg-surface-muted p-3 text-sm text-content-secondary">
+            Generating PDF — this may take up to 20 seconds on the first publish in a session.
+          </div>
+        )}
 
-      {publish.isPending && (
-        <div className="rounded-md border border-edge bg-surface-muted p-3 text-sm text-content-secondary">
-          Generating PDF — this may take up to 20 seconds on the first publish in a session.
-        </div>
-      )}
+        <Section className="p-4">
+          <label htmlFor="draft-title" className="block text-xs font-medium text-content-secondary">
+            Title
+          </label>
+          <input
+            id="draft-title"
+            value={title}
+            onChange={(e) => onTitleChange(e.target.value)}
+            placeholder="Untitled"
+            className="mt-1 w-full rounded-md border border-edge-control bg-surface-card px-3 py-2 text-base font-medium text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive"
+          />
+        </Section>
 
-      <div className="rounded-md border border-edge bg-surface-card p-4">
-        <label htmlFor="draft-title" className="block text-xs font-medium text-content-secondary">
-          Title
-        </label>
-        <input
-          id="draft-title"
-          value={title}
-          onChange={(e) => onTitleChange(e.target.value)}
-          placeholder="Untitled"
-          className="mt-1 w-full rounded-md border border-edge bg-surface-card px-3 py-2 text-base font-medium text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive"
+        <Section className="p-4">
+          <h2 className="text-sm font-semibold text-content">Document options</h2>
+          <p className="text-xs text-content-secondary">
+            Toggle the chrome that appears around your printed document.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm text-content">
+            <label className="inline-flex items-center gap-2">
+              <input
+                className="h-4 w-4 shrink-0"
+                type="checkbox"
+                checked={coverSheet}
+                onChange={(e) => setCoverSheet(e.target.checked)}
+              />
+              Include cover sheet
+            </label>
+            <label className="inline-flex items-center gap-2">
+              <input
+                className="h-4 w-4 shrink-0"
+                type="checkbox"
+                checked={letterheadHeader}
+                onChange={(e) => setLetterheadHeader(e.target.checked)}
+              />
+              Community letterhead (header)
+            </label>
+            <label className="inline-flex items-center gap-2">
+              <input
+                className="h-4 w-4 shrink-0"
+                type="checkbox"
+                checked={letterheadFooter}
+                onChange={(e) => setLetterheadFooter(e.target.checked)}
+              />
+              Compliance footer
+            </label>
+          </div>
+        </Section>
+
+        <Editor
+          mode="authored"
+          initialHtml={draftQuery.data.bodyHtml}
+          onChange={onBodyChange}
+          onImageUpload={onImageUpload}
+          onPickDocument={onPickDocument}
+          ariaLabel="Document body"
+        />
+
+        <DocumentLinkPicker
+          communityId={communityId}
+          draftId={draftId}
+          open={pickerOpen}
+          onOpenChange={handlePickerClose}
+          onPicked={handlePicked}
         />
       </div>
-
-      <div className="rounded-md border border-edge bg-surface-card p-4">
-        <h2 className="text-sm font-semibold text-content">Document options</h2>
-        <p className="text-xs text-content-secondary">
-          Toggle the chrome that appears around your printed document.
-        </p>
-        <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm text-content">
-          <label className="inline-flex items-center gap-2">
-            <input
-              className="h-4 w-4 shrink-0"
-              type="checkbox"
-              checked={coverSheet}
-              onChange={(e) => setCoverSheet(e.target.checked)}
-            />
-            Include cover sheet
-          </label>
-          <label className="inline-flex items-center gap-2">
-            <input
-              className="h-4 w-4 shrink-0"
-              type="checkbox"
-              checked={letterheadHeader}
-              onChange={(e) => setLetterheadHeader(e.target.checked)}
-            />
-            Community letterhead (header)
-          </label>
-          <label className="inline-flex items-center gap-2">
-            <input
-              className="h-4 w-4 shrink-0"
-              type="checkbox"
-              checked={letterheadFooter}
-              onChange={(e) => setLetterheadFooter(e.target.checked)}
-            />
-            Compliance footer
-          </label>
-        </div>
-      </div>
-
-      <Editor
-        mode="authored"
-        initialHtml={draftQuery.data.bodyHtml}
-        onChange={onBodyChange}
-        onImageUpload={onImageUpload}
-        onPickDocument={onPickDocument}
-        ariaLabel="Document body"
-      />
-
-      <DocumentLinkPicker
-        communityId={communityId}
-        draftId={draftId}
-        open={pickerOpen}
-        onOpenChange={handlePickerClose}
-        onPicked={handlePicked}
-      />
-    </div>
+    </PageLayout>
   );
 }

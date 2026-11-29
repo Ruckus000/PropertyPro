@@ -1,4 +1,5 @@
 // breadcrumbs:exempt — redirect-only page
+// page-template:exempt — redirect-only via redirectIntoCommunity; renders no UI
 import { notFound } from 'next/navigation';
 import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/lib/request/page-auth-context';
 import { getOptionalPageCommunityId } from '@/lib/request/page-community-context';

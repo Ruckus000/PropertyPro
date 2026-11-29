@@ -1,4 +1,5 @@
 // breadcrumbs:exempt — delegated to apps/web/src/components/esign/builder/esign-builder.tsx
+// page-template: delegated to apps/web/src/components/esign/builder/esign-builder.tsx
 /**
  * Send a document for signature — the four-step builder in send mode.
  *
