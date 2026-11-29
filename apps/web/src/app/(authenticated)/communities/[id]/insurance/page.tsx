@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/components/insurance/insurance-hub-page.tsx
 /**
  * Insurance hub page (Wave 1).
  *
@@ -22,9 +23,7 @@ import { getEffectiveFeaturesForPage } from '@/lib/middleware/plan-guard';
 import { checkPermissionV2 } from '@/lib/db/access-control';
 import { listActorUnitIds } from '@/lib/units/actor-units';
 import { listLiveUnitOptions } from '@/lib/units/unit-labels';
-import { PageHeader } from '@/components/shared/page-header';
-import { InsuranceSummarySection } from '@/components/insurance/insurance-summary-section';
-import { WindMitigationSection } from '@/components/insurance/wind-mitigation-section';
+import { InsuranceHubPage } from '@/components/insurance/insurance-hub-page';
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -65,24 +64,11 @@ export default async function InsurancePage({ params }: PageProps) {
   const ownUnits = await listLiveUnitOptions(scoped, await listActorUnitIds(scoped, userId));
 
   return (
-    <>
-      <PageHeader
-        title="Insurance"
-        description="Your association's master-policy summary and wind-mitigation reports. These are records for your reference — the insurer's policy and agent-issued documents control, and nothing here says whether coverage is adequate."
-      />
-
-      <div className="mt-8 space-y-12">
-        <InsuranceSummarySection
-          communityId={communityId}
-          canManage={isAdminRole(membership.role)}
-          ownUnits={ownUnits}
-        />
-        <WindMitigationSection
-          communityId={communityId}
-          communityName={membership.communityName}
-          canManage={isAdminRole(membership.role)}
-        />
-      </div>
-    </>
+    <InsuranceHubPage
+      communityId={communityId}
+      communityName={membership.communityName}
+      canManage={isAdminRole(membership.role)}
+      ownUnits={ownUnits}
+    />
   );
 }

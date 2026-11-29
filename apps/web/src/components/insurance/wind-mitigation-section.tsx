@@ -9,7 +9,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PropScene } from '@propertypro/ui';
-import { StatusBadge } from '@/components/shared/status-badge';
+import { Section, SectionHeader } from '@propertypro/ui/components/shared/section';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
 import {
   useDeleteWindMitigationReport,
   useWindMitigationReports,
@@ -37,26 +38,26 @@ interface WindMitigationSectionProps {
 }
 
 /**
- * Map an expiry band onto a StatusBadge status + label.
+ * Map an expiry band onto a StatusGlyph kind + label.
  *
- * Status is never conveyed by color alone (design rule): StatusBadge renders
- * an icon and text alongside the color. Labels are stated in the owner's
+ * Status is never conveyed by color alone (design rule): StatusGlyph renders
+ * a shape and its word alongside the color. Labels are stated in the owner's
  * terms ("Expires in 24 days") rather than the internal band name.
  */
 function expiryBadge(
   band: WindMitigationExpiryBand,
   daysUntilExpiry: number,
-): { status: string; label: string } {
+): { kind: StatusGlyphKind; label: string } {
   switch (band) {
     case 'expired':
-      return { status: 'overdue', label: 'Expired' };
+      return { kind: 'overdue', label: 'Expired' };
     case '30_days':
     case '90_days':
-      return { status: 'due_soon', label: `Expires in ${daysUntilExpiry} days` };
+      return { kind: 'attention', label: `Expires in ${daysUntilExpiry} days` };
     case '180_days':
-      return { status: 'brand', label: `Expires in ${daysUntilExpiry} days` };
+      return { kind: 'in-progress', label: `Expires in ${daysUntilExpiry} days` };
     case 'none':
-      return { status: 'compliant', label: 'Current' };
+      return { kind: 'done', label: 'Current' };
   }
 }
 
@@ -79,6 +80,8 @@ export function ReportCard({
   canManage,
   onEdit,
   detailHref,
+  primaryDownload = false,
+  hideTitle = false,
 }: {
   report: WindMitigationReportRecord;
   communityId: number;
@@ -90,6 +93,14 @@ export function ReportCard({
    * detail page itself (the card would otherwise link to the page you're on).
    */
   detailHref?: string;
+  /**
+   * Download Report is the filled button only where it is the page's one
+   * primary (the detail page). On the hub it repeats on every card, so it is
+   * an outline there.
+   */
+  primaryDownload?: boolean;
+  /** The detail page's own h1 already names the report, so its card skips the title line. */
+  hideTitle?: boolean;
 }) {
   const deleteReport = useDeleteWindMitigationReport(communityId);
   const badge = expiryBadge(report.expiryBand, report.daysUntilExpiry);
@@ -126,11 +137,12 @@ export function ReportCard({
     <Card>
       <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
         <div className="space-y-1">
+          {!hideTitle && (
           <CardTitle className="text-base">
             {detailHref ? (
               <Link
                 href={detailHref}
-                className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="rounded-sm text-content hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 {title}
               </Link>
@@ -138,12 +150,13 @@ export function ReportCard({
               title
             )}
           </CardTitle>
+          )}
           <p className="text-sm text-content-tertiary">
             {WIND_MITIGATION_VERSION_LABELS[report.formVersion]} · Inspected{' '}
             {formatIsoDate(report.inspectedAt)}
           </p>
         </div>
-        <StatusBadge status={badge.status} label={badge.label} subtle />
+        <StatusGlyph kind={badge.kind} label={badge.label} />
       </CardHeader>
 
       <CardContent className="space-y-4">
@@ -171,7 +184,11 @@ export function ReportCard({
         <div className="flex flex-wrap gap-2">
           {/* Reuses the existing signed-URL download route — 1-hour TTL, audited.
               An expired report interstitials both actions (legal review #1). */}
-          <Button size="sm" onClick={() => guardExpired(() => { window.location.href = downloadHref; })}>
+          <Button
+            size="sm"
+            variant={primaryDownload ? 'default' : 'outline'}
+            onClick={() => guardExpired(() => { window.location.href = downloadHref; })}
+          >
             <Download className="h-4 w-4" aria-hidden="true" />
             Download Report
           </Button>
@@ -245,67 +262,66 @@ export function WindMitigationSection({
     setDialogOpen(true);
   };
 
+  const isEmpty = !isLoading && !isError && reports !== undefined && reports.length === 0;
+  // The empty state carries its own "Add Report", so the header one waits for a first report.
+  const headerAction =
+    canManage && !isEmpty ? (
+      <Button onClick={openCreate} size="sm" variant="outline">
+        <Plus className="h-4 w-4" aria-hidden="true" />
+        Add Report
+      </Button>
+    ) : undefined;
+
   return (
-    <section className="space-y-4" aria-labelledby="wind-mitigation-heading">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h2 id="wind-mitigation-heading" className="text-xl font-semibold text-content">
-            Wind Mitigation
-          </h2>
-          <p className="max-w-2xl text-sm text-content-tertiary">
-            {WIND_MITIGATION_DISCLAIMER}
-          </p>
-        </div>
-        {canManage && (
-          <Button onClick={openCreate} size="sm">
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add Report
-          </Button>
+    <Section bare>
+      <SectionHeader title="Wind Mitigation" action={headerAction} />
+
+      <div className="space-y-3 pt-4">
+        <p className="max-w-2xl text-sm text-content-secondary">{WIND_MITIGATION_DISCLAIMER}</p>
+        {isLoading && (
+          <div role="status" aria-label="Loading wind-mitigation reports">
+            <Skeleton className="h-40 w-full" />
+          </div>
         )}
-      </div>
 
-      {isLoading && (
-        <div className="space-y-3">
-          <Skeleton className="h-40 w-full" />
-        </div>
-      )}
+        {isError && (
+          <AlertBanner
+            status="danger"
+            title="We couldn't load the wind-mitigation reports"
+            description="Please try again."
+            action={
+              <Button variant="outline" size="sm" onClick={() => void refetch()}>
+                Retry
+              </Button>
+            }
+          />
+        )}
 
-      {isError && (
-        <AlertBanner
-          status="danger"
-          title="We couldn't load the wind-mitigation reports"
-          description="Please try again."
-          action={
-            <Button variant="outline" size="sm" onClick={() => void refetch()}>
-              Retry
-            </Button>
-          }
-        />
-      )}
+        {isEmpty && (
+          <Card>
+            <CardContent className="pt-4">
+              <EmptyState
+                size="section"
+                illustration={<PropScene size="section" prop="shield" />}
+                preset={canManage ? 'wind_mitigation_empty_admin' : 'wind_mitigation_empty_resident'}
+                action={
+                  canManage ? (
+                    <Button onClick={openCreate} size="sm">
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      Add Report
+                    </Button>
+                  ) : undefined
+                }
+              />
+            </CardContent>
+          </Card>
+        )}
 
-      {!isLoading && !isError && reports && reports.length === 0 && (
-        <Card>
-          <CardContent className="pt-4">
-            <EmptyState
-              size="section"
-              illustration={<PropScene size="section" prop="shield" />}
-              preset={canManage ? 'wind_mitigation_empty_admin' : 'wind_mitigation_empty_resident'}
-              action={
-                canManage ? (
-                  <Button onClick={openCreate} size="sm">
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    Add Report
-                  </Button>
-                ) : undefined
-              }
-            />
-          </CardContent>
-        </Card>
-      )}
-
-      {!isLoading && !isError && reports && reports.length > 0 && (
-        <div className="space-y-3">
-          {reports.map((report) => (
+        {!isLoading &&
+          !isError &&
+          reports &&
+          reports.length > 0 &&
+          reports.map((report) => (
             <ReportCard
               key={report.id}
               report={report}
@@ -316,8 +332,7 @@ export function WindMitigationSection({
               detailHref={`/communities/${communityId}/insurance/wind-mitigation/${report.id}`}
             />
           ))}
-        </div>
-      )}
+      </div>
 
       {canManage && (
         <WindMitigationFormDialog
@@ -327,6 +342,6 @@ export function WindMitigationSection({
           editing={editing}
         />
       )}
-    </section>
+    </Section>
   );
 }
