@@ -34,8 +34,6 @@ export default async function AuthorDocumentEditorPage({ params }: PageProps) {
       communityId={communityId}
       draftId={draftId}
       currentUserId={userId}
-      parentLabel="Documents"
-      parentHref={`/communities/${communityId}/documents`}
     />
   );
 }

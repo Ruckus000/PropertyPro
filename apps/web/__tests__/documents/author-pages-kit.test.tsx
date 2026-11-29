@@ -5,9 +5,12 @@
  */
 import * as React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-const { draftState, createMock, replaceMock } = vi.hoisted(() => ({
+const { draftState, createMock, replaceMock, flushMock, publishMock, publishState } = vi.hoisted(() => ({
+  flushMock: vi.fn(),
+  publishMock: vi.fn(),
+  publishState: { isPending: false },
   draftState: { isLoading: false, error: null as Error | null, data: null as unknown },
   createMock: vi.fn(),
   replaceMock: vi.fn(),
@@ -23,10 +26,10 @@ vi.mock('@/components/documents/author/document-link-picker', () => ({
 }));
 vi.mock('@/hooks/use-document-draft', () => ({
   useDocumentDraft: () => draftState,
-  useAutosave: () => ({ schedule: vi.fn(), flush: vi.fn(), isSaving: false, error: null }),
+  useAutosave: () => ({ schedule: vi.fn(), flush: flushMock, isSaving: false, error: null }),
   useSaveDocumentDraft: () => ({ isSuccess: false }),
   useUploadDraftImage: () => ({ mutateAsync: vi.fn() }),
-  usePublishDocumentDraft: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  usePublishDocumentDraft: () => ({ mutateAsync: publishMock, isPending: publishState.isPending }),
   useDeleteDocumentDraft: () => ({ mutateAsync: vi.fn() }),
   useCreateDocumentDraft: () => ({ mutateAsync: createMock }),
 }));
@@ -50,6 +53,30 @@ describe('author pages on the page kit', () => {
     draftState.error = null;
     draftState.data = draft;
     createMock.mockResolvedValue({ id: 77 });
+    publishState.isPending = false;
+    flushMock.mockResolvedValue(undefined);
+    publishMock.mockResolvedValue({ documentId: 1 });
+  });
+
+  it('Publish flushes autosave before the publish mutation', async () => {
+    render(<AuthorEditorClient communityId={1} draftId={5} currentUserId="u" />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Confirm redaction before publishing/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(publishMock).toHaveBeenCalled());
+    expect(flushMock.mock.invocationCallOrder[0]!).toBeLessThan(
+      publishMock.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('reads "Generating PDF…" while publishing', () => {
+    publishState.isPending = true;
+    render(<AuthorEditorClient communityId={1} draftId={5} currentUserId="u" />);
+    expect(screen.getByRole('button', { name: 'Generating PDF…' })).toBeInTheDocument();
+  });
+
+  it('announces the autosave status in an aria-live region', () => {
+    render(<AuthorEditorClient communityId={1} draftId={5} currentUserId="u" />);
+    expect(screen.getByText('Not saved yet')).toHaveAttribute('aria-live', 'polite');
   });
 
   it('paints one h1 with the draft title; Publish is the only filled primary', () => {

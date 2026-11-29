@@ -5,28 +5,14 @@
  * creates a draft on mount and replaces the route with the editor) and the
  * plain message screen the route pages show for an invalid id.
  */
-import Link from 'next/link';
 import { FileText } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Section } from '@propertypro/ui/components/shared/section';
 import { PageHeader } from '@/components/shared/page-header';
-import { Button } from '@/components/ui/button';
 import { CreateAndRedirect } from '@/components/documents/author/create-and-redirect';
 
-function AuthorHeader({ cancelHref }: { cancelHref?: string }) {
-  return (
-    <PageHeader
-      title="Author document"
-      icon={<FileText />}
-      actions={
-        cancelHref ? (
-          <Button asChild variant="outline">
-            <Link href={cancelHref}>Cancel</Link>
-          </Button>
-        ) : undefined
-      }
-    />
-  );
+function AuthorHeader() {
+  return <PageHeader title="Author document" icon={<FileText />} />;
 }
 
 export function AuthorMessagePage({ message }: { message: string }) {
@@ -47,11 +33,8 @@ export function AuthorNewPage({
   sourceDocumentId: number | null;
 }) {
   return (
-    <PageLayout
-      template="focus"
-      header={<AuthorHeader cancelHref={`/communities/${communityId}/documents`} />}
-    >
-      <Section>
+    <PageLayout template="focus" header={<AuthorHeader />}>
+      <Section bare>
         <CreateAndRedirect
           communityId={communityId}
           sourceDocumentId={sourceDocumentId}

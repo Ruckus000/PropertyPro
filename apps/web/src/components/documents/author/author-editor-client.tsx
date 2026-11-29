@@ -37,10 +37,6 @@ interface AuthorEditorClientProps {
   communityId: number;
   draftId: number;
   currentUserId: string;
-  /** Breadcrumb section name for the parent crumb. Defaults to "Documents". */
-  parentLabel?: string;
-  /** Optional href for the parent crumb. Defaults to /communities/[id]/documents. */
-  parentHref?: string;
 }
 
 function formatTimeShort(d: Date): string {
