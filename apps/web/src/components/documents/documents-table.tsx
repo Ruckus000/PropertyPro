@@ -156,7 +156,7 @@ export function DocumentsTable({
         header: 'Category',
         // The pills above the table already filter by category, so this is the
         // first column a narrow screen can afford to lose.
-        meta: { hideBelow: 'md' },
+        meta: { hideBelow: 'lg' },
         cell: ({ row }) => {
           const item = row.original;
           const name =
@@ -221,7 +221,7 @@ export function DocumentsTable({
     const updated: ColumnDef<LibraryRow, unknown> = {
       id: 'updated',
       header: 'Added',
-      meta: { hideBelow: 'md' },
+      meta: { hideBelow: 'lg' },
       cell: ({ row }) => {
         const item = row.original;
         return (

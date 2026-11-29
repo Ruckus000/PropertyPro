@@ -37,9 +37,10 @@ import type { CellContext, ColumnDef, ColumnMeta } from './data-table-types';
  * Fully spelled, never assembled — `guard:class-resolution` fails on a class
  * built at runtime, and Tailwind's scanner cannot see one either.
  */
-const HIDE_BELOW_CLASS: Record<'sm' | 'md', string> = {
+const HIDE_BELOW_CLASS: Record<'sm' | 'md' | 'lg', string> = {
   sm: 'hidden sm:table-cell',
   md: 'hidden md:table-cell',
+  lg: 'hidden lg:table-cell',
 };
 
 /**

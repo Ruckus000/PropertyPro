@@ -44,6 +44,15 @@ describe('DocumentsTable beside the inspector', () => {
     expect(headers()).toEqual(['Record', 'Category', 'Statutory record', 'State', 'Added']);
   });
 
+  it('hides Category and Added below lg, header and cells, so Record keeps its room at 768', () => {
+    renderTable(false);
+    for (const name of ['Category', 'Added']) {
+      expect(screen.getByRole('columnheader', { name })).toHaveClass('hidden', 'lg:table-cell');
+    }
+    expect(screen.getByText('Financial').closest('td')).toHaveClass('hidden', 'lg:table-cell');
+    expect(screen.getByRole('columnheader', { name: 'Statutory record' })).toHaveClass('sm:table-cell');
+  });
+
   it('drops Statutory record and Added, and keeps Record, Category and State, when compact', () => {
     renderTable(true);
     expect(headers()).toEqual(['Record', 'Category', 'State']);

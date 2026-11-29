@@ -184,6 +184,7 @@ function DocumentViewerInner({
                   setCurrentPage((page) => Math.min(page, Math.max(totalPages - 1, 0)));
                 }}
                 scale={1}
+                fitToWidth
               />
             </div>
           )}
