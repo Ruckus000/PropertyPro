@@ -2,10 +2,13 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Shield } from 'lucide-react';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { Section } from '@propertypro/ui/components/shared/section';
 import { AlertBanner } from '@/components/shared/alert-banner';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { PageHeader } from '@/components/shared/page-header';
 import { useWindMitigationReports } from '@/hooks/use-wind-mitigation';
 import { ReportCard } from './wind-mitigation-section';
 import { WindMitigationFormDialog } from './wind-mitigation-form-dialog';
@@ -19,10 +22,12 @@ interface WindMitigationReportDetailProps {
   reportId: number;
   /** Insurance hub href, for the "report removed" fallback. */
   hubHref: string;
+  /** The page title: form label plus building label, resolved by the route. */
+  reportName: string;
 }
 
 /**
- * Client detail view for a single wind-mitigation report.
+ * Client detail view for a single wind-mitigation report, on the page kit.
  *
  * Reuses the enriched list query (`useWindMitigationReports`) rather than a
  * bespoke single-report endpoint — the per-community row count is tiny, the
@@ -41,17 +46,37 @@ export function WindMitigationReportDetail({
   canManage,
   reportId,
   hubHref,
+  reportName,
 }: WindMitigationReportDetailProps) {
   const { data: reports, isLoading, isError, refetch } = useWindMitigationReports({ communityId });
   const [editing, setEditing] = React.useState<WindMitigationReportRecord | null>(null);
   const [dialogOpen, setDialogOpen] = React.useState(false);
 
+  const frame = (body: React.ReactNode) => (
+    <PageLayout
+      template="detail"
+      header={
+        <PageHeader
+          title={reportName}
+          icon={<Shield />}
+          description="Wind-mitigation inspection report — a record for your reference. The insurer's policy and agent-issued documents control."
+        />
+      }
+    >
+      {body}
+    </PageLayout>
+  );
+
   if (isLoading) {
-    return <Skeleton className="h-64 w-full" />;
+    return frame(
+      <div role="status" aria-label="Loading this report">
+        <Skeleton className="h-64 w-full" />
+      </div>,
+    );
   }
 
   if (isError) {
-    return (
+    return frame(
       <AlertBanner
         status="danger"
         title="We couldn't load this report"
@@ -61,28 +86,28 @@ export function WindMitigationReportDetail({
             Retry
           </Button>
         }
-      />
+      />,
     );
   }
 
   const report = reports?.find((r) => r.id === reportId) ?? null;
 
   if (!report) {
-    return (
-      <Card>
-        <CardContent className="space-y-3 pt-4">
+    return frame(
+      <Section>
+        <div className="flex flex-col items-start gap-3 px-4 py-4">
           <p className="text-sm text-content-secondary">
             This wind-mitigation report is no longer available — it may have been removed.
           </p>
           <Button asChild variant="outline" size="sm">
             <Link href={hubHref}>Back to Insurance</Link>
           </Button>
-        </CardContent>
-      </Card>
+        </div>
+      </Section>,
     );
   }
 
-  return (
+  return frame(
     <>
       <ReportCard
         report={report}
@@ -93,6 +118,7 @@ export function WindMitigationReportDetail({
           setEditing(r);
           setDialogOpen(true);
         }}
+        primaryDownload
       />
       {canManage && (
         <WindMitigationFormDialog
@@ -102,6 +128,6 @@ export function WindMitigationReportDetail({
           editing={editing}
         />
       )}
-    </>
+    </>,
   );
 }

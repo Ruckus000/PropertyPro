@@ -8,7 +8,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PropScene } from '@propertypro/ui';
-import { StatusBadge } from '@/components/shared/status-badge';
+import { Section, SectionHeader } from '@propertypro/ui/components/shared/section';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
 import {
   useDeleteInsurancePolicy,
   useInsurancePolicies,
@@ -44,15 +45,18 @@ function formatIsoDate(iso: string | null): string {
   });
 }
 
-function expiryBadge(band: InsurancePolicyRecord['expiryBand'], days: number) {
+function expiryBadge(
+  band: InsurancePolicyRecord['expiryBand'],
+  days: number,
+): { kind: StatusGlyphKind; label: string } {
   switch (band) {
     case 'expired':
-      return { status: 'overdue', label: 'Expired' };
+      return { kind: 'overdue', label: 'Expired' };
     case '30_days':
     case '60_days':
-      return { status: 'due_soon', label: `Renews in ${days} days` };
+      return { kind: 'attention', label: `Renews in ${days} days` };
     case 'none':
-      return { status: 'compliant', label: 'Active' };
+      return { kind: 'done', label: 'Active' };
   }
 }
 
@@ -91,7 +95,7 @@ function PolicyCard({
             {policy.policyNumber ? ` · Policy ${policy.policyNumber}` : ''}
           </p>
         </div>
-        <StatusBadge status={badge.status} label={badge.label} subtle />
+        <StatusGlyph kind={badge.kind} label={badge.label} />
       </CardHeader>
 
       <CardContent className="space-y-4">
@@ -192,61 +196,65 @@ export function InsuranceSummarySection({ communityId, canManage, ownUnits }: Pr
     setDialogOpen(true);
   };
 
+  const isEmpty = !isLoading && !isError && policies !== undefined && policies.length === 0;
+  // The empty state carries its own "Add Policy", so the header one waits for a first policy.
+  const headerAction =
+    canManage && !isEmpty ? (
+      <Button onClick={openCreate} size="sm" variant="outline">
+        <Plus className="h-4 w-4" aria-hidden="true" />
+        Add Policy
+      </Button>
+    ) : undefined;
+
   return (
-    <section className="space-y-4" aria-labelledby="insurance-summary-heading">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h2 id="insurance-summary-heading" className="text-xl font-semibold text-content">
-            Master Policy
-          </h2>
-          <p className="max-w-2xl text-sm text-content-tertiary">{INSURANCE_SUMMARY_DISCLAIMER}</p>
-        </div>
-        {canManage && (
-          <Button onClick={openCreate} size="sm">
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add Policy
-          </Button>
+    <Section bare>
+      <SectionHeader title="Master Policy" description={INSURANCE_SUMMARY_DISCLAIMER} action={headerAction} />
+
+      <div className="space-y-3 pt-4">
+        {isLoading && (
+          <div role="status" aria-label="Loading insurance summary">
+            <Skeleton className="h-40 w-full" />
+          </div>
         )}
-      </div>
 
-      {isLoading && <Skeleton className="h-40 w-full" />}
+        {isError && (
+          <AlertBanner
+            status="danger"
+            title="We couldn't load the insurance summary"
+            description="Please try again."
+            action={
+              <Button variant="outline" size="sm" onClick={() => void refetch()}>
+                Retry
+              </Button>
+            }
+          />
+        )}
 
-      {isError && (
-        <AlertBanner
-          status="danger"
-          title="We couldn't load the insurance summary"
-          description="Please try again."
-          action={
-            <Button variant="outline" size="sm" onClick={() => void refetch()}>
-              Retry
-            </Button>
-          }
-        />
-      )}
+        {isEmpty && (
+          <Card>
+            <CardContent className="pt-4">
+              <EmptyState
+                size="section"
+                illustration={<PropScene size="section" prop="shield" />}
+                preset={canManage ? 'insurance_policy_empty_admin' : 'insurance_policy_empty_resident'}
+                action={
+                  canManage ? (
+                    <Button onClick={openCreate} size="sm">
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      Add Policy
+                    </Button>
+                  ) : undefined
+                }
+              />
+            </CardContent>
+          </Card>
+        )}
 
-      {!isLoading && !isError && policies && policies.length === 0 && (
-        <Card>
-          <CardContent className="pt-4">
-            <EmptyState
-              size="section"
-              illustration={<PropScene size="section" prop="shield" />}
-              preset={canManage ? 'insurance_policy_empty_admin' : 'insurance_policy_empty_resident'}
-              action={
-                canManage ? (
-                  <Button onClick={openCreate} size="sm">
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    Add Policy
-                  </Button>
-                ) : undefined
-              }
-            />
-          </CardContent>
-        </Card>
-      )}
-
-      {!isLoading && !isError && policies && policies.length > 0 && (
-        <div className="space-y-3">
-          {policies.map((policy) => (
+        {!isLoading &&
+          !isError &&
+          policies &&
+          policies.length > 0 &&
+          policies.map((policy) => (
             <PolicyCard
               key={policy.id}
               policy={policy}
@@ -256,8 +264,7 @@ export function InsuranceSummarySection({ communityId, canManage, ownUnits }: Pr
               onEdit={openEdit}
             />
           ))}
-        </div>
-      )}
+      </div>
 
       {canManage && (
         <InsurancePolicyFormDialog
@@ -267,6 +274,6 @@ export function InsuranceSummarySection({ communityId, canManage, ownUnits }: Pr
           editing={editing}
         />
       )}
-    </section>
+    </Section>
   );
 }

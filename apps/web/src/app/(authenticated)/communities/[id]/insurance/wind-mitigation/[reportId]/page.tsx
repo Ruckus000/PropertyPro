@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/components/insurance/wind-mitigation-report-detail.tsx
 /**
  * Wind-mitigation report detail page (Wave 1).
  *
@@ -21,7 +22,6 @@ import { requirePageCommunityMembership as requireCommunityMembership } from '@/
 import { getEffectiveFeaturesForPage } from '@/lib/middleware/plan-guard';
 import { checkPermissionV2 } from '@/lib/db/access-control';
 import { getWindMitigationReportById } from '@/lib/services/wind-mitigation-service';
-import { PageHeader } from '@/components/shared/page-header';
 import { WindMitigationReportDetail } from '@/components/insurance/wind-mitigation-report-detail';
 import {
   WIND_MITIGATION_FORM_LABELS,
@@ -81,21 +81,13 @@ export default async function WindMitigationReportPage({ params }: PageProps) {
   }`;
 
   return (
-    <>
-      <PageHeader
-        title={reportName}
-        description="Wind-mitigation inspection report — a record for your reference. The insurer's policy and agent-issued documents control."
-      />
-
-      <div className="mt-8 max-w-2xl">
-        <WindMitigationReportDetail
-          communityId={communityId}
-          communityName={membership.communityName}
-          canManage={isAdminRole(membership.role)}
-          reportId={parsedReportId}
-          hubHref={hubHref}
-        />
-      </div>
-    </>
+    <WindMitigationReportDetail
+      communityId={communityId}
+      communityName={membership.communityName}
+      canManage={isAdminRole(membership.role)}
+      reportId={parsedReportId}
+      hubHref={hubHref}
+      reportName={reportName}
+    />
   );
 }
