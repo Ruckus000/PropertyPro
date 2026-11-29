@@ -27,6 +27,7 @@ vi.mock('next/navigation', () => ({
 // Mock format-date utility
 vi.mock('@/lib/utils/format-date', () => ({
   formatDateOnly: (d: string) => d,
+  formatShortDate: (d: string) => d,
 }));
 
 // ---------------------------------------------------------------------------
@@ -510,7 +511,7 @@ describe('PaymentPortal', () => {
        */
       expect(
         screen.getAllByRole('columnheader').map((cell) => cell.textContent),
-      ).toEqual(['Unit', 'Due Date', 'Status', 'Amount', 'Late Fee', 'Total']);
+      ).toEqual(['Unit', 'Due date', 'Status', 'Amount', 'Late fee', 'Total']);
 
       expect(screen.getByText('Unit 101')).toBeInTheDocument();
       expect(screen.getByText('Unit 202')).toBeInTheDocument();

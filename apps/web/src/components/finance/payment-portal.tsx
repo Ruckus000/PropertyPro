@@ -2,15 +2,19 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
+import { Download } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { PaymentFeePolicy } from '@propertypro/shared';
-import { PaymentDialog } from './payment-dialog';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PropScene } from '@propertypro/ui';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Section, SectionFooter } from '@propertypro/ui/components/shared/section';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
 import { isNoUnitAssociationError } from '@/lib/units/no-unit-association';
-import { formatDateOnly } from '@/lib/utils/format-date';
+import { formatDateOnly, formatShortDate } from '@/lib/utils/format-date';
 import {
   usePaymentStatement,
   usePaymentFeePolicy,
@@ -18,6 +22,12 @@ import {
 } from '@/hooks/use-payment-portal';
 
 export type { PaymentPortalMode };
+
+// Only a resident who taps Pay Now ever needs Stripe's bundle, so the dialog
+// (and loadStripe with it) loads on demand and never on the server.
+const PaymentDialog = dynamic(() => import('./payment-dialog').then((m) => m.PaymentDialog), {
+  ssr: false,
+});
 
 /* ─────── Types ─────── */
 
@@ -102,12 +112,12 @@ function formatCents(cents: number): string {
 /** @deprecated Use formatDateOnly from @/lib/utils/format-date */
 const formatDate = formatDateOnly;
 
-const STATUS_STYLES: Record<LineItemStatus, string> = {
-  pending: 'bg-status-warning-bg text-status-warning',
-  partially_paid: 'bg-status-info-bg text-status-info',
-  overdue: 'bg-status-danger-bg text-status-danger',
-  paid: 'bg-status-success-bg text-status-success',
-  waived: 'bg-surface-muted text-content-secondary',
+const STATUS_KIND: Record<LineItemStatus, StatusGlyphKind> = {
+  pending: 'not-started',
+  partially_paid: 'in-progress',
+  overdue: 'overdue',
+  paid: 'done',
+  waived: 'not-started',
 };
 
 function formatStatusLabel(status: LineItemStatus): string {
@@ -117,21 +127,8 @@ function formatStatusLabel(status: LineItemStatus): string {
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-function StatusDotIcon({ className = 'h-2 w-2' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 8 8" fill="currentColor" aria-hidden="true">
-      <circle cx="4" cy="4" r="4" />
-    </svg>
-  );
-}
-
-function StatusBadge({ status }: { status: LineItemStatus }) {
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${STATUS_STYLES[status]}`}>
-      <StatusDotIcon />
-      {formatStatusLabel(status)}
-    </span>
-  );
+function LineItemStatusGlyph({ status }: { status: LineItemStatus }) {
+  return <StatusGlyph kind={STATUS_KIND[status]} label={formatStatusLabel(status)} />;
 }
 
 /**
@@ -263,11 +260,13 @@ export function PaymentPortal({
 
   if (isPending) {
     return (
-      <div className="space-y-6">
-        <div className="animate-pulse space-y-4">
-          <div className="h-24 rounded-md bg-surface-muted" />
-          <div className="h-64 rounded-md bg-surface-muted" />
+      <div role="status" aria-busy="true" aria-label="Loading payments" className="space-y-6">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Skeleton className="h-20 rounded-md" />
+          <Skeleton className="h-20 rounded-md" />
+          <Skeleton className="h-20 rounded-md" />
         </div>
+        <Skeleton className="h-64 rounded-md" />
       </div>
     );
   }
@@ -313,18 +312,20 @@ export function PaymentPortal({
 
   if (!data) {
     return (
-      <div className="rounded-md border border-edge bg-surface-card p-8 text-center">
-        <p className="text-sm font-medium text-content">
-          {mode === 'community'
-            ? 'No payment activity yet for this community.'
-            : 'All caught up!'}
-        </p>
-        <p className="mt-1 text-sm text-content-tertiary">
-          {mode === 'community'
-            ? "Once assessments or rent are generated, you'll see them listed here."
-            : 'You have no outstanding assessments.'}
-        </p>
-      </div>
+      <Section>
+        <div className="p-8 text-center">
+          <p className="text-sm font-medium text-content">
+            {mode === 'community'
+              ? 'No payment activity yet for this community.'
+              : 'All caught up!'}
+          </p>
+          <p className="mt-1 text-sm text-content-tertiary">
+            {mode === 'community'
+              ? "Once assessments or rent are generated, you'll see them listed here."
+              : 'You have no outstanding assessments.'}
+          </p>
+        </div>
+      </Section>
     );
   }
 
@@ -392,51 +393,54 @@ export function PaymentPortal({
         <OfflinePaymentGuidance communityId={communityId} contact={managementContact} />
       )}
 
-      {/* Tab Navigation + Actions */}
-      <div className="flex flex-col gap-3 border-b border-edge sm:flex-row sm:items-end sm:justify-between">
-        <nav className="-mb-px flex gap-6">
-          <TabButton
-            label="Upcoming"
-            count={outstandingCount}
-            active={activeTab === 'upcoming'}
-            onClick={() => setActiveTab('upcoming')}
-          />
-          <TabButton
-            label="Payment History"
-            count={paidItems.length}
-            active={activeTab === 'history'}
-            onClick={() => setActiveTab('history')}
-          />
-        </nav>
-        <button
-          onClick={() => {
-            const params = new URLSearchParams({ communityId: String(communityId) });
-            if (unitId) params.set('unitId', String(unitId));
-            window.open(`/api/v1/finance/export/statement?${params}`, '_blank');
-          }}
-          className="mb-1 inline-flex min-h-10 items-center gap-2 self-start rounded-md border border-edge-strong bg-surface-card px-3 py-2 text-xs font-medium text-content-secondary shadow-sm hover:bg-surface-hover sm:self-auto"
-        >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-          </svg>
-          Download PDF
-        </button>
-      </div>
+      <Section>
+        {/* Tab Navigation + Actions */}
+        <div className="flex flex-col gap-2 border-b border-edge px-4 sm:flex-row sm:items-end sm:justify-between">
+          <nav className="flex gap-4">
+            <TabButton
+              label="Upcoming"
+              count={outstandingCount}
+              active={activeTab === 'upcoming'}
+              onClick={() => setActiveTab('upcoming')}
+            />
+            <TabButton
+              label="Payment History"
+              count={paidItems.length}
+              active={activeTab === 'history'}
+              onClick={() => setActiveTab('history')}
+            />
+          </nav>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mb-2 self-start sm:self-auto"
+            onClick={() => {
+              const params = new URLSearchParams({ communityId: String(communityId) });
+              if (unitId) params.set('unitId', String(unitId));
+              window.open(`/api/v1/finance/export/statement?${params}`, '_blank');
+            }}
+          >
+            <Download aria-hidden="true" className="size-4" />
+            Download PDF
+          </Button>
+        </div>
 
-      {/* Tab Content */}
-      {activeTab === 'upcoming' && (
-        <UpcomingAssessments
-          items={unpaidItems}
-          onPay={setPayingLineItem}
-          canPay={canPay}
-          feePolicy={feePolicy}
-          showUnitColumn={showUnitColumn}
-        />
-      )}
+        {/* Tab Content */}
+        {activeTab === 'upcoming' && (
+          <UpcomingAssessments
+            items={unpaidItems}
+            onPay={setPayingLineItem}
+            canPay={canPay}
+            feePolicy={feePolicy}
+            showUnitColumn={showUnitColumn}
+          />
+        )}
 
-      {activeTab === 'history' && (
-        <PaymentHistory items={paidItems} showUnitColumn={showUnitColumn} />
-      )}
+        {activeTab === 'history' && (
+          <PaymentHistory items={paidItems} showUnitColumn={showUnitColumn} />
+        )}
+      </Section>
 
       {/* Payment Dialog */}
       {payingLineItem && (
@@ -469,7 +473,7 @@ function UnitSelectCard({
   }
 
   return (
-    <div className="rounded-md border border-edge bg-surface-card p-4">
+    <Section className="p-4">
       <label htmlFor="payments-unit-select" className="block text-sm font-medium text-content">
         Unit
       </label>
@@ -478,7 +482,7 @@ function UnitSelectCard({
       </p>
       <select
         id="payments-unit-select"
-        className="mt-3 w-full rounded-md border border-edge bg-surface-card px-3 py-2 text-sm text-content focus:border-interactive focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-interactive"
+        className="mt-3 w-full rounded-sm border border-edge-control bg-surface-card px-3 py-2 text-sm text-content focus:border-interactive focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-interactive"
         value={selectedUnitId ?? ''}
         onChange={(event) => onSelect(Number(event.target.value))}
       >
@@ -491,7 +495,7 @@ function UnitSelectCard({
           </option>
         ))}
       </select>
-    </div>
+    </Section>
   );
 }
 
@@ -521,11 +525,16 @@ function SummaryCard({
 
   return (
     <div className={`rounded-md border p-4 ${colors[accent]}`}>
-      <p className="text-xs font-medium uppercase tracking-wide text-content-tertiary">{label}</p>
+      <p className="text-xs font-medium text-content-tertiary">{label}</p>
       <p className={`mt-1 text-2xl font-semibold ${textColors[accent]}`}>{value}</p>
     </div>
   );
 }
+
+const TAB_BASE =
+  'inline-flex min-h-11 items-center whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors duration-quick md:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus';
+const TAB_ACTIVE = 'border-content font-semibold text-content';
+const TAB_IDLE = 'border-transparent text-content-tertiary hover:text-content';
 
 function TabButton({
   label,
@@ -540,12 +549,10 @@ function TabButton({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium min-h-10 ${
-        active
-          ? 'border-interactive text-interactive'
-          : 'border-transparent text-content-tertiary hover:border-edge-strong hover:text-content-secondary'
-      }`}
+      aria-current={active ? 'true' : undefined}
+      className={`${TAB_BASE} ${active ? TAB_ACTIVE : TAB_IDLE}`}
     >
       {label}
       {count > 0 && (
@@ -571,6 +578,11 @@ function unitLabel(item: LineItem): string {
   return `Unit #${item.unitId}`;
 }
 
+const TH = 'px-3 py-2 text-left text-sm font-medium text-content-secondary';
+const TH_RIGHT = 'px-3 py-2 text-right text-sm font-medium text-content-secondary';
+const TD = 'px-3 py-2 align-top text-sm text-content md:text-base';
+const TD_RIGHT = 'px-3 py-2 align-top text-right text-sm text-content md:text-base';
+
 function UpcomingAssessments({
   items,
   onPay,
@@ -586,13 +598,14 @@ function UpcomingAssessments({
 }) {
   if (items.length === 0) {
     return (
-      <div className="rounded-md border border-edge bg-surface-card p-8 text-center">
+      <div className="p-8 text-center">
         <svg
           className="mx-auto h-10 w-10 text-status-success"
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
           strokeWidth={1.5}
+          aria-hidden="true"
         >
           <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
@@ -603,19 +616,17 @@ function UpcomingAssessments({
   }
 
   return (
-    <div className="overflow-x-auto rounded-md border border-edge bg-surface-card">
-      <table className="min-w-full divide-y divide-edge">
+    <>
+      <table className="w-full divide-y divide-edge">
         <thead className="bg-surface-page">
           <tr>
-            {showUnitColumn && (
-              <th className="px-4 py-3 text-left text-xs font-medium uppercase text-content-tertiary">Unit</th>
-            )}
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-content-tertiary">Due Date</th>
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-content-tertiary">Status</th>
-            <th className="px-4 py-3 text-right text-xs font-medium uppercase text-content-tertiary">Amount</th>
-            <th className="px-4 py-3 text-right text-xs font-medium uppercase text-content-tertiary">Late Fee</th>
-            <th className="px-4 py-3 text-right text-xs font-medium uppercase text-content-tertiary">Total</th>
-            {canPay && <th className="px-4 py-3 text-right text-xs font-medium uppercase text-content-tertiary">Action</th>}
+            {showUnitColumn && <th className={TH}>Unit</th>}
+            <th className={TH}>Due date</th>
+            <th className={TH}>Status</th>
+            <th className={`${TH_RIGHT} hidden md:table-cell`}>Amount</th>
+            <th className={`${TH_RIGHT} hidden md:table-cell`}>Late fee</th>
+            <th className={TH_RIGHT}>Total</th>
+            {canPay && <th className={TH_RIGHT}>Action</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-edge-subtle">
@@ -623,26 +634,27 @@ function UpcomingAssessments({
             const totalCents = item.amountCents + item.lateFeeCents;
             return (
               <tr key={item.id} className="hover:bg-surface-hover">
-                {showUnitColumn && (
-                  <td className="whitespace-nowrap px-4 py-3 text-sm text-content">{unitLabel(item)}</td>
-                )}
-                <td className="whitespace-nowrap px-4 py-3 text-sm text-content">{formatDate(item.dueDate)}</td>
-                <td className="px-4 py-3">
-                  <StatusBadge status={item.status} />
+                {showUnitColumn && <td className={TD}>{unitLabel(item)}</td>}
+                <td className={TD}>
+                  <span className="whitespace-nowrap">{formatDate(item.dueDate)}</span>
+                  <span className="mt-1 block text-xs text-content-tertiary md:hidden">
+                    {formatCents(item.amountCents)}
+                    {item.lateFeeCents > 0 && ` + ${formatCents(item.lateFeeCents)} late fee`}
+                  </span>
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-right text-sm text-content">{formatCents(item.amountCents)}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-right text-sm text-content-tertiary">
+                <td className="px-3 py-2 align-top">
+                  <LineItemStatusGlyph status={item.status} />
+                </td>
+                <td className={`${TD_RIGHT} hidden whitespace-nowrap md:table-cell`}>{formatCents(item.amountCents)}</td>
+                <td className={`${TD_RIGHT} hidden whitespace-nowrap text-content-tertiary md:table-cell`}>
                   {item.lateFeeCents > 0 ? formatCents(item.lateFeeCents) : '-'}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-right text-sm font-medium text-content">{formatCents(totalCents)}</td>
+                <td className={`${TD_RIGHT} whitespace-nowrap font-medium`}>{formatCents(totalCents)}</td>
                 {canPay && (
-                  <td className="whitespace-nowrap px-4 py-3 text-right">
-                    <button
-                      onClick={() => onPay(item)}
-                      className="rounded-md bg-interactive px-3 py-2 text-xs font-medium text-content-inverse hover:bg-interactive-hover min-h-10"
-                    >
+                  <td className="whitespace-nowrap px-3 py-2 text-right align-top">
+                    <Button type="button" variant="outline" size="sm" onClick={() => onPay(item)}>
                       Pay Now
-                    </button>
+                    </Button>
                   </td>
                 )}
               </tr>
@@ -651,11 +663,9 @@ function UpcomingAssessments({
         </tbody>
       </table>
       {feePolicy === 'owner_pays' && canPay && (
-        <p className="px-4 py-2 text-xs text-content-tertiary">
-          Online payments include a small convenience fee.
-        </p>
+        <SectionFooter note="Online payments include a small convenience fee." />
       )}
-    </div>
+    </>
   );
 }
 
@@ -668,44 +678,45 @@ function PaymentHistory({
 }) {
   if (items.length === 0) {
     return (
-      <div className="rounded-md border border-edge bg-surface-card p-8 text-center">
+      <div className="p-8 text-center">
         <p className="text-sm text-content-tertiary">No payment history yet.</p>
       </div>
     );
   }
 
   return (
-    <div className="overflow-x-auto rounded-md border border-edge bg-surface-card">
-      <table className="min-w-full divide-y divide-edge">
-        <thead className="bg-surface-page">
-          <tr>
-            {showUnitColumn && (
-              <th className="px-4 py-3 text-left text-xs font-medium uppercase text-content-tertiary">Unit</th>
-            )}
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-content-tertiary">Due Date</th>
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-content-tertiary">Paid On</th>
-            <th className="px-4 py-3 text-right text-xs font-medium uppercase text-content-tertiary">Amount</th>
-            <th className="px-4 py-3 text-right text-xs font-medium uppercase text-content-tertiary">Status</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-edge-subtle">
-          {items.map((item) => (
-            <tr key={item.id} className="hover:bg-surface-hover">
-              {showUnitColumn && (
-                <td className="whitespace-nowrap px-4 py-3 text-sm text-content">{unitLabel(item)}</td>
+    <table className="w-full divide-y divide-edge">
+      <thead className="bg-surface-page">
+        <tr>
+          {showUnitColumn && <th className={TH}>Unit</th>}
+          <th className={TH}>Due date</th>
+          <th className={`${TH} hidden md:table-cell`}>Paid on</th>
+          <th className={TH_RIGHT}>Amount</th>
+          <th className={TH}>Status</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-edge-subtle">
+        {items.map((item) => (
+          <tr key={item.id} className="hover:bg-surface-hover">
+            {showUnitColumn && <td className={TD}>{unitLabel(item)}</td>}
+            <td className={TD}>
+              <span className="whitespace-nowrap">{formatDate(item.dueDate)}</span>
+              {item.paidAt && (
+                <span className="mt-1 block text-xs text-content-tertiary md:hidden">
+                  Paid {formatShortDate(item.paidAt)}
+                </span>
               )}
-              <td className="whitespace-nowrap px-4 py-3 text-sm text-content">{formatDate(item.dueDate)}</td>
-              <td className="whitespace-nowrap px-4 py-3 text-sm text-content-secondary">
-                {item.paidAt ? new Date(item.paidAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '-'}
-              </td>
-              <td className="whitespace-nowrap px-4 py-3 text-right text-sm text-content">{formatCents(item.amountCents)}</td>
-              <td className="px-4 py-3 text-right">
-                <StatusBadge status="paid" />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+            </td>
+            <td className={`${TD} hidden whitespace-nowrap text-content-secondary md:table-cell`}>
+              {item.paidAt ? formatShortDate(item.paidAt) : '-'}
+            </td>
+            <td className={`${TD_RIGHT} whitespace-nowrap`}>{formatCents(item.amountCents)}</td>
+            <td className="px-3 py-2 align-top">
+              <LineItemStatusGlyph status="paid" />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
