@@ -73,6 +73,12 @@ export interface DocumentsTableProps {
   categoryNameById: Map<number, string>;
   onSelectDocument: (document: DocumentRow) => void;
   emptyAction?: React.ReactNode;
+  /**
+   * A document is open beside the table, so the table has about half the
+   * width: drop the Statutory record and Added columns (the inspector shows
+   * both) so Record, Category and State stay readable and nothing clips.
+   */
+  compact?: boolean;
   /** What the empty table says. Name the filter that hid the rows (spec §2, No results). */
   emptyMessage?: string;
 }
@@ -85,6 +91,7 @@ export function DocumentsTable({
   categoryNameById,
   onSelectDocument,
   emptyAction,
+  compact = false,
   emptyMessage = 'No documents match these filters.',
 }: DocumentsTableProps) {
   const columns = useMemo<ColumnDef<LibraryRow, unknown>[]>(() => {
@@ -225,8 +232,12 @@ export function DocumentsTable({
       },
     };
 
+    if (compact) {
+      // State is the one statutory column worth keeping beside the inspector.
+      return showStatutoryColumns ? [...base, ...statutory.filter((c) => c.id === 'state')] : base;
+    }
     return showStatutoryColumns ? [...base, ...statutory, updated] : [...base, updated];
-  }, [categoryNameById, onSelectDocument, selectedId, showStatutoryColumns]);
+  }, [categoryNameById, compact, onSelectDocument, selectedId, showStatutoryColumns]);
 
   return (
     <DataTable

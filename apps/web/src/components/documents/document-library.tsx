@@ -677,6 +677,7 @@ export function DocumentLibrary({
                     isLoading={documentsQuery.isLoading || maybeEmpty}
                     selectedId={selectedDocument?.id ?? null}
                     showStatutoryColumns={showStatutory}
+                  compact={selectedDocument !== null}
                     categoryNameById={categoryNameById}
                     onSelectDocument={setSelectedDocument}
                     {...(documents.length === 0 && settled
