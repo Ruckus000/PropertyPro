@@ -1,7 +1,10 @@
 'use client';
 
 import * as React from 'react';
-import { Plus } from 'lucide-react';
+import { CloudRain, Plus } from 'lucide-react';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { Section } from '@propertypro/ui/components/shared/section';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -13,7 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { AlertBanner } from '@/components/shared/alert-banner';
-import { StatusBadge } from '@/components/shared/status-badge';
+import { PageHeader } from '@/components/shared/page-header';
 import {
   useStormDamageReports,
   useUpdateStormDamageStatus,
@@ -41,21 +44,15 @@ interface Props {
 
 const STATUS_OPTIONS = Object.keys(STORM_DAMAGE_STATUS_LABELS) as StormDamageStatus[];
 
-// Map each report status to a StatusBadge visual variant. Labels come from the
+// Map each report status to a StatusGlyph mark. Labels come from the
 // single-source-of-truth STORM_DAMAGE_STATUS_LABELS so the resident-visible
-// badge can never drift from the attorney-reviewed neutral vocabulary.
-const STATUS_BADGE_VARIANT: Record<StormDamageStatus, string> = {
-  submitted: 'submitted',
-  acknowledged: 'in_progress',
-  closed: 'closed',
+// status can never drift from the attorney-reviewed neutral vocabulary. The
+// marks only show progress through the log; none says a claim was decided.
+const STATUS_GLYPH_KIND: Record<StormDamageStatus, StatusGlyphKind> = {
+  submitted: 'not-started',
+  acknowledged: 'in-progress',
+  closed: 'done',
 };
-
-function statusBadge(status: StormDamageStatus): { status: string; label: string } {
-  return {
-    status: STATUS_BADGE_VARIANT[status],
-    label: STORM_DAMAGE_STATUS_LABELS[status],
-  };
-}
 
 function formatDateTime(iso: string | null): string {
   if (!iso) return '—';
@@ -74,11 +71,10 @@ function ReportCard({
   canManage: boolean;
 }) {
   const updateStatus = useUpdateStormDamageStatus(communityId);
-  const badge = statusBadge(report.status);
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+      <CardHeader className="flex flex-col gap-2 space-y-0 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <div className="space-y-1">
           <CardTitle className="text-base">
             {STORM_DAMAGE_CATEGORY_LABELS[report.category]} — {report.locationLabel}
@@ -88,7 +84,11 @@ function ReportCard({
             {report.occurredAt ? ` · Occurred ${formatDateTime(report.occurredAt)}` : ''}
           </p>
         </div>
-        <StatusBadge status={badge.status} label={badge.label} subtle />
+        <StatusGlyph
+          kind={STATUS_GLYPH_KIND[report.status]}
+          label={STORM_DAMAGE_STATUS_LABELS[report.status]}
+          className="shrink-0"
+        />
       </CardHeader>
 
       <CardContent className="space-y-4">
@@ -137,67 +137,86 @@ export function StormDamageSection({ communityId, canManage }: Props) {
   const isEmpty = !isLoading && !isError && reports !== undefined && reports.length === 0;
 
   return (
-    // While empty, the setup or waiting hero owns the action and the notice
-    // moves under it (StormDamageEmpty); the hero's h2 names the content.
-    <section className="space-y-4" {...(isEmpty ? { 'aria-label': 'Storm Damage' } : { 'aria-labelledby': 'storm-damage-heading' })}>
-      {isEmpty ? null : (
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h2 id="storm-damage-heading" className="text-xl font-semibold text-content">
-            Storm Damage
-          </h2>
-          <p className="max-w-2xl text-sm text-content-tertiary">{STORM_DAMAGE_DISCLAIMER}</p>
-          <p className="max-w-2xl text-xs text-content-tertiary">{STORM_DAMAGE_STATUS_NOTE}</p>
-        </div>
-        <Button ref={reportButtonRef} onClick={openDialog} size="sm">
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Report Damage
-        </Button>
-      </div>
-      )}
-
-      {isLoading && <Skeleton className="h-40 w-full" />}
-
-      {isError && (
-        <AlertBanner
-          status="danger"
-          title="We couldn't load storm-damage reports"
-          description="Please try again."
-          action={
-            <Button variant="outline" size="sm" onClick={() => void refetch()}>
-              Retry
-            </Button>
+    <PageLayout
+      template="list"
+      records="cards"
+      header={
+        <PageHeader
+          title="Storm Damage"
+          icon={<CloudRain />}
+          description="Record post-storm damage to your building and common areas so your association has it on file. These are records for the association's reference — submitting one does not start an insurance claim."
+          actions={
+            // While empty, the setup or waiting hero owns the one Report damage.
+            isEmpty ? undefined : (
+              <Button ref={reportButtonRef} onClick={openDialog}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Report Damage
+              </Button>
+            )
           }
         />
-      )}
+      }
+    >
+      {/* Cards carry their own borders, so the section draws none. While empty,
+          the hero owns the page and the notice moves under it (StormDamageEmpty). */}
+      <Section bare className="space-y-4" aria-label="Storm Damage" aria-busy={isLoading}>
+        {isEmpty ? null : (
+          <div className="space-y-1">
+            <p className="max-w-2xl text-sm text-content-tertiary">{STORM_DAMAGE_DISCLAIMER}</p>
+            <p className="max-w-2xl text-xs text-content-tertiary">{STORM_DAMAGE_STATUS_NOTE}</p>
+          </div>
+        )}
 
-      {isEmpty && (
-        <StormDamageEmpty communityId={communityId} canManage={canManage} onReport={openDialog} />
-      )}
+        {isLoading && (
+          <div role="status" aria-label="Loading storm-damage reports">
+            <Skeleton className="h-40 w-full" />
+          </div>
+        )}
 
-      {!isLoading && !isError && reports && reports.length > 0 && (
-        <div className="space-y-3">
-          {reports.map((report) => (
-            <ReportCard
-              key={report.id}
-              report={report}
-              communityId={communityId}
-              canManage={canManage}
-            />
-          ))}
-        </div>
-      )}
+        {isError && (
+          <AlertBanner
+            status="danger"
+            title="We couldn't load storm-damage reports"
+            description="Please try again."
+            action={
+              <Button variant="outline" size="sm" onClick={() => void refetch()}>
+                Retry
+              </Button>
+            }
+          />
+        )}
+
+        {isEmpty && (
+          <StormDamageEmpty communityId={communityId} canManage={canManage} onReport={openDialog} />
+        )}
+
+        {!isLoading && !isError && reports && reports.length > 0 && (
+          <div className="space-y-3">
+            {reports.map((report) => (
+              <ReportCard
+                key={report.id}
+                report={report}
+                communityId={communityId}
+                canManage={canManage}
+              />
+            ))}
+          </div>
+        )}
+      </Section>
 
       <StormDamageFormDialog
         communityId={communityId}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         onCloseAutoFocus={(event) => {
-          if (openerRef.current?.isConnected) return;
+          // The dialog has no Radix trigger, so Radix would drop focus on close:
+          // send it to whatever opened the dialog, or to the header's Report
+          // Damage when that control is gone (the first report replaces the hero).
           event.preventDefault();
-          reportButtonRef.current?.focus();
+          const opener = openerRef.current;
+          (opener?.isConnected ? opener : reportButtonRef.current)?.focus();
         }}
       />
-    </section>
+    </PageLayout>
   );
 }
