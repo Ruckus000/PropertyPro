@@ -23,10 +23,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Loader2, Save, Send } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowLeft, ArrowRight, FileSignature, Loader2, Save, Send } from 'lucide-react';
 import type { EsignFieldDefinition, EsignFieldsSchema } from '@propertypro/shared';
 import { PageHeader } from '@/components/shared/page-header';
-import { PageBody } from '@/components/shared/page-body';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { Section } from '@propertypro/ui/components/shared/section';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { TemplateFieldEditor } from '@/components/esign/template-field-editor';
 import { ESIGN_FIELD_COLORS } from '@/components/esign/esign-field-colors';
 import {
@@ -89,6 +93,24 @@ const TEMPLATE_LABELS: [string, string, string, string] = [
 function buildUploadUrl(uploadUrl: string, token?: string): string {
   if (!token || uploadUrl.includes('token=')) return uploadUrl;
   return `${uploadUrl}${uploadUrl.includes('?') ? '&' : '?'}token=${token}`;
+}
+
+/** The new-template page's no-community hint, on the same frame as the builder. */
+export function EsignBuilderNoCommunity() {
+  return (
+    <PageLayout
+      template="canvas"
+      header={<PageHeader title="New Template" icon={<FileSignature />} />}
+    >
+      <Section>
+        <p className="px-4 py-4 text-sm text-content-secondary">
+          Add a valid{' '}
+          <code className="rounded bg-surface-muted px-1">communityId</code> query parameter to
+          create a template.
+        </p>
+      </Section>
+    </PageLayout>
+  );
 }
 
 export function EsignBuilder({
@@ -349,115 +371,133 @@ export function EsignBuilder({
     return map;
   }, [state.recipients]);
 
+  const title = isTemplate ? (isEdit ? 'Edit template' : 'New template') : 'Send for signature';
+  // Editing leaves for the template it was editing; everything else for the
+  // E-Sign home.
+  const cancelHref =
+    isTemplate && isEdit && templateId
+      ? `/esign/templates/${templateId}?communityId=${communityId}`
+      : `/esign?communityId=${communityId}`;
+
+  // Steps 1, 2 and 4 are forms and read best in a column; step 3 is the PDF
+  // and needs the whole canvas.
+  const bodyWidth = state.step === 3 ? undefined : 'max-w-2xl';
+
   return (
-    <PageBody>
-      <PageHeader
-        title={
-          isTemplate ? (isEdit ? 'Edit template' : 'New template') : 'Send for signature'
-        }
-      />
-
-      <BuilderStepper
-        current={state.step}
-        labels={isTemplate ? TEMPLATE_LABELS : SEND_LABELS}
-        canReach={reach}
-        onSelect={goTo}
-      />
-
-      {error && (
-        <div
-          role="alert"
-          className="rounded-md border border-status-danger-border bg-status-danger-bg px-4 py-3 text-sm text-status-danger"
-        >
-          {error}
-        </div>
-      )}
-
-      {state.step === 1 && (
-        <StepDocument
-          communityId={communityId}
-          document={state.document}
-          onPick={(doc: BuilderDocument, file: File | null) => {
-            setPendingFile(file);
-            setState((prev) => ({ ...prev, document: doc }));
-          }}
-          onClear={() => {
-            setPendingFile(null);
-            setState((prev) => ({ ...prev, document: null }));
-          }}
+    <PageLayout
+      template="canvas"
+      header={
+        <PageHeader
+          title={title}
+          icon={<FileSignature />}
+          actions={
+            <Button asChild variant="outline">
+              <Link href={cancelHref}>Cancel</Link>
+            </Button>
+          }
         />
-      )}
-
-      {state.step === 2 && (
-        <StepRecipients
-          state={state}
-          onChange={setState}
-          onAdd={() => setState((prev) => addRecipient(prev))}
-          onRemove={(id) => setState((prev) => removeRecipient(prev, id))}
-          onUpdate={(id, patch) => setState((prev) => updateRecipient(prev, id, patch))}
+      }
+      tabs={
+        <BuilderStepper
+          current={state.step}
+          labels={isTemplate ? TEMPLATE_LABELS : SEND_LABELS}
+          canReach={reach}
+          onSelect={goTo}
         />
-      )}
-
-      {state.step === 3 && (
-        <TemplateFieldEditor
-          templateName={isTemplate ? state.templateName : (state.document?.name ?? '')}
-          pdfData={state.document?.pdfData ?? null}
-          pdfUrl={state.document?.pdfUrl ?? null}
-          signerRoles={recipientIds}
-          roleLabels={recipientLabels}
-          roleColors={roleColors}
-          fields={editorFields}
-          onFieldsChange={handleEditorFields}
-          onFieldPlace={handlePlaceField}
-        />
-      )}
-
-      {state.step === 4 && <StepReview state={state} />}
-
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-edge-subtle pt-4">
-        <button
-          type="button"
-          onClick={() => goTo(Math.max(1, state.step - 1) as BuilderStep)}
-          disabled={state.step === 1}
-          className="inline-flex items-center gap-2 rounded-md border border-edge px-4 py-2 text-sm font-medium text-content transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          Back
-        </button>
-
-        <div className="flex flex-wrap items-center gap-3">
-          {/* A disabled button that says nothing is how a stepped form strands people. */}
-          {blocked && state.step < 4 && !canGoNext && (
-            <span className="text-sm text-content-secondary">{blocked}</span>
+      }
+    >
+      <Section bare className="flex flex-col gap-5">
+          {error && (
+            <div
+              role="alert"
+              className="rounded-md border border-status-danger-border bg-status-danger-bg px-4 py-3 text-sm text-status-danger"
+            >
+              {error}
+            </div>
           )}
 
-          {state.step < 4 ? (
-            <button
-              type="button"
-              onClick={() => goTo(nextStep)}
-              disabled={!canGoNext}
-              className="inline-flex items-center gap-2 rounded-md bg-interactive px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Next
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void handleCommit()}
-              disabled={busy || Boolean(blocked)}
-              className="inline-flex items-center gap-2 rounded-md bg-interactive px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {busy ? (
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <CommitIcon className="size-4" aria-hidden="true" />
-              )}
-              {busy ? 'Working…' : commitLabel}
-            </button>
-          )}
+          <div className={bodyWidth}>
+            {state.step === 1 && (
+              <StepDocument
+                communityId={communityId}
+                document={state.document}
+                onPick={(doc: BuilderDocument, file: File | null) => {
+                  setPendingFile(file);
+                  setState((prev) => ({ ...prev, document: doc }));
+                }}
+                onClear={() => {
+                  setPendingFile(null);
+                  setState((prev) => ({ ...prev, document: null }));
+                }}
+              />
+            )}
+
+            {state.step === 2 && (
+              <StepRecipients
+                state={state}
+                onChange={setState}
+                onAdd={() => setState((prev) => addRecipient(prev))}
+                onRemove={(id) => setState((prev) => removeRecipient(prev, id))}
+                onUpdate={(id, patch) => setState((prev) => updateRecipient(prev, id, patch))}
+              />
+            )}
+
+            {state.step === 3 && (
+              <TemplateFieldEditor
+                templateName={isTemplate ? state.templateName : (state.document?.name ?? '')}
+                pdfData={state.document?.pdfData ?? null}
+                pdfUrl={state.document?.pdfUrl ?? null}
+                signerRoles={recipientIds}
+                roleLabels={recipientLabels}
+                roleColors={roleColors}
+                fields={editorFields}
+                onFieldsChange={handleEditorFields}
+                onFieldPlace={handlePlaceField}
+              />
+            )}
+
+            {state.step === 4 && <StepReview state={state} />}
+          </div>
+
+        <div className={cn('flex flex-wrap items-center justify-between gap-3 rounded-md border border-edge bg-surface-card px-4 py-3', bodyWidth)}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => goTo(Math.max(1, state.step - 1) as BuilderStep)}
+            disabled={state.step === 1}
+          >
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            Back
+          </Button>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {/* A disabled button that says nothing is how a stepped form strands people. */}
+            {blocked && state.step < 4 && !canGoNext && (
+              <span className="text-sm text-content-secondary">{blocked}</span>
+            )}
+
+            {state.step < 4 ? (
+              <Button type="button" onClick={() => goTo(nextStep)} disabled={!canGoNext}>
+                Next
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                onClick={() => void handleCommit()}
+                disabled={busy || Boolean(blocked)}
+              >
+                {busy ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <CommitIcon className="size-4" aria-hidden="true" />
+                )}
+                {busy ? 'Working…' : commitLabel}
+              </Button>
+            )}
+          </div>
         </div>
-      </div>
-    </PageBody>
+      </Section>
+    </PageLayout>
   );
 }
