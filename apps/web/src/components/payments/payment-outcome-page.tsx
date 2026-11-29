@@ -7,7 +7,6 @@
 import Link from 'next/link';
 import { AlertTriangle, CheckCircle2, Clock, Link2Off, SearchX, XCircle } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
-import { Section } from '@propertypro/ui/components/shared/section';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 
@@ -62,16 +61,14 @@ export function PaymentOutcomePage({ outcome }: { outcome: PaymentOutcome }) {
   const { title, icon, description } = OUTCOMES[outcome];
   return (
     <PageLayout
-      template="focus"
+      template="detail"
       header={<PageHeader title={title} icon={icon} description={description} />}
     >
-      <Section>
-        <div className="p-4">
-          <Button asChild>
-            <Link href="/dashboard">Return to dashboard</Link>
-          </Button>
-        </div>
-      </Section>
+      <div>
+        <Button asChild>
+          <Link href="/dashboard">Return to dashboard</Link>
+        </Button>
+      </div>
     </PageLayout>
   );
 }
