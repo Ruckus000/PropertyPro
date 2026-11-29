@@ -48,7 +48,7 @@ vi.mock('@/hooks/use-esign-template-pdf', () => ({
   useEsignTemplatePdfUrl: (...a: unknown[]) => usePdfMock(...a),
 }));
 
-import { TemplateDetailClient } from '../../src/app/(authenticated)/esign/templates/[id]/template-detail-client';
+import { TemplateDetailClient, TemplateDetailInvalid } from '../../src/app/(authenticated)/esign/templates/[id]/template-detail-client';
 
 function baseTemplate(overrides: Record<string, unknown> = {}) {
   return {
@@ -205,6 +205,61 @@ describe('TemplateDetailClient', () => {
     render(<TemplateDetailClient communityId={1} templateId={5} />);
     expect(
       screen.getByText('No PDF document uploaded for this template.'),
+    ).toBeDefined();
+  });
+
+  // -------------------------------------------------------------------
+  // Page frame
+  // -------------------------------------------------------------------
+
+  it('titles the page with the template name, one h1, and shows the status word', () => {
+    setPdf({ data: { pdfUrl: 'https://signed.example/proxy.pdf' } });
+    render(<TemplateDetailClient communityId={1} templateId={5} />);
+
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1, name: 'Proxy Form' })).toBeDefined();
+    expect(screen.getByText('Active')).toBeDefined();
+  });
+
+  it('makes Send for Signing the only filled action', () => {
+    setPdf({ data: { pdfUrl: 'https://signed.example/proxy.pdf' } });
+    render(<TemplateDetailClient communityId={1} templateId={5} />);
+
+    const filled = (el: HTMLElement) => el.className.includes('bg-interactive');
+    expect(filled(screen.getByRole('link', { name: /Send for Signing/i }))).toBe(true);
+    expect(filled(screen.getByRole('link', { name: /Edit Fields/i }))).toBe(false);
+    expect(filled(screen.getByRole('button', { name: /Clone/ }))).toBe(false);
+    expect(filled(screen.getByRole('button', { name: /Archive/ }))).toBe(false);
+  });
+
+  it('keeps the page header while the template loads', () => {
+    useEsignTemplateMock.mockReturnValue({ data: undefined, isLoading: true, error: null });
+    setPdf({});
+    render(<TemplateDetailClient communityId={1} templateId={5} />);
+
+    expect(screen.getByRole('heading', { level: 1 })).toBeDefined();
+    expect(screen.getByRole('status', { name: 'Loading template' })).toBeDefined();
+  });
+
+  it('keeps the page header when the template cannot be loaded', () => {
+    useEsignTemplateMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      error: new Error('Boom'),
+    });
+    setPdf({});
+    render(<TemplateDetailClient communityId={1} templateId={5} />);
+
+    expect(screen.getByRole('heading', { level: 1 })).toBeDefined();
+    expect(screen.getByRole('alert').textContent).toContain('Boom');
+    expect(screen.getByRole('link', { name: 'Back to Templates' })).toBeDefined();
+  });
+
+  it('keeps the page header for an invalid id', () => {
+    render(<TemplateDetailInvalid />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Template Detail' })).toBeDefined();
+    expect(
+      screen.getByText('Invalid template ID or missing community context.'),
     ).toBeDefined();
   });
 });

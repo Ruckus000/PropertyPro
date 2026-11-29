@@ -4,7 +4,8 @@
  * TemplateDetailClient — Read-only template preview with field overlay.
  *
  * Displays template metadata, PDF preview with field markers in view mode,
- * and action buttons (Send for Signing, Edit Fields, Clone, Archive).
+ * and action buttons (Send for Signing, Edit Fields, Clone, Archive), on the
+ * page kit: Send for Signing is the one filled button, the rest are outline.
  *
  * Edit Fields was removed in #1020 for want of an honest destination — the
  * only one that existed was the blank new-template builder, and editing a
@@ -15,19 +16,17 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import {
-  Archive,
-  ChevronLeft,
-  Copy,
-  Loader2,
-  PenLine,
-  Send,
-} from 'lucide-react';
-import { Badge } from '@propertypro/ui';
+import { Archive, Copy, FileSignature, Loader2, PenLine, Send } from 'lucide-react';
 import type { EsignFieldsSchema } from '@propertypro/shared';
 import dynamic from 'next/dynamic';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { Section, SectionError, SectionHeader } from '@propertypro/ui/components/shared/section';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 import {
@@ -39,10 +38,11 @@ import { useEsignTemplatePdfUrl } from '@/hooks/use-esign-template-pdf';
 import { FieldOverlay } from '@/components/esign/field-overlay';
 import { ESIGN_FIELD_COLORS } from '@/components/esign/esign-field-colors';
 import { templateHasSourceDocument } from '@/lib/esign/template-readiness';
+import { formatShortDate } from '@/lib/utils/format-date';
 
 const PdfViewer = dynamic(
   () => import('@/components/pdf/pdf-viewer').then((m) => m.PdfViewer),
-  { ssr: false, loading: () => <div className="flex items-center justify-center p-12"><div className="text-sm text-[var(--text-tertiary)]">Loading PDF viewer...</div></div> },
+  { ssr: false, loading: () => <div className="flex items-center justify-center p-12"><div className="text-sm text-content-tertiary">Loading PDF viewer...</div></div> },
 );
 
 // ---------------------------------------------------------------------------
@@ -73,10 +73,40 @@ const TYPE_LABELS: Record<string, string> = {
   custom: 'Custom',
 };
 
-const STATUS_VARIANT: Record<string, 'success' | 'neutral'> = {
-  active: 'success',
-  archived: 'neutral',
+const STATUS_GLYPH: Record<string, { kind: StatusGlyphKind; label: string }> = {
+  active: { kind: 'done', label: 'Active' },
+  archived: { kind: 'not-started', label: 'Archived' },
 };
+
+const TERM = 'text-xs font-semibold uppercase tracking-wider text-content-tertiary';
+
+function templateListHref(communityId: number): string {
+  return `/esign?view=templates&communityId=${communityId}`;
+}
+
+/**
+ * The template page's states that have no template to show (a bad id, no
+ * community, still loading): the page's own header, the message in a Section.
+ */
+function TemplateDetailShell({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <PageLayout template="detail" header={<PageHeader title={title} icon={<FileSignature />} />}>
+      {children}
+    </PageLayout>
+  );
+}
+
+export function TemplateDetailInvalid() {
+  return (
+    <TemplateDetailShell title="Template Detail">
+      <Section>
+        <p className="px-4 py-4 text-sm text-content-secondary">
+          Invalid template ID or missing community context.
+        </p>
+      </Section>
+    </TemplateDetailShell>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Component
@@ -150,7 +180,7 @@ export function TemplateDetailClient({
   const handleArchive = useCallback(async () => {
     if (!confirm('Are you sure you want to archive this template?')) return;
     await archiveMutation.mutateAsync(templateId);
-    router.push(`/esign?view=templates&communityId=${communityId}`);
+    router.push(templateListHref(communityId));
   }, [archiveMutation, templateId, communityId, router]);
 
   const handleClone = useCallback(async () => {
@@ -158,7 +188,7 @@ export function TemplateDetailClient({
     await cloneMutation.mutateAsync({ templateId, name: cloneName.trim() });
     setShowCloneDialog(false);
     setCloneName('');
-    router.push(`/esign?view=templates&communityId=${communityId}`);
+    router.push(templateListHref(communityId));
   }, [cloneMutation, templateId, cloneName, communityId, router]);
 
   // -----------------------------------------------------------------------
@@ -166,242 +196,224 @@ export function TemplateDetailClient({
   // -----------------------------------------------------------------------
   if (isLoading) {
     return (
-      <div className="mx-auto max-w-5xl space-y-6">
-        <Skeleton className="h-8 w-64" />
-        <Skeleton className="h-64 w-full" />
-      </div>
+      <TemplateDetailShell title="Template">
+        <div role="status" aria-busy="true" aria-label="Loading template" className="space-y-4">
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      </TemplateDetailShell>
     );
   }
 
   if (error || !template) {
     return (
-      <div className="mx-auto max-w-2xl py-10 text-center">
-        <p className="text-sm text-[var(--status-danger)]">
-          {error?.message ?? 'Template not found'}
-        </p>
-        <Link
-          href={`/esign?view=templates&communityId=${communityId}`}
-          className="mt-4 inline-flex items-center gap-1 text-sm text-[var(--interactive-primary)] hover:underline"
-        >
-          <ChevronLeft className="size-4" />
-          Back to Templates
-        </Link>
-      </div>
+      <TemplateDetailShell title="Template">
+        <Section>
+          <SectionError message={error?.message ?? 'Template not found'} />
+          <div className="px-4 pb-4">
+            <Button asChild variant="outline">
+              <Link href={templateListHref(communityId)}>Back to Templates</Link>
+            </Button>
+          </div>
+        </Section>
+      </TemplateDetailShell>
     );
   }
 
   // -----------------------------------------------------------------------
   // Render
   // -----------------------------------------------------------------------
+  const glyph = STATUS_GLYPH[template.status] ?? {
+    kind: 'not-started' as const,
+    label: template.status,
+  };
+
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <PageHeader
-        title={template.name}
-        description={template.description ?? undefined}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge
-              variant={STATUS_VARIANT[template.status] ?? 'neutral'}
-              size="sm"
-            >
-              {template.status}
-            </Badge>
-            {canSend && (
-              <Link
-                href={`/esign/submissions/new?communityId=${communityId}&templateId=${templateId}`}
-                className="inline-flex items-center gap-2 rounded-md bg-[var(--interactive-primary)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--interactive-primary-hover)]"
-              >
-                <Send className="size-4" />
-                Send for Signing
-              </Link>
-            )}
-            {canSend && (
-              <Link
-                href={`/esign/templates/${templateId}/edit?communityId=${communityId}`}
-                className="inline-flex items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-subtle)]"
-              >
-                <PenLine className="size-4" aria-hidden="true" />
-                Edit Fields
-              </Link>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setCloneName(`${template.name} (copy)`);
-                setShowCloneDialog(true);
-              }}
-              className="inline-flex items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-subtle)]"
-            >
-              <Copy className="size-4" />
-              Clone
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleArchive()}
-              disabled={archiveMutation.isPending}
-              className="inline-flex items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm font-medium text-[var(--status-danger)] transition-colors hover:bg-[var(--status-danger-bg)] disabled:opacity-40"
-            >
-              <Archive className="size-4" />
-              Archive
-            </button>
-          </div>
+    <>
+      <PageLayout
+        template="detail"
+        header={
+          <PageHeader
+            title={template.name}
+            icon={<FileSignature />}
+            description={template.description ?? undefined}
+            status={<StatusGlyph kind={glyph.kind} label={glyph.label} />}
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                {canSend && (
+                  <Button asChild>
+                    <Link
+                      href={`/esign/submissions/new?communityId=${communityId}&templateId=${templateId}`}
+                    >
+                      <Send aria-hidden="true" />
+                      Send for Signing
+                    </Link>
+                  </Button>
+                )}
+                {canSend && (
+                  <Button asChild variant="outline">
+                    <Link href={`/esign/templates/${templateId}/edit?communityId=${communityId}`}>
+                      <PenLine aria-hidden="true" />
+                      Edit Fields
+                    </Link>
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setCloneName(`${template.name} (copy)`);
+                    setShowCloneDialog(true);
+                  }}
+                >
+                  <Copy aria-hidden="true" />
+                  Clone
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void handleArchive()}
+                  disabled={archiveMutation.isPending}
+                  className="text-status-danger"
+                >
+                  <Archive aria-hidden="true" />
+                  Archive
+                </Button>
+              </div>
+            }
+          />
         }
-      />
+      >
+        <div className="flex flex-col gap-5">
+          <Section>
+            <SectionHeader title="Details" />
+            <dl className="grid grid-cols-2 gap-4 px-4 py-4 md:grid-cols-4">
+              <div>
+                <dt className={TERM}>Type</dt>
+                <dd className="mt-1 text-sm text-content">
+                  {TYPE_LABELS[template.templateType ?? ''] ??
+                    template.templateType ??
+                    'Unknown'}
+                </dd>
+              </div>
+              <div>
+                <dt className={TERM}>Fields</dt>
+                <dd className="mt-1 text-sm tabular-nums text-content">{fields.length}</dd>
+              </div>
+              <div>
+                <dt className={TERM}>Signer Roles</dt>
+                <dd className="mt-1 flex flex-wrap gap-1">
+                  {signerRoles.map((role) => (
+                    <span
+                      key={role}
+                      className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-xs capitalize text-content-secondary"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="size-2 rounded-full"
+                        style={{ backgroundColor: signerRoleColors[role] }}
+                      />
+                      {role.replace(/_/g, ' ')}
+                    </span>
+                  ))}
+                  {signerRoles.length === 0 && (
+                    <span className="text-sm text-content-tertiary">None</span>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className={TERM}>Created</dt>
+                <dd className="mt-1 text-sm text-content">{formatShortDate(template.createdAt)}</dd>
+              </div>
+            </dl>
+          </Section>
 
-      {/* Metadata panel */}
-      <div className="grid grid-cols-4 gap-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] p-5">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
-            Type
-          </p>
-          <p className="mt-1 text-sm text-[var(--text-primary)]">
-            {TYPE_LABELS[template.templateType ?? ''] ??
-              template.templateType ??
-              'Unknown'}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
-            Fields
-          </p>
-          <p className="mt-1 text-sm tabular-nums text-[var(--text-primary)]">
-            {fields.length}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
-            Signer Roles
-          </p>
-          <div className="mt-1 flex flex-wrap gap-1">
-            {signerRoles.map((role) => (
-              <span
-                key={role}
-                className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-xs capitalize text-[var(--text-secondary)]"
+          {/* PDF preview with field overlay */}
+          {template.sourceDocumentPath ? (
+            presignedPdfUrl ? (
+              <div className="rounded-md border border-edge bg-surface-muted p-6">
+                <PdfViewer
+                  pdfUrl={presignedPdfUrl}
+                  currentPage={currentPage}
+                  onPageChange={setCurrentPage}
+                  onDocumentLoad={handleDocumentLoad}
+                  scale={1}
+                >
+                  <FieldOverlay
+                    fields={fields}
+                    pageDimensions={currentDimensions}
+                    currentPage={currentPage}
+                    mode="view"
+                    signerRoleColors={signerRoleColors}
+                  />
+                </PdfViewer>
+              </div>
+            ) : pdfIsLoading || pdfIsFetching ? (
+              <div
+                role="status"
+                aria-label="Loading PDF preview"
+                data-testid="pdf-preview-loading"
+                className="rounded-md border border-edge bg-surface-card p-6"
               >
-                <span
-                  className="size-2 rounded-full"
-                  style={{ backgroundColor: signerRoleColors[role] }}
-                />
-                {role.replace(/_/g, ' ')}
-              </span>
-            ))}
-            {signerRoles.length === 0 && (
-              <span className="text-sm text-[var(--text-tertiary)]">None</span>
-            )}
-          </div>
+                <Skeleton className="h-[600px] w-full" />
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-4 rounded-md border border-edge bg-surface-card p-12">
+                <p className="text-sm text-status-danger">We couldn&apos;t load the PDF preview. Please try again.</p>
+                <Button type="button" onClick={() => void refetchPdf()}>
+                  Retry
+                </Button>
+              </div>
+            )
+          ) : (
+            <div className="flex items-center justify-center rounded-md border border-dashed border-edge bg-surface-card py-16">
+              <p className="text-sm text-content-tertiary">
+                No PDF document uploaded for this template.
+              </p>
+            </div>
+          )}
         </div>
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
-            Created
-          </p>
-          <p className="mt-1 text-sm text-[var(--text-primary)]">
-            {new Date(template.createdAt).toLocaleDateString('en-US', {
-              month: 'short',
-              day: 'numeric',
-              year: 'numeric',
-            })}
-          </p>
-        </div>
-      </div>
-
-      {/* PDF preview with field overlay */}
-      {template.sourceDocumentPath ? (
-        presignedPdfUrl ? (
-          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-6">
-            <PdfViewer
-              pdfUrl={presignedPdfUrl}
-              currentPage={currentPage}
-              onPageChange={setCurrentPage}
-              onDocumentLoad={handleDocumentLoad}
-              scale={1}
-            >
-              <FieldOverlay
-                fields={fields}
-                pageDimensions={currentDimensions}
-                currentPage={currentPage}
-                mode="view"
-                signerRoleColors={signerRoleColors}
-              />
-            </PdfViewer>
-          </div>
-        ) : pdfIsLoading || pdfIsFetching ? (
-          <div
-            role="status"
-            aria-label="Loading PDF preview"
-            data-testid="pdf-preview-loading"
-            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] p-6"
-          >
-            <Skeleton className="h-[600px] w-full" />
-          </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center gap-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] p-12">
-            <p className="text-sm text-[var(--status-danger)]">We couldn&apos;t load the PDF preview. Please try again.</p>
-            <button
-              type="button"
-              onClick={() => void refetchPdf()}
-              className="inline-flex items-center gap-2 rounded-md bg-[var(--interactive-primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--interactive-primary-hover)] transition-colors"
-            >
-              Retry
-            </button>
-          </div>
-        )
-      ) : (
-        <div className="flex items-center justify-center rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--surface-card)] py-16">
-          <p className="text-sm text-[var(--text-tertiary)]">
-            No PDF document uploaded for this template.
-          </p>
-        </div>
-      )}
+      </PageLayout>
 
       {/* Clone dialog (simple inline) */}
       {showCloneDialog && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="w-full max-w-md rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] p-6 shadow-xl">
-            <h2 className="text-lg font-semibold text-[var(--text-primary)]">
-              Clone Template
-            </h2>
-            <p className="mt-1 text-sm text-[var(--text-secondary)]">
+          <div className="w-full max-w-md rounded-lg border border-edge bg-surface-card p-6 shadow-xl">
+            <h2 className="text-lg font-semibold text-content">Clone Template</h2>
+            <p className="mt-1 text-sm text-content-secondary">
               Enter a name for the cloned template.
             </p>
-            <input
+            <Input
               type="text"
               value={cloneName}
               onChange={(e) => setCloneName(e.target.value)}
-              className="mt-4 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--interactive-primary)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--interactive-primary)]"
+              className="mt-4"
               autoFocus
+              aria-label="Template name"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void handleClone();
                 if (e.key === 'Escape') setShowCloneDialog(false);
               }}
             />
             {cloneMutation.error && (
-              <p className="mt-2 text-xs text-[var(--status-danger)]">
-                {cloneMutation.error.message}
-              </p>
+              <p className="mt-2 text-xs text-status-danger">{cloneMutation.error.message}</p>
             )}
             <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowCloneDialog(false)}
-                className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-2 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-subtle)]"
-              >
+              <Button type="button" variant="outline" onClick={() => setShowCloneDialog(false)}>
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 onClick={() => void handleClone()}
                 disabled={!cloneName.trim() || cloneMutation.isPending}
-                className="inline-flex items-center gap-2 rounded-md bg-[var(--interactive-primary)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--interactive-primary-hover)] disabled:opacity-40"
               >
-                {cloneMutation.isPending && (
-                  <Loader2 className="size-4 animate-spin" />
-                )}
+                {cloneMutation.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
                 Clone
-              </button>
+              </Button>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

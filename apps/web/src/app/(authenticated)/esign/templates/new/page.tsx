@@ -1,4 +1,5 @@
 // breadcrumbs:exempt — delegated to apps/web/src/components/esign/builder/esign-builder.tsx
+// page-template: delegated to apps/web/src/components/esign/builder/esign-builder.tsx
 /**
  * New e-sign template — the four-step builder in template mode.
  *
@@ -15,8 +16,7 @@ import { toUrlSearchParams } from '@/lib/tenant/community-resolution';
 import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/lib/request/page-auth-context';
 import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
 import { FeatureGate } from '@/components/billing/feature-gate';
-import { PageHeader } from '@/components/shared/page-header';
-import { EsignBuilder } from '@/components/esign/builder/esign-builder';
+import { EsignBuilder, EsignBuilderNoCommunity } from '@/components/esign/builder/esign-builder';
 
 interface PageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -36,18 +36,7 @@ export default async function NewEsignTemplatePage({
   });
 
   if (!context.communityId) {
-    return (
-      <div className="mx-auto max-w-2xl">
-        <PageHeader title="New Template" />
-        <p className="mt-2 text-sm text-[var(--text-secondary)]">
-          Add a valid{' '}
-          <code className="rounded bg-[var(--surface-subtle)] px-1">
-            communityId
-          </code>{' '}
-          query parameter to create a template.
-        </p>
-      </div>
-    );
+    return <EsignBuilderNoCommunity />;
   }
 
   const userId = await requireAuthenticatedUserId();

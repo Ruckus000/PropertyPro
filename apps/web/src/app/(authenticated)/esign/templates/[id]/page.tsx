@@ -1,4 +1,5 @@
 // breadcrumbs:exempt — delegated to apps/web/src/app/(authenticated)/esign/templates/[id]/template-detail-client.tsx
+// page-template: delegated to apps/web/src/app/(authenticated)/esign/templates/[id]/template-detail-client.tsx
 /**
  * E-Sign Template Detail — read-only preview with field overlay.
  *
@@ -13,8 +14,7 @@ import { toUrlSearchParams } from '@/lib/tenant/community-resolution';
 import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/lib/request/page-auth-context';
 import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
 import { FeatureGate } from '@/components/billing/feature-gate';
-import { PageHeader } from '@/components/shared/page-header';
-import { TemplateDetailClient } from './template-detail-client';
+import { TemplateDetailClient, TemplateDetailInvalid } from './template-detail-client';
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -36,14 +36,7 @@ export default async function EsignTemplateDetailPage({
   const templateId = parseInt(resolvedParams.id, 10);
 
   if (!context.communityId || isNaN(templateId)) {
-    return (
-      <div className="mx-auto max-w-2xl">
-        <PageHeader title="Template Detail" />
-        <p className="mt-2 text-sm text-[var(--text-secondary)]">
-          Invalid template ID or missing community context.
-        </p>
-      </div>
-    );
+    return <TemplateDetailInvalid />;
   }
 
   const userId = await requireAuthenticatedUserId();
