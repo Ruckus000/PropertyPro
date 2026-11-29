@@ -27,6 +27,7 @@ vi.mock('next/navigation', () => ({
 // Mock format-date utility
 vi.mock('@/lib/utils/format-date', () => ({
   formatDateOnly: (d: string) => d,
+  formatShortDate: (d: string) => d,
 }));
 
 // ---------------------------------------------------------------------------
@@ -353,7 +354,7 @@ describe('PaymentPortal', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/partially paid/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/partially paid/i)[0]).toBeInTheDocument();
       // Total due should include partially_paid row (400 + 25) and exclude paid rows.
       const bodyText = document.body.textContent || '';
       expect(bodyText).toContain('$425.00');
@@ -510,7 +511,7 @@ describe('PaymentPortal', () => {
        */
       expect(
         screen.getAllByRole('columnheader').map((cell) => cell.textContent),
-      ).toEqual(['Unit', 'Due Date', 'Status', 'Amount', 'Late Fee', 'Total']);
+      ).toEqual(['Unit', 'Due date', 'Status', 'Amount', 'Late fee', 'Total']);
 
       expect(screen.getByText('Unit 101')).toBeInTheDocument();
       expect(screen.getByText('Unit 202')).toBeInTheDocument();
@@ -1104,5 +1105,69 @@ describe('PaymentPortal', () => {
         screen.queryByText(/online payments aren't available for this community/i),
       ).not.toBeInTheDocument();
     });
+  });
+});
+
+// The dialog's Stripe bundle loads on demand; a stub stands in for it here.
+vi.mock('../../src/components/finance/payment-dialog', () => ({
+  PaymentDialog: ({ lineItem }: { lineItem: { id: number } }) => (
+    <div role="dialog" aria-label="Make Payment">
+      Make Payment {lineItem.id}
+    </div>
+  ),
+}));
+
+describe('PaymentPortal rows below md and the lazy dialog', () => {
+  const rows = [
+    { id: 1, assessmentId: 1, unitId: 301, amountCents: 35000, lateFeeCents: 0, status: 'pending', dueDate: '2026-04-01', paidAt: null, paymentIntentId: null },
+    { id: 2, assessmentId: 2, unitId: 301, amountCents: 50000, lateFeeCents: 2500, status: 'overdue', dueDate: '2026-02-01', paidAt: null, paymentIntentId: null },
+    { id: 3, assessmentId: 3, unitId: 301, amountCents: 40000, lateFeeCents: 0, status: 'partially_paid', dueDate: '2026-03-01', paidAt: null, paymentIntentId: null },
+    { id: 4, assessmentId: 4, unitId: 301, amountCents: 35000, lateFeeCents: 0, status: 'paid', dueDate: '2026-01-01', paidAt: '2025-12-28', paymentIntentId: 'pi_1' },
+  ];
+
+  async function renderPortal(paymentsEnabled = true) {
+    mockBothFetches({ unitId: 301, balanceCents: 0, ledgerEntries: [], lineItems: rows });
+    const PaymentPortal = await importPaymentPortal();
+    const { Wrapper } = createWrapper();
+    render(
+      <Wrapper>
+        <PaymentPortal communityId={42} userRole="owner" paymentsEnabled={paymentsEnabled} />
+      </Wrapper>,
+    );
+    await screen.findAllByRole('button', { name: 'Pay Now' });
+  }
+
+  it('shows the amount alone when there is no late fee, and "+ late fee" when there is', async () => {
+    await renderPortal();
+    const subLines = Array.from(document.querySelectorAll('span.md\\:hidden')).map((el) => el.textContent);
+    expect(subLines).toContain('$350.00');
+    expect(subLines).toContain('$500.00 + $25.00 late fee');
+  });
+
+  it('puts a status word in each upcoming row\'s sub-line', async () => {
+    await renderPortal();
+    const words = Array.from(document.querySelectorAll('tbody span.md\\:hidden'))
+      .map((el) => el.textContent)
+      .filter((t) => /^(Pending|Overdue|Partially paid)$/.test(t ?? ''));
+    expect(words).toEqual(['Pending', 'Overdue', 'Partially paid']);
+  });
+
+  it('hides the Status column below md in Upcoming', async () => {
+    await renderPortal();
+    const statusHeader = screen.getAllByRole('columnheader').find((h) => h.textContent === 'Status');
+    expect(statusHeader?.className).toContain('hidden md:table-cell');
+  });
+
+  it('shows "Paid <date>" under the due date in History', async () => {
+    await renderPortal();
+    await userEvent.click(screen.getByRole('button', { name: /payment history/i }));
+    const sub = document.querySelector('tbody span.md\\:hidden');
+    expect(sub?.textContent).toBe('Paid2025-12-28');
+  });
+
+  it('opens the payment dialog after the lazy chunk resolves', async () => {
+    await renderPortal();
+    await userEvent.click(screen.getAllByRole('button', { name: 'Pay Now' })[0]!);
+    expect(await screen.findByRole('dialog', { name: 'Make Payment' }, { timeout: 10000 })).toBeInTheDocument();
   });
 });

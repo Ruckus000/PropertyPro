@@ -1,4 +1,4 @@
-// page-header:exempt — outcome page: its <h1>s are the result headline ("Payment received"), which IS the content, not page chrome.
+// page-template: delegated to apps/web/src/components/payments/payment-outcome-page.tsx
 /**
  * Stripe payment return page.
  *
@@ -14,12 +14,11 @@
  * `communityId` metadata exactly. Anything else renders one generic
  * "couldn't find that payment" state, never the PI's status.
  */
-import Link from 'next/link';
 import { ForbiddenError } from '@/lib/api/errors';
 import { requirePageAuthenticatedUserId } from '@/lib/request/page-auth-context';
 import { requirePageCommunityMembership } from '@/lib/request/page-community-context';
 import { requireActorOwnsPi } from '@/lib/services/finance-service';
-import { PageBody } from '@/components/shared/page-body';
+import { PaymentOutcomePage } from '@/components/payments/payment-outcome-page';
 
 interface PageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -31,19 +30,13 @@ export default async function PaymentSuccessPage({ searchParams }: PageProps) {
     typeof resolved['payment_intent'] === 'string' ? resolved['payment_intent'] : null;
 
   if (!paymentIntentId) {
-    return (
-      <PageBody width="narrow" className="text-center">
-        <h1 className="text-xl font-semibold text-content">Invalid return URL</h1>
-        <p className="mt-2 text-sm text-content-secondary">No payment intent ID found.</p>
-        <BackLink />
-      </PageBody>
-    );
+    return <PaymentOutcomePage outcome="invalid-return" />;
   }
 
   const parsedCommunityId =
     typeof resolved['communityId'] === 'string' ? Number(resolved['communityId']) : Number.NaN;
   if (!Number.isInteger(parsedCommunityId) || parsedCommunityId <= 0) {
-    return <PaymentNotFound />;
+    return <PaymentOutcomePage outcome="not-found" />;
   }
   const communityId = parsedCommunityId;
 
@@ -51,7 +44,7 @@ export default async function PaymentSuccessPage({ searchParams }: PageProps) {
   try {
     await requirePageCommunityMembership(communityId, userId);
   } catch (error) {
-    if (error instanceof ForbiddenError) return <PaymentNotFound />;
+    if (error instanceof ForbiddenError) return <PaymentOutcomePage outcome="not-found" />;
     throw error;
   }
 
@@ -64,77 +57,14 @@ export default async function PaymentSuccessPage({ searchParams }: PageProps) {
     // connected account at all (Stripe `resource_missing`): one answer for
     // both, so the page cannot be used to probe other people's payments.
     if (error instanceof ForbiddenError || isStripeResourceMissing(error)) {
-      return <PaymentNotFound />;
+      return <PaymentOutcomePage outcome="not-found" />;
     }
-    return (
-      <PageBody width="narrow" className="text-center">
-        <h1 className="text-xl font-semibold text-content">Something went wrong</h1>
-        <p className="mt-2 text-sm text-content-secondary">
-          We could not retrieve your payment status. Please check your payment history or contact
-          your association.
-        </p>
-        <BackLink />
-      </PageBody>
-    );
+    return <PaymentOutcomePage outcome="error" />;
   }
 
-  if (status === 'succeeded') {
-    return (
-      <PageBody width="narrow" className="text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-status-success-bg">
-          <svg className="h-6 w-6 text-status-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-          </svg>
-        </div>
-        <h1 className="mt-4 text-2xl font-semibold text-content">Payment received</h1>
-        <p className="mt-2 text-sm text-content-secondary">
-          Your payment has been processed successfully. You&apos;ll see it reflected in your account
-          shortly.
-        </p>
-        <BackLink />
-      </PageBody>
-    );
-  }
-
-  if (status === 'processing') {
-    return (
-      <PageBody width="narrow" className="text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-interactive-subtle">
-          <svg className="h-6 w-6 text-interactive" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        </div>
-        <h1 className="mt-4 text-2xl font-semibold text-content">Payment processing</h1>
-        <p className="mt-2 text-sm text-content-secondary">
-          Your bank payment is being processed. This can take 1–3 business days. You&apos;ll receive
-          a confirmation when complete.
-        </p>
-        <BackLink />
-      </PageBody>
-    );
-  }
-
-  return (
-    <PageBody width="narrow" className="text-center">
-      <h1 className="text-xl font-semibold text-content">Payment not completed</h1>
-      <p className="mt-2 text-sm text-content-secondary">
-        Your payment was not processed. Please go back and try again.
-      </p>
-      <BackLink />
-    </PageBody>
-  );
-}
-
-function PaymentNotFound() {
-  return (
-    <PageBody width="narrow" className="text-center">
-      <h1 className="text-xl font-semibold text-content">We couldn&apos;t find that payment</h1>
-      <p className="mt-2 text-sm text-content-secondary">
-        Check your payment history, or contact your association if you were charged.
-      </p>
-      <BackLink />
-    </PageBody>
-  );
+  if (status === 'succeeded') return <PaymentOutcomePage outcome="succeeded" />;
+  if (status === 'processing') return <PaymentOutcomePage outcome="processing" />;
+  return <PaymentOutcomePage outcome="not-completed" />;
 }
 
 function isStripeResourceMissing(error: unknown): boolean {
@@ -142,16 +72,5 @@ function isStripeResourceMissing(error: unknown): boolean {
     typeof error === 'object' &&
     error !== null &&
     (error as { code?: unknown }).code === 'resource_missing'
-  );
-}
-
-function BackLink() {
-  return (
-    <Link
-      href="/dashboard"
-      className="mt-6 inline-block rounded-md bg-interactive px-4 py-2 text-sm font-medium text-content-inverse hover:bg-interactive-hover"
-    >
-      Return to dashboard
-    </Link>
   );
 }
