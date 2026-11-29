@@ -81,6 +81,7 @@ export function ReportCard({
   onEdit,
   detailHref,
   primaryDownload = false,
+  hideTitle = false,
 }: {
   report: WindMitigationReportRecord;
   communityId: number;
@@ -98,6 +99,8 @@ export function ReportCard({
    * an outline there.
    */
   primaryDownload?: boolean;
+  /** The detail page's own h1 already names the report, so its card skips the title line. */
+  hideTitle?: boolean;
 }) {
   const deleteReport = useDeleteWindMitigationReport(communityId);
   const badge = expiryBadge(report.expiryBand, report.daysUntilExpiry);
@@ -134,6 +137,7 @@ export function ReportCard({
     <Card>
       <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
         <div className="space-y-1">
+          {!hideTitle && (
           <CardTitle className="text-base">
             {detailHref ? (
               <Link
@@ -146,6 +150,7 @@ export function ReportCard({
               title
             )}
           </CardTitle>
+          )}
           <p className="text-sm text-content-tertiary">
             {WIND_MITIGATION_VERSION_LABELS[report.formVersion]} · Inspected{' '}
             {formatIsoDate(report.inspectedAt)}

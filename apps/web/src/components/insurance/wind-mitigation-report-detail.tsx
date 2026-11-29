@@ -119,6 +119,7 @@ export function WindMitigationReportDetail({
           setDialogOpen(true);
         }}
         primaryDownload
+        hideTitle
       />
       {canManage && (
         <WindMitigationFormDialog

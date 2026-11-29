@@ -130,6 +130,13 @@ describe('InsuranceHubPage', () => {
     expect(within(header).queryAllByRole('button')).toHaveLength(0);
   });
 
+  it('keeps the report title on the hub card, linked to its detail page', () => {
+    renderHub(false);
+    expect(
+      screen.getByRole('link', { name: 'OIR-B1-1802 (1–3 stories) — Building A' }).getAttribute('href'),
+    ).toBe('/communities/7/insurance/wind-mitigation/9');
+  });
+
   it('shows both section disclaimers and the per-card disclaimer, verbatim from the constants', () => {
     renderHub(false);
     expect(screen.getByRole('heading', { level: 2, name: 'Master Policy' })).toBeTruthy();
@@ -185,6 +192,13 @@ describe('WindMitigationReportDetail', () => {
       screen.getByRole('heading', { level: 1, name: 'OIR-B1-1802 (1–3 stories) — Building A' }),
     ).toBeTruthy();
     expect(screen.getByText(DETAIL_DESCRIPTION)).toBeTruthy();
+  });
+
+  it('names the report once, in the h1, and not again as a card title', () => {
+    renderDetail(false);
+    expect(screen.getAllByText('OIR-B1-1802 (1–3 stories) — Building A')).toHaveLength(1);
+    expect(screen.getByText(/2026 form \(effective April 1, 2026\) · Inspected/)).toBeTruthy();
+    expect(screen.getByText('Current')).toBeTruthy();
   });
 
   it('shows the card disclaimers verbatim', () => {
