@@ -1,7 +1,10 @@
 'use client';
 
 import { usePathname, useSearchParams } from 'next/navigation';
+import { CreditCard } from 'lucide-react';
 import type { CommunityType } from '@propertypro/shared';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { PageHeader } from '@/components/shared/page-header';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AssessmentManager } from '@/components/finance/assessment-manager';
 import { DelinquencyTable } from '@/components/finance/delinquency-table';
@@ -21,6 +24,12 @@ import { RecentPayments } from '@/components/finance/recent-payments';
  * Ledger, with recent payments on the overview.
  */
 type AdminPaymentsTab = 'overview' | 'assessments' | 'delinquency' | 'ledger';
+
+// The same underline tabs the Community Board uses (components/board/board-chrome.tsx).
+const TABS_LIST =
+  'h-auto w-full justify-start gap-1 rounded-none border-b border-edge-strong bg-transparent p-0 text-content-tertiary';
+const TAB_TRIGGER =
+  'min-h-11 rounded-none border-b-2 border-transparent px-3 py-2 text-content-tertiary hover:text-content md:min-h-0 data-[state=active]:border-content data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-content data-[state=active]:shadow-none';
 
 const TABS: ReadonlyArray<{ value: AdminPaymentsTab; label: string }> = [
   { value: 'overview', label: 'Overview' },
@@ -75,23 +84,37 @@ export function AdminPaymentsTabs({ communityId, communityType, userId, userRole
     window.history.replaceState(null, '', `${pathname}?${params.toString()}`);
   }
 
-  return (
-    <div className="space-y-6">
-      <Tabs value={activeTab} onValueChange={handleTabChange}>
-        <TabsList>
-          {TABS.map((tab) => (
-            <TabsTrigger key={tab.value} value={tab.value}>
-              {tab.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+  const tabs = (
+    <Tabs value={activeTab} onValueChange={handleTabChange}>
+      <TabsList aria-label="Payments view" className={TABS_LIST}>
+        {TABS.map((tab) => (
+          <TabsTrigger key={tab.value} value={tab.value} className={TAB_TRIGGER}>
+            {tab.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  );
 
+  // No `about` sentence: tenant exclusions and manager-only writes make
+  // describeAccess overclaim here.
+  return (
+    <PageLayout
+      template="list"
+      header={
+        <PageHeader
+          title="Payments"
+          icon={<CreditCard />}
+          description="Assessments, what each unit owes, and the ledger behind it."
+        />
+      }
+      tabs={tabs}
+    >
       {/* Only the active view mounts: a cold entry on Ledger fetches the ledger
           and nothing else. The overview enables the delinquency KPIs outright —
           an overview that reads "--" for overdue is not an overview. */}
       {activeTab === 'overview' && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           <FinanceKpiRow communityId={communityId} delinquencyEnabled />
           <RecentPayments communityId={communityId} />
         </div>
@@ -109,6 +132,6 @@ export function AdminPaymentsTabs({ communityId, communityType, userId, userRole
       {activeTab === 'ledger' && (
         <LedgerTable communityId={communityId} unitId={unitId} onShowAllUnits={showAllUnits} />
       )}
-    </div>
+    </PageLayout>
   );
 }
