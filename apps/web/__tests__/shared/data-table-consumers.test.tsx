@@ -186,7 +186,8 @@ describe('documents', () => {
 describe('finance', () => {
   it('renders a delinquency row', () => {
     render(<DelinquencyTable communityId={1} />);
-    expect(screen.getByText('Dana Reyes')).toBeDefined();
+    // The owner also appears in the Unit cell's sub-line (below lg), so >= 1 match.
+    expect(screen.getAllByText('Dana Reyes').length).toBeGreaterThanOrEqual(1);
   });
 
   it('renders a ledger row', () => {

@@ -1,5 +1,6 @@
 'use client';
 
+import { Section } from '@propertypro/ui/components/shared/section';
 import { DollarSign, AlertTriangle, CheckCircle, Users } from 'lucide-react';
 import { KpiCard } from '@/components/shared/kpi-card';
 import { useDelinquency, useLedger, useRecentPayments } from '@/hooks/use-finance';
@@ -111,7 +112,7 @@ export function FinanceKpiRow({
    * this costs nothing above the band it fixes.
    */
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <Section bare aria-label="This month" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <KpiCard
         title="Billed This Month"
         value={formatCents(billedCents)}
@@ -136,6 +137,6 @@ export function FinanceKpiRow({
         icon={Users}
         isLoading={delinquentLoading}
       />
-    </div>
+    </Section>
   );
 }
