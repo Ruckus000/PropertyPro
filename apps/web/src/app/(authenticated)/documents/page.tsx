@@ -1,8 +1,9 @@
+// page-template: delegated to apps/web/src/components/documents/documents-notice-page.tsx
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { resolvePageCommunityContext } from '@/lib/tenant/resolve-community-context';
 import { toUrlSearchParams } from '@/lib/tenant/community-resolution';
-import { PageHeader } from '@/components/shared/page-header';
+import { DocumentsNoticePage } from '@/components/documents/documents-notice-page';
 
 interface PageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -32,11 +33,10 @@ export default async function DocumentsRedirectPage({ searchParams }: PageProps)
   }
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <PageHeader title="Documents" />
-      <p className="mt-2 text-sm text-content-secondary">
+    <DocumentsNoticePage>
+      <p className="text-content-secondary">
         Add a valid <code className="rounded bg-surface-muted px-1">communityId</code> query parameter to view your community documents.
       </p>
-    </div>
+    </DocumentsNoticePage>
   );
 }

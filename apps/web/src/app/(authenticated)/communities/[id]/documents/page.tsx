@@ -1,10 +1,11 @@
+// page-template: delegated to apps/web/src/components/documents/document-library.tsx, apps/web/src/components/documents/documents-notice-page.tsx
 import { getEffectiveFeatures, resolvePlanId } from '@propertypro/shared';
 import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/lib/request/page-auth-context';
 import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
 import { checkPermissionV2 } from '@/lib/db/access-control';
 import { DocumentLibrary } from '@/components/documents/document-library';
 import { ensureChecklistForManagerPage } from '@/lib/compliance/ensure-checklist-for-page';
-import { PageHeader } from '@/components/shared/page-header';
+import { DocumentsNoticePage } from '@/components/documents/documents-notice-page';
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -18,10 +19,9 @@ export default async function DocumentsPage({ params, searchParams }: PageProps)
 
   if (!Number.isFinite(communityId) || communityId <= 0) {
     return (
-      <div className="mx-auto max-w-2xl">
-        <PageHeader title="Documents" />
-        <p className="mt-2 text-sm text-status-danger">Invalid community ID</p>
-      </div>
+      <DocumentsNoticePage>
+        <p className="text-status-danger">Invalid community ID</p>
+      </DocumentsNoticePage>
     );
   }
 

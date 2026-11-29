@@ -34,7 +34,7 @@ import type { ReactNode } from 'react';
  */
 export interface ColumnMeta {
   /** Hide this column below the named breakpoint. */
-  hideBelow?: 'sm' | 'md';
+  hideBelow?: 'sm' | 'md' | 'lg';
   /**
    * This column absorbs the table's slack and truncates instead of setting
    * the table's width.

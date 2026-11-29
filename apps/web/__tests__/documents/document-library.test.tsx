@@ -8,7 +8,7 @@
  * throws Forbidden for a community without `hasCompliance` (every apartment).
  * Firing it anyway 403s the screen for those viewers.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -641,5 +641,80 @@ describe('empty states', () => {
     renderLibrary({ communityType: 'apartment', hasCompliance: false });
     expect(screen.getByRole('tab', { name: 'List' })).toBeTruthy();
     expect(screen.queryByRole('tab', { name: 'Timeline' })).toBeNull();
+  });
+});
+
+// The page frame: one PageLayout whose header owns the h1, the view tabs and
+// the single filled button.
+describe('the page frame', () => {
+  const frame = () => document.querySelector('[data-page-template="list"]') as HTMLElement | null;
+  const header = () => frame()?.querySelector('[data-page-header]') as HTMLElement;
+
+  beforeEach(() => {
+    useDocumentsMock.mockReturnValue({ ...READY, data: [DOC] });
+    useComplianceChecklistMock.mockReturnValue({ data: [], isLoading: false, isSuccess: true, error: null } as never);
+    searchParams = new URLSearchParams();
+  });
+
+  it('is one list page with exactly one h1, "Documents"', () => {
+    renderLibrary();
+    expect(frame()).not.toBeNull();
+    const h1s = screen.getAllByRole('heading', { level: 1 });
+    expect(h1s).toHaveLength(1);
+    expect(h1s[0]).toHaveTextContent('Documents');
+    expect(frame()?.contains(h1s[0] as HTMLElement)).toBe(true);
+  });
+
+  it('puts the view tabs after the header, not inside it', () => {
+    renderLibrary();
+    const tablist = screen.getByRole('tablist', { name: 'View' });
+    expect(header().contains(tablist)).toBe(false);
+    expect(header().compareDocumentPosition(tablist) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('has one filled primary, Upload Document; Search, E-Sign and Author Document are outlined', () => {
+    renderLibrary();
+    const filled = Array.from(header().querySelectorAll('a, button')).filter((el) =>
+      el.className.split(/\s+/).includes('bg-interactive'),
+    );
+    expect(filled.map((el) => el.getAttribute('aria-label'))).toEqual(['Open upload panel']);
+    expect(within(header()).getByRole('button', { name: /Search/ })).toHaveClass('border-edge');
+    expect(within(header()).getByRole('link', { name: /E-Sign/ })).toHaveClass('border-edge');
+    expect(within(header()).getByRole('link', { name: /Author Document/ })).toHaveClass('border-edge');
+  });
+
+  it('steps the upload toggle down to an outline while the panel is open', () => {
+    renderLibrary();
+    fireEvent.click(screen.getByRole('button', { name: 'Open upload panel' }));
+    const close = screen.getByRole('button', { name: 'Close upload panel' });
+    expect(close).toHaveTextContent('Cancel');
+    expect(close).not.toHaveClass('bg-interactive');
+  });
+
+  it('keeps the real header while the list loads', () => {
+    useDocumentsMock.mockReturnValue({ ...READY, isLoading: true, isSuccess: false, data: undefined });
+    renderLibrary();
+    expect(screen.getByRole('heading', { level: 1, name: 'Documents' })).toBeTruthy();
+  });
+
+  it('keeps the real header, and the error banner with Try again, when the list fails', () => {
+    useDocumentsMock.mockReturnValue({ ...READY, isSuccess: false, data: undefined, error: new Error('boom') });
+    renderLibrary();
+    expect(screen.getByRole('heading', { level: 1, name: 'Documents' })).toBeTruthy();
+    expect(screen.getByText("We couldn't load these documents.")).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  it('keeps the real header on the setup screen, with no view tabs', () => {
+    useDocumentsMock.mockReturnValue({ ...READY, data: [] });
+    useComplianceChecklistMock.mockReturnValue({
+      data: [checklistRow(1, 'declaration', 'Declaration of Condominium & Amendments')],
+      isLoading: false,
+      isSuccess: true,
+      error: null,
+    } as never);
+    renderLibrary();
+    expect(screen.getByRole('heading', { level: 1, name: 'Documents' })).toBeTruthy();
+    expect(screen.queryByRole('tablist')).toBeNull();
   });
 });

@@ -25,6 +25,7 @@ import { AlertTriangle, FileText } from 'lucide-react';
 import { useMemo } from 'react';
 import { DataTable } from '@/components/shared/data-table';
 import { formatBytes } from '@/lib/utils/format-bytes';
+import { formatShortDate } from '@/lib/utils/format-date';
 import type { DocumentRow, DocumentState, LibraryRow } from '@/lib/documents/document-state';
 import { ExtractionStatusBadge } from './extraction-status-badge';
 
@@ -55,7 +56,7 @@ function StateBadge({ state }: { state: DocumentState }) {
 function formatDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  return formatShortDate(date);
 }
 
 export interface DocumentsTableProps {
@@ -72,6 +73,12 @@ export interface DocumentsTableProps {
   categoryNameById: Map<number, string>;
   onSelectDocument: (document: DocumentRow) => void;
   emptyAction?: React.ReactNode;
+  /**
+   * A document is open beside the table, so the table has about half the
+   * width: drop the Statutory record and Added columns (the inspector shows
+   * both) so Record, Category and State stay readable and nothing clips.
+   */
+  compact?: boolean;
   /** What the empty table says. Name the filter that hid the rows (spec §2, No results). */
   emptyMessage?: string;
 }
@@ -84,6 +91,7 @@ export function DocumentsTable({
   categoryNameById,
   onSelectDocument,
   emptyAction,
+  compact = false,
   emptyMessage = 'No documents match these filters.',
 }: DocumentsTableProps) {
   const columns = useMemo<ColumnDef<LibraryRow, unknown>[]>(() => {
@@ -148,7 +156,7 @@ export function DocumentsTable({
         header: 'Category',
         // The pills above the table already filter by category, so this is the
         // first column a narrow screen can afford to lose.
-        meta: { hideBelow: 'md' },
+        meta: { hideBelow: 'lg' },
         cell: ({ row }) => {
           const item = row.original;
           const name =
@@ -170,7 +178,7 @@ export function DocumentsTable({
         // document evidence rather than a file.
         // `truncate` below needs a width floor or it sets the table's width
         // instead of yielding to it — see `clamp` in shared/data-table.tsx.
-        meta: { hideBelow: 'sm', clamp: true },
+        meta: { hideBelow: 'sm' },
         cell: ({ row }) => {
           // Both row kinds carry `requirement`; only a document's can be null.
           const { requirement } = row.original;
@@ -178,10 +186,10 @@ export function DocumentsTable({
             return <span className="text-content-tertiary">—</span>;
           }
           return (
-            <div className="min-w-0">
-              <p className="truncate text-content">{requirement.title}</p>
+            <div className="min-w-40">
+              <p className="text-content">{requirement.title}</p>
               {requirement.statuteReference && (
-                <p className="truncate text-xs tabular-nums text-content-tertiary">
+                <p className="text-xs tabular-nums text-content-tertiary">
                   {requirement.statuteReference}
                 </p>
               )}
@@ -213,7 +221,7 @@ export function DocumentsTable({
     const updated: ColumnDef<LibraryRow, unknown> = {
       id: 'updated',
       header: 'Added',
-      meta: { hideBelow: 'md' },
+      meta: { hideBelow: 'lg' },
       cell: ({ row }) => {
         const item = row.original;
         return (
@@ -224,14 +232,19 @@ export function DocumentsTable({
       },
     };
 
+    if (compact) {
+      // State is the one statutory column worth keeping beside the inspector.
+      return showStatutoryColumns ? [...base, ...statutory.filter((c) => c.id === 'state')] : base;
+    }
     return showStatutoryColumns ? [...base, ...statutory, updated] : [...base, updated];
-  }, [categoryNameById, onSelectDocument, selectedId, showStatutoryColumns]);
+  }, [categoryNameById, compact, onSelectDocument, selectedId, showStatutoryColumns]);
 
   return (
     <DataTable
       columns={columns}
       data={rows}
       isLoading={isLoading}
+      bare
       emptyMessage={emptyMessage}
       {...(emptyAction ? { emptyAction } : {})}
       getRowId={(row) => `${row.kind}-${row.id}`}
