@@ -88,14 +88,14 @@ export function ReserveAssetCard({
   return (
     <Card>
       <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-1">
           <CardTitle className="text-base">{asset.name}</CardTitle>
           <p className="text-sm text-content-tertiary">
             {RESERVE_ASSET_CATEGORY_LABELS[asset.category]} · Installed {asset.yearInstalled} ·{' '}
             {asset.usefulLifeYears}-year expected life
           </p>
         </div>
-        <StatusBadge status={badge.status} label={badge.label} subtle />
+        <StatusBadge status={badge.status} label={badge.label} subtle className="shrink-0 whitespace-nowrap" />
       </CardHeader>
 
       <CardContent className="space-y-4">

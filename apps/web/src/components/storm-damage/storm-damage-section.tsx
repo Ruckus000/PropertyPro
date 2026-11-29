@@ -75,7 +75,7 @@ function ReportCard({
   return (
     <Card>
       <CardHeader className="flex flex-col gap-2 space-y-0 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-1">
           <CardTitle className="text-base">
             {STORM_DAMAGE_CATEGORY_LABELS[report.category]} — {report.locationLabel}
           </CardTitle>
@@ -87,7 +87,7 @@ function ReportCard({
         <StatusGlyph
           kind={STATUS_GLYPH_KIND[report.status]}
           label={STORM_DAMAGE_STATUS_LABELS[report.status]}
-          className="shrink-0"
+          className="shrink-0 whitespace-nowrap"
         />
       </CardHeader>
 
