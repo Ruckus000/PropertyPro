@@ -32,6 +32,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/shared/page-header';
@@ -137,11 +145,11 @@ export function TemplateDetailClient({
   const [cloneName, setCloneName] = useState('');
   const moreRef = useRef<HTMLButtonElement>(null);
 
-  const closeCloneDialog = useCallback(() => {
-    setShowCloneDialog(false);
-    // The dialog opened from the menu, so focus goes back to its trigger.
-    moreRef.current?.focus();
-  }, []);
+  // True while the menu is handing over to the clone dialog, so the menu's own
+  // close-autofocus does not pull focus off the dialog's name field.
+  const openingClone = useRef(false);
+
+  const closeCloneDialog = useCallback(() => setShowCloneDialog(false), []);
 
   // Presigned PDF URL — fetched only when the template has a source document.
   const {
@@ -283,9 +291,18 @@ export function TemplateDetailClient({
                       More
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
+                  <DropdownMenuContent
+                    align="end"
+                    onCloseAutoFocus={(e) => {
+                      if (openingClone.current) {
+                        e.preventDefault();
+                        openingClone.current = false;
+                      }
+                    }}
+                  >
                     <DropdownMenuItem
                       onSelect={() => {
+                        openingClone.current = true;
                         setCloneName(`${template.name} (copy)`);
                         setShowCloneDialog(true);
                       }}
@@ -399,45 +416,47 @@ export function TemplateDetailClient({
         </div>
       </PageLayout>
 
-      {/* Clone dialog (simple inline) */}
-      {showCloneDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="w-full max-w-md rounded-lg border border-edge bg-surface-card p-6 shadow-xl">
-            <h2 className="text-lg font-semibold text-content">Clone Template</h2>
-            <p className="mt-1 text-sm text-content-secondary">
-              Enter a name for the cloned template.
-            </p>
-            <Input
-              type="text"
-              value={cloneName}
-              onChange={(e) => setCloneName(e.target.value)}
-              className="mt-4"
-              autoFocus
-              aria-label="Template name"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void handleClone();
-                if (e.key === 'Escape') closeCloneDialog();
-              }}
-            />
-            {cloneMutation.error && (
-              <p className="mt-2 text-xs text-status-danger">{cloneMutation.error.message}</p>
-            )}
-            <div className="mt-4 flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={closeCloneDialog}>
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                onClick={() => void handleClone()}
-                disabled={!cloneName.trim() || cloneMutation.isPending}
-              >
-                {cloneMutation.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
-                Clone
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Dialog open={showCloneDialog} onOpenChange={setShowCloneDialog}>
+        <DialogContent
+          size="sm"
+          onCloseAutoFocus={(e) => {
+            // No Trigger wraps this dialog, so Radix would drop focus on close.
+            e.preventDefault();
+            moreRef.current?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Clone Template</DialogTitle>
+            <DialogDescription>Enter a name for the cloned template.</DialogDescription>
+          </DialogHeader>
+          <Input
+            type="text"
+            value={cloneName}
+            onChange={(e) => setCloneName(e.target.value)}
+            autoFocus
+            aria-label="Template name"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void handleClone();
+            }}
+          />
+          {cloneMutation.error && (
+            <p className="text-xs text-status-danger">{cloneMutation.error.message}</p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={closeCloneDialog}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void handleClone()}
+              disabled={!cloneName.trim() || cloneMutation.isPending}
+            >
+              {cloneMutation.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
+              Clone
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

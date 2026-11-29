@@ -8,7 +8,7 @@
  * and that Retry calls the hook's `refetch`.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
 // next/dynamic → resolve the importer eagerly so PdfViewer renders inline.
@@ -242,6 +242,22 @@ describe('TemplateDetailClient', () => {
     expect(screen.getByRole('menuitem', { name: 'Archive' })).toBeDefined();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Clone' }));
     expect(screen.getByRole('heading', { name: 'Clone Template' })).toBeDefined();
+  });
+
+  it('opens Clone as a dialog with focus in the name field, and Escape returns focus to More', async () => {
+    setPdf({ data: { pdfUrl: 'https://signed.example/proxy.pdf' } });
+    render(<TemplateDetailClient communityId={1} templateId={5} />);
+
+    const more = screen.getByRole('button', { name: 'More actions' });
+    fireEvent.keyDown(more, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Clone' }));
+
+    expect(screen.getByRole('dialog')).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Template name')));
+
+    fireEvent.keyDown(screen.getByLabelText('Template name'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(more));
   });
 
   it('keeps the page header while the template loads', () => {
