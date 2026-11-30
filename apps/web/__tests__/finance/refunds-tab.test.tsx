@@ -304,6 +304,74 @@ describe('refunding', () => {
       await waitFor(() => expect(screen.getByTestId('refund-announcement')).toHaveTextContent(/Refunded.*Ann/));
     });
 
+    it('the same answer twice is said twice', async () => {
+      const user = userEvent.setup();
+      show();
+      await user.click(await check('Unit A'));
+      answer('1', A);
+      const region = screen.getByTestId('refund-announcement');
+      await waitFor(() => expect(region).toHaveTextContent(/Refund under way.*Ann/));
+      await user.click(await check('Unit A'));
+      expect(region).toBeEmptyDOMElement();
+      answer('1', A);
+      await waitFor(() => expect(region).toHaveTextContent(/Refund under way.*Ann/));
+    });
+
+    it('two answers behind a question are both said when it closes', async () => {
+      payments = [A, B, { ...base, id: 3, unitLabel: 'Unit C', status: 'open' }];
+      const user = userEvent.setup();
+      show();
+      await user.click(await check('Unit A'));
+      await user.click(await check('Unit B'));
+      await user.click(await screen.findByRole('button', { name: /^Refund .* to Unit C/ }));
+      await screen.findByRole('alertdialog');
+      answer('1', { ...A, status: 'refunded' });
+      await waitFor(() => expect(screen.getAllByText('Refunded')).toHaveLength(1));
+      answer('2', { ...B, status: 'refunded' });
+      await waitFor(() => expect(screen.getAllByText('Refunded')).toHaveLength(2));
+      await user.click(screen.getByRole('button', { name: 'Not now' }));
+      await waitFor(() => expect(screen.getByTestId('refund-announcement')).toHaveTextContent(/Ann.*Ben/));
+    });
+
+    it('a refetch that fails keeps the rows, and the checks still running on them', async () => {
+      const user = userEvent.setup();
+      show();
+      await user.click(await check('Unit A'));
+      await user.click(await check('Unit B'));
+      payments = 'error';
+      answers.get('1')!(json(200, { data: A }));
+      expect(await screen.findByText(/couldn't load the payments/)).toBeInTheDocument();
+      expect(await check('Unit B')).toHaveTextContent('Checking');
+      answers.get('2')!(json(200, { data: { ...B, status: 'refunded' } }));
+      await waitFor(() => expect(screen.getByTestId('refund-announcement')).toHaveTextContent(/Ben/));
+    });
+
+    it('an error does not outlive the refund it was about', async () => {
+      const user = userEvent.setup();
+      show();
+      await user.click(await check('Unit A'));
+      answers.get('1')!(json(503, { error: { code: 'X', message: "We couldn't reach Stripe." } }));
+      await screen.findByText("We couldn't reach Stripe.");
+      payments = [{ ...A, status: 'refunded' }, B];
+      await user.click(await check('Unit B'));
+      answer('2', B);
+      await waitFor(() => expect(screen.queryByText("We couldn't reach Stripe.")).not.toBeInTheDocument());
+    });
+
+    it('the focus is not lost when another check takes the button away first', async () => {
+      const user = userEvent.setup();
+      show();
+      await user.click(await check('Unit B'));
+      await user.click(await check('Unit A'));
+      // The server has already settled A; B's answer brings that news first.
+      payments = [{ ...A, status: 'refunded' }, B];
+      answer('2', B);
+      await waitFor(() => expect(screen.queryByRole('button', { name: /refund to Unit A/ })).not.toBeInTheDocument());
+      answers.get('1')!(json(200, { data: { ...A, status: 'refunded' } }));
+      await waitFor(() => expect(screen.getByTestId('refund-announcement')).toHaveTextContent(/Ann/));
+      expect(document.body).not.toHaveFocus();
+    });
+
     it('the focus is not lost when the checked button goes away', async () => {
       const user = userEvent.setup();
       show();

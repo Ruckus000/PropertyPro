@@ -404,11 +404,8 @@ export async function handleRefundOutcome(
           ? ' because the payment is being disputed with their bank'
           : ', so the payment is still held'
       }. ${
-        row === null
-          ? 'Check it in your Stripe dashboard.'
-          : row.status === 'failed'
-            ? 'You can see why, and try again, in Payments under Refunds.'
-            : 'It is listed in Payments under Refunds.'
+        // The screen decides what can be done; the notice only points at it.
+        row ? 'Review it in Payments under Refunds.' : 'Check it in your Stripe dashboard.'
       }`,
       sourceType: 'surplus_refund_failed',
       sourceId: refundId,
@@ -422,10 +419,11 @@ export async function handleRefundOutcome(
  * A refund event may have just put a payment on the list, or an earlier delivery
  * of it may have and then failed to say so. The notice's own key stops a second
  * one. A payment the rule looks after is announced by its success event alone.
+ * Call it once the row has been brought up to date with Stripe.
  */
 export async function announceListedPayment(communityId: number, paymentIntentId: string): Promise<void> {
   const row = await findByIntent(createScopedClient(communityId), paymentIntentId);
-  if (row && !row.autoRefund) await settleSurplusPayment(communityId, paymentIntentId);
+  if (row && !row.autoRefund) await settleSurplusPayment(communityId, paymentIntentId, { synced: true });
 }
 
 /** A dispute was opened. If that payment was refunded too, the resident may be paid twice. */
@@ -604,6 +602,11 @@ async function refundSurplus(
   // failed they must see that, and ask again, before another is sent.
   if (found.status === 'pending' || row.status === 'pending' || row.status === 'refunded') return row;
 
+  if (by.method === 'automatic' && known.some((refund) => !isLive(refund))) {
+    // A refund of it came back. Sending another is a person's decision.
+    return updateRow(scoped, row.id, { autoRefund: false });
+  }
+
   const stripe = getStripeClient();
   const charge = await readPaidCharge(stripe, row);
   if (!charge) throw new ConflictError("Stripe has no record of this payment, so it can't be refunded here.");
@@ -721,7 +724,11 @@ async function refundAutomatically(communityId: number, row: SurplusRow): Promis
   }
 }
 
-function describeOutcome(row: SurplusPayment, outcome: AutomaticOutcome): { title: string; next: string } {
+function describeOutcome(
+  row: SurplusPayment,
+  outcome: AutomaticOutcome,
+  ruleOn: boolean,
+): { title: string; next: string } {
   const due = row.reason === 'duplicate' ? 'Duplicate payment' : 'Payment for a cancelled charge';
   if (outcome.kind === 'row' && askedByRule(outcome.row)) {
     switch (outcome.row.status) {
@@ -766,9 +773,9 @@ function describeOutcome(row: SurplusPayment, outcome: AutomaticOutcome): { titl
   return {
     title: `${due}: refund due`,
     next:
-      row.reason === 'duplicate'
-        ? 'You can refund it, or have duplicates refunded automatically, in Payments under Refunds.'
-        : 'You can refund it in Payments under Refunds.',
+      row.reason === 'duplicate' && !ruleOn
+        ? 'Review it in Payments under Refunds, where duplicates can also be refunded automatically.'
+        : 'Review it in Payments under Refunds.',
   };
 }
 
@@ -781,6 +788,8 @@ function describeOutcome(row: SurplusPayment, outcome: AutomaticOutcome): { titl
 export async function settleSurplusPayment(
   communityId: number,
   paymentIntentId: string,
+  /** The row was brought up to date with Stripe a moment ago. */
+  { synced = false }: { synced?: boolean } = {},
 ): Promise<void> {
   const scoped = createScopedClient(communityId);
   const found = await findByIntent(scoped, paymentIntentId);
@@ -790,14 +799,14 @@ export async function settleSurplusPayment(
   let unread: unknown = null;
   let row = found;
   try {
-    ({ row } = await check(communityId, found));
+    if (!synced) ({ row } = await check(communityId, found));
   } catch (err) {
     unread = err;
   }
 
   const outcome = await refundAutomatically(communityId, row);
   const { unitLabel } = await withUnitLabel(scoped, row);
-  const { title, next } = describeOutcome(row, outcome);
+  const { title, next } = describeOutcome(row, outcome, await readAutoRefundDuplicates(scoped, communityId));
   const charge = (await readCharges(scoped, [row])).get(`${row.payableType}:${row.payableId}`);
   await notify(communityId, {
     title,

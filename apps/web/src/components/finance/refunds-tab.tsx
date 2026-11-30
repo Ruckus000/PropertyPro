@@ -131,13 +131,15 @@ function PaymentRow({
   payment,
   timeZone,
   onRefund,
+  onCheckStart,
   onChecked,
 }: {
   communityId: number;
   payment: SurplusPaymentItem;
   timeZone: string;
   onRefund: (opener: HTMLButtonElement) => void;
-  /** `hadFocus`: the manager is still on this row's button, which may be about to go. */
+  onCheckStart: () => void;
+  /** `hadFocus`: the manager is still on this row's button, which may be about to go, or has gone. */
   onChecked: (result: SurplusPaymentItem, hadFocus: boolean) => void;
 }) {
   // One per row: two rows can be checked at once.
@@ -158,7 +160,7 @@ function PaymentRow({
           </p>
           <StatusGlyph kind={kind} label={word} />
           {detail ? <p className="text-sm text-content-secondary">{detail}</p> : null}
-          {check.isError ? (
+          {check.isError && payment.status === 'pending' ? (
             <p role="alert" className="text-sm text-status-danger">
               {message(check.error)}
             </p>
@@ -183,8 +185,10 @@ function PaymentRow({
               aria-label={`Check with Stripe: refund to ${who}`}
               onClick={() => {
                 if (check.isPending) return;
+                onCheckStart();
                 check.mutate(payment.id, {
-                  onSuccess: (result) => onChecked(result, document.activeElement === button.current),
+                  onSuccess: (result) =>
+                    onChecked(result, document.activeElement === (button.current ?? document.body)),
                 });
               }}
             >
@@ -208,27 +212,28 @@ function PaymentsToRefund({ communityId, timeZone }: { communityId: number; time
   const heading = useRef<HTMLDivElement | null>(null);
   // Said once the dialog has closed: while it is open, everything behind it,
   // this region included, is hidden from a screen reader.
-  const toSay = useRef('');
+  const toSay = useRef<string[]>([]);
   const dialogOpen = useRef(false);
   const [said, setSaid] = useState('');
   // Kept while the dialog closes, so its words do not vanish first.
   const shown = useRef<SurplusPaymentItem | null>(null);
   if (asking) shown.current = asking;
-  dialogOpen.current = asking !== null;
 
   function say(sentence: string) {
-    if (dialogOpen.current) toSay.current = sentence;
+    if (dialogOpen.current) toSay.current.push(sentence);
     else setSaid(sentence);
   }
 
+  const loadError = isError ? (
+    <SectionError
+      message="We couldn't load the payments to refund. Please try again."
+      onRetry={() => void refetch()}
+    />
+  ) : null;
+
   let body: React.ReactNode;
-  if (isError) {
-    body = (
-      <SectionError
-        message="We couldn't load the payments to refund. Please try again."
-        onRetry={() => void refetch()}
-      />
-    );
+  if (payments === undefined && isError) {
+    body = loadError;
   } else if (isPending) {
     body = (
       <div role="status" aria-busy="true" className="space-y-2 p-4">
@@ -248,6 +253,7 @@ function PaymentsToRefund({ communityId, timeZone }: { communityId: number; time
     // What needs a person, what is waiting, what is finished; newest first within each.
     const rank = (p: SurplusPaymentItem) => (needsRefund(p) ? 0 : p.status === 'pending' ? 1 : 2);
     const ordered = [...payments].sort((a, b) => rank(a) - rank(b));
+    // A refetch that failed keeps the rows it has, and the checks running on them.
     body = (
       <ul className="divide-y divide-edge">
         {ordered.map((payment) => (
@@ -259,8 +265,12 @@ function PaymentsToRefund({ communityId, timeZone }: { communityId: number; time
             onRefund={(button) => {
               opener.current = button;
               refund.reset();
+              setSaid('');
+              dialogOpen.current = true;
               setAsking(payment);
             }}
+            // Emptied first, or the same answer twice would be said once.
+            onCheckStart={() => setSaid('')}
             onChecked={(result, hadFocus) => {
               say(outcomeSentence(result));
               if (hadFocus && result.status !== 'pending') heading.current?.focus();
@@ -280,6 +290,7 @@ function PaymentsToRefund({ communityId, timeZone }: { communityId: number; time
           description="Money received for a charge that was already paid or had been cancelled."
         />
       </div>
+      {payments === undefined ? null : loadError}
       {body}
       <p role="status" className="sr-only" data-testid="refund-announcement">
         {said}
@@ -296,8 +307,9 @@ function PaymentsToRefund({ communityId, timeZone }: { communityId: number; time
             event.preventDefault();
             // The button is gone once the refund went through.
             (opener.current?.isConnected ? opener.current : heading.current)?.focus();
-            if (toSay.current) setSaid(toSay.current);
-            toSay.current = '';
+            dialogOpen.current = false;
+            if (toSay.current.length > 0) setSaid(toSay.current.join(' '));
+            toSay.current = [];
           }}
         >
           {target ? (
