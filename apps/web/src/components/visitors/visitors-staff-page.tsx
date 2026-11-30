@@ -82,6 +82,9 @@ export function VisitorsStaffPage({ communityId, about }: VisitorsStaffPageProps
     communityId,
     guestTypeFilter === 'all' ? undefined : { guestType: guestTypeFilter },
   );
+  // The guest type is filtered by the server, so an empty answer under one says
+  // nothing about the community's other visitors.
+  const filtersHideRows = guestTypeFilter !== 'all' || (visitors?.length ?? 0) > 0;
   const { actions, dialogs } = useVisitorStaffActions(communityId);
 
   const visible = useMemo(
@@ -186,11 +189,26 @@ export function VisitorsStaffPage({ communityId, about }: VisitorsStaffPageProps
                   data={visible}
                   isLoading={isLoading}
                   bare
-                  emptyMessage="No visitors found."
+                  emptyMessage={
+                    filtersHideRows ? 'No visitors match this filter.' : 'No visitors found.'
+                  }
                   emptyAction={
-                    <Button variant="outline" size="sm" onClick={() => setRegisterOpen(true)}>
-                      Register first visitor
-                    </Button>
+                    filtersHideRows ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setActiveFilter('all');
+                          setGuestTypeFilter('all');
+                        }}
+                      >
+                        Show all
+                      </Button>
+                    ) : (
+                      <Button variant="outline" size="sm" onClick={() => setRegisterOpen(true)}>
+                        Register first visitor
+                      </Button>
+                    )
                   }
                 />
               )}

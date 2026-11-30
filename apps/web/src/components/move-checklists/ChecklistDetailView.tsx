@@ -6,6 +6,8 @@
  */
 import { useEffect, useId, type ReactNode } from 'react';
 import { ClipboardCheck } from 'lucide-react';
+import { failureMessage } from '@/lib/api/failure-message';
+import { toast } from 'sonner';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Section, SectionError, SectionHeader } from '@propertypro/ui/components/shared/section';
 import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
@@ -41,6 +43,15 @@ export function ChecklistDetailView({ communityId, checklistId, onBack, focusTit
   const { data: checklist, isLoading, isError, refetch } = useMoveChecklist(communityId, checklistId);
   const updateStep = useUpdateChecklistStep(communityId, checklistId);
   const triggerAction = useTriggerStepAction(communityId, checklistId);
+
+  // A step that did not save leaves its old mark on screen, so say it did not.
+  // One id: a click can fire the same update twice, and notes save per keystroke.
+  // Attached to each promise, because a newer mutate() drops an older one's onError.
+  const stepFailed = (error: unknown) =>
+    toast.error(
+      failureMessage(error, "We couldn't save this step. Please try again."),
+      { id: 'move-checklist-step' },
+    );
 
   const headerId = useId();
 
@@ -116,7 +127,10 @@ export function ChecklistDetailView({ communityId, checklistId, onBack, focusTit
       autoCompleted: false,
       actionLabel: actionConfig?.label,
       onAction: actionConfig
-        ? () => triggerAction.mutate({ stepKey: key, action: actionConfig.action })
+        ? () =>
+            triggerAction
+              .mutateAsync({ stepKey: key, action: actionConfig.action })
+              .catch(stepFailed)
         : undefined,
     };
   });
@@ -170,14 +184,16 @@ export function ChecklistDetailView({ communityId, checklistId, onBack, focusTit
           <ChecklistStepper
             steps={steps}
             onStepToggle={(stepKey, stepCompleted) =>
-              updateStep.mutate({ stepKey, completed: stepCompleted })
+              updateStep.mutateAsync({ stepKey, completed: stepCompleted }).catch(stepFailed)
             }
             onStepNotesChange={(stepKey, notes) =>
-              updateStep.mutate({
-                stepKey,
-                completed: checklist.checklistData[stepKey]?.completed ?? false,
-                notes,
-              })
+              updateStep
+                .mutateAsync({
+                  stepKey,
+                  completed: checklist.checklistData[stepKey]?.completed ?? false,
+                  notes,
+                })
+                .catch(stepFailed)
             }
             disabled={!!checklist.completedAt}
           />

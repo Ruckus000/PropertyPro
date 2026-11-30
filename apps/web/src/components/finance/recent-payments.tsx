@@ -1,6 +1,6 @@
 'use client';
 
-import { Section, SectionHeader } from '@propertypro/ui/components/shared/section';
+import { Section, SectionError, SectionHeader } from '@propertypro/ui/components/shared/section';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useRecentPayments } from '@/hooks/use-finance';
 import { Table } from '@/components/ui/table';
@@ -27,7 +27,7 @@ function formatCents(cents: number): string {
  * Amount, and it is the only column that does.
  */
 export function RecentPayments({ communityId }: { communityId: number }) {
-  const { data: items, isLoading: loading } = useRecentPayments(communityId);
+  const { data: items, isLoading: loading, isError, refetch } = useRecentPayments(communityId);
 
   if (loading) {
     return (
@@ -39,6 +39,19 @@ export function RecentPayments({ communityId }: { communityId: number }) {
           <Skeleton className="h-8 w-full" />
           <Skeleton className="h-8 w-full" />
         </div>
+      </Section>
+    );
+  }
+
+  // Ahead of the empty state: only a successful read can say nothing was paid.
+  if (isError && (!items || items.length === 0)) {
+    return (
+      <Section>
+        <SectionHeader title="Recent payments" />
+        <SectionError
+          message="We couldn't load recent payments. Please try again."
+          onRetry={() => void refetch()}
+        />
       </Section>
     );
   }

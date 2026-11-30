@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { usePickupPackage, type PackageListItem } from '@/hooks/use-packages';
+import { failureMessage } from '@/lib/api/failure-message';
+import { AlertBanner } from '@/components/shared/alert-banner';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -24,19 +26,27 @@ interface PackagePickupDialogProps {
 /** Pickup confirmation shared by the current and the redesigned staff views. */
 export function PackagePickupDialog({ communityId, pkg, onClose }: PackagePickupDialogProps) {
   const [pickedUpByName, setPickedUpByName] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
   const pickupMutation = usePickupPackage(communityId);
 
   // Each package starts with an empty name.
   useEffect(() => {
     setPickedUpByName('');
-  }, [pkg]);
+    setProblem(null);
+  }, [pkg?.id]);
 
   const handlePickup = useCallback(async () => {
     if (!pkg || !pickedUpByName.trim()) return;
-    await pickupMutation.mutateAsync({
-      packageId: pkg.id,
-      pickedUpByName: pickedUpByName.trim(),
-    });
+    setProblem(null);
+    try {
+      await pickupMutation.mutateAsync({
+        packageId: pkg.id,
+        pickedUpByName: pickedUpByName.trim(),
+      });
+    } catch (error) {
+      setProblem(failureMessage(error, "We couldn't record this pickup. Please try again."));
+      return;
+    }
     onClose();
     setPickedUpByName('');
   }, [pkg, pickedUpByName, pickupMutation, onClose]);
@@ -66,6 +76,15 @@ export function PackagePickupDialog({ communityId, pkg, onClose }: PackagePickup
             autoFocus
           />
         </div>
+
+        {problem ? (
+          <AlertBanner
+            status="danger"
+            variant="subtle"
+            title="Pickup not recorded"
+            description={problem}
+          />
+        ) : null}
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>

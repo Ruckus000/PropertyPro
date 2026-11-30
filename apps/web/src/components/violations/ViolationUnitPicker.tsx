@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The unit `<select>` both violation report forms use: staff filing on a
+ * The unit `<select>` the violation report forms and the Operations sheets use: staff filing on a
  * resident's behalf, and residents, who report the unit where the problem is —
  * a neighbour's, or their own (D1). Lists every unit in the community, sorted
  * by label with numeric collation, from `/api/v1/units` (residents hold
@@ -30,6 +30,8 @@ interface ViolationUnitPickerProps {
   error?: string;
   ownUnitIds?: readonly number[];
   disabled?: boolean;
+  /** The field may be left empty: no required mark, and the empty choice says so. */
+  optional?: boolean;
 }
 
 export function useViolationUnitOptions(communityId: number) {
@@ -57,13 +59,19 @@ export function ViolationUnitPicker({
   error,
   ownUnitIds,
   disabled,
+  optional = false,
 }: ViolationUnitPickerProps) {
   const { units, loading, error: loadError } = options;
 
   return (
     <div>
       <label htmlFor={id} className="mb-1 block text-sm font-medium text-content-secondary">
-        {label} <span aria-hidden="true" className="text-status-danger">*</span>
+        {label}{' '}
+        {optional ? (
+          <span className="font-normal">(optional)</span>
+        ) : (
+          <span aria-hidden="true" className="text-status-danger">*</span>
+        )}
       </label>
       {loadError ? (
         <p role="alert" className="rounded-md bg-status-danger-bg px-3 py-2 text-sm text-status-danger">
@@ -75,10 +83,16 @@ export function ViolationUnitPicker({
           value={value === '' ? '' : String(value)}
           onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))}
           disabled={disabled || loading || units.length === 0}
-          className="w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-50"
+          className="w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-50"
         >
           <option value="">
-            {loading ? 'Loading units…' : units.length === 0 ? 'No units available' : 'Select a unit…'}
+            {loading
+              ? 'Loading units…'
+              : units.length === 0
+                ? 'No units available'
+                : optional
+                  ? 'No unit'
+                  : 'Select a unit…'}
           </option>
           {units.map((u) => (
             <option key={u.id} value={u.id}>

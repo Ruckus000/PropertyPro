@@ -1,6 +1,6 @@
 'use client';
 
-import { Section } from '@propertypro/ui/components/shared/section';
+import { Section, SectionError } from '@propertypro/ui/components/shared/section';
 import { DollarSign, AlertTriangle, CheckCircle, Users } from 'lucide-react';
 import { KpiCard } from '@/components/shared/kpi-card';
 import { useDelinquency, useLedger, useRecentPayments } from '@/hooks/use-finance';
@@ -47,6 +47,9 @@ function isInSameMonth(iso: string, now: Date): boolean {
  */
 const LEDGER_ROW_CAP = 500;
 
+/** Stands in for a figure we do not have. */
+const NO_FIGURE = '--';
+
 /* ─────── Component ─────── */
 
 interface FinanceKpiRowProps {
@@ -65,19 +68,22 @@ export function FinanceKpiRow({
   // so this month's entries ARE what was billed this month. Summing the
   // assessment definitions instead (the previous code) read a $485 monthly
   // assessment as $485 for a 124-unit community.
-  const { data: billedEntries, isLoading: billedLoading } = useLedger(communityId, {
+  const billedQuery = useLedger(communityId, {
     entryType: 'assessment',
     startDate,
     endDate,
     limit: LEDGER_ROW_CAP,
   });
+  const { data: billedEntries, isLoading: billedLoading } = billedQuery;
   // Every paid row, uncapped (payment history is not paginated). Shares the
   // Recent Payments tab's query, so it costs no extra request once that tab
   // has loaded.
-  const { data: payments, isLoading: paymentsLoading } = useRecentPayments(communityId);
-  const { data: delinquent, isLoading: delinquentLoading } = useDelinquency(communityId, {
+  const paymentsQuery = useRecentPayments(communityId);
+  const { data: payments, isLoading: paymentsLoading } = paymentsQuery;
+  const delinquencyQuery = useDelinquency(communityId, {
     enabled: delinquencyEnabled,
   });
+  const { data: delinquent, isLoading: delinquentLoading } = delinquencyQuery;
 
   const billedCents = billedEntries?.reduce((sum, entry) => sum + entry.amountCents, 0) ?? 0;
 
@@ -98,8 +104,14 @@ export function FinanceKpiRow({
 
   // Delinquent unit count
   const delinquentCount = delinquent?.length ?? 0;
-  const delinquencyValue = delinquencyEnabled ? formatCents(overdueCents) : '--';
-  const delinquentUnitsValue = delinquencyEnabled ? String(delinquentCount) : '--';
+  // A read that failed has no figure. `$0` and `0` are figures, and on these four
+  // cards they read as "nothing billed", "nothing owed" — so show none instead.
+  const billedValue = billedQuery.isError ? NO_FIGURE : formatCents(billedCents);
+  const collectedValue = paymentsQuery.isError ? NO_FIGURE : formatCents(collectedCents);
+  const delinquencyKnown = delinquencyEnabled && !delinquencyQuery.isError;
+  const delinquencyValue = delinquencyKnown ? formatCents(overdueCents) : NO_FIGURE;
+  const delinquentUnitsValue = delinquencyKnown ? String(delinquentCount) : NO_FIGURE;
+  const failed = [billedQuery, paymentsQuery, delinquencyQuery].filter((query) => query.isError);
 
   /*
    * Four-up at `xl:`, not `lg:`. `lg:` is the one breakpoint that must never
@@ -112,31 +124,41 @@ export function FinanceKpiRow({
    * this costs nothing above the band it fixes.
    */
   return (
-    <Section bare aria-label="This month" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <KpiCard
-        title="Billed This Month"
-        value={formatCents(billedCents)}
-        icon={DollarSign}
-        isLoading={billedLoading}
-      />
-      <KpiCard
-        title="Collected This Month"
-        value={formatCents(collectedCents)}
-        icon={CheckCircle}
-        isLoading={paymentsLoading}
-      />
-      <KpiCard
-        title="Overdue Balance"
-        value={delinquencyValue}
-        icon={AlertTriangle}
-        isLoading={delinquentLoading}
-      />
-      <KpiCard
-        title="Delinquent Units"
-        value={delinquentUnitsValue}
-        icon={Users}
-        isLoading={delinquentLoading}
-      />
-    </Section>
+    <div className="space-y-4">
+      {failed.length > 0 ? (
+        <Section>
+          <SectionError
+            message="We couldn't load some of this month's figures. The ones marked -- are not zero. Please try again."
+            onRetry={() => failed.forEach((query) => void query.refetch())}
+          />
+        </Section>
+      ) : null}
+      <Section bare aria-label="This month" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard
+          title="Billed This Month"
+          value={billedValue}
+          icon={DollarSign}
+          isLoading={billedLoading}
+        />
+        <KpiCard
+          title="Collected This Month"
+          value={collectedValue}
+          icon={CheckCircle}
+          isLoading={paymentsLoading}
+        />
+        <KpiCard
+          title="Overdue Balance"
+          value={delinquencyValue}
+          icon={AlertTriangle}
+          isLoading={delinquentLoading}
+        />
+        <KpiCard
+          title="Delinquent Units"
+          value={delinquentUnitsValue}
+          icon={Users}
+          isLoading={delinquentLoading}
+        />
+      </Section>
+    </div>
   );
 }

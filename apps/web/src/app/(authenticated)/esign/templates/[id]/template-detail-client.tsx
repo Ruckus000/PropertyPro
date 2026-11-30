@@ -25,6 +25,8 @@ import dynamic from 'next/dynamic';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Section, SectionError, SectionHeader } from '@propertypro/ui/components/shared/section';
 import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
+import { failureMessage } from '@/lib/api/failure-message';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -200,13 +202,25 @@ export function TemplateDetailClient({
 
   const handleArchive = useCallback(async () => {
     if (!confirm('Are you sure you want to archive this template?')) return;
-    await archiveMutation.mutateAsync(templateId);
+    try {
+      await archiveMutation.mutateAsync(templateId);
+    } catch (archiveError) {
+      toast.error(
+        failureMessage(archiveError, "We couldn't archive this template. Please try again."),
+      );
+      return;
+    }
     router.push(templateListHref(communityId));
   }, [archiveMutation, templateId, communityId, router]);
 
   const handleClone = useCallback(async () => {
     if (!cloneName.trim()) return;
-    await cloneMutation.mutateAsync({ templateId, name: cloneName.trim() });
+    try {
+      await cloneMutation.mutateAsync({ templateId, name: cloneName.trim() });
+    } catch {
+      // Shown in the dialog, from cloneMutation.error.
+      return;
+    }
     closeCloneDialog();
     setCloneName('');
     router.push(templateListHref(communityId));

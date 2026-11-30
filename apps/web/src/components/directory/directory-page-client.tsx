@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { DollarSign, Download, MoreHorizontal, Plus, Upload, Users } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Section } from '@propertypro/ui/components/shared/section';
+import { ApiRequestError } from '@/lib/api/request-json';
 import type { CommunityType } from '@propertypro/shared';
 import { PageHeader } from '@/components/shared/page-header';
 import { AlertBanner } from '@/components/shared/alert-banner';
@@ -283,6 +284,10 @@ export function DirectoryPageClient({
   // Without the rule we cannot say what "past due" means here, so the same
   // hide-on-failure applies to it.
   const balancesVisible = canSeeBalances && delinquencyQ.isSuccess && ruleQ.isSuccess;
+  // A refusal (403) means this viewer has no balances to see, so there is nothing to
+  // report. A failure does: every past-due mark has just disappeared.
+  const balancesFailed =
+    canSeeBalances && [delinquencyQ, ruleQ].some((q) => q.isError && !(q.error instanceof ApiRequestError && q.error.status === 403));
   const rule = ruleQ.data ?? ANY_OVERDUE_RULE;
   // Members with a login, plus household members (no login) folded in as
   // `no_login` rows — one list, so every count and consistency check sees both.
@@ -903,6 +908,25 @@ export function DirectoryPageClient({
                           void residentsQ.refetch();
                           void occupantsQ.refetch();
                         }}
+                          variant="outline"
+                        >
+                          Retry
+                        </Button>
+                      }
+                    />
+                  ) : null}
+                  {balancesFailed ? (
+                    <AlertBanner
+                      status="warning"
+                      title="Balances didn't load"
+                      description="Past-due amounts are hidden, so a unit without one may still owe money."
+                      action={
+                        <Button
+                          type="button"
+                          onClick={() => {
+                            void delinquencyQ.refetch();
+                            void ruleQ.refetch();
+                          }}
                           variant="outline"
                         >
                           Retry

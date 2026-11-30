@@ -24,6 +24,7 @@ vi.mock('@/components/shared/page-header', () => ({
   PageHeader: ({ actions }: { actions?: React.ReactNode }) => <div>{actions}</div>,
 }));
 vi.mock('@/hooks/use-document-draft', () => ({
+  isRefusal: () => false,
   useDocumentDraft: () => ({
     isLoading: false,
     error: null,
@@ -37,7 +38,6 @@ vi.mock('@/hooks/use-document-draft', () => ({
     },
   }),
   useAutosave: () => ({ schedule: vi.fn(), flush: flushMock, isSaving: false, error: null }),
-  useSaveDocumentDraft: () => ({ isSuccess: false }),
   useUploadDraftImage: () => ({ mutateAsync: vi.fn() }),
   usePublishDocumentDraft: () => ({ mutateAsync: mutateAsyncMock, isPending: false }),
   useDeleteDocumentDraft: () => ({ mutateAsync: vi.fn() }),

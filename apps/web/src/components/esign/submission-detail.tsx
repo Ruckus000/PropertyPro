@@ -10,6 +10,8 @@ import { useCallback, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
+import { failureMessage } from '@/lib/api/failure-message';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
@@ -104,7 +106,19 @@ export function SubmissionDetail({
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
 
   const handleCancel = useCallback(async () => {
-    await cancelMutation.mutateAsync(submissionId);
+    try {
+      await cancelMutation.mutateAsync(submissionId);
+    } catch (cancelError) {
+      // The confirm dialog closes on click, so without this a refused cancel
+      // looks like a successful one while signers can still sign.
+      toast.error(
+        failureMessage(
+          cancelError,
+          "We couldn't cancel this request. Signers can still sign it. Please try again.",
+        ),
+      );
+      return;
+    }
     setCancelDialogOpen(false);
   }, [submissionId, cancelMutation]);
 
@@ -128,8 +142,17 @@ export function SubmissionDetail({
   }, []);
 
   const handleRemind = useCallback(
-    async (signerId: number) => {
-      await remindMutation.mutateAsync({ submissionId, signerId });
+    (signerId: number, recipient: string) => {
+      remindMutation.mutate(
+        { submissionId, signerId },
+        {
+          onSuccess: () => toast.success(`Reminder sent to ${recipient}.`),
+          onError: (remindError) =>
+            toast.error(
+              failureMessage(remindError, "We couldn't send that reminder. Please try again."),
+            ),
+        },
+      );
     },
     [remindMutation, submissionId],
   );
@@ -395,7 +418,7 @@ export function SubmissionDetail({
                             variant="ghost"
                             size="sm"
                             data-testid={`esign-send-reminder-${signer.id}`}
-                            onClick={() => handleRemind(signer.id)}
+                            onClick={() => handleRemind(signer.id, signer.name ?? signer.email ?? 'the signer')}
                             disabled={remindMutation.isPending || !canRemind}
                           >
                             <Send className="h-3.5 w-3.5 mr-1" />

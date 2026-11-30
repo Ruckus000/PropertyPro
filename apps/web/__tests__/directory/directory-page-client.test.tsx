@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiRequestError } from '../../src/lib/api/request-json';
 import type { Unit } from '../../src/hooks/use-units';
 import type { ResidentRecord } from '../../src/hooks/use-residents-management';
 
@@ -216,6 +217,20 @@ describe('DirectoryPageClient — permissions', () => {
     renderClient();
     expect(screen.queryByText(/past due/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/nothing overdue/i)).not.toBeInTheDocument();
+    // Hiding them silently read as "nobody owes anything".
+    expect(screen.getByText("Balances didn't load")).toBeInTheDocument();
+  });
+
+  it('says nothing about balances to a viewer the server refuses them to', () => {
+    useDelinquencyMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      isSuccess: false,
+      error: new ApiRequestError('No', { status: 403 }),
+    });
+    renderClient();
+    expect(screen.queryByText("Balances didn't load")).not.toBeInTheDocument();
   });
 });
 

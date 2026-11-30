@@ -34,6 +34,10 @@ export function PackageLogForm({
   const [unitNumber, setUnitNumber] = useState('');
   const [recipientName, setRecipientName] = useState('');
   const [carrier, setCarrier] = useState('');
+  // Typed separately from the choice: sharing one value made the first letter
+  // replace "Other", which unmounted the box and saved that letter.
+  const [otherCarrier, setOtherCarrier] = useState('');
+  const [carrierProblem, setCarrierProblem] = useState<string | null>(null);
   const [trackingNumber, setTrackingNumber] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -41,6 +45,8 @@ export function PackageLogForm({
     setUnitNumber('');
     setRecipientName('');
     setCarrier('');
+    setOtherCarrier('');
+    setCarrierProblem(null);
     setTrackingNumber('');
     setNotes('');
   }
@@ -51,13 +57,19 @@ export function PackageLogForm({
     const trimmedUnitNumber = unitNumber.trim();
     if (!trimmedUnitNumber) return;
     if (!recipientName.trim()) return;
-    if (!carrier.trim()) return;
+    const carrierName = carrier === 'Other' ? otherCarrier.trim() : carrier;
+    if (!carrierName) {
+      setCarrierProblem(
+        carrier === 'Other' ? "Enter the carrier's name." : 'Choose a carrier.',
+      );
+      return;
+    }
 
     try {
       await createPackage.mutateAsync({
         unitNumber: trimmedUnitNumber,
         recipientName: recipientName.trim(),
-        carrier: carrier.trim(),
+        carrier: carrierName,
         trackingNumber: trackingNumber.trim() || null,
         notes: notes.trim() || null,
       });
@@ -116,8 +128,15 @@ export function PackageLogForm({
           </div>
 
           <div className="space-y-2">
-            <Label>Carrier</Label>
-            <div className="flex flex-wrap gap-2">
+            <p id="pkg-carrier-label" className="text-sm font-medium leading-none">
+              Carrier
+            </p>
+            <div
+              role="group"
+              aria-labelledby="pkg-carrier-label"
+              aria-describedby={carrierProblem ? 'pkg-carrier-error' : undefined}
+              className="flex flex-wrap gap-2"
+            >
               {CARRIER_OPTIONS.map((opt) => (
                 <Button
                   key={opt}
@@ -132,7 +151,11 @@ export function PackageLogForm({
                     carrier === opt &&
                       'border-primary bg-interactive-subtle text-primary',
                   )}
-                  onClick={() => setCarrier(opt)}
+                  aria-pressed={carrier === opt}
+                  onClick={() => {
+                    setCarrier(opt);
+                    setCarrierProblem(null);
+                  }}
                 >
                   {opt}
                 </Button>
@@ -140,12 +163,23 @@ export function PackageLogForm({
             </div>
             {carrier === 'Other' && (
               <Input
+                aria-label="Carrier name"
+                aria-invalid={carrierProblem ? true : undefined}
+                aria-describedby={carrierProblem ? 'pkg-carrier-error' : undefined}
                 placeholder="Enter carrier name"
-                value={carrier === 'Other' ? '' : carrier}
-                onChange={(e) => setCarrier(e.target.value)}
+                value={otherCarrier}
+                onChange={(e) => {
+                  setOtherCarrier(e.target.value);
+                  setCarrierProblem(null);
+                }}
                 className="mt-2"
               />
             )}
+            {carrierProblem ? (
+              <p id="pkg-carrier-error" role="alert" className="text-sm text-status-danger">
+                {carrierProblem}
+              </p>
+            ) : null}
           </div>
 
           <div className="space-y-2">

@@ -10,6 +10,7 @@ import {
   type VisitorListItem,
 } from '@/hooks/use-visitors';
 import { fetchDeniedMatches, type DeniedMatchItem } from '@/hooks/use-denied-visitors';
+import { failureMessage } from '@/lib/api/failure-message';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -25,11 +26,7 @@ import { DeniedMatchWarning } from './DeniedMatchWarning';
 
 /** A refused check-in (expired, not yet valid, wrong day) must say why at the gate. */
 function showMutationError(error: unknown) {
-  toast.error(
-    error instanceof Error && error.message
-      ? error.message
-      : "We couldn't update this visitor. Please try again.",
-  );
+  toast.error(failureMessage(error, "We couldn't update this visitor. Please try again."));
 }
 
 /**
@@ -61,7 +58,11 @@ export function useVisitorStaffActions(communityId: number): {
           visitor.vehiclePlate,
         );
       } catch {
-        // Denied-match check is best-effort — proceed with check-in on failure
+        // Denied-match check is best-effort — proceed with check-in on failure, but
+        // say so: the attendant must not take the check-in as "not on the list".
+        toast.warning(
+          `We couldn't check the denied list before checking ${visitor.visitorName} in. Check it now.`,
+        );
       }
 
       if (matches.length > 0) {
@@ -153,10 +154,16 @@ export function useVisitorStaffActions(communityId: number): {
               disabled={!revokeReason.trim() || revokeMutation.isPending}
               onClick={async () => {
                 if (!revokeTarget) return;
-                await revokeMutation.mutateAsync({
-                  visitorId: revokeTarget.id,
-                  reason: revokeReason.trim(),
-                });
+                try {
+                  await revokeMutation.mutateAsync({
+                    visitorId: revokeTarget.id,
+                    reason: revokeReason.trim(),
+                  });
+                } catch (error) {
+                  // The pass is still valid: keep the dialog and its reason.
+                  showMutationError(error);
+                  return;
+                }
                 setRevokeTarget(null);
                 setRevokeReason('');
               }}

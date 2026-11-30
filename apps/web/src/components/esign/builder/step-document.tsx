@@ -12,6 +12,7 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { FileText, FolderOpen, Loader2, Upload, X } from 'lucide-react';
+import { SectionError } from '@propertypro/ui/components/shared/section';
 import { cn } from '@/lib/utils';
 import { useDocuments } from '@/hooks/use-documents';
 import { useImportEsignLibraryDocument } from '@/hooks/use-esign-templates';
@@ -42,7 +43,12 @@ export function StepDocument({ communityId, document, onPick, onClear }: StepDoc
   const [error, setError] = useState<string | null>(null);
   const [importingId, setImportingId] = useState<number | null>(null);
 
-  const { data: libraryData, isLoading: libraryLoading } = useDocuments({
+  const {
+    data: libraryData,
+    isLoading: libraryLoading,
+    isError: libraryFailed,
+    refetch: refetchLibrary,
+  } = useDocuments({
     communityId,
     enabled: source === 'library',
   });
@@ -216,11 +222,16 @@ export function StepDocument({ communityId, document, onPick, onClear }: StepDoc
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
               Loading your documents…
             </div>
+          ) : libraryFailed && libraryDocs.length === 0 ? (
+            <SectionError
+              message="We couldn't load your documents. Please try again, or upload a PDF instead."
+              onRetry={() => void refetchLibrary()}
+            />
           ) : libraryDocs.length === 0 ? (
             <div className="p-10 text-center">
               <FolderOpen className="mx-auto size-8 text-content-tertiary" aria-hidden="true" />
               <p className="mt-3 text-base font-medium text-content">
-                Nothing in your library yet
+                No PDFs in your library yet
               </p>
               <p className="mt-1 text-sm text-content-secondary">
                 Upload a PDF instead, or add it to Documents first.

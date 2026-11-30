@@ -6,6 +6,8 @@ import {
   useUpdateDeniedVisitor,
   type DeniedVisitorListItem,
 } from '@/hooks/use-denied-visitors';
+import { failureMessage } from '@/lib/api/failure-message';
+import { AlertBanner } from '@/components/shared/alert-banner';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -39,6 +41,7 @@ export function DeniedVisitorForm({
   const [reason, setReason] = useState('');
   const [vehiclePlate, setVehiclePlate] = useState('');
   const [notes, setNotes] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -47,27 +50,29 @@ export function DeniedVisitorForm({
     setReason(editing?.reason ?? '');
     setVehiclePlate(editing?.vehiclePlate ?? '');
     setNotes(editing?.notes ?? '');
+    setProblem(null);
   }, [editing, open]);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!fullName.trim() || !reason.trim()) return;
 
-    if (editing) {
-      await updateDeniedVisitor.mutateAsync({
-        deniedId: editing.id,
-        fullName: fullName.trim(),
-        reason: reason.trim(),
-        vehiclePlate: vehiclePlate.trim() || null,
-        notes: notes.trim() || null,
-      });
-    } else {
-      await createDeniedVisitor.mutateAsync({
-        fullName: fullName.trim(),
-        reason: reason.trim(),
-        vehiclePlate: vehiclePlate.trim() || null,
-        notes: notes.trim() || null,
-      });
+    setProblem(null);
+    const entry = {
+      fullName: fullName.trim(),
+      reason: reason.trim(),
+      vehiclePlate: vehiclePlate.trim() || null,
+      notes: notes.trim() || null,
+    };
+    try {
+      if (editing) {
+        await updateDeniedVisitor.mutateAsync({ deniedId: editing.id, ...entry });
+      } else {
+        await createDeniedVisitor.mutateAsync(entry);
+      }
+    } catch (error) {
+      setProblem(failureMessage(error, "We couldn't save this entry. Please try again."));
+      return;
     }
 
     onOpenChange(false);
@@ -129,6 +134,10 @@ export function DeniedVisitorForm({
               rows={3}
             />
           </div>
+
+          {problem ? (
+            <AlertBanner status="danger" variant="subtle" title="Not saved" description={problem} />
+          ) : null}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

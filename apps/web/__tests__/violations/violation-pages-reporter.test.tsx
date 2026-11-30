@@ -85,6 +85,7 @@ vi.mock('@/components/violations/violations-page', () => ({
   },
 }));
 
+import { NotFoundError } from '@/lib/api/errors';
 import ViolationDetailPage from '@/app/(authenticated)/violations/[id]/page';
 import ViolationsRoute from '@/app/(authenticated)/violations/page';
 
@@ -144,6 +145,16 @@ describe('violation detail page', () => {
       reportedByRole: string | null;
     };
   }
+
+  it('a missing or hidden case is a 404', async () => {
+    getViolationForCommunityMock.mockRejectedValue(new NotFoundError('Violation not found'));
+    await expect(renderDetail()).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+
+  it('a failed read is an error, never "this case does not exist"', async () => {
+    getViolationForCommunityMock.mockRejectedValue(new Error('connection lost'));
+    await expect(renderDetail()).rejects.toThrow('connection lost');
+  });
 
   it('reads a resident through the D1a predicate and strips the reporter (D1b)', async () => {
     getViolationForCommunityMock.mockResolvedValue(row({}));

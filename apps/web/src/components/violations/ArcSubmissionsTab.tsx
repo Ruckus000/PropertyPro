@@ -17,6 +17,7 @@ import {
 } from '@propertypro/ui/components/shared/section';
 import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/shared/page-header';
 import { QuickFilterTabs } from '@/components/shared/quick-filter-tabs';
 import { SlideOverPanel } from '@/components/shared/slide-over-panel';
@@ -38,6 +39,14 @@ function firstLine(text: string): string | undefined {
 interface ArcSubmissionsTabProps {
   communityId: number;
 }
+
+const STATUS_TABS = [
+  { label: 'All', value: 'all' },
+  { label: 'Submitted', value: 'submitted' },
+  { label: 'Under Review', value: 'under_review' },
+  { label: 'Approved', value: 'approved' },
+  { label: 'Denied', value: 'denied' },
+];
 
 // A title that opens a panel is a button: 44px tall below 768px.
 const TITLE_BUTTON =
@@ -66,23 +75,25 @@ export function ArcSubmissionsTab({ communityId }: ArcSubmissionsTabProps) {
       ? undefined
       : { status: statusFilter as ArcSubmissionStatus };
 
+  // Counts come from the whole queue, never from the filtered read: counting the
+  // "Approved" rows reported 0 Submitted while requests were waiting. Under "All"
+  // this is the same query. Not known yet (or failed) means no counts, not zeros.
+  const { data: queue } = useArcSubmissions(communityId);
   const { data: submissions, isLoading, isError, refetch } = useArcSubmissions(
     communityId,
     apiFilter,
   );
 
   const filterTabs = useMemo(() => {
-    const all = submissions ?? [];
-    return [
-      { label: 'All', value: 'all', count: all.length },
-      { label: 'Submitted', value: 'submitted', count: all.filter((s) => s.status === 'submitted').length },
-      { label: 'Under Review', value: 'under_review', count: all.filter((s) => s.status === 'under_review').length },
-      { label: 'Approved', value: 'approved', count: all.filter((s) => s.status === 'approved').length },
-      { label: 'Denied', value: 'denied', count: all.filter((s) => s.status === 'denied').length },
-    ];
-    // Counts are computed from the unfiltered "all" query, but when a filter is active
-    // we might not have the full list. This is acceptable since the API re-fetches.
-  }, [submissions]);
+    if (!queue) return STATUS_TABS;
+    return STATUS_TABS.map((tab) => ({
+      ...tab,
+      count:
+        tab.value === 'all'
+          ? queue.length
+          : queue.filter((submission) => submission.status === tab.value).length,
+    }));
+  }, [queue]);
 
   const rows = submissions ?? [];
   // Nothing at all in the queue (not merely nothing under a filter): the first-run block.
@@ -133,7 +144,12 @@ export function ArcSubmissionsTab({ communityId }: ArcSubmissionsTabProps) {
           }
         />
         {rows.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-content-secondary">No ARC submissions found.</p>
+          <div className="flex flex-col items-start gap-3 px-4 py-6">
+            <p className="text-sm text-content-secondary">No ARC submissions match this filter.</p>
+            <Button type="button" variant="outline" size="sm" onClick={() => setStatusFilter('all')}>
+              Show all
+            </Button>
+          </div>
         ) : (
           <RecordList>
             {rows.map((submission) => (

@@ -3,6 +3,9 @@
 import { useMemo, useState } from 'react';
 import type { ColumnDef } from '@/components/shared/data-table-types';
 import { format, parseISO } from 'date-fns';
+import { failureMessage } from '@/lib/api/failure-message';
+import { toast } from 'sonner';
+import { Section, SectionError } from '@propertypro/ui/components/shared/section';
 import {
   useDeleteDeniedVisitor,
   useDeniedVisitors,
@@ -42,8 +45,12 @@ function formatUserId(value: string | null): string {
   return `${value.slice(0, 8)}...`;
 }
 
+function toastError(fallback: string) {
+  return (error: unknown) => toast.error(failureMessage(error, fallback));
+}
+
 export function DeniedVisitorsTab({ communityId }: DeniedVisitorsTabProps) {
-  const { data, isLoading } = useDeniedVisitors(communityId);
+  const { data, isLoading, isError, refetch } = useDeniedVisitors(communityId);
   const updateDeniedVisitor = useUpdateDeniedVisitor(communityId);
   const deleteDeniedVisitor = useDeleteDeniedVisitor(communityId);
 
@@ -106,10 +113,16 @@ export function DeniedVisitorsTab({ communityId }: DeniedVisitorsTabProps) {
             variant="ghost"
             size="sm"
             onClick={() =>
-              void updateDeniedVisitor.mutateAsync({
-                deniedId: row.original.id,
-                isActive: !row.original.isActive,
-              })
+              // The promise, not mutate()'s onError: acting on a second row
+              // before the first answers would drop the first row's onError.
+              updateDeniedVisitor
+                .mutateAsync({
+                  deniedId: row.original.id,
+                  isActive: !row.original.isActive,
+                })
+                .catch(
+                  toastError(`We couldn't update ${row.original.fullName}. Please try again.`),
+                )
             }
           >
             {row.original.isActive ? 'Deactivate' : 'Reactivate'}
@@ -135,7 +148,15 @@ export function DeniedVisitorsTab({ communityId }: DeniedVisitorsTabProps) {
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancel</AlertDialogCancel>
                 <AlertDialogAction
-                  onClick={() => void deleteDeniedVisitor.mutateAsync(row.original.id)}
+                  onClick={() =>
+                    deleteDeniedVisitor
+                      .mutateAsync(row.original.id)
+                      .catch(
+                        toastError(
+                          `We couldn't remove ${row.original.fullName} from the denied list. Please try again.`,
+                        ),
+                      )
+                  }
                 >
                   Delete
                 </AlertDialogAction>
@@ -160,12 +181,23 @@ export function DeniedVisitorsTab({ communityId }: DeniedVisitorsTabProps) {
         </Button>
       </div>
 
-      <DataTable
-        columns={columns}
-        data={data ?? []}
-        isLoading={isLoading}
-        emptyMessage="No denied-entry records yet."
-      />
+      {/* A failed read also leaves no rows. At a gate, "nobody is denied" is a claim
+          only a successful read may make. */}
+      {isError && (data ?? []).length === 0 ? (
+        <Section>
+          <SectionError
+            message="We couldn't load the denied list, so don't treat it as empty. Please try again."
+            onRetry={() => void refetch()}
+          />
+        </Section>
+      ) : (
+        <DataTable
+          columns={columns}
+          data={data ?? []}
+          isLoading={isLoading}
+          emptyMessage="No denied-entry records yet."
+        />
+      )}
 
       <DeniedVisitorForm
         communityId={communityId}

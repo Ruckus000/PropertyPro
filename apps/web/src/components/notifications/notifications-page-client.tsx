@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Bell } from 'lucide-react';
+import { toast } from 'sonner';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { RecordList } from '@propertypro/ui/components/shared/record-row';
 import {
@@ -105,6 +106,24 @@ export function NotificationsPageClient({ communityId }: NotificationsPageClient
         ))}
       </div>
     );
+  } else if (allItems.length === 0 && (category !== ALL || unreadOnly)) {
+    // Nothing under a filter is not "all caught up": other categories may hold unread items.
+    body = (
+      <div className="flex flex-col items-start gap-3 px-4 py-6">
+        <p className="text-sm text-content-secondary">No notifications match this filter.</p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setCategory(ALL);
+            setUnreadOnly(false);
+            resetPagination();
+          }}
+        >
+          Show all
+        </Button>
+      </div>
+    );
   } else if (allItems.length === 0) {
     body = (
       <SectionFirstRun
@@ -171,7 +190,14 @@ export function NotificationsPageClient({ communityId }: NotificationsPageClient
                   // Back to the first page on success: earlier pages are a
                   // snapshot and would keep saying "Unread".
                   onClick={() =>
-                    markRead.mutate({ communityId, all: true }, { onSuccess: resetPagination })
+                    markRead.mutate(
+                      { communityId, all: true },
+                      {
+                        onSuccess: resetPagination,
+                        onError: () =>
+                          toast.error("We couldn't mark these as read. Please try again."),
+                      },
+                    )
                   }
                   disabled={markRead.isPending}
                 >

@@ -16,6 +16,7 @@ import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/
 import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
 import { getFeaturesForCommunity } from '@propertypro/shared';
 import { createScopedClient } from '@propertypro/db';
+import { NotFoundError } from '@/lib/api/errors';
 import {
   getViolationReadUnitIds,
   redactViolationReporter,
@@ -82,8 +83,11 @@ export default async function ViolationDetailPage({ params, searchParams }: Page
         userId,
       ),
     );
-  } catch {
-    notFound();
+  } catch (error) {
+    // Only a case that is missing or hidden from this viewer is a 404. Anything else
+    // is a failure, and telling someone their case does not exist would be false.
+    if (error instanceof NotFoundError) notFound();
+    throw error;
   }
 
   // The Details panel names the reporter's standing ("A resident" / "Staff"),

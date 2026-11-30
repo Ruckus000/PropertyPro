@@ -244,6 +244,26 @@ describe('DocumentLibrary', () => {
     expect(screen.getByTestId('statutory-columns')).toHaveTextContent('true');
   });
 
+  it('a failed first load shows the error alone: no skeleton, no records called Missing', () => {
+    const before = useDocumentsMock.getMockImplementation()!;
+    useDocumentsMock.mockImplementation(() => ({
+      data: undefined,
+      isLoading: false,
+      isSuccess: false,
+      isError: true,
+      error: new Error('boom'),
+      refetch: () => undefined,
+    }));
+    renderLibrary();
+    useDocumentsMock.mockImplementation(before);
+
+    expect(screen.getByRole('alert')).toHaveTextContent("We couldn't load these documents.");
+    expect(screen.queryByTestId('statutory-columns')).toBeNull();
+    expect(screen.queryByText(/statutory records/i)).toBeNull();
+    // "Still loading" hides Upload; a load that failed is not still loading.
+    expect(screen.getByRole('button', { name: 'Open upload panel' })).toBeDefined();
+  });
+
   it('gives an uploader the Unlinked and Drafts tabs', () => {
     renderLibrary();
 

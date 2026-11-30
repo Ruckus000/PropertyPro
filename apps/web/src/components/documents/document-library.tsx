@@ -25,6 +25,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { failureMessage } from '@/lib/api/failure-message';
 import { toast } from 'sonner';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -301,14 +302,17 @@ export function DocumentLibrary({
   const isEmpty = settled && documents.length === 0 && !errorMessage;
   const inSetup = isEmpty && setupSupported;
   const showWaiting = isEmpty && !canUpload;
-  const hideLibrary = inSetup || showWaiting;
+  // A failed first load knows nothing about any record. Drawing the library would
+  // list every requirement as "Missing", so the error banner stands alone.
+  const loadFailed = documentsQuery.isError && documents.length === 0;
+  const hideLibrary = inSetup || showWaiting || loadFailed;
   const setupIncomplete = !!setupProgress && !setupProgress.complete && documents.length > 0;
   const showContinueBar = setupIncomplete && !setupOpen && !setupDismissal.dismissed;
   const filtersActive = selectedCategoryId !== null || quickFilter !== 'all';
   // The list can arrive (prefetched on hover) before the checklist or folders
   // that decide whether this is setup: until then, an empty list is "still
   // loading", never the plain empty state and never the full toolbar.
-  const maybeEmpty = documents.length === 0 && !settled;
+  const maybeEmpty = documents.length === 0 && !settled && !loadFailed;
   const hideChrome = hideLibrary || maybeEmpty;
 
   // The selection is a snapshot taken on click; a lifecycle change (posted,
@@ -782,6 +786,14 @@ export function DocumentLibrary({
                         onSuccess: () => {
                           setSelectedDocument(null);
                           toast.success('Document restored.');
+                        },
+                        onError: (error) => {
+                          toast.error(
+                            failureMessage(
+                              error,
+                              "We couldn't restore this document. Please try again.",
+                            ),
+                          );
                         },
                       },
                     );

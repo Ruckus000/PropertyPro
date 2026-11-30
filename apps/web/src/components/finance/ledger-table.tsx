@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import type { ColumnDef } from '@/components/shared/data-table-types';
-import { Section } from '@propertypro/ui/components/shared/section';
+import { Section, SectionError } from '@propertypro/ui/components/shared/section';
 import { Badge } from '@/components/ui/badge';
 import { DataTable } from '@/components/shared/data-table';
 import { CsvExportButton } from '@/components/shared/csv-export-button';
@@ -155,7 +155,9 @@ export function LedgerTable({ communityId, unitId, onShowAllUnits }: LedgerTable
     [entryType, startDate, endDate, unitId],
   );
 
-  const { data: entries, isLoading } = useLedger(communityId, filters);
+  const { data: entries, isLoading, isError, refetch } = useLedger(communityId, filters);
+  // A failed read leaves no rows; that must not read as (or export as) an empty ledger.
+  const loadFailed = isError && (entries ?? []).length === 0;
 
   // Build CSV export rows
   const csvRows = useMemo(
@@ -219,21 +221,30 @@ export function LedgerTable({ communityId, unitId, onShowAllUnits }: LedgerTable
         </div>
 
         <div className="ml-auto">
-          <CsvExportButton
-            headers={['Date', 'Type', 'Description', 'Unit', 'Amount']}
-            rows={csvRows}
-            filename={`ledger-${communityId}`}
-          />
+          {loadFailed ? null : (
+            <CsvExportButton
+              headers={['Date', 'Type', 'Description', 'Unit', 'Amount']}
+              rows={csvRows}
+              filename={`ledger-${communityId}`}
+            />
+          )}
         </div>
       </div>
 
-      <DataTable
-        bare
-        columns={columns}
-        data={entries ?? []}
-        isLoading={isLoading}
-        emptyMessage="No ledger entries found."
-      />
+      {loadFailed ? (
+        <SectionError
+          message="We couldn't load the ledger. Please try again."
+          onRetry={() => void refetch()}
+        />
+      ) : (
+        <DataTable
+          bare
+          columns={columns}
+          data={entries ?? []}
+          isLoading={isLoading}
+          emptyMessage="No ledger entries found."
+        />
+      )}
     </Section>
   );
 }

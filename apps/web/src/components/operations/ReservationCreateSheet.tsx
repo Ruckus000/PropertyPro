@@ -4,6 +4,10 @@ import { useState, type FormEvent } from 'react';
 import { PropScene } from '@propertypro/ui';
 import { EmptyState } from '@/components/shared/empty-state';
 import { SlideOverPanel } from '@/components/shared/slide-over-panel';
+import {
+  useViolationUnitOptions,
+  ViolationUnitPicker,
+} from '@/components/violations/ViolationUnitPicker';
 import { useAmenities, useCreateReservation } from '@/hooks/use-operations';
 import { describeBookingRules } from '@/lib/amenities/booking-rules';
 
@@ -13,7 +17,7 @@ interface ReservationCreateSheetProps {
   communityId: number;
   communityTimezone: string;
   /**
-   * Managers may book for any unit. Residents never see the Unit ID field:
+   * Managers may book for any unit. Residents never see the Unit field:
    * the reserve route books their own unit.
    */
   isAdmin?: boolean;
@@ -56,11 +60,12 @@ export function ReservationCreateSheet({
   const [date, setDate] = useState('');
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
-  const [unitId, setUnitId] = useState('');
+  const [unitId, setUnitId] = useState<number | ''>('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const amenitiesQuery = useAmenities(communityId);
+  const unitOptions = useViolationUnitOptions(open && isAdmin ? communityId : 0);
   const createMutation = useCreateReservation(communityId);
   // A non-bookable amenity would only fail with a 422, so it is never offered.
   const bookable = (amenitiesQuery.data ?? []).filter((a) => a.isBookable);
@@ -78,7 +83,7 @@ export function ReservationCreateSheet({
     try {
       await createMutation.mutateAsync({
         amenityId: selected.id,
-        unitId: unitId ? Number(unitId) : null,
+        unitId: unitId === '' ? null : unitId,
         startTime: toZonedIsoString(date, startTime, communityTimezone),
         endTime: toZonedIsoString(date, endTime, communityTimezone),
         notes: notes.trim() || null,
@@ -158,17 +163,14 @@ export function ReservationCreateSheet({
           </div>
         </div>
         {isAdmin && (
-          <div>
-            <label htmlFor="res-unit" className="block text-sm font-medium text-content-secondary">Unit ID (optional)</label>
-            <input
-              id="res-unit"
-              type="number"
-              min={1}
-              value={unitId}
-              onChange={(e) => setUnitId(e.target.value)}
-              className="mt-1 block w-full rounded-md border border-edge-control px-3 py-2 text-sm"
-            />
-          </div>
+          <ViolationUnitPicker
+            id="res-unit"
+            label="Unit"
+            optional
+            options={unitOptions}
+            value={unitId}
+            onChange={setUnitId}
+          />
         )}
         <div>
           <label htmlFor="res-notes" className="block text-sm font-medium text-content-secondary">Notes</label>

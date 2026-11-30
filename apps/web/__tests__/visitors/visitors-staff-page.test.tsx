@@ -327,7 +327,13 @@ describe('VisitorsStaffPage', () => {
     mount();
     expect(screen.getByRole('combobox')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Checked In' }));
-    expect(screen.getByText('No visitors found.')).toBeVisible();
+    // Other visitors exist, so this is a filter result and not a first run.
+    expect(screen.getByText('No visitors match this filter.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Register first visitor' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('No visitors match this filter.')).toBeNull();
   });
 
   it('shows status as a glyph and its word, with no interactive colour', () => {

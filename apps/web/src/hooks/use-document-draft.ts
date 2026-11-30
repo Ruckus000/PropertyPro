@@ -14,7 +14,7 @@
  */
 import * as React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { requestJson } from '@/lib/api/request-json';
+import { ApiRequestError, requestJson } from '@/lib/api/request-json';
 
 export interface DocumentDraft {
   id: number;
@@ -198,6 +198,17 @@ export function usePublishDocumentDraft(communityId: number, draftId: number | n
   });
 }
 
+/** The server answered and said no (4xx), and asking again will not change it. */
+export function isRefusal(error: unknown): boolean {
+  return (
+    error instanceof ApiRequestError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 408 &&
+    error.status !== 429
+  );
+}
+
 /**
  * Debounced autosave: returns a `save(input)` callback that defers a PATCH
  * to the API by `delayMs` of idle. Cancels a pending save if a new one
@@ -209,6 +220,10 @@ export function useAutosave(
   delayMs: number = 5000,
 ) {
   const save = useSaveDocumentDraft(communityId, draftId);
+  // The mutation object is new on every render; its `mutateAsync` is not. Depending
+  // on the object made `schedule` new every render too, and the editor's effect that
+  // schedules on change then re-saved the draft every five seconds while it was open.
+  const { mutateAsync: saveDraft } = save;
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = React.useRef<PatchDraftInput | null>(null);
   // Tracks the in-flight mutation so flush() can await any save that is
@@ -217,9 +232,16 @@ export function useAutosave(
   // alongside an in-flight autosave, and the published doc could miss
   // the latest edits.
   const inflight = React.useRef<Promise<unknown> | null>(null);
+  const [savedAt, setSavedAt] = React.useState<Date | null>(null);
 
-  React.useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
+  const mounted = React.useRef(true);
+
+  React.useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (timer.current) clearTimeout(timer.current);
+    };
   }, []);
 
   const flush = React.useCallback(async () => {
@@ -239,10 +261,12 @@ export function useAutosave(
     if (!pending.current) return null;
     const input = pending.current;
     pending.current = null;
-    const promise = save.mutateAsync(input);
+    const promise = saveDraft(input);
     inflight.current = promise;
     try {
-      return await promise;
+      const saved = await promise;
+      setSavedAt(new Date());
+      return saved;
     } catch (err) {
       // Roll back: re-merge the failed input back into pending so a later
       // schedule() / flush() picks it up instead of dropping it on the floor.
@@ -251,18 +275,26 @@ export function useAutosave(
     } finally {
       if (inflight.current === promise) inflight.current = null;
     }
-  }, [save]);
+  }, [saveDraft]);
 
   const schedule = React.useCallback(
     (input: PatchDraftInput) => {
       pending.current = { ...(pending.current ?? {}), ...input };
       if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => {
-        void flush();
-      }, delayMs);
+      const attempt = () => {
+        timer.current = null;
+        // Reported through `save.error`. flush() put the edit back in `pending`, so
+        // try again rather than hold it until the next keystroke, which may not come.
+        // Not after a refusal, though: a deleted draft or lost access stays refused.
+        flush().catch((error: unknown) => {
+          if (isRefusal(error)) return;
+          if (mounted.current && !timer.current) timer.current = setTimeout(attempt, delayMs);
+        });
+      };
+      timer.current = setTimeout(attempt, delayMs);
     },
     [delayMs, flush],
   );
 
-  return { schedule, flush, isSaving: save.isPending, error: save.error };
+  return { schedule, flush, isSaving: save.isPending, error: save.error, savedAt };
 }
