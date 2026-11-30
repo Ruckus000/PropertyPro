@@ -9,7 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { and, desc, eq } from '@propertypro/db/filters';
+import { and, desc, eq, sql } from '@propertypro/db/filters';
 import { MULTI_TENANT_COMMUNITIES } from '../fixtures/multi-tenant-communities';
 import {
   type TestKitState,
@@ -411,9 +411,45 @@ describeDb('refunding a surplus payment (db-backed integration)', () => {
     for (const intentId of extras) await succeed(intentId);
     await finance.processFinanceStripeEvent(stripe.refundEvent(first));
     const rows = await Promise.all(extras.map(rowFor));
-    await Promise.allSettled(rows.map((r) => refundByManager(r!.id)));
+
+    // Neither goes on to check the other's payment until both have read their own.
+    let reads = 0;
+    let release = () => {};
+    const bothRead = new Promise<void>((resolve) => { release = resolve; });
+    stripe.beforeRetrieve = async () => {
+      reads += 1;
+      if (reads === 2) release();
+      if (reads <= 2) await bothRead;
+    };
+    await Promise.allSettled(rows.map((row) => refundByManager(row!.id)));
     const kept = extras.filter((i) => stripe.chargeOf(i).amount_refunded === 0);
     expect(kept).toHaveLength(1);
+  });
+
+  it('a claim waits for the charge, so it sees what another transaction did to it', async () => {
+    const { id, first, second, row } = await duplicate();
+    const table = kit.dbModule.ledgerEntries;
+    let other: Promise<unknown> = Promise.resolve();
+    // After the last Stripe read and before the claim, another transaction takes the charge.
+    stripe.beforeRetrieve = async (intentId) => {
+      if (intentId !== first) return;
+      stripe.beforeRetrieve = async () => {};
+      await new Promise<void>((locked) => {
+        other = kit.db.transaction(async (tx) => {
+          await tx.execute(sql`select 1 from assessment_line_items where id = ${id} for update`);
+          locked();
+          await new Promise((resolve) => { setTimeout(resolve, 400); });
+          // The original is refunded under that lock, as charge.refunded does it.
+          await tx.execute(sql`
+            insert into ${table} (community_id, entry_type, amount_cents, description, source_type, source_id, unit_id, metadata)
+            values (${communityId}, 'refund', ${AMOUNT}, 'raced', 'payment', ${`ch_${first}`}, ${unitId},
+              ${JSON.stringify({ payableType: row.payableType, payableId: row.payableId, stripePaymentIntentId: first })}::jsonb)`);
+        });
+      });
+    };
+    await expect(refundByManager(row.id)).rejects.toMatchObject({ statusCode: 409 });
+    await other;
+    expect(stripe.chargeOf(second).amount_refunded).toBe(0);
   });
 
   it('the original is refunded between the check and the claim: refuses', async () => {
@@ -974,9 +1010,9 @@ describeDb('refunding a surplus payment (db-backed integration)', () => {
     await setRule(on);
     const { first, failed } = await returnedAfterPaidAgain();
     let lists = 0;
-    stripe.isDown = (method) => method === 'listRefunds' && ++lists === 2;
+    stripe.isDown = (method) => method === 'listRefunds' && ++lists >= 2;
     await expect(finance.processFinanceStripeEvent(failed)).rejects.toThrow();
-    expect(await rowFor(first)).toMatchObject({ status: 'open' });
+    expect(await rowFor(first)).toMatchObject({ status: 'open', autoRefund: false });
     stripe.isDown = () => false;
     await finance.processFinanceStripeEvent(failed);
     const notices = await noticesFor('surplus_payment', first);

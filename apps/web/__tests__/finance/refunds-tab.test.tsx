@@ -304,6 +304,17 @@ describe('refunding', () => {
       await waitFor(() => expect(screen.getByTestId('refund-announcement')).toHaveTextContent(/Refunded.*Ben/));
     });
 
+    it('a second click while checking sends nothing', async () => {
+      const user = userEvent.setup();
+      show();
+      await user.click(await check('Unit A'));
+      const sending = answers.get('1');
+      await user.click(await check('Unit A'));
+      expect(answers.get('1')).toBe(sending);
+      answer('1', { ...A, status: 'refunded' });
+      expect(await screen.findByText('Refunded')).toBeInTheDocument();
+    });
+
     it('a check answered while a question is open is said when it closes', async () => {
       payments = [A, { ...B, status: 'open' }];
       const user = userEvent.setup();

@@ -168,7 +168,7 @@ function PaymentRow({
           </p>
           <StatusGlyph kind={kind} label={word} />
           {detail ? <p className="text-sm text-content-secondary">{detail}</p> : null}
-          {check.isError && payment.status === 'pending' ? (
+          {check.isError ? (
             <p role="alert" className="text-sm text-status-danger">
               {message(check.error)}
             </p>
