@@ -23,8 +23,8 @@ function formatCents(cents: number): string {
  * Shares `useRecentPayments` with FinanceKpiRow's "Collected This Month", so
  * on the overview the two read one request.
  *
- * Four columns, no scroll: below `md` Late Fee drops out (the dollar figure that
- * matters is Amount), and it is the only column that does.
+ * Four columns, no scroll: below `md` the Late fee column folds into a line under
+ * Amount, and it is the only column that does.
  */
 export function RecentPayments({ communityId }: { communityId: number }) {
   const { data: items, isLoading: loading } = useRecentPayments(communityId);
@@ -66,7 +66,8 @@ export function RecentPayments({ communityId }: { communityId: number }) {
         </thead>
         <tbody className="divide-y divide-edge-subtle">
           {items.slice(0, 25).map((item) => (
-            <tr key={item.id} className="hover:bg-surface-hover">
+            // Assessment and rent payments come from two tables, so their ids can match.
+            <tr key={`${item.payableType}-${item.payableId}`} className="hover:bg-surface-hover">
               <td className="whitespace-nowrap px-4 py-2 text-base text-content">{item.unitLabel ?? `Unit #${item.unitId}`}</td>
               <td className="whitespace-nowrap px-4 py-2 text-base text-content-secondary">
                 {item.paidAt ? formatShortDate(item.paidAt) : '-'}

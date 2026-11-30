@@ -67,7 +67,9 @@ export interface LedgerFilters {
 }
 
 export interface PaymentHistoryItem {
-  id: number;
+  /** The rows carry no `id`: one is a payable's type and id together. */
+  payableType: 'assessment_line_item' | 'rent_obligation';
+  payableId: number;
   unitId: number;
   /** "Unit 1B"; set by the payments history GET (withUnitLabels). */
   unitLabel?: string;

@@ -635,7 +635,8 @@ describe('useRecentPayments', () => {
     const { wrapper } = createWrapper();
     const items: PaymentHistoryItem[] = [
       {
-        id: 5,
+        payableType: 'assessment_line_item',
+        payableId: 5,
         unitId: 302,
         amountCents: 45000,
         dueDate: '2026-04-01',

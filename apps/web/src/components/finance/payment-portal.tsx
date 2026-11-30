@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { Download } from 'lucide-react';
+import type { PaymentDialog as PaymentDialogComponent } from './payment-dialog';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { PaymentFeePolicy } from '@propertypro/shared';
 import { AlertBanner } from '@/components/shared/alert-banner';
@@ -23,25 +24,58 @@ import {
 
 export type { PaymentPortalMode };
 
-// Only a resident who taps Pay Now ever needs Stripe's bundle, so the dialog
-// (and loadStripe with it) loads on demand and never on the server.
-const PaymentDialog = dynamic(() => import('./payment-dialog').then((m) => m.PaymentDialog), {
-  ssr: false,
-  loading: () => (
+// next/dynamic hands its `loading` element no props from the call site, so the
+// overlay reads the close handler from here.
+const ClosePaymentDialogContext = createContext<() => void>(() => {});
+
+function PaymentDialogOverlay({ children, onClose, closeLabel }: {
+  children: ReactNode;
+  onClose: () => void;
+  closeLabel: string;
+}) {
+  return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div
-        role="status"
-        className="rounded-md bg-surface-card px-6 py-4 text-sm text-content shadow-lg"
-      >
-        Loading payment form…
+      <div className="w-full max-w-sm space-y-4 rounded-lg bg-surface-card p-6 text-base text-content shadow-lg">
+        {children}
+        <Button type="button" variant="outline" onClick={onClose}>
+          {closeLabel}
+        </Button>
       </div>
     </div>
-  ),
-});
+  );
+}
 
-/** Warm the dialog chunk when a resident reaches for Pay Now. */
+function PaymentDialogLoading() {
+  const onClose = useContext(ClosePaymentDialogContext);
+  return (
+    <PaymentDialogOverlay onClose={onClose} closeLabel="Cancel">
+      <p role="status">Loading payment form…</p>
+    </PaymentDialogOverlay>
+  );
+}
+
+function PaymentDialogLoadFailed({ onClose }: { onClose: () => void }) {
+  return (
+    <PaymentDialogOverlay onClose={onClose} closeLabel="Close">
+      <p role="alert">
+        We couldn&apos;t load the payment form. You have not been charged. Refresh the page and try again.
+      </p>
+    </PaymentDialogOverlay>
+  );
+}
+
+// Only a resident who taps Pay Now ever needs Stripe's bundle, so the dialog
+// (and loadStripe with it) loads on demand and never on the server. A chunk that
+// fails to download must not reject: React.lazy would throw it to the app-wide
+// error page. React.lazy keeps the result, hence "refresh" rather than a retry.
+const PaymentDialog = dynamic<ComponentProps<typeof PaymentDialogComponent>>(
+  () => import('./payment-dialog').then((m) => m.PaymentDialog, () => PaymentDialogLoadFailed),
+  { ssr: false, loading: PaymentDialogLoading },
+);
+
+/** Warm the dialog chunk when a resident reaches for Pay Now. Best effort: a failure shows on click. */
 function preloadPaymentDialog() {
-  void import('./payment-dialog');
+  import('./payment-dialog').catch(() => {});
 }
 
 /* ─────── Types ─────── */
@@ -459,16 +493,18 @@ export function PaymentPortal({
 
       {/* Payment Dialog */}
       {payingLineItem && (
-        <PaymentDialog
-          communityId={communityId}
-          lineItem={payingLineItem}
-          unitId={unitId}
-          onClose={() => setPayingLineItem(null)}
-          onSuccess={() => {
-            setPayingLineItem(null);
-            refetch();
-          }}
-        />
+        <ClosePaymentDialogContext.Provider value={() => setPayingLineItem(null)}>
+          <PaymentDialog
+            communityId={communityId}
+            lineItem={payingLineItem}
+            unitId={unitId}
+            onClose={() => setPayingLineItem(null)}
+            onSuccess={() => {
+              setPayingLineItem(null);
+              refetch();
+            }}
+          />
+        </ClosePaymentDialogContext.Provider>
       )}
     </div>
   );

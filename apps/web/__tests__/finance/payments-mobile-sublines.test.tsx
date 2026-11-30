@@ -52,7 +52,7 @@ describe('mobile sub-lines', () => {
 
   it('recent payments: late fee folds under the amount, date only', () => {
     h.recent.mockReturnValue({
-      data: [{ id: 1, unitId: 12, unitLabel: '12C', amountCents: 48500, lateFeeCents: 2500, dueDate: '2026-09-01', paidAt: '2026-09-03T14:00:00.000Z' }],
+      data: [{ payableType: 'assessment_line_item', payableId: 1, unitId: 12, unitLabel: '12C', amountCents: 48500, lateFeeCents: 2500, dueDate: '2026-09-01', paidAt: '2026-09-03T14:00:00.000Z' }],
       isLoading: false,
     });
     render(<RecentPayments communityId={1} />);
