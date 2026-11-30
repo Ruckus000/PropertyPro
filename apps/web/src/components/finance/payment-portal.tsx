@@ -59,7 +59,7 @@ function PaymentDialogLoadFailed({ onClose }: { onClose: () => void }) {
   return (
     <PaymentDialogOverlay onClose={onClose} closeLabel="Close">
       <p role="alert">
-        We couldn&apos;t load the payment form. You have not been charged. Refresh the page and try again.
+        We couldn&apos;t load the payment form, so no payment was started. Refresh the page and try again.
       </p>
     </PaymentDialogOverlay>
   );

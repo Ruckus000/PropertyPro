@@ -67,7 +67,7 @@ describe('payment form loading', () => {
     // concurrent imports of a rejecting mock the REAL module.
     fireEvent.click(await openPortal());
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't load the payment form/i);
+    expect(await screen.findByRole('alert')).toHaveTextContent("couldn't load the payment form, so no payment was started");
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Pay Now' })).toBeInTheDocument();
