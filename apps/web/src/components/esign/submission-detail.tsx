@@ -29,6 +29,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { EVENT_ICONS, esignStatusGlyph } from './esign-status-config';
+import { FinalizeBanner } from './finalize-banner';
+import { finalizeReason, isStuckRequest } from '@/lib/esign/finalize-reason';
 import { ESIGN_MAX_REMINDERS } from '@propertypro/shared';
 import {
   useEsignSubmission,
@@ -218,8 +220,12 @@ export function SubmissionDetail({
   const effectiveStatus = submission.effectiveStatus ?? submission.status;
   const submissionGlyph = esignStatusGlyph(effectiveStatus);
   const isPending = effectiveStatus === 'pending';
+  // A request that failed or hung while finishing can never complete on its
+  // own, so it keeps the one exit a pending request has.
+  const canCancel = effectiveStatus === 'pending' || isStuckRequest(submission);
 
   const title = submission.messageSubject ?? fallbackTitle;
+  const finishReason = finalizeReason(submission, signers);
   const downloadUrl = data.downloadUrl;
 
   return (
@@ -233,7 +239,7 @@ export function SubmissionDetail({
             <StatusGlyph kind={submissionGlyph.kind} label={submissionGlyph.label} />
           }
           actions={
-            downloadUrl || isPending ? (
+            downloadUrl || canCancel ? (
               <>
                 {downloadUrl ? (
                   <Button variant="outline" onClick={() => openDownload(downloadUrl)}>
@@ -241,7 +247,7 @@ export function SubmissionDetail({
                     Download Signed Document
                   </Button>
                 ) : null}
-                {isPending ? (
+                {canCancel ? (
                   <Button
                     variant="outline"
                     className="border-status-danger-border text-status-danger hover:text-status-danger hover:bg-status-danger-bg"
@@ -298,6 +304,14 @@ export function SubmissionDetail({
 
         {/* Right: Status + signers + timeline */}
         <div className="xl:col-span-2 space-y-4">
+          {finishReason && (
+            <FinalizeBanner
+              communityId={communityId}
+              submissionId={submissionId}
+              reason={finishReason}
+            />
+          )}
+
           {/* Status header */}
           <Card className="p-4">
             <h2 className="text-sm font-medium text-content mb-3">Details</h2>

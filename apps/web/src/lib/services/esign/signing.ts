@@ -6,12 +6,14 @@
  * `@/lib/services/esign-service`, not from here.
  */
 import {
+  communities,
   createScopedClient,
   esignConsent,
   esignEvents,
   esignSigners,
   esignSubmissions,
   esignTemplates,
+  users,
 } from '@propertypro/db';
 import {
   and,
@@ -23,7 +25,7 @@ import {
 // AUTHZ: Public e-sign links are authorized by possession of submissionExternalId + signer slug and must resolve across tenants before any community context exists.
 import { createUnscopedClient } from '@propertypro/db/unsafe';
 import { ESIGN_CONSENT_TEXT, type EsignFieldsSchema } from '@propertypro/shared';
-import { NotFoundError, UnprocessableEntityError } from '@/lib/api/errors';
+import { AppError, BadRequestError, NotFoundError, UnprocessableEntityError } from '@/lib/api/errors';
 import {
   type EsignSignerRecord,
   type EsignSubmissionRecord,
@@ -31,8 +33,10 @@ import {
   type SubmitSignatureInput,
   type SubmitSignatureResult,
 } from './types';
-import { validateSignedValuesForSigner, withEffectiveStatus } from './helpers';
+import { describeField, validateSignedValuesForSigner, withEffectiveStatus } from './helpers';
+import { canEmbedPng, findUnsupportedCharacters } from '../esign-pdf-service';
 import { checkAndCompleteSubmission } from './completion';
+import { formatErrorForLog } from '@propertypro/shared/observability';
 
 // ---------------------------------------------------------------------------
 // Signing flow (token-authenticated — admin client for unscoped SELECTs, scoped client for mutations)
@@ -41,6 +45,14 @@ import { checkAndCompleteSubmission } from './completion';
 export async function getSignerContext(
   slug: string,
   expectedSubmissionExternalId?: string,
+  options?: {
+    /**
+     * Record that the signer opened the link. Only the page load passes this: a
+     * submit or decline is not an open, and the write is conditional so a
+     * second load changes nothing and logs nothing.
+     */
+    markOpened?: { ipAddress: string; userAgent: string };
+  },
 ): Promise<{
   signer: EsignSignerRecord;
   submission: EsignSubmissionRecord;
@@ -56,6 +68,11 @@ export async function getSignerContext(
   sourceDocumentPath: string | null;
   isWaiting: boolean;
   waitingFor: string | null;
+  community: { name: string; timeZone: string };
+  /** Who sent the request, for the signer's page. Null if that account is gone. */
+  sender: { name: string } | null;
+  /** What to call this document on screen and in the signed file's name. */
+  documentName: string;
 }> {
   // Authorization contract: this unauthenticated public read is gated by
   // possession of the signing-link token pair (submissionExternalId + slug).
@@ -113,6 +130,34 @@ export async function getSignerContext(
   const template =
     tplRows.length > 0 ? { ...(tplRows[0] as EsignTemplateRecord) } : null;
 
+  const [communityRows, senderRows] = await Promise.all([
+    db
+      .select({
+        name: communities.name,
+        timezone: communities.timezone,
+        deletedAt: communities.deletedAt,
+      })
+      .from(communities)
+      .where(eq(communities.id, signer.communityId))
+      .limit(1),
+    db
+      .select({ fullName: users.fullName })
+      .from(users)
+      .where(eq(users.id, submission.createdBy))
+      .limit(1),
+  ]);
+
+  const communityRow = communityRows[0];
+  if (!communityRow || communityRow.deletedAt) {
+    throw new UnprocessableEntityError(
+      'This association is no longer active, so this document cannot be signed.',
+    );
+  }
+  const community = { name: communityRow.name, timeZone: communityRow.timezone };
+  const sender = senderRows[0] ? { name: senderRows[0].fullName } : null;
+  const documentName =
+    submission.messageSubject ?? template?.name ?? 'Document for signature';
+
   // Prefer what the request was sent with; fall back to the template only for
   // rows written before the snapshot existed.
   const fieldsSchema = submission.fieldsSchema ?? template?.fieldsSchema ?? null;
@@ -129,7 +174,8 @@ export async function getSignerContext(
   let isWaiting = false;
   let waitingFor: string | null = null;
 
-  if (submission.signingOrder === 'sequential') {
+  // A request that is no longer open is not "waiting" for anyone.
+  if (submission.signingOrder === 'sequential' && submission.effectiveStatus === 'pending') {
     const priorSigners = await db
       .select({
         name: esignSigners.name,
@@ -157,29 +203,32 @@ export async function getSignerContext(
     }
   }
 
-  // Mark as opened if first access — use scoped client for mutations
-  const isActiveSubmission = submission.effectiveStatus === 'pending';
-  const isTerminalSignerState =
-    signer.status === 'completed' || signer.status === 'declined';
-
-  if (!isWaiting && isActiveSubmission && !isTerminalSignerState && signer.status === 'pending') {
+  if (
+    options?.markOpened &&
+    !isWaiting &&
+    submission.effectiveStatus === 'pending' &&
+    signer.status === 'pending'
+  ) {
     const scoped = createScopedClient(signer.communityId);
-
-    await scoped.update(
-      esignSigners,
-      { status: 'opened', openedAt: new Date() },
-      eq(esignSigners.id, signer.id),
-    );
-
-    await scoped.insert(esignEvents, {
-      communityId: signer.communityId,
-      submissionId: signer.submissionId,
-      signerId: signer.id,
-      eventType: 'opened',
-      eventData: {},
+    const opened = await scoped.transaction(async (tx) => {
+      const changed = await tx.update(
+        esignSigners,
+        { status: 'opened', openedAt: new Date() },
+        and(eq(esignSigners.id, signer.id), eq(esignSigners.status, 'pending')),
+      );
+      if (changed.length === 0) return false;
+      await tx.insert(esignEvents, {
+        communityId: signer.communityId,
+        submissionId: signer.submissionId,
+        signerId: signer.id,
+        eventType: 'opened',
+        eventData: {},
+        ipAddress: options.markOpened!.ipAddress,
+        userAgent: options.markOpened!.userAgent,
+      });
+      return true;
     });
-
-    signer.status = 'opened';
+    if (opened) signer.status = 'opened';
   }
 
   return {
@@ -190,7 +239,45 @@ export async function getSignerContext(
     sourceDocumentPath,
     isWaiting,
     waitingFor,
+    community,
+    sender,
+    documentName,
   };
+}
+
+/** The sentence for a request that is no longer open to signing, by its status. */
+function closedRequestMessage(status: string): string {
+  switch (status) {
+    case 'cancelled':
+      return 'This signing request has been canceled';
+    case 'expired':
+      return 'This signing request has expired';
+    case 'declined':
+      return 'Another signer declined this request, so it can no longer be signed';
+    case 'processing':
+      return 'Everyone has signed and the document is being finalized. Nothing more is needed from you';
+    case 'processing_failed':
+      return 'Everyone has signed. The signed copy is still being prepared, so there is nothing more to sign';
+    case 'completed':
+      return 'This document has already been fully signed';
+    default:
+      return 'This signing request is no longer open';
+  }
+}
+
+function alreadySignedError(): AppError {
+  return new AppError('You have already signed this document', 422, 'ESIGN_ALREADY_SIGNED');
+}
+
+/** Whether this signer can sign or decline right now: the one rule the page and both writes share. */
+export function signerContextCanAct(
+  context: Pick<Awaited<ReturnType<typeof getSignerContext>>, 'signer' | 'submission' | 'isWaiting'>,
+): boolean {
+  return (
+    context.submission.effectiveStatus === 'pending' &&
+    (context.signer.status === 'pending' || context.signer.status === 'opened') &&
+    !context.isWaiting
+  );
 }
 
 function assertSignerContextCanAct(
@@ -199,21 +286,68 @@ function assertSignerContextCanAct(
   const { signer, submission, isWaiting } = context;
 
   if (signer.status === 'completed') {
-    throw new UnprocessableEntityError('You have already signed this document');
+    throw alreadySignedError();
   }
   if (signer.status === 'declined') {
     throw new UnprocessableEntityError('You have declined to sign this document');
   }
-  if (submission.effectiveStatus === 'cancelled') {
-    throw new UnprocessableEntityError('This signing request has been canceled');
-  }
-  if (submission.effectiveStatus === 'expired') {
-    throw new UnprocessableEntityError('This signing request has expired');
+  if (submission.effectiveStatus !== 'pending') {
+    throw new UnprocessableEntityError(
+      closedRequestMessage(submission.effectiveStatus ?? submission.status),
+    );
   }
   if (isWaiting) {
     throw new UnprocessableEntityError(
       'This signing request is waiting for a previous signer to complete first',
     );
+  }
+}
+
+/** Fitting text to a box costs more the longer it is, and anyone with a link can send it. */
+const MAX_TEXT_CHARS = 1_000;
+
+/**
+ * Refuse what finalizing could not draw, while the signer is still on the page
+ * and can fix it: an image pdf-lib cannot embed, or text the document font has
+ * no glyph for. A signature stored today and rejected at completion would
+ * strand every signer.
+ */
+async function assertValuesDrawable(
+  signedValues: SubmitSignatureInput['signedValues'],
+  fieldsSchema: EsignFieldsSchema,
+): Promise<void> {
+  const fieldsById = new Map(fieldsSchema.fields.map((field) => [field.id, field]));
+  const embeddable = new Map<string, boolean>();
+
+  for (const entry of Object.values(signedValues)) {
+    const field = fieldsById.get(entry.fieldId);
+    if (!field) continue;
+    const label = describeField(field);
+
+    if (entry.type === 'signature' || entry.type === 'initials') {
+      let ok = embeddable.get(entry.value);
+      if (ok === undefined) {
+        ok = await canEmbedPng(entry.value);
+        embeddable.set(entry.value, ok);
+      }
+      if (!ok) {
+        throw new BadRequestError(
+          `Your ${entry.type === 'initials' ? 'initials' : 'signature'} for "${label}" could not be read as an image. Draw it again and try again.`,
+        );
+      }
+    } else if (entry.type === 'text') {
+      if (entry.value.length > MAX_TEXT_CHARS) {
+        throw new BadRequestError(
+          `"${label}" is too long. Use at most ${MAX_TEXT_CHARS.toLocaleString('en-US')} characters.`,
+        );
+      }
+      const missing = await findUnsupportedCharacters([entry.value]);
+      if (missing.length > 0) {
+        throw new BadRequestError(
+          `"${label}" has characters that cannot be printed on the document: ${missing.join(' ')}. Remove them and try again.`,
+        );
+      }
+    }
   }
 }
 
@@ -229,100 +363,128 @@ export async function submitSignature(
     expectedSubmissionExternalId,
   );
   assertSignerContextCanAct(context);
-  const { signer, fieldsSchema } = context;
+  const { signer, fieldsSchema, community } = context;
 
-  validateSignedValuesForSigner(signer, fieldsSchema, input.signedValues);
+  const now = new Date();
+  const signedValues = validateSignedValuesForSigner(signer, fieldsSchema, input.signedValues, {
+    now,
+    timeZone: community.timeZone,
+  });
+  await assertValuesDrawable(signedValues, fieldsSchema!);
 
   const scoped = createScopedClient(signer.communityId);
 
-  // Atomic guard: only proceed if signer is still pending/opened (prevents double-sign race)
-  const updated = await scoped.update(
-    esignSigners,
-    {
-      signedValues: input.signedValues,
-      status: 'completed',
-      completedAt: new Date(),
-    },
-    and(
-      eq(esignSigners.id, signer.id),
-      or(eq(esignSigners.status, 'pending'), eq(esignSigners.status, 'opened')),
-    ),
-  );
-
-  if (updated.length === 0) {
-    throw new UnprocessableEntityError('You have already signed this document');
-  }
-
-  await scoped.insert(esignEvents, {
-    communityId: signer.communityId,
-    submissionId: signer.submissionId,
-    signerId: signer.id,
-    eventType: 'signer_completed',
-    eventData: { fieldCount: Object.keys(input.signedValues).length },
-    ipAddress,
-    userAgent,
-  });
-
-  // Dual-path consent (§2.2)
-  if (signer.userId) {
-    const existing = await scoped.selectFrom(
-      esignConsent,
-      {},
-      and(eq(esignConsent.userId, signer.userId), isNull(esignConsent.revokedAt)),
+  // One transaction, so a signature, its event and its consent land together or
+  // not at all. Touching the submission row first takes its lock: a decline or
+  // cancel that got there first has already changed its status and this
+  // update matches nothing, and one that arrives later waits for this commit.
+  await scoped.transaction(async (tx) => {
+    const open = await tx.update(
+      esignSubmissions,
+      { updatedAt: now },
+      and(eq(esignSubmissions.id, signer.submissionId), eq(esignSubmissions.status, 'pending')),
     );
-
-    if (existing.length === 0) {
-      await scoped.insert(esignConsent, {
-        communityId: signer.communityId,
-        userId: signer.userId,
-        consentGiven: true,
-        consentText: ESIGN_CONSENT_TEXT,
-        ipAddress,
-        userAgent,
-      });
+    if (open.length === 0) {
+      const current = await tx.selectFrom(
+        esignSubmissions,
+        {},
+        eq(esignSubmissions.id, signer.submissionId),
+      );
+      throw new UnprocessableEntityError(
+        closedRequestMessage(String((current[0] as { status?: string } | undefined)?.status ?? '')),
+      );
     }
-  }
 
-  await scoped.insert(esignEvents, {
-    communityId: signer.communityId,
-    submissionId: signer.submissionId,
-    signerId: signer.id,
-    eventType: 'consent_given',
-    eventData: { consentText: ESIGN_CONSENT_TEXT },
-    ipAddress,
-    userAgent,
+    // Atomic guard: only proceed if signer is still pending/opened (prevents double-sign race)
+    const updated = await tx.update(
+      esignSigners,
+      { signedValues, status: 'completed', completedAt: now },
+      and(
+        eq(esignSigners.id, signer.id),
+        or(eq(esignSigners.status, 'pending'), eq(esignSigners.status, 'opened')),
+      ),
+    );
+    if (updated.length === 0) {
+      throw alreadySignedError();
+    }
+
+    await tx.insert(esignEvents, {
+      communityId: signer.communityId,
+      submissionId: signer.submissionId,
+      signerId: signer.id,
+      eventType: 'signer_completed',
+      eventData: { fieldCount: Object.keys(signedValues).length },
+      ipAddress,
+      userAgent,
+    });
+
+    // Dual-path consent (§2.2)
+    if (signer.userId) {
+      const existing = await tx.selectFrom(
+        esignConsent,
+        {},
+        and(eq(esignConsent.userId, signer.userId), isNull(esignConsent.revokedAt)),
+      );
+
+      if (existing.length === 0) {
+        await tx.insert(esignConsent, {
+          communityId: signer.communityId,
+          userId: signer.userId,
+          consentGiven: true,
+          consentText: ESIGN_CONSENT_TEXT,
+          ipAddress,
+          userAgent,
+        });
+      }
+    }
+
+    await tx.insert(esignEvents, {
+      communityId: signer.communityId,
+      submissionId: signer.submissionId,
+      signerId: signer.id,
+      eventType: 'consent_given',
+      eventData: { consentText: ESIGN_CONSENT_TEXT },
+      ipAddress,
+      userAgent,
+    });
   });
 
-  const completionResult = await checkAndCompleteSubmission(
-    signer.communityId,
-    signer.submissionId,
-  );
-
-  if (completionResult.status === 'processing_failed') {
-    return {
-      success: false,
-      signerStatus: 'completed',
-      submissionStatus: completionResult.status,
-      message:
-        completionResult.message ??
-        'Your signature was captured, but the signed document could not be finalized.',
-    };
+  // The signature is saved above. Whatever finalizing does from here, this
+  // signer must not be told their signature failed.
+  let completionStatus: SubmitSignatureResult['submissionStatus'];
+  try {
+    completionStatus = (await checkAndCompleteSubmission(signer.communityId, signer.submissionId)).status;
+  } catch (error) {
+    console.error('[esign-service] finalizing after a signature threw', {
+      submissionId: signer.submissionId,
+      error: formatErrorForLog(error),
+    });
+    completionStatus = 'processing_failed';
   }
 
-  if (completionResult.status === 'processing') {
+  if (completionStatus === 'processing_failed') {
     return {
       success: true,
       signerStatus: 'completed',
-      submissionStatus: completionResult.status,
+      submissionStatus: completionStatus,
       message:
-        'Your signature was captured and the signed document is still being finalized.',
+        'Your signature is saved. The signed copy could not be created yet, and the sender can retry it.',
+    };
+  }
+
+  if (completionStatus === 'processing') {
+    return {
+      success: true,
+      signerStatus: 'completed',
+      submissionStatus: completionStatus,
+      message: 'Your signature is saved and the signed document is being finalized.',
     };
   }
 
   return {
     success: true,
     signerStatus: 'completed',
-    submissionStatus: completionResult.status,
+    submissionStatus: completionStatus,
   };
 }
 
@@ -330,30 +492,54 @@ export async function declineSigning(
   slug: string,
   reason?: string,
   expectedSubmissionExternalId?: string,
+  meta?: { ipAddress: string; userAgent: string },
 ): Promise<{ success: boolean }> {
   const context = await getSignerContext(slug, expectedSubmissionExternalId);
   assertSignerContextCanAct(context);
   const { signer } = context;
   const scoped = createScopedClient(signer.communityId);
 
-  await scoped.update(
-    esignSigners,
-    { status: 'declined' },
-    eq(esignSigners.id, signer.id),
-  );
+  // Same lock order as submitSignature: the submission row first. Whichever of
+  // a sign, a decline or a cancel gets there first wins, and the others find
+  // the request no longer pending and are refused.
+  await scoped.transaction(async (tx) => {
+    const closed = await tx.update(
+      esignSubmissions,
+      { status: 'declined' },
+      and(eq(esignSubmissions.id, signer.submissionId), eq(esignSubmissions.status, 'pending')),
+    );
+    if (closed.length === 0) {
+      const current = await tx.selectFrom(
+        esignSubmissions,
+        {},
+        eq(esignSubmissions.id, signer.submissionId),
+      );
+      throw new UnprocessableEntityError(
+        closedRequestMessage(String((current[0] as { status?: string } | undefined)?.status ?? '')),
+      );
+    }
 
-  await scoped.update(
-    esignSubmissions,
-    { status: 'declined' },
-    eq(esignSubmissions.id, signer.submissionId),
-  );
+    const declined = await tx.update(
+      esignSigners,
+      { status: 'declined' },
+      and(
+        eq(esignSigners.id, signer.id),
+        or(eq(esignSigners.status, 'pending'), eq(esignSigners.status, 'opened')),
+      ),
+    );
+    if (declined.length === 0) {
+      throw alreadySignedError();
+    }
 
-  await scoped.insert(esignEvents, {
-    communityId: signer.communityId,
-    submissionId: signer.submissionId,
-    signerId: signer.id,
-    eventType: 'declined',
-    eventData: { reason: reason ?? null },
+    await tx.insert(esignEvents, {
+      communityId: signer.communityId,
+      submissionId: signer.submissionId,
+      signerId: signer.id,
+      eventType: 'declined',
+      eventData: { reason: reason ?? null },
+      ipAddress: meta?.ipAddress ?? null,
+      userAgent: meta?.userAgent ?? null,
+    });
   });
 
   return { success: true };

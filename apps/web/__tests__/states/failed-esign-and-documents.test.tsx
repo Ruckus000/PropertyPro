@@ -121,7 +121,6 @@ describe('a signing request', () => {
 });
 
 it('a refused archive says so and stays on the template', async () => {
-  vi.stubGlobal('confirm', () => true);
   on((c) => c.method === 'GET', 200, {
     data: {
       id: 5, name: 'Proxy Form', description: null, status: 'active', templateType: 'proxy',
@@ -132,6 +131,7 @@ it('a refused archive says so and stays on the template', async () => {
   render(<TemplateDetailClient communityId={42} templateId={5} />, { wrapper });
   await userEvent.click(await screen.findByRole('button', { name: 'More actions' }));
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Archive' }));
   await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Refused.'));
   expect(pushMock).not.toHaveBeenCalled();
 });

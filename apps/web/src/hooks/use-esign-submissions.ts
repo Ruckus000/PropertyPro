@@ -129,3 +129,19 @@ export function useSendEsignReminder(communityId: number) {
     },
   });
 }
+
+/** Runs the second step again for a request whose signatures are in but whose signed document is not. */
+export function useFinalizeEsignSubmission(communityId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (submissionId: number) =>
+      requestJson<{ status: string }>(`/api/v1/esign/submissions/${submissionId}/finalize`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ communityId }),
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ESIGN_SUBMISSION_KEYS.all });
+    },
+  });
+}

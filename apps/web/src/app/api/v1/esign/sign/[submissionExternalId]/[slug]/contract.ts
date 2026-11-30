@@ -19,15 +19,17 @@ const signParamsSchema = z.object({
 
 const signedFieldSchema = z.object({
   fieldId: z.string(),
-  type: z.enum(['signature', 'initials', 'date', 'text', 'checkbox']),
-  value: z.string(),
+  type: z.enum(['signature', 'initials', 'date', 'date_entry', 'text', 'checkbox']),
+  // Signature and initials arrive as PNG data URLs; the service enforces the
+  // exact limit and format with a sentence the signer can act on.
+  value: z.string().max(400_000),
   signedAt: z.string().datetime(),
 });
 
 const submitSignatureBodySchema = z.object({
-  signedValues: z
-    .record(z.string(), signedFieldSchema)
-    .refine((value) => Object.keys(value).length > 0, 'At least one signed field is required'),
+  // May be empty: a layout whose fields are all optional is submitted with
+  // nothing but consent, and the service checks every required field.
+  signedValues: z.record(z.string(), signedFieldSchema),
   consentGiven: z.literal(true),
 });
 

@@ -15,6 +15,8 @@ const {
   esignSignersTable,
   esignEventsTable,
   esignConsentTable,
+  communitiesTable,
+  usersTable,
   flattenSignedPdfMock,
   computeDocumentHashMock,
   uploadSignedDocumentMock,
@@ -64,6 +66,8 @@ const {
     userId: Symbol('consent.userId'),
     revokedAt: Symbol('consent.revokedAt'),
   },
+  communitiesTable: { id: Symbol('communities.id'), name: Symbol('communities.name') },
+  usersTable: { id: Symbol('users.id'), fullName: Symbol('users.fullName') },
   flattenSignedPdfMock: vi.fn(),
   computeDocumentHashMock: vi.fn(),
   uploadSignedDocumentMock: vi.fn(),
@@ -88,6 +92,8 @@ vi.mock('@propertypro/db', () => ({
   esignSigners: esignSignersTable,
   esignEvents: esignEventsTable,
   esignConsent: esignConsentTable,
+  communities: communitiesTable,
+  users: usersTable,
   logAuditEvent: logAuditEventMock,
 }));
 
@@ -113,6 +119,8 @@ vi.mock('../../src/lib/services/esign-pdf-service', () => ({
   flattenSignedPdf: flattenSignedPdfMock,
   computeDocumentHash: computeDocumentHashMock,
   uploadSignedDocument: uploadSignedDocumentMock,
+  canEmbedPng: vi.fn(async () => true),
+  findUnsupportedCharacters: vi.fn(async () => []),
 }));
 
 vi.mock('@propertypro/email', () => ({
@@ -154,8 +162,48 @@ import {
  */
 type ScopedRow = Record<string, unknown>;
 
+
+/**
+ * The client a transaction callback receives: its own object, not the scoped
+ * client, whose methods forward to the scoped mock at call time. A test still
+ * reads every write off the mock, and `txWrites` lists the ones that went
+ * through the transaction, so a write that should have committed with its
+ * siblings but used the scoped client is visible.
+ */
+function transactionClientFor(scoped: object): object {
+  const target = scoped as Record<string, unknown>;
+  const writes: Array<{ method: string; table: unknown }> = [];
+  target.txWrites = writes;
+  const tx: Record<string, unknown> = {};
+  for (const method of ['update', 'insert', 'selectFrom']) {
+    tx[method] = (...args: unknown[]) => {
+      writes.push({ method, table: args[0] });
+      return (target[method] as (...a: unknown[]) => unknown)(...args);
+    };
+  }
+  return tx;
+}
+
+/** What went through the transaction's own client, as `method table` pairs. */
+function txWritesOf(scoped: object): Array<{ method: string; table: unknown }> {
+  return (scoped as { txWrites?: Array<{ method: string; table: unknown }> }).txWrites ?? [];
+}
+
+/** The scoped client's transaction hands the callback a client of its own over the same tables. */
+function withTx<T extends object>(scoped: T): T & { transaction: <R>(fn: (tx: unknown) => Promise<R>) => Promise<R> } {
+  const tx = transactionClientFor(scoped);
+  return Object.assign(scoped, {
+    transaction: <R,>(fn: (tx: unknown) => Promise<R>) => fn(tx),
+  });
+}
+
 function makeScopedMock(overrides: Record<string, unknown> = {}) {
-  return {
+  // The transaction callback gets a client of its own that forwards to this
+  // mock, so a test asserts on `update`/`insert` calls whether or not the code
+  // opened a transaction, and `txWritesOf` says which went through one.
+  const self: { current: object | null } = { current: null };
+  const scoped = {
+    transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(transactionClientFor(self.current!))),
     insert: vi.fn(async (..._args: unknown[]): Promise<ScopedRow[]> => [
       { id: 1, communityId: 1, ...overrides },
     ]),
@@ -167,7 +215,13 @@ function makeScopedMock(overrides: Record<string, unknown> = {}) {
     ]),
     ...overrides,
   };
+  self.current = scoped;
+  return scoped;
 }
+
+/** A 1x1 PNG, the smallest value the server accepts as a signature image. */
+const TINY_PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 function validFieldsSchema(extra: Partial<EsignFieldsSchema> = {}): EsignFieldsSchema {
   return {
@@ -187,6 +241,25 @@ function validFieldsSchema(extra: Partial<EsignFieldsSchema> = {}): EsignFieldsS
       },
     ],
     ...extra,
+  };
+}
+
+/** One signature field per role: every signer needs somewhere to sign, and roles are unique. */
+function schemaForRoles(roles: string[]): EsignFieldsSchema {
+  return {
+    version: 1,
+    signerRoles: roles,
+    fields: roles.map((role, i) => ({
+      id: `f-${role}`,
+      type: 'signature' as const,
+      signerRole: role,
+      page: 0,
+      x: 10,
+      y: 10 + i * 10,
+      width: 30,
+      height: 5,
+      required: true,
+    })),
   };
 }
 
@@ -283,7 +356,7 @@ describe('esign-service', () => {
   describe('field schema validation (via createTemplate)', () => {
     it('rejects unsupported schema version', async () => {
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const schema = { ...validFieldsSchema(), version: 2 as unknown as 1 };
 
@@ -299,7 +372,7 @@ describe('esign-service', () => {
 
     it('rejects fields with x outside 0-100', async () => {
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const schema = validFieldsSchema();
       schema.fields[0]!.x = -5;
@@ -316,7 +389,7 @@ describe('esign-service', () => {
 
     it('rejects fields with x > 100', async () => {
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const schema = validFieldsSchema();
       schema.fields[0]!.x = 101;
@@ -333,7 +406,7 @@ describe('esign-service', () => {
 
     it('rejects fields with y outside 0-100', async () => {
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const schema = validFieldsSchema();
       schema.fields[0]!.y = 150;
@@ -350,7 +423,7 @@ describe('esign-service', () => {
 
     it('rejects fields with width <= 0', async () => {
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const schema = validFieldsSchema();
       schema.fields[0]!.width = 0;
@@ -367,7 +440,7 @@ describe('esign-service', () => {
 
     it('rejects fields with height <= 0', async () => {
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const schema = validFieldsSchema();
       schema.fields[0]!.height = -1;
@@ -384,7 +457,7 @@ describe('esign-service', () => {
 
     it('rejects fields with width > 100', async () => {
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const schema = validFieldsSchema();
       schema.fields[0]!.width = 101;
@@ -401,7 +474,7 @@ describe('esign-service', () => {
 
     it('rejects fields extending beyond page bounds (x + width > 100)', async () => {
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const schema = validFieldsSchema();
       schema.fields[0]!.x = 80;
@@ -419,7 +492,7 @@ describe('esign-service', () => {
 
     it('rejects fields extending beyond page bounds (y + height > 100)', async () => {
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const schema = validFieldsSchema();
       schema.fields[0]!.y = 96;
@@ -437,7 +510,7 @@ describe('esign-service', () => {
 
     it('rejects fields with invalid signerRole', async () => {
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const schema = validFieldsSchema();
       schema.fields[0]!.signerRole = 'nonexistent_role';
@@ -454,7 +527,7 @@ describe('esign-service', () => {
 
     it('accepts a valid schema', async () => {
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await createTemplate(1, 'user-1', {
         name: 'Test',
@@ -469,7 +542,7 @@ describe('esign-service', () => {
 
     it('accepts edge-case field at exact boundary (x=0, y=0, width=100, height=100)', async () => {
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const schema = validFieldsSchema();
       schema.fields[0]!.x = 0;
@@ -493,7 +566,7 @@ describe('esign-service', () => {
         status: 'active',
         name: 'Existing',
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const badSchema = validFieldsSchema();
       badSchema.fields[0]!.x = -10;
@@ -537,7 +610,7 @@ describe('esign-service', () => {
         }),
         update: vi.fn(async () => []),
       };
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await createSubmission(1, 'user-1', {
         templateId: 1,
@@ -569,7 +642,7 @@ describe('esign-service', () => {
   describe('createTemplate', () => {
     it('inserts into esignTemplates and logs audit event', async () => {
       const scoped = makeScopedMock({ name: 'New Template' });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const result = await createTemplate(1, 'user-1', {
         name: 'New Template',
@@ -599,7 +672,7 @@ describe('esign-service', () => {
         { id: 1, communityId: 1 },
         { id: 2, communityId: 1 },
       ]);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const result = await listTemplates(1);
       expect(result).toHaveLength(2);
@@ -612,7 +685,7 @@ describe('esign-service', () => {
 
     it('applies status filter', async () => {
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await listTemplates(1, { status: 'active' });
 
@@ -621,7 +694,7 @@ describe('esign-service', () => {
 
     it('applies type filter', async () => {
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await listTemplates(1, { type: 'proxy' });
 
@@ -632,7 +705,7 @@ describe('esign-service', () => {
   describe('getTemplate', () => {
     it('returns the template when found', async () => {
       const scoped = makeScopedMock({ name: 'Found Template' });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const result = await getTemplate(1, 1);
       expect(result.name).toBe('Found Template');
@@ -641,7 +714,7 @@ describe('esign-service', () => {
     it('throws NotFoundError when template not found', async () => {
       const scoped = makeScopedMock();
       scoped.selectFrom = vi.fn(async () => []);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await expect(getTemplate(1, 999)).rejects.toThrow('Template not found');
     });
@@ -650,7 +723,7 @@ describe('esign-service', () => {
   describe('archiveTemplate', () => {
     it('updates status to archived and logs audit event', async () => {
       const scoped = makeScopedMock({ status: 'active' });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await archiveTemplate(1, 'user-1', 1);
 
@@ -675,7 +748,7 @@ describe('esign-service', () => {
         fieldsSchema: validFieldsSchema(),
         status: 'active',
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const result = await cloneTemplate(1, 'user-1', 1, 'Cloned');
       expect(result).toBeDefined();
@@ -699,7 +772,7 @@ describe('esign-service', () => {
         sourceDocumentPath: 'test.pdf',
         status: 'active',
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await expect(
         createSubmission(1, 'user-1', {
@@ -717,7 +790,7 @@ describe('esign-service', () => {
         sourceDocumentPath: 'test.pdf',
         status: 'active',
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await expect(
         createSubmission(1, 'user-1', {
@@ -735,7 +808,7 @@ describe('esign-service', () => {
         sourceDocumentPath: null,
         status: 'active',
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await expect(
         createSubmission(1, 'user-1', {
@@ -754,7 +827,7 @@ describe('esign-service', () => {
           {
             id: 1,
             communityId: 1,
-            fieldsSchema: validFieldsSchema(),
+            fieldsSchema: schemaForRoles(['signer', 'witness']),
             sourceDocumentPath: 'test.pdf',
             status: 'active',
             name: 'Template',
@@ -774,13 +847,13 @@ describe('esign-service', () => {
         }),
         update: vi.fn(async () => []),
       };
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const result = await createSubmission(1, 'user-1', {
         templateId: 1,
         signers: [
           { email: 'a@test.com', name: 'Alice', role: 'signer', sortOrder: 0 },
-          { email: 'b@test.com', name: 'Bob', role: 'signer', sortOrder: 1 },
+          { email: 'b@test.com', name: 'Bob', role: 'witness', sortOrder: 1 },
         ],
         signingOrder: 'sequential',
         sendEmail: false,
@@ -799,14 +872,14 @@ describe('esign-service', () => {
   // =========================================================================
 
   describe('createSubmission - invitation emails', () => {
-    function makeSubmissionScoped() {
+    function makeSubmissionScoped(roles: string[] = ['signer']) {
       const insertCalls: unknown[] = [];
       return {
         selectFrom: vi.fn(async () => [
           {
             id: 1,
             communityId: 1,
-            fieldsSchema: validFieldsSchema(),
+            fieldsSchema: schemaForRoles(roles),
             sourceDocumentPath: 'test.pdf',
             status: 'active',
             name: 'Proxy Form',
@@ -863,7 +936,7 @@ describe('esign-service', () => {
 
     it('sends invitation emails when sendEmail=true', async () => {
       const scoped = makeSubmissionScoped();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
       createAdminClientMock.mockReturnValue(makeTableAwareAdmin());
 
       await createSubmission(1, 'user-1', {
@@ -902,16 +975,16 @@ describe('esign-service', () => {
     }
 
     it('sequential: only the signer whose turn it is reads "Awaiting you"', async () => {
-      const scoped = makeSubmissionScoped();
-      createScopedClientMock.mockReturnValue(scoped);
+      const scoped = makeSubmissionScoped(['signer', 'witness', 'third']);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
       createAdminClientMock.mockReturnValue(makeTableAwareAdmin());
 
       await createSubmission(1, 'user-1', {
         templateId: 1,
         signers: [
-          { email: 'b@test.com', name: 'Bob', role: 'signer', sortOrder: 1 },
+          { email: 'b@test.com', name: 'Bob', role: 'witness', sortOrder: 1 },
           { email: 'a@test.com', name: 'Alice', role: 'signer', sortOrder: 0 },
-          { email: 'nameless@test.com', name: '', role: 'signer', sortOrder: 2 },
+          { email: 'nameless@test.com', name: '', role: 'third', sortOrder: 2 },
         ],
         signingOrder: 'sequential',
         sendEmail: true,
@@ -927,16 +1000,16 @@ describe('esign-service', () => {
       const bySigner = invitationSignersBySigner();
       expect(bySigner.get('Alice')).toEqual([
         { name: 'Alice', role: 'Signer', status: 'awaiting_you' },
-        { name: 'Bob', role: 'Signer', status: 'pending' },
-        { name: 'Signer', role: 'Signer', status: 'pending' },
+        { name: 'Bob', role: 'Witness', status: 'pending' },
+        { name: 'Third', role: 'Third', status: 'pending' },
       ]);
       // Bob is second: his own row must not claim it is his turn while Alice
       // has yet to sign — the link would open "Waiting for another signer".
       expect(bySigner.get('Bob')).toEqual([
         { name: 'Alice', role: 'Signer', status: 'pending' },
-        { name: 'Bob', role: 'Signer', status: 'pending' },
+        { name: 'Bob', role: 'Witness', status: 'pending' },
         // Nameless signer: shown by role, never by email address.
-        { name: 'Signer', role: 'Signer', status: 'pending' },
+        { name: 'Third', role: 'Third', status: 'pending' },
       ]);
       expect(JSON.stringify(bySigner.get('nameless@test.com'))).not.toContain('awaiting_you');
 
@@ -945,15 +1018,15 @@ describe('esign-service', () => {
     });
 
     it('parallel: every recipient reads their own row as "Awaiting you"', async () => {
-      const scoped = makeSubmissionScoped();
-      createScopedClientMock.mockReturnValue(scoped);
+      const scoped = makeSubmissionScoped(['signer', 'witness']);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
       createAdminClientMock.mockReturnValue(makeTableAwareAdmin());
 
       await createSubmission(1, 'user-1', {
         templateId: 1,
         signers: [
           { email: 'a@test.com', name: 'Alice', role: 'signer', sortOrder: 0 },
-          { email: 'b@test.com', name: 'Bob', role: 'signer', sortOrder: 1 },
+          { email: 'b@test.com', name: 'Bob', role: 'witness', sortOrder: 1 },
         ],
         signingOrder: 'parallel',
         sendEmail: true,
@@ -962,17 +1035,17 @@ describe('esign-service', () => {
       const bySigner = invitationSignersBySigner();
       expect(bySigner.get('Alice')).toEqual([
         { name: 'Alice', role: 'Signer', status: 'awaiting_you' },
-        { name: 'Bob', role: 'Signer', status: 'pending' },
+        { name: 'Bob', role: 'Witness', status: 'pending' },
       ]);
       expect(bySigner.get('Bob')).toEqual([
         { name: 'Alice', role: 'Signer', status: 'pending' },
-        { name: 'Bob', role: 'Signer', status: 'awaiting_you' },
+        { name: 'Bob', role: 'Witness', status: 'awaiting_you' },
       ]);
     });
 
     it('does NOT send emails when sendEmail=false', async () => {
       const scoped = makeSubmissionScoped();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await createSubmission(1, 'user-1', {
         templateId: 1,
@@ -988,7 +1061,7 @@ describe('esign-service', () => {
 
     it('email failure does not abort submission creation', async () => {
       const scoped = makeSubmissionScoped();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
       createAdminClientMock.mockReturnValue(makeTableAwareAdmin());
       sendEmailMock.mockRejectedValueOnce(new Error('smtp down'));
 
@@ -1009,7 +1082,7 @@ describe('esign-service', () => {
 
     it('falls back to email when signer name is empty', async () => {
       const scoped = makeSubmissionScoped();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
       createAdminClientMock.mockReturnValue(makeTableAwareAdmin());
 
       await createSubmission(1, 'user-1', {
@@ -1030,7 +1103,7 @@ describe('esign-service', () => {
 
     it('falls back to email when sender fullName is null', async () => {
       const scoped = makeSubmissionScoped();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
       createAdminClientMock.mockReturnValue(
         makeTableAwareAdmin({ full_name: null, email: 'jane@test.com' }),
       );
@@ -1056,7 +1129,7 @@ describe('esign-service', () => {
     it('returns all submissions when no filter', async () => {
       const scoped = makeScopedMock();
       scoped.selectFrom = vi.fn(async () => [{ id: 1 }, { id: 2 }]);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const result = await listSubmissions(1);
       expect(result).toHaveLength(2);
@@ -1073,7 +1146,7 @@ describe('esign-service', () => {
       scoped.selectFrom = vi.fn(async () => [
         { id: 3, communityId: 1, status: 'completed' },
       ]);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
       eqMock.mockReturnValueOnce({ type: 'eq', args: [esignSubmissionsTable.status, 'completed'] });
 
       const result = await listSubmissions(1, { status: 'completed' });
@@ -1090,7 +1163,7 @@ describe('esign-service', () => {
         { id: 1, communityId: 1, status: 'pending', expiresAt: null },
         { id: 2, communityId: 1, status: 'pending', expiresAt: '2020-01-01T00:00:00.000Z' },
       ]);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
       eqMock.mockReturnValueOnce({ type: 'eq', args: [esignSubmissionsTable.status, 'pending'] });
 
       const result = await listSubmissions(1, { status: 'expired' });
@@ -1109,7 +1182,7 @@ describe('esign-service', () => {
         { id: 1, communityId: 1, status: 'pending', expiresAt: null },
         { id: 2, communityId: 1, status: 'pending', expiresAt: '2020-01-01T00:00:00.000Z' },
       ]);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
       eqMock.mockReturnValueOnce({ type: 'eq', args: [esignSubmissionsTable.status, 'pending'] });
 
       const result = await listSubmissions(1, { status: 'pending' });
@@ -1126,7 +1199,7 @@ describe('esign-service', () => {
       scoped.selectFrom = vi.fn(async () => [
         { id: 5, communityId: 1, status: 'pending', expiresAt: null },
       ]);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
       eqMock.mockReturnValueOnce({ type: 'eq', args: [esignSubmissionsTable.status, 'pending'] });
 
       const result = await listSubmissions(1, { status: 'expired' });
@@ -1138,7 +1211,7 @@ describe('esign-service', () => {
     it('throws NotFoundError when submission not found', async () => {
       const scoped = makeScopedMock();
       scoped.selectFrom = vi.fn(async () => []);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await expect(getSubmission(1, 999)).rejects.toThrow('Submission not found');
     });
@@ -1152,7 +1225,7 @@ describe('esign-service', () => {
         if (callCount === 2) return [{ id: 10, communityId: 1 }]; // signers
         return [{ id: 20, communityId: 1, eventType: 'created' }]; // events
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const result = await getSubmission(1, 1);
       expect(result.submission).toBeDefined();
@@ -1170,10 +1243,10 @@ describe('esign-service', () => {
         if (callCount === 1) return [{ id: 1, communityId: 1, status: 'completed' }];
         return [];
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await expect(cancelSubmission(1, 'user-1', 1)).rejects.toThrow(
-        'Only pending submissions can be canceled',
+        'can be canceled',
       );
     });
 
@@ -1186,7 +1259,7 @@ describe('esign-service', () => {
         if (callCount === 2) return []; // signers
         return []; // events
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await cancelSubmission(1, 'user-1', 1);
 
@@ -1202,6 +1275,11 @@ describe('esign-service', () => {
       expect(logAuditEventMock).toHaveBeenCalledWith(
         expect.objectContaining({ action: 'esign_submission_cancelled' }),
       );
+      // The status change and its event commit together, through the transaction.
+      expect(txWritesOf(scoped)).toEqual([
+        { method: 'update', table: esignSubmissionsTable },
+        { method: 'insert', table: esignEventsTable },
+      ]);
     });
   });
 
@@ -1226,7 +1304,7 @@ describe('esign-service', () => {
     it('throws NotFoundError when signer not found', async () => {
       const scoped = makeScopedMock();
       scoped.selectFrom = vi.fn(async () => []);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await expect(sendReminder(1, 'user-1', 10, 999)).rejects.toThrow('Signer not found');
     });
@@ -1236,7 +1314,7 @@ describe('esign-service', () => {
       queueReminderSelects(scoped, {
         signer: makeReminderSigner({ status: 'completed' }),
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await expect(sendReminder(1, 'user-1', 1, 1)).rejects.toThrow(
         'Can only send reminders to pending or opened signers',
@@ -1248,7 +1326,7 @@ describe('esign-service', () => {
       queueReminderSelects(scoped, {
         signer: makeReminderSigner({ status: 'declined' }),
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await expect(sendReminder(1, 'user-1', 1, 1)).rejects.toThrow(
         'Can only send reminders to pending or opened signers',
@@ -1260,7 +1338,7 @@ describe('esign-service', () => {
       queueReminderSelects(scoped, {
         signer: makeReminderSigner({ reminderCount: 3 }),
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await expect(sendReminder(1, 'user-1', 1, 1)).rejects.toThrow(
         'Maximum of 3 reminders reached',
@@ -1286,7 +1364,7 @@ describe('esign-service', () => {
           makeReminderSigner({ id: 3, name: 'Priya', email: 'p@test.com', sortOrder: 2 }),
         ],
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
       createAdminClientMock.mockReturnValue(makeCommunityAdmin());
 
       await sendReminder(1, 'user-1', 10, 2);
@@ -1306,7 +1384,7 @@ describe('esign-service', () => {
         signer: makeReminderSigner({ reminderCount: 1 }),
         signers: [makeReminderSigner({ reminderCount: 1 })],
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
       createAdminClientMock.mockReturnValue(makeCommunityAdmin());
 
       await sendReminder(1, 'user-1', 10, 1);
@@ -1353,7 +1431,7 @@ describe('esign-service', () => {
         signer: makeReminderSigner({ status: 'opened' }),
         signers: [makeReminderSigner({ status: 'opened' })],
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
       createAdminClientMock.mockReturnValue(makeCommunityAdmin());
 
       await sendReminder(1, 'user-1', 10, 1);
@@ -1364,7 +1442,7 @@ describe('esign-service', () => {
     it('does not mutate reminder state when email delivery fails', async () => {
       const scoped = makeScopedMock();
       queueReminderSelects(scoped);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
       createAdminClientMock.mockReturnValue(makeCommunityAdmin());
       sendEmailMock.mockRejectedValueOnce(new Error('smtp down'));
 
@@ -1378,7 +1456,7 @@ describe('esign-service', () => {
       // The AND filter on (signers.id = signerId AND signers.submissionId = submissionId)
       // returns empty when the signer belongs to a different submission
       scoped.selectFrom = vi.fn(async () => []);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await expect(sendReminder(1, 'user-1', 99, 1)).rejects.toThrow('Signer not found');
     });
@@ -1392,7 +1470,7 @@ describe('esign-service', () => {
     it('returns no active consent when no rows', async () => {
       const scoped = makeScopedMock();
       scoped.selectFrom = vi.fn(async () => []);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const result = await getConsentStatus(1, 'user-1');
       expect(result.hasActiveConsent).toBe(false);
@@ -1403,7 +1481,7 @@ describe('esign-service', () => {
       const givenDate = new Date('2026-01-15');
       const scoped = makeScopedMock();
       scoped.selectFrom = vi.fn(async () => [{ id: 1, givenAt: givenDate }]);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       const result = await getConsentStatus(1, 'user-1');
       expect(result.hasActiveConsent).toBe(true);
@@ -1414,7 +1492,7 @@ describe('esign-service', () => {
   describe('revokeConsent', () => {
     it('updates consent with revokedAt and logs audit event', async () => {
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await revokeConsent(1, 'user-1');
 
@@ -1443,7 +1521,7 @@ describe('esign-service', () => {
         status: 'active',
         name: 'Existing',
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await updateTemplate(1, 'user-1', 1, { name: 'Updated Name' });
 
@@ -1461,7 +1539,7 @@ describe('esign-service', () => {
         status: 'active',
         name: 'Old Name',
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await updateTemplate(1, 'user-1', 1, { name: 'New Name' });
 
@@ -1546,14 +1624,18 @@ describe('esign-service', () => {
       // submitSignature now uses the scoped client for mutations.
       // The scoped client's .update() returns empty => atomic guard triggers double-sign error.
       const scoped = makeScopedMock();
-      scoped.update = vi.fn(async () => []); // Empty = race condition, already signed
-      createScopedClientMock.mockReturnValue(scoped);
+      // The submission lock is taken, then the signer row no longer matches.
+      scoped.update = vi
+        .fn()
+        .mockResolvedValueOnce([{ id: 10 }])
+        .mockResolvedValueOnce([]);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await expect(
         submitSignature(
           'test-slug',
           {
-            signedValues: { f1: { fieldId: 'f1', type: 'signature', value: 'sig', signedAt: '2026-01-01T00:00:00Z' } },
+            signedValues: { f1: { fieldId: 'f1', type: 'signature', value: TINY_PNG, signedAt: '2026-01-01T00:00:00Z' } },
             consentGiven: true,
           },
           '127.0.0.1',
@@ -1611,7 +1693,7 @@ describe('listSubmissionsWithSigners', () => {
       submissions,
       submissions.map((s) => signerRow({ id: s.id * 10, submissionId: s.id })),
     );
-    createScopedClientMock.mockReturnValue(scoped);
+    createScopedClientMock.mockReturnValue(withTx(scoped));
 
     await listSubmissionsWithSigners(1);
 
@@ -1619,13 +1701,13 @@ describe('listSubmissionsWithSigners', () => {
     expect(signerQueries).toHaveLength(1);
     expect(inArrayMock).toHaveBeenCalledWith(
       esignSignersTable.submissionId,
-      [1, 2, 3, 4, 5],
+      [5, 4, 3, 2, 1],
     );
   });
 
   it('never lets a signature image reach the caller', async () => {
     const scoped = scopedFor([{ id: 1, templateId: null, status: 'pending' }], [signerRow()]);
-    createScopedClientMock.mockReturnValue(scoped);
+    createScopedClientMock.mockReturnValue(withTx(scoped));
 
     const [row] = await listSubmissionsWithSigners(1);
     const signer = row!.signers[0]!;
@@ -1640,7 +1722,7 @@ describe('listSubmissionsWithSigners', () => {
     // drizzle rejects `inArray(col, [])`, so the short-circuit is load-bearing,
     // not an optimisation.
     const scoped = scopedFor([], []);
-    createScopedClientMock.mockReturnValue(scoped);
+    createScopedClientMock.mockReturnValue(withTx(scoped));
 
     await expect(listSubmissionsWithSigners(1)).resolves.toEqual([]);
     expect(scoped.calls.filter((c) => c.table === esignSignersTable)).toHaveLength(0);
@@ -1658,12 +1740,13 @@ describe('listSubmissionsWithSigners', () => {
         signerRow({ id: 11, submissionId: 1, sortOrder: 0, name: 'First' }),
       ],
     );
-    createScopedClientMock.mockReturnValue(scoped);
+    createScopedClientMock.mockReturnValue(withTx(scoped));
 
     const rows = await listSubmissionsWithSigners(1);
 
-    expect(rows[0]!.signers.map((s) => s.name)).toEqual(['First', 'Second']);
-    expect(rows[1]!.signers.map((s) => s.name)).toEqual(['Other request']);
+    // Newest request first, so request 2 leads.
+    expect(rows[0]!.signers.map((s) => s.name)).toEqual(['Other request']);
+    expect(rows[1]!.signers.map((s) => s.name)).toEqual(['First', 'Second']);
   });
 
   it('names the template once per template, not once per request', async () => {
@@ -1675,7 +1758,7 @@ describe('listSubmissionsWithSigners', () => {
       [signerRow({ submissionId: 1 }), signerRow({ id: 2, submissionId: 2 })],
       [{ id: 7, name: 'Proxy Designation Form' }],
     );
-    createScopedClientMock.mockReturnValue(scoped);
+    createScopedClientMock.mockReturnValue(withTx(scoped));
 
     const rows = await listSubmissionsWithSigners(1);
 
@@ -1686,7 +1769,7 @@ describe('listSubmissionsWithSigners', () => {
 
   it('does not look up a template for a request that has none', async () => {
     const scoped = scopedFor([{ id: 1, templateId: null, status: 'pending' }], [signerRow()]);
-    createScopedClientMock.mockReturnValue(scoped);
+    createScopedClientMock.mockReturnValue(withTx(scoped));
 
     const [row] = await listSubmissionsWithSigners(1);
 

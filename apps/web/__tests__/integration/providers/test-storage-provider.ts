@@ -14,6 +14,50 @@ export function getCapturedStorageOps(): readonly CapturedStorageOp[] {
 export function clearCapturedStorageOps(): void {
   storageSink.length = 0;
   listHooks.length = 0;
+  objects.clear();
+}
+
+// ---------------------------------------------------------------------------
+// Objects: a bucket in memory. A test puts the bytes a read should find, and
+// finds what the code under test wrote. A read of a path nobody put anything at
+// fails the way storage does, so a missing file is a real failure case.
+// ---------------------------------------------------------------------------
+
+const objects = new Map<string, Uint8Array>();
+const objectKey = (bucket: string, path: string) => `${bucket}/${path}`;
+
+/** Make `bytes` what a download of `bucket/path` returns. */
+export function putStorageObject(bucket: string, path: string, bytes: Uint8Array): void {
+  objects.set(objectKey(bucket, path), bytes);
+}
+
+/** Every object written through an upload, as `{ bucket, path, bytes }`. */
+export function getStoredStorageObjects(): Array<{ bucket: string; path: string; bytes: Uint8Array }> {
+  return [...objects.entries()].map(([key, bytes]) => {
+    const slash = key.indexOf('/');
+    return { bucket: key.slice(0, slash), path: key.slice(slash + 1), bytes };
+  });
+}
+
+export async function downloadStorageObjectDouble(
+  bucket: string,
+  path: string,
+): Promise<{ data: Blob | null; error: { message: string } | null }> {
+  storageSink.push({ operation: 'download', bucket, path });
+  const bytes = objects.get(objectKey(bucket, path));
+  if (!bytes) return { data: null, error: { message: 'Object not found' } };
+  return { data: new Blob([bytes as BlobPart]), error: null };
+}
+
+export async function uploadStorageObjectDouble(
+  bucket: string,
+  path: string,
+  body: Uint8Array,
+  options?: Record<string, unknown>,
+): Promise<{ data: { path: string } | null; error: { message: string } | null }> {
+  storageSink.push({ operation: 'upload', bucket, path, options: { ...options, direct: true } });
+  objects.set(objectKey(bucket, path), body);
+  return { data: { path }, error: null };
 }
 
 export async function createPresignedUploadUrlDouble(

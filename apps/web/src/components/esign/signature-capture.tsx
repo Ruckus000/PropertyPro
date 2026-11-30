@@ -7,7 +7,7 @@
  * On mobile (<768px) renders as a full-height sheet instead of a centered modal.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import SignaturePad from 'signature_pad';
 import { Button } from '@/components/ui/button';
 import { Undo2, Trash2, Pencil, Type, Upload } from 'lucide-react';
@@ -15,16 +15,29 @@ import { cn } from '@/lib/utils';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import {
+  SIGNATURE_ACCEPTED_TYPES,
+  SignatureImageError,
+  canvasToSignaturePng,
+  imageFileToSignaturePng,
+  renderTypedSignature,
+} from '@/lib/esign/signature-image';
 
 export interface SignatureCaptureProps {
   mode: 'signature' | 'initials';
-  cachedValue?: string;
+  /** Prefills the Type tab: the signer's name, or their initials. */
+  defaultText?: string;
+  /** True when this replaces a signature the signer already placed. */
+  isChange?: boolean;
   onCapture: (dataUrl: string) => void;
   onCancel: () => void;
+  /** Runs when the dialog closes, so the page can put focus back on the field. */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 type TabId = 'draw' | 'type' | 'upload';
@@ -36,124 +49,147 @@ const TABS: { id: TabId; label: string; icon: typeof Pencil }[] = [
 ];
 
 const CURSIVE_FONT_STACK = "'Brush Script MT', 'Segoe Script', cursive";
-const MAX_UPLOAD_SIZE = 2 * 1024 * 1024; // 2 MB
 
 export function SignatureCapture({
   mode,
-  cachedValue,
+  defaultText = '',
+  isChange = false,
   onCapture,
   onCancel,
+  onCloseAutoFocus,
 }: SignatureCaptureProps) {
   const [activeTab, setActiveTab] = useState<TabId>('draw');
-  const [typedText, setTypedText] = useState('');
+  const [typedText, setTypedText] = useState(defaultText);
   const [uploadPreview, setUploadPreview] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [hasInk, setHasInk] = useState(false);
 
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  // The canvas is held in state, not a ref: the dialog renders it after the
+  // first effect pass, so the pad must be built when the element actually exists.
+  const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null);
   const padRef = useRef<SignaturePad | null>(null);
+  // Strokes survive a trip to another tab and back.
+  const strokesRef = useRef<ReturnType<SignaturePad['toData']>>([]);
 
-  const title = mode === 'signature' ? 'Add Signature' : 'Add Initials';
+  const title = `${isChange ? 'Change' : 'Add'} ${mode === 'signature' ? 'signature' : 'initials'}`;
 
   // ------- Draw tab -------
   useEffect(() => {
-    if (activeTab !== 'draw' || !canvasRef.current) return;
+    if (!canvasEl) return;
 
-    const canvas = canvasRef.current;
-    const ratio = Math.max(window.devicePixelRatio ?? 1, 1);
-    const rect = canvas.getBoundingClientRect();
-
-    canvas.width = rect.width * ratio;
-    canvas.height = rect.height * ratio;
-    const ctx = canvas.getContext('2d');
-    if (ctx) ctx.scale(ratio, ratio);
-
-    const pad = new SignaturePad(canvas, {
-      backgroundColor: 'rgb(255, 255, 255)', // design-tokens:exempt — signature-pad canvas ink colors
+    const pad = new SignaturePad(canvasEl, {
+      backgroundColor: 'rgba(0, 0, 0, 0)', // design-tokens:exempt — signature-pad canvas ink colors; the stored image is transparent
       penColor: 'rgb(0, 0, 0)', // design-tokens:exempt — signature-pad canvas ink colors
     });
     padRef.current = pad;
 
+    const sync = () => setHasInk(!pad.isEmpty());
+
+    const fit = () => {
+      const rect = canvasEl.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      const ratio = Math.max(window.devicePixelRatio || 1, 1);
+      const strokes = pad.toData();
+      canvasEl.width = Math.round(rect.width * ratio);
+      canvasEl.height = Math.round(rect.height * ratio);
+      canvasEl.getContext('2d')?.scale(ratio, ratio);
+      pad.clear();
+      pad.fromData(strokes);
+      sync();
+    };
+
+    fit();
+    if (strokesRef.current.length > 0) pad.fromData(strokesRef.current);
+    sync();
+
+    pad.addEventListener('endStroke', sync);
+    window.addEventListener('resize', fit);
+    window.addEventListener('orientationchange', fit);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    observer?.observe(canvasEl);
+
     return () => {
+      strokesRef.current = pad.toData();
       pad.off();
+      window.removeEventListener('resize', fit);
+      window.removeEventListener('orientationchange', fit);
+      observer?.disconnect();
       padRef.current = null;
     };
-  }, [activeTab]);
+  }, [canvasEl]);
 
   const handleClear = useCallback(() => {
-    padRef.current?.clear();
+    const pad = padRef.current;
+    if (!pad) return;
+    pad.clear();
+    strokesRef.current = [];
+    setHasInk(false);
   }, []);
 
   const handleUndo = useCallback(() => {
     const pad = padRef.current;
     if (!pad) return;
     const data = pad.toData();
-    if (data.length > 0) {
-      data.pop();
-      pad.fromData(data);
-    }
+    data.pop();
+    pad.fromData(data);
+    setHasInk(!pad.isEmpty());
   }, []);
 
   // ------- Upload tab -------
   const handleFileChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
       setUploadError(null);
       const file = e.target.files?.[0];
       if (!file) return;
-
-      if (!['image/png', 'image/jpeg'].includes(file.type)) {
-        setUploadError('Only PNG or JPG files are allowed.');
-        return;
+      try {
+        setUploadPreview(await imageFileToSignaturePng(file));
+      } catch (err) {
+        setUploadPreview(null);
+        setUploadError(
+          err instanceof SignatureImageError
+            ? err.message
+            : 'We could not read that image. Try another file, or draw or type your signature.',
+        );
       }
-      if (file.size > MAX_UPLOAD_SIZE) {
-        setUploadError('File must be under 2 MB.');
-        return;
-      }
-
-      const reader = new FileReader();
-      reader.onload = () => {
-        setUploadPreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
     },
     [],
   );
 
-  // ------- Type tab: render to canvas to produce data URL -------
-  const typeToDataUrl = useCallback(
-    (text: string): string => {
-      const canvas = document.createElement('canvas');
-      const fontSize = mode === 'initials' ? 48 : 36;
-      canvas.width = 400;
-      canvas.height = 100;
-      const ctx = canvas.getContext('2d')!;
-      ctx.fillStyle = '#fff'; // design-tokens:exempt — canvas 2d drawing context; signature bitmap must be literal white/black ink
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = '#000'; // design-tokens:exempt — canvas 2d drawing context; signature bitmap must be literal white/black ink
-      ctx.font = `${fontSize}px ${CURSIVE_FONT_STACK}`;
-      ctx.textBaseline = 'middle';
-      ctx.fillText(text, 16, canvas.height / 2);
-      return canvas.toDataURL('image/png');
-    },
-    [mode],
-  );
+  // ------- Type tab: the preview is the exact image that gets stored -------
+  const typedImage = useMemo(() => {
+    if (!typedText.trim()) return null;
+    try {
+      return renderTypedSignature(typedText, CURSIVE_FONT_STACK);
+    } catch {
+      return null;
+    }
+  }, [typedText]);
 
   // ------- Submit -------
   const handleConfirm = useCallback(() => {
-    if (activeTab === 'draw') {
-      const pad = padRef.current;
-      if (!pad || pad.isEmpty()) return;
-      onCapture(pad.toDataURL('image/png'));
-    } else if (activeTab === 'type') {
-      if (!typedText.trim()) return;
-      onCapture(typeToDataUrl(typedText.trim()));
-    } else if (activeTab === 'upload') {
-      if (!uploadPreview) return;
-      onCapture(uploadPreview);
+    setConfirmError(null);
+    try {
+      if (activeTab === 'draw') {
+        if (!canvasEl || !hasInk) return;
+        onCapture(canvasToSignaturePng(canvasEl));
+      } else if (activeTab === 'type') {
+        if (!typedText.trim()) return;
+        onCapture(typedImage ?? renderTypedSignature(typedText, CURSIVE_FONT_STACK));
+      } else if (uploadPreview) {
+        onCapture(uploadPreview);
+      }
+    } catch (err) {
+      setConfirmError(
+        err instanceof SignatureImageError
+          ? err.message
+          : 'We could not save that signature. Try again, or type it instead.',
+      );
     }
-  }, [activeTab, typedText, uploadPreview, onCapture, typeToDataUrl]);
+  }, [activeTab, canvasEl, hasInk, typedText, typedImage, uploadPreview, onCapture]);
 
   const isConfirmDisabled =
-    (activeTab === 'draw' && padRef.current?.isEmpty() !== false) ||
+    (activeTab === 'draw' && !hasInk) ||
     (activeTab === 'type' && !typedText.trim()) ||
     (activeTab === 'upload' && !uploadPreview);
 
@@ -167,6 +203,7 @@ export function SignatureCapture({
        * - Desktop (md+): centered modal, max-w-lg, full rounding, max-h-[80vh]
        */}
       <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
         className={cn(
           // Reset shadcn defaults
           'p-0 gap-0',
@@ -192,6 +229,9 @@ export function SignatureCapture({
           <DialogTitle className="text-lg font-semibold text-content">
             {title}
           </DialogTitle>
+          <DialogDescription className="sr-only">
+            Draw, type or upload your {mode === 'signature' ? 'signature' : 'initials'}, then choose Confirm.
+          </DialogDescription>
         </DialogHeader>
 
         {/* Tabs — underline style matching original design */}
@@ -233,52 +273,25 @@ export function SignatureCapture({
 
           {/* Tab content panels */}
           <div className="flex-1 overflow-auto p-5">
-            {/* Use cached value */}
-            {cachedValue && (
-              <div className="mb-4 p-3 bg-surface-hover rounded-md border border-edge">
-                <p className="text-xs text-content-tertiary mb-2">
-                  Use your previous {mode}:
-                </p>
-                <div className="flex items-center gap-3">
-                  <img
-                    src={cachedValue}
-                    alt={`Previous ${mode}`}
-                    className="h-12 border rounded bg-surface-card"
-                  />
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => onCapture(cachedValue)}
-                  >
-                    Use previous
-                  </Button>
-                </div>
-              </div>
-            )}
-
             <TabsContent value="draw" className="mt-0">
               <div>
                 <div className="border-2 border-dashed border-edge-strong rounded-md overflow-hidden bg-surface-card">
                   <canvas
-                    ref={canvasRef}
+                    ref={setCanvasEl}
+                    aria-label="Signature drawing area. Draw with your finger or mouse. You can also type your signature on the Type tab."
                     className="w-full"
                     style={{ height: 200, touchAction: 'none' }}
                   />
                 </div>
+                <p className="mt-2 text-sm text-content-secondary">
+                  Not working for you? Choose the Type tab to type it instead.
+                </p>
                 <div className="flex gap-2 mt-3">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={handleUndo}
-                  >
+                  <Button size="sm" variant="ghost" onClick={handleUndo}>
                     <Undo2 className="h-4 w-4 mr-1" aria-hidden="true" />
                     Undo
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={handleClear}
-                  >
+                  <Button size="sm" variant="ghost" onClick={handleClear}>
                     <Trash2 className="h-4 w-4 mr-1" aria-hidden="true" />
                     Clear
                   </Button>
@@ -288,28 +301,25 @@ export function SignatureCapture({
 
             <TabsContent value="type" className="mt-0">
               <div>
+                <label htmlFor="signature-typed-text" className="mb-1 block text-sm font-medium text-content">
+                  {mode === 'initials' ? 'Your initials' : 'Your full name'}
+                </label>
                 <input
+                  id="signature-typed-text"
                   type="text"
                   value={typedText}
                   onChange={(e) => setTypedText(e.target.value)}
-                  placeholder={
-                    mode === 'initials' ? 'Enter your initials' : 'Type your full name'
-                  }
-                  className="w-full border border-edge-strong rounded-md px-4 py-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus:border-transparent"
+                  className="w-full border border-edge-control rounded-sm px-4 py-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                   maxLength={mode === 'initials' ? 5 : 100}
                   autoFocus
                 />
-                {typedText.trim() && (
-                  <div className="mt-4 p-4 bg-surface-card border-2 border-dashed border-edge-strong rounded-md flex items-center justify-center min-h-[80px]">
-                    <span
-                      style={{
-                        fontFamily: CURSIVE_FONT_STACK,
-                        fontSize: mode === 'initials' ? '48px' : '36px',
-                        color: '#000', // design-tokens:exempt — preview must match the literal black ink written to the signature canvas
-                      }}
-                    >
-                      {typedText}
-                    </span>
+                {typedImage && (
+                  <div className="mt-4 p-4 bg-surface-card border-2 border-dashed border-edge-strong rounded-md flex items-center justify-center min-h-20">
+                    <img
+                      src={typedImage}
+                      alt={`Preview of your typed ${mode}`}
+                      className="max-h-24 max-w-full object-contain"
+                    />
                   </div>
                 )}
               </div>
@@ -317,27 +327,30 @@ export function SignatureCapture({
 
             <TabsContent value="upload" className="mt-0">
               <div>
-                <label className="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed border-edge-strong rounded-md cursor-pointer hover:bg-surface-hover transition-colors duration-quick">
+                <label className="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed border-edge-strong rounded-md cursor-pointer hover:bg-surface-hover transition-colors duration-quick focus-within:ring-2 focus-within:ring-focus">
                   {uploadPreview ? (
                     <img
                       src={uploadPreview}
-                      alt="Uploaded signature"
+                      alt="Your uploaded signature"
                       className="max-h-32 max-w-full object-contain p-2"
                     />
                   ) : (
                     <div className="text-center">
                       <Upload className="h-8 w-8 mx-auto text-content-disabled mb-2" aria-hidden="true" />
                       <p className="text-sm text-content-tertiary">
-                        Click to upload PNG or JPG
+                        Choose a picture of your {mode === 'signature' ? 'signature' : 'initials'}
                       </p>
-                      <p className="text-xs text-content-disabled mt-1">Max 2 MB</p>
+                      <p className="text-sm text-content-tertiary mt-1">
+                        PNG, JPG, GIF, BMP or WebP, up to 3 MB
+                      </p>
                     </div>
                   )}
                   <input
                     type="file"
-                    accept="image/png,image/jpeg"
+                    accept={SIGNATURE_ACCEPTED_TYPES.join(',')}
+                    aria-label={`Upload a picture of your ${mode === 'signature' ? 'signature' : 'initials'}`}
                     onChange={handleFileChange}
-                    className="hidden"
+                    className="sr-only"
                   />
                 </label>
                 {uploadError && (
@@ -349,6 +362,9 @@ export function SignatureCapture({
         </Tabs>
 
         {/* Footer */}
+        {confirmError && (
+          <p className="px-5 pb-2 text-sm text-status-danger" role="alert">{confirmError}</p>
+        )}
         <div className="border-t px-5 py-4 flex gap-3">
           <Button
             variant="ghost"

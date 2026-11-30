@@ -17,12 +17,13 @@ describe('e-sign constants', () => {
       expect(ESIGN_FIELD_TYPES).toContain('signature');
       expect(ESIGN_FIELD_TYPES).toContain('initials');
       expect(ESIGN_FIELD_TYPES).toContain('date');
+      expect(ESIGN_FIELD_TYPES).toContain('date_entry');
       expect(ESIGN_FIELD_TYPES).toContain('text');
       expect(ESIGN_FIELD_TYPES).toContain('checkbox');
     });
 
-    it('has exactly 5 field types', () => {
-      expect(ESIGN_FIELD_TYPES).toHaveLength(5);
+    it('has exactly 6 field types', () => {
+      expect(ESIGN_FIELD_TYPES).toHaveLength(6);
     });
   });
 
@@ -54,8 +55,13 @@ describe('e-sign constants', () => {
       expect(ESIGN_CONSENT_TEXT).toContain('ESIGN Act');
     });
 
-    it('mentions the right to withdraw consent', () => {
-      expect(ESIGN_CONSENT_TEXT).toContain('withdraw this consent');
+    it('says what someone who does not want to sign electronically can do', () => {
+      expect(ESIGN_CONSENT_TEXT).toContain('select Decline');
+    });
+
+    it('promises nothing the product cannot do', () => {
+      // No withdrawal route and no paper process exist for a link signer.
+      expect(ESIGN_CONSENT_TEXT).not.toMatch(/withdraw|paper/i);
     });
   });
 

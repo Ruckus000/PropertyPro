@@ -223,10 +223,10 @@ describe('classifyRoute', () => {
     expect(classifyRoute('/dashboard', 'GET')).toBe('page');
   });
 
-  it('classifies e-sign signing routes as esign-sign tier', () => {
+  it('classifies e-sign signing routes: page loads read, writes esign-sign', () => {
     expect(
       classifyRoute('/api/v1/esign/sign/abc123/slug-1', 'GET'),
-    ).toBe('esign-sign');
+    ).toBe('esign-sign-read');
     expect(
       classifyRoute('/api/v1/esign/sign/abc123/slug-1', 'POST'),
     ).toBe('esign-sign');
@@ -482,9 +482,9 @@ describe('checkRateLimit', () => {
     expect(other!.allowed).toBe(true);
   });
 
-  it('enforces esign-sign route limit (10 req/min) and is IP-keyed', async () => {
+  it('enforces esign-sign route limit (30 req/min) and is IP-keyed', async () => {
     const ip = '10.0.0.42';
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 30; i++) {
       const request = createRequest(
         'http://localhost:3000/api/v1/esign/sign/abc123/slug-1',
         {
@@ -496,10 +496,10 @@ describe('checkRateLimit', () => {
       const result = await checkRateLimit(request, null);
       expect(result!.allowed).toBe(true);
       expect(result!.category).toBe('esign-sign');
-      expect(result!.limit).toBe(10);
+      expect(result!.limit).toBe(30);
     }
 
-    // 11th request from the same IP should be blocked.
+    // 31st request from the same IP should be blocked.
     const request = createRequest(
       'http://localhost:3000/api/v1/esign/sign/abc123/slug-1',
       {
@@ -510,6 +510,40 @@ describe('checkRateLimit', () => {
     const result = await checkRateLimit(request, null);
     expect(result!.allowed).toBe(false);
     expect(result!.category).toBe('esign-sign');
+  });
+
+  it('gives signing page loads their own 60 req/min bucket, apart from the writes', async () => {
+    const ip = '10.0.0.43';
+    const url = 'http://localhost:3000/api/v1/esign/sign/abc123/slug-1';
+    for (let i = 0; i < 60; i++) {
+      const result = await checkRateLimit(
+        createRequest(url, { method: 'GET', headers: { 'x-real-ip': ip } }),
+        null,
+      );
+      expect(result!.allowed).toBe(true);
+      expect(result!.category).toBe('esign-sign-read');
+      expect(result!.limit).toBe(60);
+    }
+    expect(
+      (await checkRateLimit(createRequest(url, { method: 'GET', headers: { 'x-real-ip': ip } }), null))!.allowed,
+    ).toBe(false);
+    // Loading the page never spends the signing budget.
+    expect(
+      (await checkRateLimit(createRequest(url, { method: 'POST', headers: { 'x-real-ip': ip } }), null))!.allowed,
+    ).toBe(true);
+  });
+
+  it('counts signing writes by address, whatever request id the path claims', async () => {
+    const ip = '10.0.0.44';
+    const post = (id: string) =>
+      createRequest(`http://localhost:3000/api/v1/esign/sign/${id}/slug-1`, {
+        method: 'POST',
+        headers: { 'x-real-ip': ip },
+      });
+    for (let i = 0; i < 30; i++) {
+      expect((await checkRateLimit(post(`invented-${i}`), null))!.allowed).toBe(true);
+    }
+    expect((await checkRateLimit(post('invented-31'), null))!.allowed).toBe(false);
   });
 
   it('enforces public API route limit (60 req/min)', async () => {
@@ -549,14 +583,14 @@ describe('checkRateLimit', () => {
     }
   });
 
-  it('enforces the esign-sign tier (10 req/min per IP)', async () => {
+  it('enforces the esign-sign tier (30 req/min per IP)', async () => {
     // This tier existed in the table and the key builder but was wired into
     // NEITHER middleware call site, so the unauthenticated signing endpoint was
     // completely unthrottled despite its own comment calling it a high-value
     // abuse target.
     const ip = '10.0.0.202';
     const url = 'http://localhost:3000/api/v1/esign/sign/abc/def';
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 30; i++) {
       const request = createRequest(url, {
         method: 'POST',
         headers: { 'x-real-ip': ip },

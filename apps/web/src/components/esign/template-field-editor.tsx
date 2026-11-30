@@ -19,8 +19,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import type { EsignFieldDefinition, EsignFieldType } from '@propertypro/shared';
-import { FieldOverlay } from '@/components/esign/field-overlay';
+import { FieldOverlay, FIELD_LABELS } from '@/components/esign/field-overlay';
+import { Button } from '@/components/ui/button';
 import { FieldPalette } from '@/components/esign/field-palette';
+import { FieldPanel } from '@/components/esign/builder/field-panel';
+import { applyFieldPatch } from '@/lib/esign/builder-state';
 
 // pdfjs-dist has top-level side effects that crash during SSR — skip SSR entirely
 const PdfViewer = dynamic(
@@ -34,11 +37,6 @@ const PdfViewer = dynamic(
     ),
   },
 );
-
-interface PageDimension {
-  width: number;
-  height: number;
-}
 
 export interface TemplateFieldEditorProps {
   /** Shown above the document so the author knows what they are editing. */
@@ -60,6 +58,7 @@ export interface TemplateFieldEditorProps {
    * `builder-state`, so the geometry has one owner and one set of tests.
    */
   onFieldPlace: (input: {
+    id: string;
     recipientId: string;
     type: EsignFieldType;
     page: number;
@@ -79,8 +78,8 @@ export function TemplateFieldEditor({
   onFieldsChange,
   onFieldPlace,
 }: TemplateFieldEditorProps) {
+  const hasDocument = Boolean(pdfData || pdfUrl);
   const [currentPage, setCurrentPage] = useState(0);
-  const [pageDimensions, setPageDimensions] = useState<PageDimension[]>([]);
   const [activeRole, setActiveRole] = useState(signerRoles[0] ?? '');
   const [activeFieldType, setActiveFieldType] = useState<EsignFieldType | null>(null);
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
@@ -96,30 +95,51 @@ export function TemplateFieldEditor({
     return counts;
   }, [signerRoles, fields]);
 
+  // The viewer reports its own geometry through the layer it renders our
+  // overlay in, so there is nothing to track here.
+  const [pageCount, setPageCount] = useState<number | null>(null);
   const handleDocumentLoad = useCallback(
-    (meta: { totalPages: number; pageDimensions: PageDimension[] }) => {
-      setPageDimensions(meta.pageDimensions);
-    },
+    ({ totalPages }: { totalPages: number }) => setPageCount(totalPages),
     [],
   );
+  // Fields kept from a longer document sit on pages that no longer exist, so
+  // the page view cannot show them; they are listed here to be removed.
+  const strayFields = useMemo(
+    () => (pageCount === null ? [] : fields.filter((f) => f.page >= pageCount)),
+    [fields, pageCount],
+  );
 
-  const handleOverlayClick = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
+  const handlePlaceAt = useCallback(
+    (point: { x: number; y: number }) => {
       if (!activeFieldType || !effectiveRole) return;
-
-      const rect = e.currentTarget.getBoundingClientRect();
-      if (!pageDimensions[currentPage]) return;
-
+      const id = crypto.randomUUID();
       onFieldPlace({
+        id,
         recipientId: effectiveRole,
         type: activeFieldType,
         page: currentPage,
-        x: ((e.clientX - rect.left) / rect.width) * 100,
-        y: ((e.clientY - rect.top) / rect.height) * 100,
+        x: point.x,
+        y: point.y,
       });
+      setSelectedFieldId(id);
       setActiveFieldType(null);
     },
-    [activeFieldType, effectiveRole, currentPage, pageDimensions, onFieldPlace],
+    [activeFieldType, effectiveRole, currentPage, onFieldPlace],
+  );
+
+  const handleKeyboardPlace = useCallback(
+    (type: EsignFieldType) => {
+      if (!effectiveRole || !hasDocument) return;
+      const id = crypto.randomUUID();
+      onFieldPlace({ id, recipientId: effectiveRole, type, page: currentPage, x: 50, y: 50 });
+      setSelectedFieldId(id);
+      setActiveFieldType(null);
+      // Land on the field so the arrow keys move it without another Tab.
+      requestAnimationFrame(() => {
+        document.querySelector<HTMLElement>(`[data-field-id="${id}"]`)?.focus();
+      });
+    },
+    [effectiveRole, currentPage, onFieldPlace, hasDocument],
   );
 
   const handleFieldUpdate = useCallback(
@@ -128,6 +148,13 @@ export function TemplateFieldEditor({
       update: Partial<Pick<EsignFieldDefinition, 'x' | 'y' | 'width' | 'height'>>,
     ) => {
       onFieldsChange(fields.map((f) => (f.id === fieldId ? { ...f, ...update } : f)));
+    },
+    [fields, onFieldsChange],
+  );
+
+  const handleFieldPatch = useCallback(
+    (fieldId: string, patch: Parameters<typeof applyFieldPatch>[1]) => {
+      onFieldsChange(fields.map((f) => (f.id === fieldId ? applyFieldPatch(f, patch) : f)));
     },
     [fields, onFieldsChange],
   );
@@ -144,8 +171,7 @@ export function TemplateFieldEditor({
     setSelectedFieldId(fieldId || null);
   }, []);
 
-  const currentDimensions = pageDimensions[currentPage] ?? { width: 612, height: 792 };
-  const hasDocument = Boolean(pdfData || pdfUrl);
+  const selectedField = fields.find((f) => f.id === selectedFieldId) ?? null;
 
   return (
     <div className="overflow-hidden rounded-lg border border-edge-subtle">
@@ -172,40 +198,87 @@ export function TemplateFieldEditor({
             onRoleChange={setActiveRole}
             activeFieldType={activeFieldType}
             onFieldTypeSelect={setActiveFieldType}
+            onFieldTypeKeyboardPlace={handleKeyboardPlace}
             fieldCounts={fieldCounts}
             signerRoleColors={roleColors}
           />
         </div>
 
-        <div
-          className="flex-1 overflow-auto bg-surface-page p-6"
-          onClick={activeFieldType ? handleOverlayClick : undefined}
-          style={{ cursor: activeFieldType ? 'crosshair' : undefined }}
-        >
-          {hasDocument ? (
-            <PdfViewer
-              {...(pdfData ? { pdfData } : { pdfUrl: pdfUrl as string })}
-              currentPage={currentPage}
-              onPageChange={setCurrentPage}
-              onDocumentLoad={handleDocumentLoad}
-              scale={1}
-            >
-              <FieldOverlay
-                fields={fields}
-                pageDimensions={currentDimensions}
+        <div className="min-w-0 flex-1 bg-surface-page">
+          <p className="px-6 pt-4 text-sm text-content-secondary">
+            Choose a field type, then click the page to place it. With the keyboard, press Enter on
+            a field type to place it in the middle of the page, then use the arrow keys to move it.
+          </p>
+          <div className="overflow-auto p-6">
+            {hasDocument ? (
+              <PdfViewer
+                {...(pdfData ? { pdfData } : { pdfUrl: pdfUrl as string })}
                 currentPage={currentPage}
-                mode="edit"
-                selectedFieldId={selectedFieldId}
-                onFieldSelect={handleFieldSelect}
-                onFieldUpdate={handleFieldUpdate}
-                onFieldRemove={handleFieldRemove}
-                signerRoleColors={roleColors}
-              />
-            </PdfViewer>
-          ) : (
-            <p className="p-12 text-center text-sm text-content-secondary">
-              Choose a document first.
-            </p>
+                onPageChange={setCurrentPage}
+                onDocumentLoad={handleDocumentLoad}
+                scale={1}
+                fitToWidth
+              >
+                <FieldOverlay
+                  fields={fields}
+                  currentPage={currentPage}
+                  mode="edit"
+                  selectedFieldId={selectedFieldId}
+                  onFieldSelect={handleFieldSelect}
+                  onFieldUpdate={handleFieldUpdate}
+                  onFieldRemove={handleFieldRemove}
+                  signerRoleColors={roleColors}
+                  signerLabels={roleLabels}
+                  {...(activeFieldType ? { onPlace: handlePlaceAt } : {})}
+                />
+              </PdfViewer>
+            ) : (
+              <p className="p-12 text-center text-sm text-content-secondary">
+                Choose a document first.
+              </p>
+            )}
+          </div>
+          {strayFields.length > 0 && (
+            <section
+              aria-label="Fields beyond the last page"
+              className="mx-6 mb-4 rounded-md border border-status-warning-border bg-status-warning-bg p-4"
+            >
+              <h3 className="text-sm font-semibold text-content">
+                {strayFields.length === 1 ? 'A field is' : `${strayFields.length} fields are`} on a page
+                this document does not have
+              </h3>
+              <p className="mt-1 text-sm text-content-secondary">
+                The document has {pageCount} page{pageCount === 1 ? '' : 's'}, so a signer would
+                never see {strayFields.length === 1 ? 'it' : 'them'}. Remove{' '}
+                {strayFields.length === 1 ? 'it' : 'them'} here.
+              </p>
+              <ul className="mt-3 space-y-2">
+                {strayFields.map((f) => (
+                  <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span className="text-content">
+                      {FIELD_LABELS[f.type]} for {roleLabels[f.signerRole] ?? 'a recipient'}
+                      {f.label ? `, ${f.label}` : ''}, page {f.page + 1}
+                    </span>
+                    <Button type="button" variant="outline" size="sm" onClick={() => handleFieldRemove(f.id)}>
+                      Remove
+                      <span className="sr-only">
+                        {' '}
+                        {FIELD_LABELS[f.type]} on page {f.page + 1}
+                      </span>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {selectedField && (
+            <FieldPanel
+              field={selectedField}
+              recipientIds={signerRoles}
+              recipientLabels={roleLabels}
+              onChange={(patch) => handleFieldPatch(selectedField.id, patch)}
+              onRemove={() => handleFieldRemove(selectedField.id)}
+            />
           )}
         </div>
       </div>

@@ -110,8 +110,13 @@ export interface CreateTemplateInput {
 
 export interface UpdateTemplateInput {
   name?: string;
-  description?: string;
+  /** Null clears the description. */
+  description?: string | null;
+  templateType?: EsignTemplateType;
+  sourceDocumentPath?: string;
   fieldsSchema?: EsignFieldsSchema;
+  /** Only `active` is accepted: it restores an archived template. */
+  status?: 'active';
 }
 
 export interface CreateSubmissionInput {

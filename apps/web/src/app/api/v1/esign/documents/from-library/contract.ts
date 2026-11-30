@@ -40,8 +40,10 @@ export const esignDocumentFromLibraryContract = defineRoute({
   response: z.object({
     /** Path under `communities/{id}/esign-templates/`, ready to send or save. */
     sourceDocumentPath: z.string(),
-    /** The library file's name, offered as the default title. */
+    /** The document's title as the library shows it, offered as the default name. */
     name: z.string(),
+    /** A short-lived link to the copy, so the builder can show it at once. */
+    pdfUrl: z.string(),
   }),
   permission: { resource: 'esign', action: 'write' },
 });

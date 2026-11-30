@@ -11,16 +11,15 @@ import {
   requireEsignWritePermission,
 } from '@/lib/esign/esign-route-helpers';
 import { requirePlanFeature } from '@/lib/middleware/plan-guard';
-import {
-  assertCommunityOwnedStoragePath,
-  assertPdfMagicBytes,
-} from '@/lib/services/storage-validators';
+import { assertCommunityOwnedStoragePath } from '@/lib/services/storage-validators';
 import { requireEntitledForAdminRead } from '@/lib/middleware/read-entitlement-guard';
 import { assertNotDemoGrace } from '@/lib/middleware/demo-grace-guard';
 import {
   createSubmission,
+  getTemplate,
   listSubmissionsWithSigners,
 } from '@/lib/services/esign-service';
+import { assertFieldsOnPages, inspectStoredPdf } from '@/lib/services/esign/send-checks';
 import type { EsignSubmissionStatus } from '@propertypro/shared';
 import {
   esignSubmissionsCreateContract,
@@ -93,7 +92,23 @@ export const POST = withErrorHandler(
         communityId,
         'esign-templates',
       );
-      await assertPdfMagicBytes('documents', body.document.sourceDocumentPath);
+    }
+
+    // The file must be a PDF the signing flow can finish (not password-protected
+    // or damaged) and every field must sit on a page it has, or the request
+    // would go out and could never be completed. The template, when there is
+    // one, is read once here and handed on, so the file checked is the file sent.
+    const template = body.document ? null : await getTemplate(communityId, body.templateId as number);
+    const pdfToCheck = body.document
+      ? { path: body.document.sourceDocumentPath, schema: body.document.fieldsSchema }
+      : template?.sourceDocumentPath && template.fieldsSchema
+        ? { path: template.sourceDocumentPath, schema: template.fieldsSchema }
+        : null;
+    if (pdfToCheck) {
+      const { pageCount } = await inspectStoredPdf('documents', pdfToCheck.path, {
+        deleteIfNotPdf: Boolean(body.document),
+      });
+      assertFieldsOnPages(pdfToCheck.schema, pageCount);
     }
 
     const requestId = req.headers.get('x-request-id');
@@ -112,6 +127,7 @@ export const POST = withErrorHandler(
         linkedDocumentId: body.linkedDocumentId,
       },
       requestId,
+      { template },
     );
   }),
 );

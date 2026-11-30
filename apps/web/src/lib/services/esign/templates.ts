@@ -8,9 +8,10 @@
 import { createScopedClient, esignTemplates, logAuditEvent } from '@propertypro/db';
 import { and, eq } from '@propertypro/db/filters';
 import { type EsignTemplateStatus, type EsignTemplateType } from '@propertypro/shared';
-import { NotFoundError } from '@/lib/api/errors';
+import { NotFoundError, UnprocessableEntityError } from '@/lib/api/errors';
 import { type CreateTemplateInput, type EsignTemplateRecord, type UpdateTemplateInput } from './types';
 import { generateExternalId, validateFieldsSchema } from './helpers';
+import { assertRolesUnique } from './send-checks';
 
 // ---------------------------------------------------------------------------
 // Template CRUD
@@ -23,6 +24,7 @@ export async function createTemplate(
   requestId?: string | null,
 ): Promise<EsignTemplateRecord> {
   validateFieldsSchema(input.fieldsSchema);
+  assertRolesUnique(input.fieldsSchema.signerRoles);
 
   const scoped = createScopedClient(communityId);
   const rows = await scoped.insert(esignTemplates, {
@@ -67,8 +69,12 @@ export async function listTemplates(
   }
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const rows = await scoped.selectFrom(esignTemplates, {}, whereClause);
-  return rows as EsignTemplateRecord[];
+  const rows = (await scoped.selectFrom(esignTemplates, {}, whereClause)) as EsignTemplateRecord[];
+  // Active templates first, each group newest first: an archived template is
+  // history, not something to pick from.
+  return [...rows].sort(
+    (a, b) => Number(a.status === 'archived') - Number(b.status === 'archived') || b.id - a.id,
+  );
 }
 
 export async function getTemplate(
@@ -98,15 +104,26 @@ export async function updateTemplate(
 ): Promise<EsignTemplateRecord> {
   const existing = await getTemplate(communityId, templateId);
 
+  // An archived template is read-only until it is restored; restoring is the
+  // one change it accepts.
+  const restoring = input.status === 'active' && existing.status === 'archived';
+  if (existing.status === 'archived' && !restoring) {
+    throw new UnprocessableEntityError('This template is archived. Restore it before editing.');
+  }
+
   if (input.fieldsSchema) {
     validateFieldsSchema(input.fieldsSchema);
+    assertRolesUnique(input.fieldsSchema.signerRoles);
   }
 
   const scoped = createScopedClient(communityId);
   const updateData: Record<string, unknown> = { updatedAt: new Date() };
   if (input.name !== undefined) updateData.name = input.name;
   if (input.description !== undefined) updateData.description = input.description;
+  if (input.templateType !== undefined) updateData.templateType = input.templateType;
+  if (input.sourceDocumentPath !== undefined) updateData.sourceDocumentPath = input.sourceDocumentPath;
   if (input.fieldsSchema !== undefined) updateData.fieldsSchema = input.fieldsSchema;
+  if (restoring) updateData.status = 'active';
 
   const rows = await scoped.update(
     esignTemplates,

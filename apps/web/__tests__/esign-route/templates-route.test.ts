@@ -50,6 +50,13 @@ vi.mock('@/lib/services/storage-validators', () => ({
   assertPdfMagicBytes: vi.fn().mockResolvedValue(undefined),
 }));
 
+// The PDF file checks have their own suite (esign-send-checks.test.ts); the route
+// tests stay on auth and wiring, so the file read is stubbed.
+vi.mock('@/lib/services/esign/send-checks', () => ({
+  inspectStoredPdf: vi.fn().mockResolvedValue({ pageCount: 10 }),
+  assertFieldsOnPages: vi.fn(),
+}));
+
 vi.mock('@/lib/middleware/plan-guard', () => ({
   requirePlanFeature: vi.fn().mockResolvedValue(undefined),
 }));

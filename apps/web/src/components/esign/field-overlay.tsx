@@ -4,7 +4,8 @@
  * FieldOverlay — Renders field markers over the PDF canvas.
  *
  * Supports three modes:
- *  - edit: draggable fields with keyboard support (arrow keys, Delete)
+ *  - edit: draggable fields; click or Tab selects one, arrow keys nudge it,
+ *          Delete, Backspace, X or the Remove button take it away
  *  - view: static colored badges with type icon + role label
  *  - sign: clickable fields, unfilled pulse, filled show checkmark
  */
@@ -16,19 +17,24 @@ import {
 } from 'react';
 import {
   DndContext,
+  PointerSensor,
   useDraggable,
+  useSensor,
+  useSensors,
   type DragEndEvent,
 } from '@dnd-kit/core';
 import {
   PenTool,
   Type,
   Calendar,
+  CalendarDays,
   TextCursorInput,
   CheckSquare,
   Check,
   X,
 } from 'lucide-react';
 import type { EsignFieldDefinition, EsignFieldType } from '@propertypro/shared';
+import { clientPointToPagePercent, pixelDeltaToPagePercent } from '@/lib/esign/placement';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -36,7 +42,11 @@ import type { EsignFieldDefinition, EsignFieldType } from '@propertypro/shared';
 
 export interface FieldOverlayProps {
   fields: EsignFieldDefinition[];
-  pageDimensions: { width: number; height: number };
+  /**
+   * Intrinsic page size. Not used for geometry any more: placement and drag
+   * maths measure the overlay's own box, which is the page as displayed.
+   */
+  pageDimensions?: { width: number; height: number };
   currentPage: number;
   mode: 'edit' | 'view' | 'sign';
   selectedFieldId?: string | null;
@@ -49,6 +59,13 @@ export interface FieldOverlayProps {
   filledFieldIds?: Set<string>;
   onFieldClick?: (field: EsignFieldDefinition) => void;
   signerRoleColors: Record<string, string>;
+  /** Field `signerRole` token → the name to read out and show. */
+  signerLabels?: Record<string, string>;
+  /**
+   * Edit mode: when set, a click on the empty page reports where, as a
+   * percentage of the page box, instead of deselecting.
+   */
+  onPlace?: (point: { x: number; y: number }) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -59,14 +76,16 @@ const FIELD_ICONS: Record<EsignFieldType, typeof PenTool> = {
   signature: PenTool,
   initials: Type,
   date: Calendar,
+  date_entry: CalendarDays,
   text: TextCursorInput,
   checkbox: CheckSquare,
 };
 
-const FIELD_LABELS: Record<EsignFieldType, string> = {
+export const FIELD_LABELS: Record<EsignFieldType, string> = {
   signature: 'Signature',
   initials: 'Initials',
-  date: 'Date',
+  date: 'Date signed',
+  date_entry: 'Date to fill in',
   text: 'Text',
   checkbox: 'Checkbox',
 };
@@ -80,7 +99,7 @@ const NUDGE_AMOUNT = 0.5;
 
 interface DraggableFieldProps {
   field: EsignFieldDefinition;
-  pageDimensions: { width: number; height: number };
+  who: string;
   color: string;
   isSelected: boolean;
   onSelect: () => void;
@@ -90,7 +109,7 @@ interface DraggableFieldProps {
 
 function DraggableField({
   field,
-  pageDimensions,
+  who,
   color,
   isSelected,
   onSelect,
@@ -101,14 +120,10 @@ function DraggableField({
     useDraggable({ id: field.id });
 
   const Icon = FIELD_ICONS[field.type];
-
-  // Convert drag transform (px) back to percentage
-  const transformX = transform
-    ? (transform.x / pageDimensions.width) * 100
-    : 0;
-  const transformY = transform
-    ? (transform.y / pageDimensions.height) * 100
-    : 0;
+  const typeLabel = FIELD_LABELS[field.type];
+  const name = `${typeLabel} field for ${who}${field.label ? `, ${field.label}` : ''}${
+    field.required ? '' : ', optional'
+  }`;
 
   const handleKeyDown = useCallback(
     (e: ReactKeyboardEvent) => {
@@ -131,6 +146,8 @@ function DraggableField({
           break;
         case 'Delete':
         case 'Backspace':
+        case 'x':
+        case 'X':
           e.preventDefault();
           onRemove();
           break;
@@ -139,32 +156,41 @@ function DraggableField({
     [onNudge, onRemove],
   );
 
+  // The drag offset is applied in pixels, as dnd-kit reports it, so rendering
+  // never depends on knowing the page's displayed size; only the drop does.
   return (
     <div
       ref={setNodeRef}
-      aria-label={`${FIELD_LABELS[field.type]} field for ${field.signerRole}`}
-      onClick={(e) => {
-        e.stopPropagation();
-        onSelect();
-      }}
-      onKeyDown={handleKeyDown}
-      className={`absolute flex items-center justify-center rounded border-2 text-xs font-medium cursor-grab transition-shadow ${
-        isDragging ? 'z-50 opacity-80 shadow-lg cursor-grabbing' : 'z-10'
-      } ${isSelected ? 'ring-2 ring-interactive ring-offset-1' : ''}`}
+      className={`absolute ${isDragging ? 'z-50' : 'z-10'}`}
       style={{
-        left: `${field.x + transformX}%`,
-        top: `${field.y + transformY}%`,
+        left: `${field.x}%`,
+        top: `${field.y}%`,
         width: `${field.width}%`,
         height: `${field.height}%`,
-        borderColor: color,
-        backgroundColor: `${color}20`,
+        transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
       }}
-      {...attributes}
-      {...listeners}
-      role="button"
-      tabIndex={0}
     >
-      <Icon className="size-3.5 shrink-0" style={{ color }} />
+      <div
+        {...attributes}
+        {...listeners}
+        role="button"
+        tabIndex={0}
+        aria-pressed={isSelected}
+        aria-label={name}
+        data-field-id={field.id}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect();
+        }}
+        onFocus={onSelect}
+        onKeyDown={handleKeyDown}
+        className={`flex size-full touch-none items-center justify-center rounded border-2 text-xs font-medium cursor-grab transition-shadow ${
+          isDragging ? 'opacity-80 shadow-lg cursor-grabbing' : ''
+        } ${isSelected ? 'ring-2 ring-interactive ring-offset-1' : ''}`}
+        style={{ borderColor: color, backgroundColor: `${color}20` }}
+      >
+        <Icon className="size-3.5 shrink-0" style={{ color }} aria-hidden="true" />
+      </div>
       {isSelected && (
         <button
           type="button"
@@ -172,10 +198,10 @@ function DraggableField({
             e.stopPropagation();
             onRemove();
           }}
-          className="absolute -right-2 -top-2 z-20 flex size-4 items-center justify-center rounded-full bg-status-danger text-content-inverse hover:opacity-80"
-          aria-label="Remove field"
+          className="absolute -right-3 -top-3 z-20 flex size-6 items-center justify-center rounded-full bg-status-danger text-content-inverse hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive"
+          aria-label={`Remove ${name}`}
         >
-          <X className="size-3" />
+          <X className="size-3.5" aria-hidden="true" />
         </button>
       )}
     </div>
@@ -189,9 +215,10 @@ function DraggableField({
 interface StaticFieldProps {
   field: EsignFieldDefinition;
   color: string;
+  who: string;
 }
 
-function StaticField({ field, color }: StaticFieldProps) {
+function StaticField({ field, color, who }: StaticFieldProps) {
   const Icon = FIELD_ICONS[field.type];
 
   return (
@@ -208,7 +235,7 @@ function StaticField({ field, color }: StaticFieldProps) {
       }}
     >
       <Icon className="size-3 shrink-0" />
-      <span className="truncate">{field.signerRole}</span>
+      <span className="truncate">{who}</span>
     </div>
   );
 }
@@ -267,7 +294,6 @@ function SignableField({ field, color, isFilled, onClick }: SignableFieldProps) 
 
 export function FieldOverlay({
   fields,
-  pageDimensions,
   currentPage,
   mode,
   selectedFieldId,
@@ -277,40 +303,57 @@ export function FieldOverlay({
   filledFieldIds,
   onFieldClick,
   signerRoleColors,
+  signerLabels,
+  onPlace,
 }: FieldOverlayProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
+
+  // A press that moves under 4px is a click, which selects; past that it is a drag.
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+  );
 
   // Filter to current page
   const pageFields = fields.filter((f) => f.page === currentPage);
 
   const getColor = (role: string) => signerRoleColors[role] ?? '#6b7280'; // design-tokens:exempt — must stay literal hex; feeds "${color}20"/"15"/"30" alpha-suffix string interpolation below, so var(--text-tertiary) (used in field-palette.tsx) isn't usable here
+  const getWho = (role: string) => signerLabels?.[role] ?? role;
 
-  // Deselect when clicking empty area
-  const handleBackgroundClick = useCallback(() => {
-    if (mode === 'edit' && onFieldSelect) {
+  const handleBackgroundClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (mode !== 'edit') return;
+      if (onPlace) {
+        const rect = overlayRef.current?.getBoundingClientRect();
+        const point = rect ? clientPointToPagePercent(e, rect) : null;
+        if (point) onPlace(point);
+        return;
+      }
       // Pass empty string to signal deselection; parent handles clearing
-      onFieldSelect('');
-    }
-  }, [mode, onFieldSelect]);
+      onFieldSelect?.('');
+    },
+    [mode, onPlace, onFieldSelect],
+  );
 
-  // Handle drag end — convert pixel delta to percentage update
+  // Handle drag end — convert the pixel delta to a percentage of the page as
+  // it is displayed, which is not the page's intrinsic size once it is fitted.
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
       const { active, delta } = event;
       if (!onFieldUpdate || !delta) return;
 
-      const dx = (delta.x / pageDimensions.width) * 100;
-      const dy = (delta.y / pageDimensions.height) * 100;
+      const rect = overlayRef.current?.getBoundingClientRect();
+      const moved = rect ? pixelDeltaToPagePercent(delta, rect) : null;
+      if (!moved) return;
 
       const field = fields.find((f) => f.id === active.id);
       if (!field) return;
 
       onFieldUpdate(String(active.id), {
-        x: Math.max(0, Math.min(100 - field.width, field.x + dx)),
-        y: Math.max(0, Math.min(100 - field.height, field.y + dy)),
+        x: Math.max(0, Math.min(100 - field.width, field.x + moved.dx)),
+        y: Math.max(0, Math.min(100 - field.height, field.y + moved.dy)),
       });
     },
-    [fields, pageDimensions, onFieldUpdate],
+    [fields, onFieldUpdate],
   );
 
   // ---------------------------------------------------------------------------
@@ -318,17 +361,19 @@ export function FieldOverlay({
   // ---------------------------------------------------------------------------
   if (mode === 'edit') {
     return (
-      <DndContext onDragEnd={handleDragEnd}>
+      <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
         <div
           ref={overlayRef}
+          data-testid="field-overlay-page"
           className="absolute inset-0"
+          style={{ cursor: onPlace ? 'crosshair' : undefined }}
           onClick={handleBackgroundClick}
         >
           {pageFields.map((field) => (
             <DraggableField
               key={field.id}
               field={field}
-              pageDimensions={pageDimensions}
+              who={getWho(field.signerRole)}
               color={getColor(field.signerRole)}
               isSelected={selectedFieldId === field.id}
               onSelect={() => onFieldSelect?.(field.id)}
@@ -357,6 +402,7 @@ export function FieldOverlay({
             key={field.id}
             field={field}
             color={getColor(field.signerRole)}
+            who={getWho(field.signerRole)}
           />
         ))}
       </div>

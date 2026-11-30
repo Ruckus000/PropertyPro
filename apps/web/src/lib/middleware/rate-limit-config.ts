@@ -30,6 +30,7 @@ export type RouteCategory =
   | 'public'
   | 'page'
   | 'esign-sign'
+  | 'esign-sign-read'
   | 'site-uploads'
   | 'roster-imports'
   | 'webhook';
@@ -68,13 +69,20 @@ const RATE_LIMIT_TIERS: Record<RouteCategory, RateLimitTier> = {
   page: { limit: 0, windowMs: 0 },
 
   /**
-   * E-sign unauthenticated signing routes: 10 req/min per IP.
-   * Tighter than `public` because the token-based signing flow is a
-   * high-value abuse target (repeated signature submission attempts).
-   * The single-use server-side token validation provides the primary
-   * defense; this tier is a secondary throttle.
+   * E-sign unauthenticated signing writes (submit, decline): 30 req/min per IP.
+   * Keyed by address alone: the request id in the path is whatever the caller
+   * writes, so a key that included it would give every invented id a fresh
+   * budget. 30 is enough for a meeting room signing over one connection.
+   * The single-use server-side token validation is the primary defense.
    */
-  'esign-sign': { limit: 10, windowMs: 60_000 },
+  'esign-sign': { limit: 30, windowMs: 60_000 },
+
+  /**
+   * E-sign signing page loads (GET): 60 req/min per IP. A signer reloads, opens
+   * the document in a second tab and comes back to it, and everyone in an office
+   * shares one address; the write tier above is the abuse control.
+   */
+  'esign-sign-read': { limit: 60, windowMs: 60_000 },
 
   /**
    * Site asset upload routes (presign + finalize): 20 requests per 5
@@ -185,7 +193,9 @@ export function classifyRoute(pathname: string, method: string): RouteCategory {
   // E-sign signing routes (unauthenticated, token-based) — must be matched
   // before the generic API_PREFIX classification below.
   if (pathname.startsWith(ESIGN_SIGN_PATH_PREFIX)) {
-    return 'esign-sign';
+    return method === 'GET' || method === 'HEAD' || method === 'OPTIONS'
+      ? 'esign-sign-read'
+      : 'esign-sign';
   }
 
   // Site asset upload routes — tighter tier than generic write.
@@ -258,7 +268,12 @@ export function buildRateLimitKey(
   ip: string,
   userId: string | null,
 ): string {
-  if (category === 'auth' || category === 'public' || category === 'esign-sign') {
+  if (
+    category === 'auth' ||
+    category === 'public' ||
+    category === 'esign-sign' ||
+    category === 'esign-sign-read'
+  ) {
     return `rl:${category}:ip:${ip}`;
   }
 
@@ -284,6 +299,7 @@ export interface RateLimitCheckResult extends RateLimitResult {
 const DISTRIBUTED_CATEGORIES: ReadonlySet<RouteCategory> = new Set<RouteCategory>([
   'auth',
   'esign-sign',
+  'esign-sign-read',
   'roster-imports',
 ]);
 

@@ -81,12 +81,17 @@ export const ESIGN_EVENT_TYPES = [
 // UETA consent text
 // ---------------------------------------------------------------------------
 
+/**
+ * The sentence a signer agrees to. It must promise nothing the product cannot
+ * do: an earlier version offered withdrawal "at any time" and a paper process,
+ * and neither existed for someone signing from an emailed link.
+ */
 export const ESIGN_CONSENT_TEXT =
-  'I consent to conduct this transaction electronically pursuant to the ' +
-  'Florida Uniform Electronic Transaction Act (§668.50, Florida Statutes) ' +
-  'and the federal Electronic Signatures in Global and National Commerce Act ' +
-  '(ESIGN Act). I understand that I may withdraw this consent at any time ' +
-  'and request a paper-based process instead.';
+  'I agree to sign this document electronically, under the Florida Uniform ' +
+  'Electronic Transaction Act (§668.50, Florida Statutes) and the federal ' +
+  'Electronic Signatures in Global and National Commerce Act (ESIGN Act). ' +
+  'If I do not want to sign electronically, I can select Decline and contact ' +
+  'the association.';
 
 // ---------------------------------------------------------------------------
 // Signing orders
@@ -99,7 +104,18 @@ export type EsignSigningOrder = (typeof ESIGN_SIGNING_ORDERS)[number];
 // Field types and schema
 // ---------------------------------------------------------------------------
 
-export const ESIGN_FIELD_TYPES = ['signature', 'initials', 'date', 'text', 'checkbox'] as const;
+/**
+ * `date` is the DATE SIGNED: the server stamps it and nobody types it.
+ * `date_entry` is any other date (a meeting, a deadline), which the signer picks.
+ */
+export const ESIGN_FIELD_TYPES = [
+  'signature',
+  'initials',
+  'date',
+  'date_entry',
+  'text',
+  'checkbox',
+] as const;
 export type EsignFieldType = (typeof ESIGN_FIELD_TYPES)[number];
 
 /** A single placeable field on a PDF template page. */

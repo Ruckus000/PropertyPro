@@ -5,699 +5,726 @@
  *
  * Route: /sign/[submissionExternalId]/[slug]
  *
- * Displays the PDF with field overlays for the current signer and handles
+ * Shows the PDF with the current signer's fields laid over it, and handles
  * signature capture, consent, and submission.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import {
-  ESIGN_CONSENT_TEXT,
-  type EsignFieldDefinition,
-} from '@propertypro/shared';
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { ESIGN_CONSENT_TEXT, type EsignFieldDefinition } from '@propertypro/shared';
 import {
+  isAlreadySignedError,
   useSigningContext,
   useSubmitSignature,
   useDeclineSigning,
 } from '@/hooks/use-esign-signing';
 import { PdfViewer } from '@/components/pdf/pdf-viewer';
 import { SignatureCapture } from '@/components/esign/signature-capture';
+import { SigningField } from '@/components/esign/sign/signing-field';
 import {
-  Lock,
-  CheckCircle2,
-  Clock,
-  XCircle,
-  AlertTriangle,
-  ChevronDown,
-  ChevronUp,
-} from 'lucide-react';
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-interface FieldValue {
-  fieldId: string;
-  type: string;
-  value: string;
-  signedAt: string;
-}
+  LoadingSkeleton,
+  SigningShell,
+  StateCard,
+} from '@/components/esign/sign/state-card';
+import {
+  findMissing,
+  isCrowded,
+  isFieldCompleted,
+  missingFieldMessage,
+  nextUnfilledField,
+  signingStorageKey,
+  todayInZone,
+  type FieldValue,
+  type FieldValues,
+} from '@/components/esign/sign/signing-model';
+import { initialsFromName } from '@/lib/esign/signature-image';
+import { CheckCircle2, Clock, XCircle, AlertTriangle } from 'lucide-react';
 
 type CompletionState = 'idle' | 'completed' | 'processing' | 'processing_failed';
 
-function isFieldCompleted(
-  field: Pick<EsignFieldDefinition, 'type'>,
-  value: FieldValue | undefined,
-): boolean {
-  if (!value) {
-    return false;
-  }
-
-  if (field.type === 'checkbox') {
-    return value.value === 'true';
-  }
-
-  return value.value.trim().length > 0;
+interface CaptureRequest {
+  mode: 'signature' | 'initials';
+  fieldId: string | null;
+  isChange: boolean;
 }
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
+const NETWORK_MESSAGE = 'We could not reach the server. Your answers are still here. Try again.';
+
+function describeError(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.name === 'ApiRequestError') return error.message || fallback;
+  return NETWORK_MESSAGE;
+}
+
+/** What a signer who already signed is told when the request then ends without finishing. */
+const ENDED_AFTER_SIGNING: Record<string, string> = {
+  declined: 'Your signature is saved, but another signer declined, so this request will not be completed.',
+  cancelled: 'Your signature is saved, but the sender canceled this request, so it will not be completed.',
+  expired: 'Your signature is saved, but this request expired before it was finished, so it will not be completed.',
+};
+
+function contactLine(sender: string | undefined, association: string | undefined): string {
+  return `Contact ${sender ?? 'the sender'}${association ? ` at ${association}` : ''} if you have questions.`;
+}
+
+function readStored(key: string): {
+  values: FieldValues;
+  signature?: string;
+  initials?: string;
+} | null {
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStored(key: string, payload: unknown | null) {
+  try {
+    if (payload === null) window.sessionStorage.removeItem(key);
+    else window.sessionStorage.setItem(key, JSON.stringify(payload));
+  } catch {
+    // Storage can be full or blocked; the page works without it.
+  }
+}
 
 export default function SigningPage() {
-  const params = useParams<{
-    submissionExternalId: string;
-    slug: string;
-  }>();
-
+  const params = useParams<{ submissionExternalId: string; slug: string }>();
   const submissionExternalId = params.submissionExternalId;
   const slug = params.slug;
+  const storageKey = signingStorageKey(submissionExternalId, slug);
 
-  const { data, isLoading, error } = useSigningContext(
-    submissionExternalId,
-    slug,
-  );
+  const { data, isLoading, error, refetch } = useSigningContext(submissionExternalId, slug);
   const submitMutation = useSubmitSignature(submissionExternalId, slug);
   const declineMutation = useDeclineSigning(submissionExternalId, slug);
 
-  // Signed field values
-  const [signedValues, setSignedValues] = useState<Record<string, FieldValue>>(
-    {},
-  );
-
-  // Consent
+  const [signedValues, setSignedValues] = useState<FieldValues>({});
   const [consentChecked, setConsentChecked] = useState(false);
-
-  // Signature cache (reuse first drawn signature for subsequent same-type fields)
   const [cachedSignature, setCachedSignature] = useState<string | undefined>();
   const [cachedInitials, setCachedInitials] = useState<string | undefined>();
-
-  // Signature capture modal
-  const [captureField, setCaptureField] = useState<EsignFieldDefinition | null>(
-    null,
-  );
-
-  // Message expansion
-  const [messageExpanded, setMessageExpanded] = useState(false);
-
-  // Decline flow
+  const [capture, setCapture] = useState<CaptureRequest | null>(null);
+  const [returnFocusId, setReturnFocusId] = useState<string | null>(null);
+  const [lastActiveId, setLastActiveId] = useState<string | null>(null);
+  const [pendingFocusId, setPendingFocusId] = useState<string | null>(null);
   const [showDecline, setShowDecline] = useState(false);
   const [declineReason, setDeclineReason] = useState('');
-
-  // Submission completion state
   const [completionState, setCompletionState] = useState<CompletionState>('idle');
-  const [completionMessage, setCompletionMessage] = useState<string | null>(null);
-
-  // PDF page state
+  const [justFinished, setJustFinished] = useState(false);
+  const [alreadySigned, setAlreadySigned] = useState(false);
   const [currentPage, setCurrentPage] = useState(0);
+  const [pageCount, setPageCount] = useState(1);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [restored, setRestored] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+
+  const consentRef = useRef<HTMLInputElement>(null);
 
   // ---- Derived data ----
   const fields = useMemo<EsignFieldDefinition[]>(() => {
     if (!data?.signer) return [];
-    if (data.fields?.length) {
-      return data.fields;
-    }
+    if (data.fields?.length) return data.fields;
     if (!data.template?.fieldsSchema?.fields) return [];
-    return data.template.fieldsSchema.fields.filter(
-      (f) => f.signerRole === data.signer.role,
-    );
+    return data.template.fieldsSchema.fields.filter((f) => f.signerRole === data.signer.role);
   }, [data]);
 
-  const requiredFields = useMemo(
-    () => fields.filter((f) => f.required),
-    [fields],
-  );
-
-  const completedCount = useMemo(
-    () => fields.filter((f) => isFieldCompleted(f, signedValues[f.id])).length,
-    [fields, signedValues],
-  );
-
-  const allRequiredDone = useMemo(
-    () => requiredFields.every((f) => isFieldCompleted(f, signedValues[f.id])),
+  const requiredFields = useMemo(() => fields.filter((f) => f.required), [fields]);
+  const requiredDone = useMemo(
+    () => requiredFields.filter((f) => isFieldCompleted(f, signedValues[f.id])).length,
     [requiredFields, signedValues],
   );
-
   const currentPageFields = useMemo(
     () => fields.filter((field) => field.page === currentPage),
     [currentPage, fields],
   );
+
   const submissionStatus = data?.submission.effectiveStatus ?? data?.submission.status;
+  const documentName = data?.documentName ?? data?.template.name ?? 'the document';
+  const association = data?.community?.name;
+  const senderName = data?.sender?.name;
+  const timeZone = data?.community?.timeZone ?? 'America/New_York';
+  const isActive =
+    !!data &&
+    !!data.pdfUrl &&
+    !data.isWaiting &&
+    completionState === 'idle' &&
+    !alreadySigned &&
+    !declineMutation.isSuccess &&
+    data.signer.status !== 'completed' &&
+    data.signer.status !== 'declined' &&
+    (submissionStatus === 'pending' || submissionStatus === undefined);
+  const hasValues = Object.keys(signedValues).length > 0;
+
+  // ---- Page title ----
+  useEffect(() => {
+    document.title = data ? `Sign ${documentName}` : 'Signing request';
+  }, [data, documentName]);
+
+  // ---- Keep answers across a reload, in this tab only ----
+  useEffect(() => {
+    if (!isActive || hydrated) return;
+    const stored = readStored(storageKey);
+    if (stored) {
+      const ids = new Set(fields.map((f) => f.id));
+      const kept = Object.fromEntries(
+        Object.entries(stored.values ?? {}).filter(([id]) => ids.has(id)),
+      );
+      if (Object.keys(kept).length > 0 || stored.signature || stored.initials) {
+        setSignedValues(kept);
+        setCachedSignature(stored.signature);
+        setCachedInitials(stored.initials);
+        setRestored(true);
+      }
+    }
+    setHydrated(true);
+  }, [isActive, hydrated, fields, storageKey]);
+
+  useEffect(() => {
+    if (!hydrated || !isActive) return;
+    writeStored(storageKey, {
+      values: signedValues,
+      signature: cachedSignature,
+      initials: cachedInitials,
+    });
+  }, [hydrated, isActive, storageKey, signedValues, cachedSignature, cachedInitials]);
+
+  useEffect(() => {
+    if (!isActive || !hasValues) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [isActive, hasValues]);
+
+  useEffect(() => {
+    setNotice(null);
+    setSubmitError(null);
+  }, [signedValues, consentChecked]);
+
+  // ---- Move focus to a field, switching page first when it is elsewhere ----
+  useEffect(() => {
+    if (!pendingFocusId) return;
+    const target = fields.find((f) => f.id === pendingFocusId);
+    if (!target || target.page !== currentPage) return;
+    const el = document.querySelector<HTMLElement>(`[data-field-id="${pendingFocusId}"]`);
+    if (!el) return;
+    el.scrollIntoView?.({ block: 'center' });
+    el.focus();
+    setPendingFocusId(null);
+  }, [pendingFocusId, currentPage, fields, currentPageFields]);
+
+  const goToField = useCallback((field: EsignFieldDefinition) => {
+    setCurrentPage(field.page);
+    setPendingFocusId(field.id);
+    setLastActiveId(field.id);
+  }, []);
+
+  const focusConsent = useCallback(() => {
+    consentRef.current?.scrollIntoView?.({ block: 'center' });
+    consentRef.current?.focus();
+  }, []);
 
   // ---- Handlers ----
-  const handleFieldClick = useCallback(
+  const setValue = useCallback((field: EsignFieldDefinition, value: string) => {
+    setSignedValues((prev) => ({
+      ...prev,
+      [field.id]: { fieldId: field.id, type: field.type, value, signedAt: new Date().toISOString() },
+    }));
+  }, []);
+
+  const removeValue = useCallback((id: string) => {
+    setSignedValues((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  }, []);
+
+  const handleFieldActivate = useCallback(
     (field: EsignFieldDefinition) => {
+      setLastActiveId(field.id);
+      const current = signedValues[field.id];
       if (field.type === 'signature' || field.type === 'initials') {
-        setCaptureField(field);
+        const cached = field.type === 'signature' ? cachedSignature : cachedInitials;
+        setReturnFocusId(field.id);
+        if (current) {
+          setCapture({ mode: field.type, fieldId: field.id, isChange: true });
+        } else if (cached) {
+          setValue(field, cached);
+        } else {
+          setCapture({ mode: field.type, fieldId: field.id, isChange: false });
+        }
       } else if (field.type === 'date') {
-        const dateStr = new Date().toISOString().split('T')[0] ?? '';
-        const entry: FieldValue = {
-          fieldId: field.id,
-          type: field.type,
-          value: dateStr,
-          signedAt: new Date().toISOString(),
-        };
-        setSignedValues((prev) => ({ ...prev, [field.id]: entry }));
+        if (current) removeValue(field.id);
+        else setValue(field, todayInZone(timeZone));
       } else if (field.type === 'checkbox') {
-        setSignedValues((prev) => {
-          const current = prev[field.id];
-          const newValue = current?.value === 'true' ? 'false' : 'true';
-          if (newValue === 'false') {
-            const next = { ...prev };
-            delete next[field.id];
-            return next;
-          }
-          const entry: FieldValue = {
-            fieldId: field.id,
-            type: field.type,
-            value: newValue,
-            signedAt: new Date().toISOString(),
-          };
-          return { ...prev, [field.id]: entry };
-        });
+        if (current) removeValue(field.id);
+        else setValue(field, 'true');
       }
-      // text fields handled inline
     },
-    [],
+    [signedValues, cachedSignature, cachedInitials, setValue, removeValue, timeZone],
   );
 
-  const handleSignatureCapture = useCallback(
-    (dataUrl: string) => {
-      if (!captureField) return;
-      setSignedValues((prev) => ({
-        ...prev,
-        [captureField.id]: {
-          fieldId: captureField.id,
-          type: captureField.type,
-          value: dataUrl,
-          signedAt: new Date().toISOString(),
-        },
-      }));
-      // Cache for reuse
-      if (captureField.type === 'signature') {
-        setCachedSignature(dataUrl);
-      } else {
-        setCachedInitials(dataUrl);
-      }
-      setCaptureField(null);
-    },
-    [captureField],
-  );
-
-  const handleTextFieldChange = useCallback(
+  const handleTextChange = useCallback(
     (field: EsignFieldDefinition, value: string) => {
-      setSignedValues((prev) => ({
-        ...prev,
-        [field.id]: {
-          fieldId: field.id,
-          type: field.type,
-          value,
-          signedAt: new Date().toISOString(),
-        },
-      }));
+      if (value === '') removeValue(field.id);
+      else setValue(field, value);
     },
-    [],
+    [setValue, removeValue],
   );
+
+  const handleCapture = useCallback(
+    (dataUrl: string) => {
+      if (!capture) return;
+      const { mode, fieldId, isChange } = capture;
+      if (mode === 'signature') setCachedSignature(dataUrl);
+      else setCachedInitials(dataUrl);
+      setSignedValues((prev) => {
+        const next = { ...prev };
+        const now = new Date().toISOString();
+        const place = (f: EsignFieldDefinition) => {
+          next[f.id] = { fieldId: f.id, type: f.type, value: dataUrl, signedAt: now };
+        };
+        if (isChange) {
+          fields.filter((f) => f.type === mode && next[f.id]).forEach(place);
+        }
+        const target = fields.find((f) => f.id === fieldId);
+        if (target) place(target);
+        return next;
+      });
+      setCapture(null);
+    },
+    [capture, fields],
+  );
+
+  const handleCloseAutoFocus = useCallback(
+    (event: Event) => {
+      event.preventDefault();
+      if (!returnFocusId) return;
+      document
+        .querySelector<HTMLElement>(`[data-field-id="${returnFocusId}"]`)
+        ?.focus();
+    },
+    [returnFocusId],
+  );
+
+  const handleNextField = useCallback(() => {
+    const next = nextUnfilledField(fields, signedValues, lastActiveId);
+    if (next) {
+      goToField(next);
+      return;
+    }
+    if (!consentChecked) {
+      setNotice('Tick the consent box');
+      focusConsent();
+    } else {
+      setNotice('Every required field is done. Choose Finish when you are ready.');
+    }
+  }, [fields, signedValues, lastActiveId, consentChecked, goToField, focusConsent]);
 
   const handleFinish = useCallback(async () => {
-    if (!allRequiredDone || !consentChecked || !data?.pdfUrl) return;
-    try {
-      const result = await submitMutation.mutateAsync({
-        signedValues,
-        consentGiven: true,
-      });
+    if (submitMutation.isPending || !data) return;
+    const missing = findMissing(fields, signedValues, consentChecked);
+    if (missing?.kind === 'field') {
+      setNotice(missingFieldMessage(missing.field, pageCount));
+      goToField(missing.field);
+      return;
+    }
+    if (missing?.kind === 'consent') {
+      setNotice('Tick the consent box');
+      focusConsent();
+      return;
+    }
 
+    const toSend: Record<string, FieldValue> = {};
+    for (const field of fields) {
+      const value = signedValues[field.id];
+      if (value && isFieldCompleted(field, value)) toSend[field.id] = value;
+    }
+
+    try {
+      const result = await submitMutation.mutateAsync({ signedValues: toSend, consentGiven: true });
+      writeStored(storageKey, null);
+      setJustFinished(true);
       if (!result.success || result.submissionStatus === 'processing_failed') {
         setCompletionState('processing_failed');
-        setCompletionMessage(
-          result.message ??
-            'Your signature was captured, but the signed document could not be finalized.',
-        );
-        return;
-      }
-
-      if (result.submissionStatus === 'processing') {
+      } else if (result.submissionStatus === 'processing') {
         setCompletionState('processing');
-        setCompletionMessage(
-          result.message ??
-            'Your signature was captured and the document is still being finalized.',
-        );
+      } else {
+        setCompletionState('completed');
+      }
+    } catch (err) {
+      if (isAlreadySignedError(err)) {
+        writeStored(storageKey, null);
+        setAlreadySigned(true);
+        void refetch();
         return;
       }
-
-      setCompletionState('completed');
-      setCompletionMessage(null);
-    } catch {
-      // Error handled by mutation state
+      setSubmitError(describeError(err, 'We could not save your signature.'));
     }
-  }, [allRequiredDone, consentChecked, data?.pdfUrl, signedValues, submitMutation]);
+  }, [
+    submitMutation,
+    data,
+    fields,
+    signedValues,
+    consentChecked,
+    pageCount,
+    goToField,
+    focusConsent,
+    storageKey,
+    refetch,
+  ]);
 
   const handleDecline = useCallback(async () => {
     try {
       await declineMutation.mutateAsync(declineReason || undefined);
+      writeStored(storageKey, null);
+      setShowDecline(false);
     } catch {
-      // Error handled by mutation state
+      // The dialog shows the mutation's error.
     }
-  }, [declineReason, declineMutation]);
+  }, [declineReason, declineMutation, storageKey]);
+
+  const handleDocumentLoad = useCallback(({ totalPages }: { totalPages: number }) => {
+    setPageCount(totalPages);
+    setCurrentPage((page) => Math.min(page, Math.max(totalPages - 1, 0)));
+  }, []);
 
   // ---- Render states ----
+  const card = (
+    title: string,
+    description: string,
+    icon: React.ReactNode,
+    detail?: string,
+    action?: React.ReactNode,
+  ) => (
+    <SigningShell>
+      <StateCard icon={icon} title={title} description={description} detail={detail} action={action} />
+    </SigningShell>
+  );
+  const warn = <AlertTriangle className="h-12 w-12 text-status-warning" aria-hidden="true" />;
+  const from = association ? `From ${association}.` : undefined;
+  const contact = contactLine(senderName, association);
 
   if (isLoading) {
-    return <SigningShell><LoadingSkeleton /></SigningShell>;
-  }
-
-  if (error) {
-    const message =
-      (error as Error).message ?? 'This signing link is invalid or has expired.';
     return (
       <SigningShell>
-        <StateCard
-          icon={<AlertTriangle className="h-12 w-12 text-status-warning" />}
-          title="Unable to load signing request"
-          description={message}
-        />
+        <LoadingSkeleton />
       </SigningShell>
+    );
+  }
+
+  // A failed refresh must not replace a page the signer is filling in.
+  if (error && !data) {
+    return card(
+      'We could not open this signing request',
+      error instanceof Error && error.message
+        ? error.message
+        : 'This signing link is invalid or has expired.',
+      warn,
+      undefined,
+      <Button variant="outline" onClick={() => void refetch()}>
+        Try again
+      </Button>,
     );
   }
 
   if (!data) {
-    return (
-      <SigningShell>
-        <StateCard
-          icon={<AlertTriangle className="h-12 w-12 text-status-warning" />}
-          title="Signing request not found"
-          description="This link may be invalid or expired."
-        />
-      </SigningShell>
+    return card('Signing request not found', 'This link may be invalid or expired.', warn);
+  }
+
+  const signed = data.signer.status === 'completed' || completionState !== 'idle' || alreadySigned;
+  if (signed) {
+    const failed = completionState === 'processing_failed' || submissionStatus === 'processing_failed';
+    const processing = completionState === 'processing' || submissionStatus === 'processing';
+    const title = justFinished ? `You signed ${documentName}` : `You have already signed ${documentName}`;
+    const ended = submissionStatus ? ENDED_AFTER_SIGNING[submissionStatus] : undefined;
+    const description = ended
+      ? ended
+      : failed
+        ? 'Your signature is saved. The association is finishing the document.'
+        : processing
+          ? 'Your signature is saved. The signed document is being finished.'
+          : 'Your signature is saved.';
+    return card(
+      title,
+      description,
+      ended ? (
+        warn
+      ) : (
+        <CheckCircle2 className="h-12 w-12 text-status-success" aria-hidden="true" />
+      ),
+      ended ? `${contact}${from ? ` ${from}` : ''}` : `You can close this page.${from ? ` ${from}` : ''}`,
     );
   }
 
-  if (completionState === 'processing_failed') {
-    return (
-      <SigningShell>
-        <StateCard
-          icon={<AlertTriangle className="h-12 w-12 text-status-danger" />}
-          title="Signature captured, processing failed"
-          description={
-            completionMessage ??
-            'Your signature was recorded, but the signed document could not be finalized.'
-          }
-        />
-      </SigningShell>
-    );
-  }
-
-  if (completionState === 'processing') {
-    return (
-      <SigningShell>
-        <StateCard
-          icon={<Clock className="h-12 w-12 text-interactive" />}
-          title="Signature captured"
-          description={
-            completionMessage ??
-            'Your signature was recorded and the signed document is still being finalized.'
-          }
-        />
-      </SigningShell>
-    );
-  }
-
-  // Already completed
-  if (data.signer.status === 'completed' || completionState === 'completed') {
-    return (
-      <SigningShell>
-        <StateCard
-          icon={<CheckCircle2 className="h-12 w-12 text-status-success" />}
-          title="Signing complete"
-          description="You have already signed this document. You can close this page."
-        />
-      </SigningShell>
-    );
-  }
-
-  // Declined
   if (data.signer.status === 'declined' || declineMutation.isSuccess) {
-    return (
-      <SigningShell>
-        <StateCard
-          icon={<XCircle className="h-12 w-12 text-status-danger" />}
-          title="Signing declined"
-          description="You have declined to sign this document."
-        />
-      </SigningShell>
+    return card(
+      `You declined to sign ${documentName}`,
+      'Your decision is recorded. You can close this page.',
+      <XCircle className="h-12 w-12 text-status-danger" aria-hidden="true" />,
+      `${contact}${from ? ` ${from}` : ''}`,
     );
   }
 
-  // Cancelled
+  if (submissionStatus === 'declined') {
+    return card(
+      'This request was declined, so it can no longer be signed',
+      contact,
+      <XCircle className="h-12 w-12 text-status-danger" aria-hidden="true" />,
+      from,
+    );
+  }
+
   if (submissionStatus === 'cancelled') {
-    return (
-      <SigningShell>
-        <StateCard
-          icon={<XCircle className="h-12 w-12 text-content-disabled" />}
-          title="Request canceled"
-          description="This signing request has been canceled by the sender."
-        />
-      </SigningShell>
+    return card(
+      'This request was canceled',
+      'The sender canceled it, so it can no longer be signed.',
+      <XCircle className="h-12 w-12 text-content-disabled" aria-hidden="true" />,
+      `${contact}${from ? ` ${from}` : ''}`,
     );
   }
 
-  // Expired
   if (submissionStatus === 'expired') {
-    return (
-      <SigningShell>
-        <StateCard
-          icon={<Clock className="h-12 w-12 text-status-warning" />}
-          title="Request expired"
-          description="This signing request has expired. Please contact the sender for a new link."
-        />
-      </SigningShell>
+    return card(
+      'This request has expired',
+      'Ask the sender for a new link.',
+      <Clock className="h-12 w-12 text-status-warning" aria-hidden="true" />,
+      `${contact}${from ? ` ${from}` : ''}`,
     );
   }
 
-  // Waiting for another signer (sequential)
+  if (submissionStatus === 'completed' || submissionStatus === 'processing' || submissionStatus === 'processing_failed') {
+    return card(
+      'This request is already finished',
+      'Everyone has signed, so there is nothing left for you to do.',
+      <CheckCircle2 className="h-12 w-12 text-status-success" aria-hidden="true" />,
+      from,
+    );
+  }
+
   if (data.isWaiting) {
-    return (
-      <SigningShell>
-        <StateCard
-          icon={<Clock className="h-12 w-12 text-interactive" />}
-          title="Waiting for another signer"
-          description={`Waiting for ${data.waitingFor ?? 'the previous signer'} to sign first.`}
-        />
-      </SigningShell>
+    return card(
+      'Waiting for another signer',
+      `${data.waitingFor ?? 'The previous signer'} needs to sign first. Open this link again after they have.`,
+      <Clock className="h-12 w-12 text-interactive" aria-hidden="true" />,
+      from,
     );
   }
 
   if (!data.pdfUrl) {
-    return (
-      <SigningShell>
-        <StateCard
-          icon={<AlertTriangle className="h-12 w-12 text-status-warning" />}
-          title="Document unavailable"
-          description="This signing request cannot be completed because the source PDF is unavailable. Please contact the sender."
-        />
-      </SigningShell>
+    return card(
+      'The document is not available',
+      `This request cannot be signed right now. ${contact}`,
+      warn,
+      from,
     );
   }
 
   // ---- Active signing ----
-  return (
-    <SigningShell>
-      {/* Header */}
-      <div className="border-b bg-surface-card sticky top-0 z-20">
-        <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm text-status-success">
-            <Lock className="h-4 w-4" />
-            <span className="font-medium">Secured</span>
-          </div>
-          <span className="text-xs text-content-secondary truncate max-w-[200px]">
-            {data.template.name}
-          </span>
-        </div>
-      </div>
+  const heading = senderName
+    ? `${senderName} asked you to sign ${documentName}`
+    : `You have been asked to sign ${documentName}`;
+  const message = notice ?? submitError;
+  const counter =
+    requiredFields.length === 0
+      ? 'No required fields'
+      : `${requiredDone} of ${requiredFields.length} required fields done`;
 
-      {/* Identity bar */}
-      <div className="bg-interactive-subtle border-b border-edge-subtle">
-        <div className="max-w-4xl mx-auto px-4 py-2 text-sm text-interactive">
-          Signing as:{' '}
-          <span className="font-medium">{data.signer.name ?? 'Signer'}</span>
-          {' \u00B7 '}
-          <span>{data.signer.email}</span>
-        </div>
+  const header = (
+    <header className="border-b bg-surface-card">
+      <div className="mx-auto max-w-4xl px-4 py-3">
+        {association && <p className="text-sm text-content-secondary">{association}</p>}
+        <h1 className="text-lg font-semibold text-content">{heading}</h1>
+        <p className="mt-1 text-sm text-content-secondary">
+          Signing as <span className="font-medium">{data.signer.name ?? 'Signer'}</span>
+          {' · '}
+          {data.signer.email}
+        </p>
       </div>
+    </header>
+  );
 
-      {/* Sender message */}
-      {data.submission.messageBody && (
-        <div className="max-w-4xl mx-auto w-full px-4 mt-4">
-          <button
-            type="button"
-            onClick={() => setMessageExpanded((p) => !p)}
-            className="flex items-center gap-1 text-sm text-content-secondary hover:text-content"
-          >
-            <span className="font-medium">Message from sender</span>
-            {messageExpanded ? (
-              <ChevronUp className="h-4 w-4" />
-            ) : (
-              <ChevronDown className="h-4 w-4" />
-            )}
-          </button>
-          {messageExpanded && (
-            <div className="mt-2 p-3 bg-surface-hover rounded-md text-sm text-content-secondary whitespace-pre-wrap">
-              {data.submission.messageBody}
-            </div>
-          )}
+  const footer = (
+    <footer className="sticky bottom-0 z-20 border-t bg-surface-card">
+      {message && (
+        <div className="absolute inset-x-0 bottom-full border-t border-status-warning-border bg-status-warning-bg">
+          <p role="alert" className="mx-auto max-w-4xl px-4 py-2 text-sm text-content">
+            {message}
+          </p>
         </div>
       )}
+      <div className="mx-auto max-w-4xl px-4 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <p role="status" aria-live="polite" className="text-sm text-content-secondary">
+            {counter}
+          </p>
+          <Button variant="ghost" size="sm" onClick={handleNextField}>
+            Next field
+          </Button>
+        </div>
+        <div className="mt-1 flex gap-3">
+          <Button
+            variant="ghost"
+            className="text-status-danger hover:bg-status-danger-bg hover:text-status-danger"
+            onClick={() => setShowDecline(true)}
+          >
+            Decline
+          </Button>
+          <Button className="flex-1" loading={submitMutation.isPending} onClick={handleFinish}>
+            {submitMutation.isPending ? 'Submitting...' : 'Finish'}
+          </Button>
+        </div>
+      </div>
+    </footer>
+  );
 
-      {/* PDF + Fields */}
-      <div className="max-w-4xl mx-auto w-full px-4 py-6">
-        <div className="bg-surface-card border rounded-md shadow-sm overflow-hidden p-4">
+  return (
+    <SigningShell header={header} footer={footer}>
+      {data.submission.messageBody && (
+        <details open className="mx-auto mt-4 w-full max-w-4xl px-4">
+          <summary className="cursor-pointer text-sm font-medium text-content-secondary">
+            {senderName ? `Message from ${senderName}` : 'Message from the sender'}
+          </summary>
+          <div className="mt-2 whitespace-pre-wrap rounded-md bg-surface-hover p-3 text-sm text-content-secondary">
+            {data.submission.messageBody}
+          </div>
+        </details>
+      )}
+
+      {restored && (
+        <p role="status" className="mx-auto mt-4 w-full max-w-4xl px-4 text-sm text-content-secondary">
+          We kept what you filled in.
+        </p>
+      )}
+
+      <div className="mx-auto w-full max-w-4xl px-4 py-6">
+        <div className="overflow-hidden rounded-md border bg-surface-card p-4 shadow-sm">
           <PdfViewer
             pdfUrl={data.pdfUrl}
             currentPage={currentPage}
             onPageChange={setCurrentPage}
-            onDocumentLoad={({ totalPages }) => {
-              setCurrentPage((page) => Math.min(page, Math.max(totalPages - 1, 0)));
-            }}
+            onDocumentLoad={handleDocumentLoad}
             scale={1}
             fitToWidth
           >
             <div className="absolute inset-0">
-              {currentPageFields.map((field) => {
-                const value = signedValues[field.id];
-                const isFilled = isFieldCompleted(field, value);
-                const sharedStyle = {
-                  left: `${field.x}%`,
-                  top: `${field.y}%`,
-                  width: `${field.width}%`,
-                  height: `${field.height}%`,
-                };
-
-                if (field.type === 'text') {
-                  return (
-                    <div
-                      key={field.id}
-                      className={`absolute flex items-center overflow-hidden border-2 rounded transition-colors ${
-                        isFilled
-                          ? 'border-status-success bg-status-success-bg'
-                          : 'border-interactive bg-interactive-subtle'
-                      }`}
-                      style={sharedStyle}
-                      title={field.label ?? field.type}
-                    >
-                      <input
-                        type="text"
-                        value={value?.value ?? ''}
-                        onChange={(e) => handleTextFieldChange(field, e.target.value)}
-                        className="w-full h-full min-w-0 bg-transparent text-xs px-1 outline-none"
-                        placeholder={field.label ?? 'Enter text'}
-                      />
-                    </div>
-                  );
-                }
-
-                return (
-                  <button
-                    key={field.id}
-                    type="button"
-                    onClick={() => handleFieldClick(field)}
-                    className={`absolute flex items-center justify-center overflow-hidden border-2 rounded transition-colors cursor-pointer ${
-                      isFilled
-                        ? 'border-status-success bg-status-success-bg'
-                        : 'border-interactive bg-interactive-subtle hover:bg-interactive-subtle-hover'
-                    }`}
-                    style={sharedStyle}
-                    title={field.label ?? field.type}
-                  >
-                    {isFilled && (field.type === 'signature' || field.type === 'initials') && (
-                      <img
-                        src={value?.value ?? ''}
-                        alt={field.type}
-                        className="w-full h-full object-contain p-0.5"
-                      />
-                    )}
-                    {isFilled && field.type === 'date' && (
-                      <span className="truncate px-0.5 text-xs leading-none text-content-secondary">
-                        {value?.value ?? ''}
-                      </span>
-                    )}
-                    {isFilled && field.type === 'checkbox' && (
-                      <span className="text-status-success text-sm leading-none">
-                        {value?.value === 'true' ? '\u2713' : ''}
-                      </span>
-                    )}
-                    {!isFilled && (
-                      <span className="truncate px-0.5 text-xs leading-none text-interactive font-medium">
-                        {field.label ?? field.type}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+              {currentPageFields.map((field) => (
+                <SigningField
+                  key={field.id}
+                  field={field}
+                  value={signedValues[field.id]}
+                  crowded={isCrowded(field, currentPageFields)}
+                  onActivate={handleFieldActivate}
+                  onTextChange={handleTextChange}
+                />
+              ))}
             </div>
           </PdfViewer>
         </div>
-      </div>
 
-      {/* Progress + consent + actions: ONE sticky footer.
-          These were two independently-sticky bars, the upper one pinned with
-          `bottom-[72px]` — a constant that had to equal the lower bar's height.
-          Measured at 375px that bar is 227px tall, because the statutory consent
-          text wraps to eight lines, so the progress bar rendered 155px inside
-          it, over the consent copy. One container has no offset to keep in sync. */}
-      <div className="sticky bottom-0 z-20 bg-surface-card border-t shadow-lg">
-        <div className="max-w-4xl mx-auto px-4 py-2">
-          <div className="flex items-center justify-between text-sm text-content-secondary mb-1">
-            <span>
-              {completedCount} of {fields.length} fields completed
-            </span>
-            <span>{Math.round((completedCount / Math.max(fields.length, 1)) * 100)}%</span>
-          </div>
-          <div className="h-1.5 bg-surface-muted rounded-full overflow-hidden">
-            <div
-              className="h-full bg-interactive rounded-full transition-all duration-300"
-              style={{
-                width: `${(completedCount / Math.max(fields.length, 1)) * 100}%`,
-              }}
-            />
-          </div>
-        </div>
-        <div className="max-w-4xl mx-auto px-4 pb-3 space-y-3">
-          {/* Consent */}
-          <label className="flex items-start gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={consentChecked}
-              onChange={(e) => setConsentChecked(e.target.checked)}
-              className="mt-1 h-4 w-4 rounded border-edge-strong text-interactive focus-visible:ring-interactive"
-            />
-            <span className="text-xs text-content-secondary leading-relaxed">
-              {ESIGN_CONSENT_TEXT}
-            </span>
-          </label>
-
-          {/* Actions */}
-          <div className="flex gap-3">
-            {!showDecline ? (
-              <>
-                <Button
-                  variant="ghost"
-                  className="text-status-danger hover:text-status-danger hover:bg-status-danger-bg"
-                  onClick={() => setShowDecline(true)}
-                >
-                  Decline
-                </Button>
-                <Button
-                  className="flex-1"
-                  disabled={!allRequiredDone || !consentChecked}
-                  loading={submitMutation.isPending}
-                  onClick={handleFinish}
-                >
-                  {submitMutation.isPending ? 'Submitting...' : 'Finish'}
-                </Button>
-              </>
-            ) : (
-              <div className="flex-1 space-y-2">
-                <p className="text-sm font-medium text-content">
-                  Are you sure you want to decline?
-                </p>
-                <textarea
-                  value={declineReason}
-                  onChange={(e) => setDeclineReason(e.target.value)}
-                  placeholder="Reason (optional)"
-                  className="w-full border border-edge-strong rounded-md px-3 py-2 text-sm resize-none h-16 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive"
-                />
-                <div className="flex gap-2">
-                  <Button
-                    variant="ghost"
-                    onClick={() => setShowDecline(false)}
-                  >
-                    Go back
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    className="flex-1"
-                    onClick={handleDecline}
-                    loading={declineMutation.isPending}
-                  >
-                    {declineMutation.isPending ? 'Declining...' : 'Confirm Decline'}
-                  </Button>
-                </div>
-              </div>
+        {(cachedSignature || cachedInitials) && (
+          <p className="mt-3 flex flex-wrap items-center gap-x-4 text-sm text-content-secondary">
+            {cachedSignature && (
+              <Button
+                variant="link"
+                data-field-id="change-signature"
+                onClick={() => {
+                  setReturnFocusId('change-signature');
+                  setCapture({ mode: 'signature', fieldId: null, isChange: true });
+                }}
+              >
+                Change signature
+              </Button>
             )}
-          </div>
-
-          {/* Error messages */}
-          {submitMutation.isError && (
-            <p className="text-sm text-status-danger">
-              {(submitMutation.error as Error).message ?? 'Failed to submit signature.'}
-            </p>
-          )}
-          {declineMutation.isError && (
-            <p className="text-sm text-status-danger">
-              {(declineMutation.error as Error).message ?? 'Failed to decline.'}
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* Signature capture modal */}
-      {captureField &&
-        (captureField.type === 'signature' ||
-          captureField.type === 'initials') && (
-          <SignatureCapture
-            mode={captureField.type}
-            cachedValue={
-              captureField.type === 'signature'
-                ? cachedSignature
-                : cachedInitials
-            }
-            onCapture={handleSignatureCapture}
-            onCancel={() => setCaptureField(null)}
-          />
+            {cachedInitials && (
+              <Button
+                variant="link"
+                data-field-id="change-initials"
+                onClick={() => {
+                  setReturnFocusId('change-initials');
+                  setCapture({ mode: 'initials', fieldId: null, isChange: true });
+                }}
+              >
+                Change initials
+              </Button>
+            )}
+          </p>
         )}
+      </div>
+
+      <section className="mx-auto mb-6 w-full max-w-4xl px-4" aria-label="Consent">
+        <label className="flex cursor-pointer items-start gap-3 rounded-md border bg-surface-card p-4">
+          <input
+            ref={consentRef}
+            id="consent-checkbox"
+            type="checkbox"
+            checked={consentChecked}
+            onChange={(e) => setConsentChecked(e.target.checked)}
+            className="mt-1 h-5 w-5 rounded border-edge-strong text-interactive focus-visible:ring-2 focus-visible:ring-focus"
+          />
+          <span className="text-sm leading-relaxed text-content-secondary">{ESIGN_CONSENT_TEXT}</span>
+        </label>
+      </section>
+
+      {capture && (
+        <SignatureCapture
+          mode={capture.mode}
+          isChange={capture.isChange}
+          defaultText={
+            capture.mode === 'signature'
+              ? (data.signer.name ?? '')
+              : initialsFromName(data.signer.name ?? '')
+          }
+          onCapture={handleCapture}
+          onCancel={() => setCapture(null)}
+          onCloseAutoFocus={handleCloseAutoFocus}
+        />
+      )}
+
+      <Dialog open={showDecline} onOpenChange={setShowDecline}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Decline to sign?</DialogTitle>
+            <DialogDescription>
+              Your decision is recorded, and you will not be able to sign this request.
+            </DialogDescription>
+          </DialogHeader>
+          <label htmlFor="decline-reason" className="text-sm font-medium text-content">
+            Reason (optional)
+          </label>
+          <textarea
+            id="decline-reason"
+            value={declineReason}
+            onChange={(e) => setDeclineReason(e.target.value)}
+            className="h-24 w-full resize-none rounded-sm border border-edge-control px-3 py-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          />
+          {declineMutation.isError && (
+            <p role="alert" className="text-sm text-status-danger">
+              {describeError(declineMutation.error, 'We could not record your decision.')}
+            </p>
+          )}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setShowDecline(false)}>
+              Go back
+            </Button>
+            <Button variant="destructive" onClick={handleDecline} loading={declineMutation.isPending}>
+              {declineMutation.isPending ? 'Declining...' : 'Decline to sign'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </SigningShell>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Sub-components
-// ---------------------------------------------------------------------------
-
-function SigningShell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="min-h-screen bg-surface-page flex flex-col">{children}</div>
-  );
-}
-
-function StateCard({
-  icon,
-  title,
-  description,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-}) {
-  return (
-    <div className="flex-1 flex items-center justify-center p-8">
-      <div className="text-center max-w-md">
-        <div className="flex justify-center mb-4">{icon}</div>
-        <h1 className="text-xl font-semibold text-content mb-2">{title}</h1>
-        <p className="text-sm text-content-secondary">{description}</p>
-      </div>
-    </div>
-  );
-}
-
-function LoadingSkeleton() {
-  return (
-    <div className="flex-1 flex flex-col">
-      <div className="h-12 bg-surface-muted animate-pulse" />
-      <div className="h-8 bg-surface-muted animate-pulse" />
-      <div className="flex-1 max-w-4xl mx-auto w-full px-4 py-6">
-        <div className="bg-surface-muted rounded-md animate-pulse h-[600px]" />
-      </div>
-    </div>
   );
 }

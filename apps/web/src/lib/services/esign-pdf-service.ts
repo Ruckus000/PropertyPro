@@ -4,36 +4,651 @@
  * Handles: embedding signatures/text into PDFs, computing document hashes,
  * and uploading signed documents to Supabase Storage.
  *
- * Coordinate system: The UI stores field positions as percentages of the
- * pdfjs-dist viewport (CropBox at scale=1). This service translates to
- * absolute points in the PDF's coordinate system (MediaBox, origin at
- * bottom-left, 72 points per inch).
- *
- * Translation formula:
- *   pdfX = (field.x / 100) * page.width
- *   pdfY = page.height - ((field.y / 100) * page.height) - fieldHeightPts
- *   (Y is inverted: PDF origin is bottom-left, UI origin is top-left)
+ * Coordinates: the UI stores field positions as percentages of the pdf.js
+ * viewport, which is the page's CropBox (the MediaBox when there is none) with
+ * the page's /Rotate applied clockwise. `placeFieldOnPage` maps those
+ * percentages back through the crop box and the rotation to a point in the
+ * page's own coordinate system plus the angle to draw at, so a mark lands where
+ * the signer saw it and reads upright on a rotated page.
  */
 import crypto from 'node:crypto';
-import { PDFDocument } from 'pdf-lib';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import fontkit from '@pdf-lib/fontkit';
+import { PDFDocument, PDFName, degrees, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 // AUTHZ: documents storage download/upload of e-sign PDFs at paths taken from the community-scoped submission row
 import { createAdminClient } from '@propertypro/db/supabase/admin';
-import type { EsignFieldsSchema, EsignFieldDefinition } from '@propertypro/shared';
+import type { EsignFieldsSchema } from '@propertypro/shared';
+import { formatEnteredDate } from './esign/dates';
+import { cleanSignerText } from './esign/text';
+import { ESIGN_IMAGE_MAX_CHARS, ESIGN_PNG_DATA_URL_PREFIX } from './esign/image-limits';
+import { formatErrorForLog } from '@propertypro/shared/observability';
+
+interface StoredValue {
+  fieldId: string;
+  type: string;
+  value: string;
+  signedAt: string;
+}
 
 interface SignerData {
   role: string;
-  signed_values?: Record<string, {
-    fieldId: string;
-    type: string;
-    value: string;
-    signedAt: string;
-  }> | null;
-  signedValues?: Record<string, {
-    fieldId: string;
-    type: string;
-    value: string;
-    signedAt: string;
-  }> | null;
+  signed_values?: Record<string, StoredValue> | null;
+  signedValues?: Record<string, StoredValue> | null;
+}
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+// ---------------------------------------------------------------------------
+// Placement
+// ---------------------------------------------------------------------------
+
+export interface PageGeometry {
+  /** The visible box in page coordinates: the CropBox clipped to the MediaBox. */
+  box: { x: number; y: number; width: number; height: number };
+  /** The page's /Rotate, a multiple of 90. */
+  rotation: 0 | 90 | 180 | 270;
+}
+
+export interface PlacedBox {
+  /** Page-coordinate position of the box's lower-left corner AS DISPLAYED. */
+  x: number;
+  y: number;
+  /** Counter-clockwise angle to draw at so the content reads upright. */
+  rotate: 0 | 90 | 180 | 270;
+  /** Size of the box as displayed, in points. */
+  width: number;
+  height: number;
+}
+
+function normalizeRotation(angle: number): 0 | 90 | 180 | 270 {
+  const quarter = ((Math.round(angle / 90) % 4) + 4) % 4;
+  return (quarter * 90) as 0 | 90 | 180 | 270;
+}
+
+/**
+ * Map a field's viewport percentages to page coordinates.
+ *
+ * (u, v) is a point in the displayed page, from its top-left; (a, b) is the
+ * same point in the unrotated crop box, from its bottom-left. A page shown
+ * rotated clockwise by R is drawn on with content rotated counter-clockwise by R.
+ */
+export function placeFieldOnPage(
+  geometry: PageGeometry,
+  field: { x: number; y: number; width: number; height: number },
+): PlacedBox {
+  const { box, rotation } = geometry;
+  const sideways = rotation === 90 || rotation === 270;
+  const displayWidth = sideways ? box.height : box.width;
+  const displayHeight = sideways ? box.width : box.height;
+
+  const u = field.x / 100;
+  const v = (field.y + field.height) / 100;
+  let a: number;
+  let b: number;
+  if (rotation === 0) {
+    a = u;
+    b = 1 - v;
+  } else if (rotation === 90) {
+    a = v;
+    b = u;
+  } else if (rotation === 180) {
+    a = 1 - u;
+    b = v;
+  } else {
+    a = 1 - v;
+    b = 1 - u;
+  }
+
+  return {
+    x: box.x + a * box.width,
+    y: box.y + b * box.height,
+    rotate: rotation,
+    width: (field.width / 100) * displayWidth,
+    height: (field.height / 100) * displayHeight,
+  };
+}
+
+/** A point `lx`, `ly` into the placed box (displayed axes), in page coordinates. */
+export function localToPage(placed: PlacedBox, lx: number, ly: number): { x: number; y: number } {
+  const cos = placed.rotate === 0 ? 1 : placed.rotate === 180 ? -1 : 0;
+  const sin = placed.rotate === 90 ? 1 : placed.rotate === 270 ? -1 : 0;
+  return { x: placed.x + lx * cos - ly * sin, y: placed.y + lx * sin + ly * cos };
+}
+
+function pageGeometry(page: PDFPage): PageGeometry {
+  const media = page.getMediaBox();
+  const crop = page.getCropBox();
+  const x0 = Math.max(media.x, crop.x);
+  const y0 = Math.max(media.y, crop.y);
+  const x1 = Math.min(media.x + media.width, crop.x + crop.width);
+  const y1 = Math.min(media.y + media.height, crop.y + crop.height);
+  const clipped = x1 > x0 && y1 > y0;
+  return {
+    box: clipped
+      ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
+      : { x: media.x, y: media.y, width: media.width, height: media.height },
+    rotation: normalizeRotation(page.getRotation().angle),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Font and text
+// ---------------------------------------------------------------------------
+
+let fontBytesCache: Uint8Array | null = null;
+let fontCharacterSetCache: Set<number> | null = null;
+
+/**
+ * The bundled font is read from disk because a PDF font cannot be fetched or
+ * bundled. The working directory is the app folder under `next dev` and
+ * `next start` and the repo root on Vercel, where `outputFileTracingIncludes`
+ * ships the file at the same relative path.
+ */
+function loadFontBytes(): Uint8Array {
+  if (fontBytesCache) return fontBytesCache;
+  const relative = path.join('assets', 'fonts', 'DejaVuSans.ttf');
+  const candidates = [
+    path.join(process.cwd(), relative),
+    path.join(process.cwd(), 'apps', 'web', relative),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      fontBytesCache = new Uint8Array(fs.readFileSync(candidate));
+      return fontBytesCache;
+    }
+  }
+  throw new Error(`The signing font file was not found (looked in ${candidates.join(', ')})`);
+}
+
+async function embedSigningFont(pdfDoc: PDFDocument): Promise<PDFFont> {
+  pdfDoc.registerFontkit(fontkit);
+  return pdfDoc.embedFont(loadFontBytes(), { subset: true });
+}
+
+async function getFontCharacterSet(): Promise<Set<number>> {
+  if (fontCharacterSetCache) return fontCharacterSetCache;
+  const scratch = await PDFDocument.create();
+  const font = await embedSigningFont(scratch);
+  fontCharacterSetCache = new Set(font.getCharacterSet());
+  return fontCharacterSetCache;
+}
+
+/**
+ * Hebrew, Arabic and their neighbours. The font has the glyphs, but pdf-lib
+ * draws them left to right, which would print a name backwards.
+ * ponytail: refused rather than reordered. Trigger: a signer needs a right-to-left script.
+ */
+const RIGHT_TO_LEFT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+
+/** Characters in `texts` the signing font cannot draw correctly, each listed once. */
+export async function findUnsupportedCharacters(texts: string[]): Promise<string[]> {
+  const supported = await getFontCharacterSet();
+  const missing = new Set<string>();
+  for (const text of texts) {
+    for (const char of text) {
+      if (!supported.has(char.codePointAt(0)!) || RIGHT_TO_LEFT.test(char)) missing.add(char);
+    }
+  }
+  return [...missing];
+}
+
+const TEXT_PADDING = 2;
+const MIN_TEXT_SIZE = 6;
+const MAX_TEXT_SIZE = 12;
+const SIZE_STEP = 0.5;
+const LINE_HEIGHT = 1.2;
+
+/**
+ * Break `text` into lines no wider than `limit`, where `charWidth` is the
+ * advance of one character at size 1. Widths scale linearly with the size, so
+ * one running sum per line is enough: each character is measured once and the
+ * whole pass is linear in the length of the text.
+ */
+function wrapText(charWidth: (char: string) => number, text: string, limit: number): string[] {
+  const spaceWidth = charWidth(' ');
+  const lines: string[] = [];
+  let current = '';
+  let currentWidth = 0;
+
+  for (const word of text.split(' ')) {
+    const chars = [...word];
+    const widths = chars.map(charWidth);
+    const wordWidth = widths.reduce((sum, width) => sum + width, 0);
+
+    if (current) {
+      if (currentWidth + spaceWidth + wordWidth <= limit) {
+        current += ` ${word}`;
+        currentWidth += spaceWidth + wordWidth;
+        continue;
+      }
+      lines.push(current);
+      current = '';
+      currentWidth = 0;
+    }
+    if (wordWidth <= limit) {
+      current = word;
+      currentWidth = wordWidth;
+      continue;
+    }
+    // A word wider than the box is cut where it stops fitting, one character at least.
+    let piece = '';
+    let pieceWidth = 0;
+    chars.forEach((char, index) => {
+      const width = widths[index]!;
+      if (piece && pieceWidth + width > limit) {
+        lines.push(piece);
+        piece = '';
+        pieceWidth = 0;
+      }
+      piece += char;
+      pieceWidth += width;
+    });
+    current = piece;
+    currentWidth = pieceWidth;
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+/**
+ * Fit text into a box: shrink to the box width down to 6pt, then wrap, then
+ * keep shrinking until every line fits. It never drops a word: what the signer
+ * typed is the record, so small print beats a cut sentence.
+ *
+ * `charWidth` is one character's advance at size 1. The size that makes the
+ * wrapped lines fit is found by bisection, because whether they fit only gets
+ * easier as the size falls.
+ */
+export function layoutText(
+  charWidth: (char: string) => number,
+  text: string,
+  width: number,
+  height: number,
+): { size: number; lines: string[] } {
+  const innerWidth = Math.max(width - TEXT_PADDING * 2, 1);
+  const floor = Math.min(MIN_TEXT_SIZE, height * 0.9);
+  const start = Math.max(Math.min(height * 0.6, MAX_TEXT_SIZE), floor);
+  const unitWidth = [...text].reduce((sum, char) => sum + charWidth(char), 0);
+
+  let size = start;
+  while (size > floor && unitWidth * size > innerWidth) {
+    size = Math.max(size - SIZE_STEP, floor);
+  }
+  if (unitWidth * size <= innerWidth) return { size, lines: [text] };
+
+  const lay = (candidate: number) => wrapText(charWidth, text, innerWidth / candidate);
+  const fits = (candidate: number, lines: string[]) =>
+    lines.length * candidate * LINE_HEIGHT <= height;
+
+  // Sizes are `size - k * SIZE_STEP` down to 1; the largest that fits wins.
+  const steps = Math.max(Math.ceil((size - 1) / SIZE_STEP), 0);
+  const sizeAt = (k: number) => (k === 0 ? size : Math.max(size - k * SIZE_STEP, 1));
+  let low = 0;
+  let high = steps;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (fits(sizeAt(mid), lay(sizeAt(mid)))) high = mid;
+    else low = mid + 1;
+  }
+  const best = sizeAt(low);
+  return { size: best, lines: lay(best) };
+}
+
+// ---------------------------------------------------------------------------
+// Signature images
+// ---------------------------------------------------------------------------
+
+/** More pixels than any signature needs, few enough to decode cheaply. */
+const PNG_MAX_PIXELS = 2_000_000;
+/** What is needed to paint the image. Everything else is dropped unread. */
+const PNG_KEPT_CHUNKS = new Set(['IHDR', 'PLTE', 'tRNS', 'IDAT', 'IEND']);
+/** Bytes per pixel of the 8-bit layouts a browser canvas writes: grey, RGB, palette, grey + alpha, RGBA. */
+const PNG_BYTES_PER_PIXEL: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+
+interface PngHeader {
+  width: number;
+  height: number;
+  colorType: number;
+}
+
+function paeth(a: number, b: number, c: number): number {
+  const p = a + b - c;
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
+  if (pa <= pb && pa <= pc) return a;
+  return pb <= pc ? b : c;
+}
+
+/**
+ * True when at least one pixel of the decoded image would show on the page.
+ * An image that is all transparent embeds fine and prints nothing, so a signer
+ * who sent one would be recorded as having signed a blank box.
+ *
+ * Returns null when the data is not what its header says: a filter byte that
+ * does not exist, or a palette index past the palette.
+ */
+function hasVisiblePixel(
+  raw: Buffer,
+  header: PngHeader,
+  palette: Buffer | null,
+  transparency: Buffer | null,
+): boolean | null {
+  const { width, height, colorType } = header;
+  const bpp = PNG_BYTES_PER_PIXEL[colorType]!;
+  const stride = width * bpp;
+
+  for (let row = 0; row < height; row += 1) {
+    if (raw[row * (stride + 1)]! > 4) return null;
+  }
+
+  let previous = new Uint8Array(stride);
+  let current = new Uint8Array(stride);
+  let visible = false;
+  for (let row = 0; row < height; row += 1) {
+    const offset = row * (stride + 1);
+    const filter = raw[offset]!;
+    for (let i = 0; i < stride; i += 1) {
+      const x = raw[offset + 1 + i]!;
+      const left = i >= bpp ? current[i - bpp]! : 0;
+      const up = previous[i]!;
+      const upLeft = i >= bpp ? previous[i - bpp]! : 0;
+      let value: number;
+      if (filter === 0) value = x;
+      else if (filter === 1) value = x + left;
+      else if (filter === 2) value = x + up;
+      else if (filter === 3) value = x + ((left + up) >> 1);
+      else value = x + paeth(left, up, upLeft);
+      current[i] = value & 0xff;
+    }
+    if (!visible) {
+      for (let px = 0; px < width && !visible; px += 1) {
+        const at = px * bpp;
+        if (colorType === 6) visible = current[at + 3]! > 0;
+        else if (colorType === 4) visible = current[at + 1]! > 0;
+        else if (colorType === 3) {
+          const index = current[at]!;
+          if (!palette || index >= palette.length / 3) return null;
+          visible = (transparency && index < transparency.length ? transparency[index]! : 255) > 0;
+        } else if (colorType === 2) {
+          const keyed =
+            transparency !== null &&
+            transparency.length >= 6 &&
+            current[at] === transparency[1] &&
+            current[at + 1] === transparency[3] &&
+            current[at + 2] === transparency[5];
+          visible = !keyed;
+        } else {
+          const keyed = transparency !== null && transparency.length >= 2 && current[at] === transparency[1];
+          visible = !keyed;
+        }
+      }
+    }
+    [previous, current] = [current, previous];
+  }
+  return visible;
+}
+
+/**
+ * The PNG bytes in a data URL, or null when it is not a PNG we accept.
+ *
+ * The image comes from anyone holding a signing link, and a few hundred
+ * kilobytes of PNG can inflate to hundreds of megabytes whatever size its
+ * header claims. So the dimensions are checked, the pixel data is inflated here
+ * under a hard limit, and every other chunk (some of which a decoder would also
+ * inflate) is dropped before pdf-lib sees it.
+ *
+ * It must also be an image that prints something: the inflated size has to be
+ * exactly what the header implies, every row's filter byte has to exist, and
+ * one pixel at least has to be visible. Only the 8-bit, non-interlaced layouts
+ * a browser canvas writes are read; anything else is refused rather than guessed at.
+ */
+function parsePngDataUrl(value: string): Uint8Array | null {
+  if (!value.startsWith(ESIGN_PNG_DATA_URL_PREFIX) || value.length > ESIGN_IMAGE_MAX_CHARS) {
+    return null;
+  }
+  const bytes = Buffer.from(value.slice(ESIGN_PNG_DATA_URL_PREFIX.length), 'base64');
+  if (!PNG_SIGNATURE.every((byte, index) => bytes[index] === byte)) return null;
+
+  const kept: Buffer[] = [bytes.subarray(0, PNG_SIGNATURE.length)];
+  const pixelData: Buffer[] = [];
+  let header: PngHeader | null = null;
+  let palette: Buffer | null = null;
+  let transparency: Buffer | null = null;
+  let offset = PNG_SIGNATURE.length;
+  while (offset + 12 <= bytes.length) {
+    const length = bytes.readUInt32BE(offset);
+    const end = offset + 12 + length;
+    if (end > bytes.length) return null;
+    const type = bytes.toString('latin1', offset + 4, offset + 8);
+    const data = bytes.subarray(offset + 8, offset + 8 + length);
+    if (type === 'IHDR') {
+      if (length !== 13 || header) return null;
+      const width = data.readUInt32BE(0);
+      const height = data.readUInt32BE(4);
+      const [bitDepth, colorType, compression, filterMethod, interlace] = [
+        data[8]!,
+        data[9]!,
+        data[10]!,
+        data[11]!,
+        data[12]!,
+      ];
+      if (width === 0 || height === 0 || width * height > PNG_MAX_PIXELS) return null;
+      if (bitDepth !== 8 || !(colorType in PNG_BYTES_PER_PIXEL)) return null;
+      if (compression !== 0 || filterMethod !== 0 || interlace !== 0) return null;
+      header = { width, height, colorType };
+    }
+    if (type === 'PLTE') palette = data;
+    if (type === 'tRNS') transparency = data;
+    if (type === 'IDAT') pixelData.push(data);
+    if (PNG_KEPT_CHUNKS.has(type)) kept.push(bytes.subarray(offset, end));
+    offset = end;
+    if (type === 'IEND') break;
+  }
+  if (!header || pixelData.length === 0) return null;
+
+  const expected = header.height * (header.width * PNG_BYTES_PER_PIXEL[header.colorType]! + 1);
+  let raw: Buffer;
+  try {
+    raw = zlib.inflateSync(Buffer.concat(pixelData), { maxOutputLength: expected + 1 });
+  } catch {
+    return null;
+  }
+  if (raw.length !== expected) return null;
+  if (hasVisiblePixel(raw, header, palette, transparency) !== true) return null;
+  return new Uint8Array(Buffer.concat(kept));
+}
+
+/** True when pdf-lib can embed this PNG data URL, which is what finalizing needs. */
+export async function canEmbedPng(value: string): Promise<boolean> {
+  const bytes = parsePngDataUrl(value);
+  if (!bytes) return false;
+  try {
+    const scratch = await PDFDocument.create();
+    await scratch.embedPng(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Flattening
+// ---------------------------------------------------------------------------
+
+/**
+ * Loads the source PDF the way finalizing does, and flattens its form fields.
+ * A form that cannot be flattened is left as it is: it must not stop a
+ * signature from being applied.
+ */
+async function openSourceForSigning(sourceBytes: Uint8Array): Promise<PDFDocument> {
+  const pdfDoc = await PDFDocument.load(sourceBytes);
+  if (pdfDoc.catalog.has(PDFName.of('AcroForm'))) {
+    try {
+      pdfDoc.getForm().flatten();
+    } catch (error) {
+      console.warn('[esign-pdf] could not flatten the form fields', {
+        error: formatErrorForLog(error),
+      });
+    }
+  }
+  return pdfDoc;
+}
+
+/**
+ * Saving without regenerating form appearances: a field pdf-lib could not
+ * flatten (a value its default font cannot encode, say) would make the default
+ * save throw, and a document that cannot be saved cannot be finalized.
+ */
+function saveSigned(pdfDoc: PDFDocument): Promise<Uint8Array> {
+  return pdfDoc.save({ updateFieldAppearances: false });
+}
+
+/**
+ * Runs the first and last steps of finalizing on a PDF with nothing drawn on
+ * it: load, try to flatten, save. A file that fails here would fail after
+ * everyone had signed, so it is refused at the point of sending.
+ */
+export async function dryRunFinalization(sourceBytes: Uint8Array): Promise<{ pageCount: number }> {
+  const pdfDoc = await openSourceForSigning(sourceBytes);
+  await saveSigned(pdfDoc);
+  return { pageCount: pdfDoc.getPageCount() };
+}
+
+/** What one signer's values are filed under: a role's field ids are only unique within the role. */
+function valueKey(role: string, fieldId: string): string {
+  return JSON.stringify([role, fieldId]);
+}
+
+/**
+ * Embeds every signed value into the source PDF bytes. Throws rather than
+ * produce a document with a missing mark: a value that cannot be drawn, or a
+ * required field with no value, fails the whole document.
+ */
+async function renderSignedPdf(
+  sourceBytes: Uint8Array,
+  signers: SignerData[],
+  fieldsSchema: EsignFieldsSchema,
+): Promise<Uint8Array> {
+  const pdfDoc = await openSourceForSigning(sourceBytes);
+  const pages = pdfDoc.getPages();
+  const font = await embedSigningFont(pdfDoc);
+  const characters = await getFontCharacterSet();
+
+  // A value belongs to the field with its id AND its signer's role, so one
+  // signer's mark can never be drawn in another role's box. Two signers in one
+  // role would leave only one of them drawn, so that is refused too.
+  const roles = new Set<string>();
+  const fieldValues = new Map<string, { type: string; value: string }>();
+  for (const signer of signers) {
+    if (roles.has(signer.role)) {
+      throw new Error(`Two signers have the role "${signer.role}", so their marks cannot be told apart`);
+    }
+    roles.add(signer.role);
+    const values = signer.signed_values ?? signer.signedValues;
+    if (!values) continue;
+    for (const [key, val] of Object.entries(values)) {
+      const mapKey = valueKey(signer.role, val.fieldId ?? key);
+      if (fieldValues.has(mapKey)) {
+        throw new Error('A field has been given a value more than once');
+      }
+      fieldValues.set(mapKey, { type: val.type, value: val.value });
+    }
+  }
+
+  const knownKeys = new Set<string>();
+  for (const field of fieldsSchema.fields) {
+    const mapKey = valueKey(field.signerRole, field.id);
+    if (knownKeys.has(mapKey)) {
+      throw new Error('Two fields in the document layout share an id');
+    }
+    knownKeys.add(mapKey);
+  }
+  for (const mapKey of fieldValues.keys()) {
+    if (!knownKeys.has(mapKey)) {
+      throw new Error('A signed value does not belong to any field in the document layout');
+    }
+  }
+
+  const images = new Map<string, PDFImage>();
+  const advances = new Map<string, number>();
+  // One character's advance at size 1, measured once per distinct character.
+  const charWidth = (char: string): number => {
+    let width = advances.get(char);
+    if (width === undefined) {
+      width = font.widthOfTextAtSize(char, 1);
+      advances.set(char, width);
+    }
+    return width;
+  };
+
+  for (const field of fieldsSchema.fields) {
+    const value = fieldValues.get(valueKey(field.signerRole, field.id));
+    const hasValue =
+      value !== undefined &&
+      (value.type === 'checkbox' ? true : cleanSignerText(value.value).length > 0);
+    if (!hasValue) {
+      if (field.required) {
+        throw new Error(`The required ${field.type} field on page ${field.page + 1} has no value`);
+      }
+      continue;
+    }
+
+    const page = pages[field.page];
+    if (!page) {
+      throw new Error(`A ${field.type} field points at page ${field.page + 1}, which the document does not have`);
+    }
+    const placed = placeFieldOnPage(pageGeometry(page), field);
+    const rotate = degrees(placed.rotate);
+
+    if (value.type === 'signature' || value.type === 'initials') {
+      let image = images.get(value.value);
+      if (!image) {
+        const bytes = parsePngDataUrl(value.value);
+        if (!bytes) throw new Error(`The ${value.type} image is not a PNG that can be embedded`);
+        image = await pdfDoc.embedPng(bytes);
+        images.set(value.value, image);
+      }
+      const scale = Math.min(placed.width / image.width, placed.height / image.height);
+      const drawWidth = image.width * scale;
+      const drawHeight = image.height * scale;
+      const origin = localToPage(
+        placed,
+        (placed.width - drawWidth) / 2,
+        (placed.height - drawHeight) / 2,
+      );
+      page.drawImage(image, { x: origin.x, y: origin.y, width: drawWidth, height: drawHeight, rotate });
+    } else if (value.type === 'checkbox') {
+      if (value.value !== 'true' && value.value !== 'checked') continue;
+      const mark = characters.has(0x2713) ? '\u2713' : 'X';
+      const size = Math.max(Math.min(placed.height * 0.7, 14), MIN_TEXT_SIZE);
+      const markWidth = font.widthOfTextAtSize(mark, size);
+      const origin = localToPage(placed, (placed.width - markWidth) / 2, (placed.height - size * 0.73) / 2);
+      page.drawText(mark, { x: origin.x, y: origin.y, size, font, rotate });
+    } else if (value.type === 'text' || value.type === 'date' || value.type === 'date_entry') {
+      const text = cleanSignerText(value.type === 'date_entry' ? formatEnteredDate(value.value) : value.value);
+      for (const char of text) {
+        if (!characters.has(char.codePointAt(0)!)) {
+          throw new Error(`The text "${text}" has a character the document font cannot draw`);
+        }
+      }
+      const { size, lines } = layoutText(charWidth, text, placed.width, placed.height);
+      lines.forEach((line, index) => {
+        const baseline =
+          lines.length === 1
+            ? (placed.height - size * 0.73) / 2
+            : placed.height - 1 - size * 0.95 - index * size * 1.2;
+        const origin = localToPage(placed, TEXT_PADDING, baseline);
+        page.drawText(line, { x: origin.x, y: origin.y, size, font, rotate });
+      });
+    } else {
+      throw new Error(`A ${value.type} value cannot be drawn on the document`);
+    }
+  }
+
+  return saveSigned(pdfDoc);
 }
 
 /**
@@ -47,7 +662,6 @@ export async function flattenSignedPdf(
 ): Promise<Uint8Array> {
   const admin = createAdminClient();
 
-  // Download source PDF
   const { data: fileData, error: downloadError } = await admin.storage
     .from('documents')
     .download(sourceDocumentPath);
@@ -56,77 +670,7 @@ export async function flattenSignedPdf(
     throw new Error(`Failed to download source PDF: ${downloadError?.message ?? 'No data returned'}`);
   }
 
-  const sourceBytes = new Uint8Array(await fileData.arrayBuffer());
-  const pdfDoc = await PDFDocument.load(sourceBytes);
-  const pages = pdfDoc.getPages();
-
-  // Build a map of field values from all signers
-  const fieldValues = new Map<string, { type: string; value: string }>();
-  for (const signer of signers) {
-    const values = signer.signed_values ?? signer.signedValues;
-    if (!values) continue;
-    for (const [key, val] of Object.entries(values)) {
-      fieldValues.set(val.fieldId ?? key, { type: val.type, value: val.value });
-    }
-  }
-
-  // Embed each field value into the PDF
-  for (const field of fieldsSchema.fields) {
-    const value = fieldValues.get(field.id);
-    if (!value) continue;
-
-    const pageIndex = field.page;
-    if (pageIndex < 0 || pageIndex >= pages.length) continue;
-
-    const page = pages[pageIndex]!;
-    const { width: pageWidth, height: pageHeight } = page.getSize();
-
-    // Translate percentage coordinates to absolute PDF points
-    const pdfX = (field.x / 100) * pageWidth;
-    const fieldWidthPts = (field.width / 100) * pageWidth;
-    const fieldHeightPts = (field.height / 100) * pageHeight;
-    // Y is inverted: PDF origin is bottom-left, UI origin is top-left
-    const pdfY = pageHeight - ((field.y / 100) * pageHeight) - fieldHeightPts;
-
-    if (value.type === 'signature' || value.type === 'initials') {
-      // Embed PNG image
-      try {
-        const base64Data = value.value.replace(/^data:image\/\w+;base64,/, '');
-        const imageBytes = Uint8Array.from(atob(base64Data), (c) => c.charCodeAt(0));
-        const image = await pdfDoc.embedPng(imageBytes);
-
-        page.drawImage(image, {
-          x: pdfX,
-          y: pdfY,
-          width: fieldWidthPts,
-          height: fieldHeightPts,
-        });
-      } catch (error) {
-        console.error('[esign-pdf] failed to embed signature image', {
-          fieldId: field.id,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    } else if (value.type === 'date' || value.type === 'text') {
-      // Draw text
-      page.drawText(value.value, {
-        x: pdfX + 2,
-        y: pdfY + fieldHeightPts / 3,
-        size: Math.min(fieldHeightPts * 0.6, 12),
-      });
-    } else if (value.type === 'checkbox') {
-      // Use an ASCII-safe mark so pdf-lib's default font can always encode it.
-      if (value.value === 'true' || value.value === 'checked') {
-        page.drawText('X', {
-          x: pdfX + fieldWidthPts / 4,
-          y: pdfY + fieldHeightPts / 4,
-          size: Math.min(fieldHeightPts * 0.7, 14),
-        });
-      }
-    }
-  }
-
-  return pdfDoc.save();
+  return renderSignedPdf(new Uint8Array(await fileData.arrayBuffer()), signers, fieldsSchema);
 }
 
 /**

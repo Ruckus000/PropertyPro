@@ -14,7 +14,7 @@ import {
   esignTemplates,
   logAuditEvent,
 } from '@propertypro/db';
-import { and, eq, inArray } from '@propertypro/db/filters';
+import { and, eq, inArray, lt, or } from '@propertypro/db/filters';
 import { ESIGN_MAX_REMINDERS, type EsignFieldsSchema, type EsignSubmissionStatus } from '@propertypro/shared';
 import { BadRequestError, NotFoundError, UnprocessableEntityError } from '@/lib/api/errors';
 import {
@@ -32,10 +32,17 @@ import {
   getAdmin,
   requireRenderableSourceDocument,
   toEmailSigningOrder,
+  STALE_PROCESSING_MS,
   validateFieldsSchema,
   withEffectiveStatus,
 } from './helpers';
 import { getTemplate } from './templates';
+import {
+  assertEveryFieldRoleHasASigner,
+  assertEverySignerHasAField,
+  assertNotPastExpiry,
+  assertRolesUnique,
+} from './send-checks';
 
 // ---------------------------------------------------------------------------
 // Submission lifecycle
@@ -46,6 +53,12 @@ export async function createSubmission(
   userId: string,
   input: CreateSubmissionInput,
   requestId?: string | null,
+  /**
+   * The template the caller already read and checked its PDF for. Passing it
+   * means the file that was inspected is the layout and file that are sent,
+   * with no second read in between to disagree.
+   */
+  checked?: { template: EsignTemplateRecord | null },
 ): Promise<{ submission: EsignSubmissionRecord; signers: EsignSignerRecord[] }> {
   // A request is sent either from a saved template or from a document that has
   // no template. Both end in the same row: the field layout and the PDF are
@@ -57,11 +70,15 @@ export async function createSubmission(
   let documentName: string;
 
   if (input.templateId !== undefined) {
-    template = await getTemplate(communityId, input.templateId);
+    template = checked?.template ?? (await getTemplate(communityId, input.templateId));
+    if (template.status === 'archived') {
+      throw new UnprocessableEntityError('This template is archived. Restore it before sending.');
+    }
     if (!template.fieldsSchema) {
       throw new BadRequestError('Template has no field definitions');
     }
     requireRenderableSourceDocument(template);
+    validateFieldsSchema(template.fieldsSchema);
     fieldsSchema = template.fieldsSchema;
     sourceDocumentPath = template.sourceDocumentPath as string;
     documentName = template.name;
@@ -85,46 +102,66 @@ export async function createSubmission(
       throw new BadRequestError(`Signer role "${signer.role}" not defined in template`);
     }
   }
+  assertRolesUnique(fieldsSchema.signerRoles);
+  assertRolesUnique(input.signers.map((signer) => signer.role));
+  assertEverySignerHasAField(input.signers, fieldsSchema);
+  assertEveryFieldRoleHasASigner(input.signers, fieldsSchema);
+  assertNotPastExpiry(input.expiresAt);
 
   const scoped = createScopedClient(communityId);
   const submissionExternalId = generateExternalId();
 
-  const subRows = await scoped.insert(esignSubmissions, {
-    communityId,
-    templateId: input.templateId ?? null,
-    // Capture what this request is being sent with. The signing page reads the
-    // snapshot, so a later template edit cannot change the document under the
-    // people signing it — and a request with no template has nowhere else to
-    // read its layout from.
-    fieldsSchema,
-    sourceDocumentPath,
-    externalId: submissionExternalId,
-    status: 'pending',
-    signingOrder: input.signingOrder,
-    sendEmail: input.sendEmail,
-    expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
-    messageSubject: input.messageSubject ?? null,
-    messageBody: input.messageBody ?? null,
-    linkedDocumentId: input.linkedDocumentId ?? null,
-    createdBy: userId,
+  // The request, its signers and the first event are one fact: a request with no
+  // signers can never be completed or cancelled by anyone who finds it. Emails go
+  // out after the commit, so a signer is never invited to a request that rolled back.
+  const { submission, signerRecords } = await scoped.transaction(async (tx) => {
+    const subRows = await tx.insert(esignSubmissions, {
+      communityId,
+      templateId: input.templateId ?? null,
+      // Capture what this request is being sent with. The signing page reads the
+      // snapshot, so a later template edit cannot change the document under the
+      // people signing it — and a request with no template has nowhere else to
+      // read its layout from.
+      fieldsSchema,
+      sourceDocumentPath,
+      externalId: submissionExternalId,
+      status: 'pending',
+      signingOrder: input.signingOrder,
+      sendEmail: input.sendEmail,
+      expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
+      // A one-off has no template to name it, so the document's own name is its title.
+      messageSubject: input.messageSubject ?? (template ? null : documentName),
+      messageBody: input.messageBody ?? null,
+      linkedDocumentId: input.linkedDocumentId ?? null,
+      createdBy: userId,
+    });
+    const created = subRows[0] as EsignSubmissionRecord;
+
+    const signerValues = input.signers.map((signerInput) => ({
+      communityId,
+      submissionId: created.id,
+      externalId: generateExternalId(),
+      userId: signerInput.userId ?? null,
+      email: signerInput.email,
+      name: signerInput.name,
+      role: signerInput.role,
+      slug: generateSigningSlug(),
+      sortOrder: signerInput.sortOrder,
+      status: 'pending' as const,
+      prefilledFields: signerInput.prefilledFields ?? null,
+    }));
+
+    const records = (await tx.insert(esignSigners, signerValues)) as EsignSignerRecord[];
+
+    await tx.insert(esignEvents, {
+      communityId,
+      submissionId: created.id,
+      eventType: 'created',
+      eventData: { templateName: documentName, signerCount: records.length },
+    });
+
+    return { submission: created, signerRecords: records };
   });
-  const submission = subRows[0] as EsignSubmissionRecord;
-
-  const signerValues = input.signers.map((signerInput) => ({
-    communityId,
-    submissionId: submission.id,
-    externalId: generateExternalId(),
-    userId: signerInput.userId ?? null,
-    email: signerInput.email,
-    name: signerInput.name,
-    role: signerInput.role,
-    slug: generateSigningSlug(),
-    sortOrder: signerInput.sortOrder,
-    status: 'pending' as const,
-    prefilledFields: signerInput.prefilledFields ?? null,
-  }));
-
-  const signerRecords = (await scoped.insert(esignSigners, signerValues)) as EsignSignerRecord[];
 
   // --- Send invitation emails (fire-and-forget per signer) ---
   if (input.sendEmail && signerRecords.length > 0) {
@@ -141,10 +178,13 @@ export async function createSubmission(
     // Look up community name (same pattern as sendReminder)
     const { data: communityRows } = await admin
       .from('communities')
-      .select('name')
+      .select('name, timezone')
       .eq('id', communityId)
       .limit(1);
-    const communityName = (communityRows?.[0] as { name?: string } | undefined)?.name ?? 'PropertyPro';
+    const communityRow = communityRows?.[0] as
+      | { name?: string | null; timezone?: string | null }
+      | undefined;
+    const communityName = communityRow?.name ?? 'PropertyPro';
 
     // A custom subject wins; otherwise the template's name or, for a request
     // with no template, the document's own file name.
@@ -163,9 +203,17 @@ export async function createSubmission(
             senderName,
             documentName: emailSubjectName,
             signingUrl,
-            expiresAt: input.expiresAt ?? undefined,
+            expiresAt: formatReminderExpiresAt(
+              input.expiresAt ? new Date(input.expiresAt) : null,
+              communityRow?.timezone,
+            ),
             messageBody: input.messageBody ?? undefined,
-            signers: toEmailSigningOrder(signerRecords, signer.id, submission.signingOrder),
+            signers: toEmailSigningOrder(
+              signerRecords,
+              signer.id,
+              submission.signingOrder,
+              communityRow?.timezone,
+            ),
           }),
         });
       } catch (err) {
@@ -174,13 +222,6 @@ export async function createSubmission(
       }
     }
   }
-
-  await scoped.insert(esignEvents, {
-    communityId,
-    submissionId: submission.id,
-    eventType: 'created',
-    eventData: { templateName: documentName, signerCount: signerRecords.length },
-  });
 
   await logAuditEvent({
     userId,
@@ -193,6 +234,11 @@ export async function createSubmission(
   });
 
   return { submission, signers: signerRecords };
+}
+
+/** Newest first: ids only grow, so this is also creation order, reversed. */
+function newestFirst<T extends { id: number }>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => b.id - a.id);
 }
 
 export async function listSubmissions(
@@ -208,9 +254,11 @@ export async function listSubmissions(
       {},
       eq(esignSubmissions.status, 'pending'),
     )) as EsignSubmissionRecord[];
-    return rows
-      .map((row) => withEffectiveStatus(row))
-      .filter((row) => row.effectiveStatus === filters.status);
+    return newestFirst(
+      rows
+        .map((row) => withEffectiveStatus(row))
+        .filter((row) => row.effectiveStatus === filters.status),
+    );
   }
 
   // Stored statuses — push directly to SQL
@@ -220,12 +268,12 @@ export async function listSubmissions(
       {},
       eq(esignSubmissions.status, filters.status),
     )) as EsignSubmissionRecord[];
-    return rows.map((row) => withEffectiveStatus(row));
+    return newestFirst(rows.map((row) => withEffectiveStatus(row)));
   }
 
   // No filter — fetch all, compute effectiveStatus
   const rows = (await scoped.selectFrom(esignSubmissions, {})) as EsignSubmissionRecord[];
-  return rows.map((row) => withEffectiveStatus(row));
+  return newestFirst(rows.map((row) => withEffectiveStatus(row)));
 }
 
 /**
@@ -387,6 +435,23 @@ export async function getSubmission(
   };
 }
 
+/**
+ * A request can be cancelled while it is open, and also when it can never
+ * finish on its own: finalizing failed, or a worker died mid-way and left it
+ * `processing` for over two minutes. Without that exit a request stuck there
+ * could only be retried, never closed.
+ */
+function canBeCancelled(submission: Pick<EsignSubmissionRecord, 'status' | 'effectiveStatus' | 'updatedAt'>): boolean {
+  if (submission.effectiveStatus === 'pending' || submission.status === 'processing_failed') return true;
+  return (
+    submission.status === 'processing' &&
+    new Date(submission.updatedAt).getTime() < Date.now() - STALE_PROCESSING_MS
+  );
+}
+
+const NOT_CANCELLABLE_MESSAGE =
+  'Only open requests, or ones that could not be finished, can be canceled';
+
 export async function cancelSubmission(
   communityId: number,
   userId: string,
@@ -395,22 +460,40 @@ export async function cancelSubmission(
 ): Promise<void> {
   const { submission } = await getSubmission(communityId, submissionId);
 
-  if (submission.effectiveStatus !== 'pending') {
-    throw new UnprocessableEntityError('Only pending submissions can be canceled');
+  if (!canBeCancelled(submission)) {
+    throw new UnprocessableEntityError(NOT_CANCELLABLE_MESSAGE);
   }
 
   const scoped = createScopedClient(communityId);
-  await scoped.update(
-    esignSubmissions,
-    { status: 'cancelled', updatedAt: new Date() },
-    eq(esignSubmissions.id, submissionId),
-  );
+  // Conditional on the status read above still holding, in one transaction with
+  // its event: a signer who finished or declined first wins, a finalization
+  // that completed first wins, and this call is refused.
+  await scoped.transaction(async (tx) => {
+    const cancelled = await tx.update(
+      esignSubmissions,
+      { status: 'cancelled', updatedAt: new Date() },
+      and(
+        eq(esignSubmissions.id, submissionId),
+        or(
+          eq(esignSubmissions.status, 'pending'),
+          eq(esignSubmissions.status, 'processing_failed'),
+          and(
+            eq(esignSubmissions.status, 'processing'),
+            lt(esignSubmissions.updatedAt, new Date(Date.now() - STALE_PROCESSING_MS)),
+          ),
+        ),
+      ),
+    );
+    if (cancelled.length === 0) {
+      throw new UnprocessableEntityError(NOT_CANCELLABLE_MESSAGE);
+    }
 
-  await scoped.insert(esignEvents, {
-    communityId,
-    submissionId,
-    eventType: 'cancelled',
-    eventData: { cancelledBy: userId },
+    await tx.insert(esignEvents, {
+      communityId,
+      submissionId,
+      eventType: 'cancelled',
+      eventData: { cancelledBy: userId },
+    });
   });
 
   await logAuditEvent({

@@ -13,6 +13,7 @@ vi.mock('@/hooks/use-esign-submissions', () => ({
   useEsignSubmission: () => mocks.state,
   useCancelEsignSubmission: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useSendEsignReminder: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useFinalizeEsignSubmission: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock('@/hooks/use-copy-to-clipboard', () => ({ useCopyToClipboard: () => ({ copy: vi.fn() }) }));
 vi.mock('@/components/pdf/pdf-viewer', () => ({
@@ -23,7 +24,7 @@ vi.mock('@/components/pdf/pdf-viewer', () => ({
 
 import { SubmissionDetail } from '@/components/esign/submission-detail';
 
-function detail(over: { status?: string; downloadUrl?: string | null; previewPdfUrl?: string | null } = {}) {
+function detail(over: { status?: string; updatedAt?: string; downloadUrl?: string | null; previewPdfUrl?: string | null } = {}) {
   const status = over.status ?? 'pending';
   return {
     submission: {
@@ -36,6 +37,7 @@ function detail(over: { status?: string; downloadUrl?: string | null; previewPdf
       createdAt: '2026-11-01T12:00:00Z',
       expiresAt: null,
       completedAt: null,
+      updatedAt: over.updatedAt ?? '2026-11-01T12:00:00Z',
     },
     signers: [],
     events: [],
@@ -94,6 +96,25 @@ describe('SubmissionDetail frame', () => {
     expect(screen.queryByRole('button', { name: /Cancel Request/ })).toBeNull();
   });
 
+  it.each([
+    ['a failed finish', { status: 'processing_failed' }],
+    ['a finish stuck for an hour', { status: 'processing', updatedAt: new Date(Date.now() - 3_600_000).toISOString() }],
+  ])('offers Cancel for %s, so the request has an exit', (_name, over) => {
+    mocks.state = { data: detail(over), isLoading: false, error: null };
+    renderDetail();
+    expect(screen.getByRole('button', { name: /Cancel Request/ })).toBeDefined();
+  });
+
+  it('offers no Cancel for a finish that only just started', () => {
+    mocks.state = {
+      data: detail({ status: 'processing', updatedAt: new Date().toISOString() }),
+      isLoading: false,
+      error: null,
+    };
+    renderDetail();
+    expect(screen.queryByRole('button', { name: /Cancel Request/ })).toBeNull();
+  });
+
   it('keeps the header while loading and on error', () => {
     mocks.state = { isLoading: true, error: null };
     const { unmount } = renderDetail();
@@ -111,5 +132,20 @@ describe('SubmissionDetail frame', () => {
     mocks.state = { data: detail({ previewPdfUrl: null }), isLoading: false, error: null };
     renderDetail();
     expect(screen.getByText('PDF preview unavailable')).toBeDefined();
+  });
+});
+
+
+describe('SubmissionDetail finishing offer', () => {
+  it('offers Finish the document on a request whose finish failed, with the reason', () => {
+    mocks.state = { data: detail({ status: 'processing_failed' }), isLoading: false, error: null };
+    renderDetail();
+    expect(screen.getByRole('button', { name: 'Finish the document' })).toBeDefined();
+    expect(screen.getByText(/could not be finished/)).toBeDefined();
+  });
+
+  it('does not offer it on a request that is simply waiting for signatures', () => {
+    renderDetail();
+    expect(screen.queryByRole('button', { name: 'Finish the document' })).toBeNull();
   });
 });

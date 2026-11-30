@@ -65,9 +65,7 @@ export function StepReview({ state }: StepReviewProps) {
                     {isTemplate ? recipient.role : recipient.name}
                   </p>
                   {!isTemplate && (
-                    <p className="truncate text-sm text-content-secondary">
-                      {recipient.email} · {recipient.role}
-                    </p>
+                    <p className="truncate text-sm text-content-secondary">{recipient.email}</p>
                   )}
                 </div>
                 <span className="shrink-0 text-sm tabular-nums text-content-secondary">

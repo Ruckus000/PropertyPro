@@ -23,6 +23,7 @@ export type AuditAction =
   | 'esign_template_archived' | 'esign_template_cloned'       // E-sign template actions
   | 'esign_submission_created' | 'esign_submission_completed'  // E-sign submission lifecycle
   | 'esign_submission_cancelled' | 'esign_reminder_sent'       // E-sign submission actions
+  | 'esign_submission_finalize_retried'                        // E-sign manager re-ran finalization
   | 'esign_document_verified' | 'esign_consent_revoked'        // E-sign verification + consent
   | 'notice_consent_given' | 'notice_consent_withdrawn'       // Owner consent to electronic notice
   | 'esign_source_document_imported'                           // Library file copied into the e-sign prefix
