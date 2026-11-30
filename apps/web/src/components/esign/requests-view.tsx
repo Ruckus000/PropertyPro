@@ -89,8 +89,8 @@ export function RequestsView({
     <Section>
       <SectionToolbar
         filters={
-          // Pills wrap and the search takes its own full-width row on a phone,
-          // so nothing here scrolls sideways at 375px.
+          // On a phone the pills scroll in their own row and the search takes a
+          // full-width row of its own, so the page never scrolls sideways.
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <QuickFilterTabs
               className="min-w-0"
