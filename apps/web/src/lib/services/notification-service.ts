@@ -251,6 +251,8 @@ export interface InAppNotificationEvent {
 export interface CreateNotificationsResult {
   created: number;
   skipped: number;
+  /** A database error stopped it, so `created: 0` does not mean "no recipients". */
+  failed?: true;
 }
 
 const CATEGORY_TO_IN_APP_PREF_KEY: Record<
@@ -1042,7 +1044,7 @@ export async function createNotificationsForEvent(
       category: event.category,
       error: error instanceof Error ? error.message : String(error),
     });
-    return { created: 0, skipped: 0 };
+    return { created: 0, skipped: 0, failed: true };
   }
 
   const eligible = allRecipients.filter((d) => {
@@ -1075,7 +1077,7 @@ export async function createNotificationsForEvent(
       recipientCount: rows.length,
       error: error instanceof Error ? error.message : String(error),
     });
-    return { created: 0, skipped: eligible.length };
+    return { created: 0, skipped: eligible.length, failed: true };
   }
 
   return { created, skipped: allRecipients.length - eligible.length };

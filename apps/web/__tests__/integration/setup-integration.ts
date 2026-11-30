@@ -7,10 +7,12 @@ import {
   clearCapturedAuthCreateUsers,
 } from './providers/test-auth-admin-provider';
 import {
+  areInAppNoticesFailing,
   captureAnnouncementDelivery,
   captureNotification,
   clearCapturedAnnouncementDeliveries,
   clearCapturedNotifications,
+  setInAppNoticesFailing,
 } from './providers/test-capture-sinks';
 import {
   createPresignedDownloadUrlDouble,
@@ -19,6 +21,7 @@ import {
   clearCapturedStorageOps,
   listStorageObjectsDouble,
 } from './providers/test-storage-provider';
+import { clearTestStripe, getTestStripeClient } from './providers/test-stripe-provider';
 import {
   clearCapturedPdfExtractions,
   queuePdfExtractionDouble,
@@ -51,6 +54,23 @@ vi.mock('@/lib/services/notification-service', async (importOriginal) => {
       captureNotification({ communityId, event, recipientFilter, actorUserId });
       return 1;
     },
+    // Real, unless a test asked for the database failure it reports.
+    createNotificationsForEvent: async (
+      ...args: Parameters<typeof actual.createNotificationsForEvent>
+    ) =>
+      areInAppNoticesFailing()
+        ? { created: 0, skipped: 0, failed: true as const }
+        : actual.createNotificationsForEvent(...args),
+  };
+});
+
+// Stripe has no local test mode. The real client answers unless a test installs
+// the in-memory one (providers/test-stripe-provider).
+vi.mock('@/lib/services/stripe-service', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/services/stripe-service')>();
+  return {
+    ...actual,
+    getStripeClient: () => getTestStripeClient() ?? actual.getStripeClient(),
   };
 });
 
@@ -134,4 +154,6 @@ beforeEach(() => {
   clearCapturedStorageOps();
   clearCapturedPdfExtractions();
   clearCapturedAuthCreateUsers();
+  clearTestStripe();
+  setInAppNoticesFailing(false);
 });

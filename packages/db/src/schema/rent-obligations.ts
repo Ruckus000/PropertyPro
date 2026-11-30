@@ -21,6 +21,8 @@ export const rentObligations = pgTable('rent_obligations', {
   dueDate: date('due_date', { mode: 'string' }).notNull(),
   amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
   status: text('status').$type<RentObligationStatus>().notNull().default('pending'),
+  /** The one live PaymentIntent for this obligation, as on assessment_line_items. */
+  paymentIntentId: text('payment_intent_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),

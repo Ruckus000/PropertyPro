@@ -19,6 +19,7 @@ import {
   buildUnitStatement,
   listActorUnitIdsForFinance,
   resolveStatementDateRange,
+  withPaymentProcessing,
 } from '@/lib/services/finance-service';
 import { paymentStatementContract } from './contract';
 
@@ -63,7 +64,10 @@ export const GET = withErrorHandler(
         );
       }
 
-      const statement = await buildUnitStatement(communityId, unitId, startDate, endDate);
+      const statement = await withPaymentProcessing(
+        communityId,
+        await buildUnitStatement(communityId, unitId, startDate, endDate),
+      );
       return { mode: 'unit' as const, statement };
     }
 
@@ -71,7 +75,10 @@ export const GET = withErrorHandler(
 
     if (rawUnitId) {
       const unitId = parsePositiveInt(rawUnitId, 'unitId');
-      const statement = await buildUnitStatement(communityId, unitId, startDate, endDate);
+      const statement = await withPaymentProcessing(
+        communityId,
+        await buildUnitStatement(communityId, unitId, startDate, endDate),
+      );
       return { mode: 'unit' as const, statement };
     }
 

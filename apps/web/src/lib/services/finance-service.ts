@@ -23,7 +23,7 @@ import {
   type PaginationInput,
 } from '@propertypro/db';
 import { mergeCommunitySettings } from '@/lib/services/community-settings-service';
-import { and, asc, desc, eq, gte, inArray, lt, lte, notInArray, or, sql, type SQL } from '@propertypro/db/filters';
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, notInArray, or, sql, type SQL } from '@propertypro/db/filters';
 import type { LedgerEntryType, StripePayableMetadata, PayableType } from '@propertypro/shared';
 import {
   type PaymentFeePolicy,
@@ -31,15 +31,26 @@ import {
   calculateConvenienceFee,
   calculateStripeFeeEstimate,
 } from '@propertypro/shared';
+import { formatErrorForLog } from '@propertypro/shared/observability';
 import type Stripe from 'stripe';
 import { captureMessage } from '@sentry/nextjs';
 import { AssessmentPaymentReceivedEmail, sendEmail } from '@propertypro/email';
 import { generateCSV } from '@/lib/services/csv-export';
 import { getStripeClient } from '@/lib/services/stripe-service';
 import { markViolationFinePaidForLineItem } from '@/lib/services/violations-service';
-import { BadRequestError, ForbiddenError, NotFoundError, UnprocessableEntityError } from '@/lib/api/errors';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, UnprocessableEntityError } from '@/lib/api/errors';
 import { centsToDollars, parseDateOnly } from '@/lib/finance/common';
 import { assessmentMonthOutOfRange, recurringDueDate } from '@/lib/finance/date-only';
+import {
+  assertNoPaymentInFlight,
+  cancelOpenIntent,
+  createGuardedIntent,
+  isIntentInFlight,
+  isIntentOpen,
+  readIntentForDisplay,
+  readIntentOrRefuse,
+} from '@/lib/finance/payment-intent-guard';
+import { createNotificationsForEvent } from '@/lib/services/notification-service';
 import { listActorUnitIds } from '@/lib/units/actor-units';
 import { formatUnitLabel } from '@/lib/units/format-unit-label';
 import { withUnitLabels } from '@/lib/units/unit-labels';
@@ -170,6 +181,7 @@ interface RentObligationRecord {
   dueDate: string;
   amountCents: number;
   status: 'pending' | 'paid' | 'partially_paid' | 'overdue' | 'waived';
+  paymentIntentId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -1063,7 +1075,7 @@ async function getRentPayableById(
     amountCents: obligation.amountCents,
     status: obligation.status,
     paidAt: obligation.status === 'paid' ? obligation.updatedAt : null,
-    paymentIntentId: null,
+    paymentIntentId: obligation.paymentIntentId,
     assessmentId: null,
     leaseId: obligation.leaseId,
     dueDate: obligation.dueDate,
@@ -1211,16 +1223,50 @@ export interface CreatePaymentIntentResult {
   stripeAccountId: string;
 }
 
+interface PayableIntentInput {
+  payableType: PayableType;
+  payableId: number;
+  actorUserId: string;
+  allowedUnitId?: number;
+  requestId?: string | null;
+}
+
+/** How often to start over when another request changed the charge's intent mid-flight. */
+const CREATE_INTENT_MAX_ATTEMPTS = 3;
+
+/**
+ * Open the payment form for a charge, keeping ONE live PaymentIntent per charge.
+ *
+ * A charge's row holds the only intent whose client secret anyone may hold. So
+ * before a new one is handed out, the row's current intent is read from Stripe
+ * and either reused, canceled, or (if its money is already moving) the request
+ * is refused. The new id is then stored with a compare-and-swap: if the row
+ * changed since it was read, this request cancels the intent it just made,
+ * whose secret has not left the server, and starts over.
+ *
+ * No Stripe idempotency key on the create, on purpose: Stripe replays the first
+ * response for a key, so a key derived from the charge could hand back an
+ * intent that has since been canceled. No row lock either: it would be held
+ * across the network.
+ */
 async function createPaymentIntentForPayable(
   communityId: number,
-  input: {
-    payableType: PayableType;
-    payableId: number;
-    actorUserId: string;
-    allowedUnitId?: number;
-    requestId?: string | null;
-  },
+  input: PayableIntentInput,
 ): Promise<CreatePaymentIntentResult> {
+  for (let attempt = 0; attempt < CREATE_INTENT_MAX_ATTEMPTS; attempt += 1) {
+    const result = await tryCreatePaymentIntentForPayable(communityId, input);
+    if (result) return result;
+  }
+  throw new ConflictError(
+    'Someone else is opening a payment for this charge right now. Please try again in a minute.',
+  );
+}
+
+/** One attempt. Null means the charge's intent changed underneath it; start over. */
+async function tryCreatePaymentIntentForPayable(
+  communityId: number,
+  input: PayableIntentInput,
+): Promise<CreatePaymentIntentResult | null> {
   const payable = await getPayableById(communityId, input.payableType, input.payableId);
   if (!payable) {
     if (input.payableType === 'assessment_line_item') {
@@ -1241,12 +1287,57 @@ async function createPaymentIntentForPayable(
   }
 
   const stripe = getStripeClient();
+  const { stripeAccountId } = connectAccount;
   const amountCents = payable.amountCents + payable.lateFeeCents;
   if (amountCents <= 0) {
     throw new BadRequestError('Payable amount must be greater than zero');
   }
 
   const feePolicy = await getCommunityFeePolicy(communityId);
+
+  const toResult = (intent: Stripe.PaymentIntent): CreatePaymentIntentResult => {
+    if (!intent.client_secret) {
+      throw new Error('Stripe did not return a client_secret for PaymentIntent');
+    }
+    return {
+      paymentIntentId: intent.id,
+      clientSecret: intent.client_secret,
+      amountCents,
+      convenienceFeeCents: 0,
+      totalChargeCents: amountCents,
+      currency: intent.currency,
+      feePolicy,
+      stripeAccountId,
+    };
+  };
+
+  const current = payable.paymentIntentId
+    ? await readIntentOrRefuse(stripe, payable.paymentIntentId, stripeAccountId)
+    : null;
+  if (current) {
+    assertNoPaymentInFlight(current);
+    if (isIntentOpen(current)) {
+      // Reuse only what this payer would have been given anyway. The receipt
+      // and the ledger take the payer from the intent's metadata, so a co-owner
+      // must not be handed the other owner's intent, and a late fee added since
+      // makes the old amount wrong.
+      const reusable =
+        parseMetadataString(current.metadata ?? {}, 'userId') === input.actorUserId
+        && parseMetadataInt(current.metadata ?? {}, 'baseAmountCents') === amountCents
+        && current.amount === amountCents;
+      if (reusable) {
+        // Read again after the Stripe call: the charge may have been paid or
+        // given another intent while it was in the air.
+        const latest = await getPayableById(communityId, input.payableType, input.payableId);
+        const stillCurrent =
+          latest !== null
+          && latest.paymentIntentId === current.id
+          && isOutstandingStatus(latest.status);
+        return stillCurrent ? toResult(current) : null;
+      }
+      if (!(await cancelOpenIntent(stripe, current.id, stripeAccountId))) return null;
+    }
+  }
 
   const stripeMetadataBase: StripePayableMetadata = {
     communityId: String(communityId),
@@ -1286,27 +1377,29 @@ async function createPaymentIntentForPayable(
   // `{ stripeAccount }`, and the BROWSER must initialise Stripe.js with it too
   // — a direct-charge client secret is not resolvable from the platform
   // account. That is why `stripeAccountId` is returned to the caller.
-  const intent = await stripe.paymentIntents.create(
+  const intent = await createGuardedIntent(
+    stripe,
     {
       amount: amountCents,
       currency: 'usd',
       payment_method_types: ['card', 'us_bank_account'],
       metadata: stripeMetadata,
     },
-    { stripeAccount: connectAccount.stripeAccountId },
+    stripeAccountId,
   );
 
-  if (!intent.client_secret) {
-    throw new Error('Stripe did not return a client_secret for PaymentIntent');
-  }
-
-  const scoped = createScopedClient(communityId);
-  if (payable.payableType === 'assessment_line_item') {
-    await scoped.update(
-      assessmentLineItems,
-      { paymentIntentId: intent.id },
-      eq(assessmentLineItems.id, payable.payableId),
-    );
+  // The compare-and-swap. Nobody has this intent's client secret yet, so losing
+  // here costs nothing.
+  const stored = await storePayableIntent(communityId, payable, intent.id);
+  if (!stored) {
+    await cancelOpenIntent(stripe, intent.id, stripeAccountId).catch((err: unknown) => {
+      console.warn('[finance] could not cancel an unused PaymentIntent', {
+        communityId,
+        paymentIntentId: intent.id,
+        error: formatErrorForLog(err),
+      });
+    });
+    return null;
   }
 
   await logAuditEvent({
@@ -1327,16 +1420,45 @@ async function createPaymentIntentForPayable(
     metadata: { requestId: input.requestId ?? null },
   });
 
-  return {
-    paymentIntentId: intent.id,
-    clientSecret: intent.client_secret,
-    amountCents,
-    convenienceFeeCents: 0,
-    totalChargeCents: amountCents,
-    currency: intent.currency,
-    feePolicy,
-    stripeAccountId: connectAccount.stripeAccountId,
-  };
+  return toResult(intent);
+}
+
+/**
+ * Make `intentId` the charge's live intent, only if the charge is still owed
+ * and still holds the intent `payable` was read with. False when it is not.
+ */
+async function storePayableIntent(
+  communityId: number,
+  payable: PayableRecord,
+  intentId: string,
+): Promise<boolean> {
+  const scoped = createScopedClient(communityId);
+  const previous = payable.paymentIntentId;
+  const rows =
+    payable.payableType === 'assessment_line_item'
+      ? await scoped.update(
+          assessmentLineItems,
+          { paymentIntentId: intentId },
+          and(
+            eq(assessmentLineItems.id, payable.payableId),
+            inArray(assessmentLineItems.status, ASSESSMENT_OUTSTANDING_STATUSES),
+            previous === null
+              ? isNull(assessmentLineItems.paymentIntentId)
+              : eq(assessmentLineItems.paymentIntentId, previous),
+          ),
+        )
+      : await scoped.update(
+          rentObligations,
+          { paymentIntentId: intentId },
+          and(
+            eq(rentObligations.id, payable.payableId),
+            inArray(rentObligations.status, RENT_OUTSTANDING_STATUSES),
+            previous === null
+              ? isNull(rentObligations.paymentIntentId)
+              : eq(rentObligations.paymentIntentId, previous),
+          ),
+        );
+  return rows.length > 0;
 }
 
 export async function createPaymentIntentForLineItem(
@@ -1430,6 +1552,8 @@ export interface StatementLineItem {
   lateFeeCents: number;
   paidAt: Date | null;
   paymentIntentId: string | null;
+  /** A payment for this row is clearing. Set only by `withPaymentProcessing`. */
+  paymentProcessing?: boolean;
 }
 
 /**
@@ -1492,6 +1616,65 @@ interface StatementSummaryRow {
 function andAll(clauses: SQL[]): SQL | undefined {
   if (clauses.length === 0) return undefined;
   return clauses.length === 1 ? clauses[0] : and(...clauses);
+}
+
+/**
+ * Outstanding rows whose intent is looked up per statement.
+ * ponytail: 10 lookups, oldest due first; later rows fall back to the server's
+ * refusal when Pay Now is pressed. Trigger: a resident reports a clearing
+ * payment their statement does not mark.
+ */
+const PROCESSING_LOOKUP_LIMIT = 10;
+
+/**
+ * Mark the outstanding rows whose payment is already moving, so a resident with
+ * a bank debit clearing is not offered Pay Now again.
+ *
+ * Read live from Stripe, and only for owed rows that have an intent. A stored
+ * flag driven by webhooks could get stuck on and hide Pay Now for good. This is
+ * display only: when Stripe is slow or down the row is left unmarked and the
+ * create-intent guard, which refuses rather than guesses, still decides.
+ */
+export async function withPaymentProcessing(
+  communityId: number,
+  statement: UnitStatement,
+): Promise<UnitStatement> {
+  const candidates = statement.lineItems
+    .filter((item) => item.paymentIntentId !== null && isOutstandingStatus(item.status))
+    .slice(0, PROCESSING_LOOKUP_LIMIT);
+  if (candidates.length === 0) return statement;
+
+  const inFlight = new Set<string>();
+  try {
+    const stripe = getStripeClient();
+    const account = await requireConnectedAccountId(communityId);
+    await Promise.all(
+      candidates.map(async ({ paymentIntentId }) => {
+        const intent = await readIntentForDisplay(stripe, paymentIntentId!, account);
+        if (intent && isIntentInFlight(intent)) inFlight.add(intent.id);
+      }),
+    );
+  } catch (err) {
+    console.warn('[finance] payment status lookup skipped', {
+      communityId,
+      error: formatErrorForLog(err),
+    });
+  }
+
+  return {
+    ...statement,
+    lineItems: statement.lineItems.map((item) => ({
+      ...item,
+      paymentProcessing: item.paymentIntentId !== null && inFlight.has(item.paymentIntentId),
+    })),
+  };
+}
+
+function isOutstandingStatus(status: PayableStatus): boolean {
+  return (
+    (ASSESSMENT_OUTSTANDING_STATUSES as readonly string[]).includes(status)
+    || (RENT_OUTSTANDING_STATUSES as readonly string[]).includes(status)
+  );
 }
 
 /**
@@ -1609,7 +1792,7 @@ async function readStatementLineItems(
     amountCents: row.amountCents,
     lateFeeCents: 0,
     paidAt: null,
-    paymentIntentId: null,
+    paymentIntentId: row.paymentIntentId,
   });
 
   // Stable sorts: same-date ties keep assessments before rent.
@@ -2318,7 +2501,10 @@ async function sendPaymentConfirmationEmail(
       assessmentTitle,
       dueDate,
       paymentDate,
-      remainingBalance: `$${centsToDollars(Math.abs(balanceCents))}`,
+      remainingBalance:
+        balanceCents < 0
+          ? `$${centsToDollars(-balanceCents)} credit`
+          : `$${centsToDollars(balanceCents)}`,
       portalUrl,
       paymentMethod: receipt.paymentMethod,
       confirmationNumber: receipt.confirmationNumber,
@@ -2390,6 +2576,150 @@ export function describePaymentForReceipt(
  */
 function connectRequestOptions(event: Stripe.Event): { stripeAccount: string } | undefined {
   return event.account ? { stripeAccount: event.account } : undefined;
+}
+
+/** Why a payment pays for nothing: the charge was already paid, or was cancelled. */
+type SurplusReason = 'duplicate' | 'charge_cancelled';
+
+interface LockedPayable {
+  [key: string]: unknown;
+  status: PayableStatus;
+  paymentIntentId: string | null;
+}
+
+/** Lock the charge's row for the rest of the transaction and read it. */
+async function lockPayable(
+  tx: ScopedClient,
+  payable: Pick<PayableRecord, 'payableType' | 'payableId'>,
+): Promise<LockedPayable | null> {
+  const [row] =
+    payable.payableType === 'assessment_line_item'
+      ? await tx
+          .selectFrom<LockedPayable>(
+            assessmentLineItems,
+            { status: assessmentLineItems.status, paymentIntentId: assessmentLineItems.paymentIntentId },
+            eq(assessmentLineItems.id, payable.payableId),
+          )
+          .for('update')
+      : await tx
+          .selectFrom<LockedPayable>(
+            rentObligations,
+            { status: rentObligations.status, paymentIntentId: rentObligations.paymentIntentId },
+            eq(rentObligations.id, payable.payableId),
+          )
+          .for('update');
+  return row ?? null;
+}
+
+/** Whether this PaymentIntent's payment is already on the ledger. */
+async function hasPaymentEntry(tx: ScopedClient, paymentIntentId: string): Promise<boolean> {
+  const rows = await tx.selectFrom<{ id: number }>(
+    ledgerEntries,
+    { id: ledgerEntries.id },
+    and(
+      eq(ledgerEntries.entryType, 'payment'),
+      eq(ledgerEntries.sourceType, 'payment'),
+      eq(ledgerEntries.sourceId, paymentIntentId),
+    ),
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Whether some OTHER payment still covers this charge: money received for it
+ * under a different PaymentIntent, less what was refunded of those.
+ */
+async function hasOtherStandingPayment(
+  tx: ScopedClient,
+  payable: Pick<PayableRecord, 'payableType' | 'payableId' | 'unitId'>,
+  refundedIntentId: string | null,
+): Promise<boolean> {
+  const rows = await tx.selectFrom<{
+    entryType: LedgerEntryType;
+    amountCents: number;
+    sourceId: string | null;
+    metadata: Record<string, unknown>;
+  }>(
+    ledgerEntries,
+    {
+      entryType: ledgerEntries.entryType,
+      amountCents: ledgerEntries.amountCents,
+      sourceId: ledgerEntries.sourceId,
+      metadata: ledgerEntries.metadata,
+    },
+    and(
+      eq(ledgerEntries.unitId, payable.unitId),
+      eq(ledgerEntries.sourceType, 'payment'),
+      inArray(ledgerEntries.entryType, ['payment', 'refund']),
+      sql`${ledgerEntries.metadata}->>'payableType' = ${payable.payableType}`,
+      sql`${ledgerEntries.metadata}->>'payableId' = ${String(payable.payableId)}`,
+    ),
+  );
+  let standingCents = 0;
+  for (const row of rows) {
+    const intentId = row.metadata['stripePaymentIntentId'] ?? null;
+    if (intentId === refundedIntentId) continue;
+    standingCents -= row.amountCents;
+  }
+  return standingCents > 0;
+}
+
+const SURPLUS_NOTICE_SOURCE = 'surplus_payment';
+
+/**
+ * Tell the community's managers that a payment needs refunding. Runs on every
+ * delivery of the success event and does nothing unless the ledger says this
+ * payment is surplus; the notification's own unique key stops repeats. Throws
+ * when the notice cannot be saved, so the event is retried.
+ */
+async function notifyManagersOfSurplusPayment(
+  communityId: number,
+  payable: PayableRecord,
+  paymentIntentId: string,
+  amountCents: number,
+): Promise<void> {
+  const scoped = createScopedClient(communityId);
+  const [entry] = await scoped.selectFrom<{ metadata: Record<string, unknown> }>(
+    ledgerEntries,
+    { metadata: ledgerEntries.metadata },
+    and(
+      eq(ledgerEntries.entryType, 'payment'),
+      eq(ledgerEntries.sourceType, 'payment'),
+      eq(ledgerEntries.sourceId, paymentIntentId),
+    ),
+  );
+  if (entry?.metadata?.['refundDue'] !== true) return;
+
+  const duplicate = entry.metadata['surplusReason'] === 'duplicate';
+  const [unit] = await scoped.selectFrom<{ unitNumber: string; building: string | null }>(
+    units,
+    { unitNumber: units.unitNumber, building: units.building },
+    eq(units.id, payable.unitId),
+  );
+  const unitName = unit ? formatUnitLabel(unit) : 'A unit';
+  const amount = `$${centsToDollars(amountCents)}`;
+  captureMessage('finance_surplus_payment', {
+    level: 'warning',
+    extra: { communityId, payableType: payable.payableType, payableId: payable.payableId, duplicate },
+  });
+  const result = await createNotificationsForEvent(
+    communityId,
+    {
+      category: 'system',
+      title: duplicate ? 'Duplicate payment: refund due' : 'Payment for a cancelled charge: refund due',
+      body: duplicate
+        ? `${unitName} paid ${amount} for a charge due ${formatDateOnly(payable.dueDate)} that was already paid. Refund the second payment from your Stripe dashboard.`
+        : `${unitName} paid ${amount} for a charge due ${formatDateOnly(payable.dueDate)} that had been cancelled. Refund the payment from your Stripe dashboard.`,
+      actionUrl: `/communities/${communityId}/payments?tab=ledger`,
+      sourceType: SURPLUS_NOTICE_SOURCE,
+      sourceId: paymentIntentId,
+      priority: 'high',
+    },
+    'community_admins',
+  );
+  if (result.failed) {
+    throw new Error('The surplus payment notice could not be saved; retrying the event');
+  }
 }
 
 async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> {
@@ -2480,8 +2810,56 @@ async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> 
   const paymentMethod = parseMetadataString(metadata, 'paymentMethod') as 'card' | 'us_bank_account' | null;
   const paymentAmount = freshIntent.amount_received > 0 ? freshIntent.amount_received : freshIntent.amount;
 
+  // Set inside the transaction, read after it commits.
+  const outcome: { alreadyRecorded: boolean; supersededIntentId: string | null } = {
+    alreadyRecorded: false,
+    supersededIntentId: null,
+  };
   const processed = await runFinanceEventWrites(communityId, event, async (tx) => {
-    if (payable.payableType === 'assessment_line_item') {
+    // Locked first: two success events for one charge must not both see it owed.
+    const locked = await lockPayable(tx, payable);
+    const status = locked?.status ?? null;
+    if (await hasPaymentEntry(tx, freshIntent.id)) {
+      outcome.alreadyRecorded = true;
+      logFinanceWebhookEvent('info', 'Payment already recorded under another event; skipping', {
+        eventId: event.id,
+        eventType: event.type,
+        communityId,
+        payableType,
+        payableId,
+        errorCode: FINANCE_WEBHOOK_ERROR_CODES.DUPLICATE_EVENT,
+        category: 'idempotency',
+        metricName: 'finance_webhook_event',
+        outcome: 'duplicate',
+        payloadSnippet: { paymentIntentId: freshIntent.id },
+      });
+      return;
+    }
+
+    // The charge is already settled, so this money pays for nothing. It was
+    // really taken, so it is posted like any payment, marked for refund, and
+    // the charge (and any fine behind it) is left exactly as it was.
+    const surplus: SurplusReason | null =
+      status === 'paid' ? 'duplicate' : status === 'waived' ? 'charge_cancelled' : null;
+
+    if (surplus) {
+      logFinanceWebhookEvent('error', 'Payment received for a charge that was already settled', {
+        eventId: event.id,
+        eventType: event.type,
+        communityId,
+        payableType,
+        payableId,
+        category: 'reconciliation',
+        metricName: 'finance_surplus_payment',
+        outcome: 'success',
+        reason: surplus,
+        payloadSnippet: { paymentIntentId: freshIntent.id, amountCents: paymentAmount },
+      });
+    } else if (locked && locked.paymentIntentId !== freshIntent.id) {
+      outcome.supersededIntentId = locked.paymentIntentId;
+    }
+
+    if (!surplus && payable.payableType === 'assessment_line_item') {
       await tx.update(
         assessmentLineItems,
         {
@@ -2491,10 +2869,10 @@ async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> 
         },
         eq(assessmentLineItems.id, payable.payableId),
       );
-    } else {
+    } else if (!surplus) {
       await tx.update(
         rentObligations,
-        { status: 'paid' },
+        { status: 'paid', paymentIntentId: freshIntent.id },
         eq(rentObligations.id, payable.payableId),
       );
     }
@@ -2502,7 +2880,12 @@ async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> 
     await postLedgerEntry(tx, {
       entryType: 'payment',
       amountCents: -Math.abs(paymentAmount),
-      description: `Payment received for payable #${payable.payableId}`,
+      description:
+        surplus === 'duplicate'
+          ? `Second payment received for payable #${payable.payableId}; refund due`
+          : surplus === 'charge_cancelled'
+            ? `Payment received for cancelled payable #${payable.payableId}; refund due`
+            : `Payment received for payable #${payable.payableId}`,
       sourceType: 'payment',
       sourceId: freshIntent.id,
       unitId,
@@ -2518,6 +2901,7 @@ async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> 
         stripePaymentIntentId: freshIntent.id,
         stripeFeeActualCents,
         paymentMethod: paymentMethod ?? undefined,
+        ...(surplus ? { refundDue: true, surplusReason: surplus } : {}),
       },
       createdByUserId: payerUserId,
     });
@@ -2531,7 +2915,9 @@ async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> 
         amountCents: paymentAmount,
         paymentMethod: paymentMethod ?? null,
         externalReference: freshIntent.id,
-        notes: 'Recorded via Stripe webhook',
+        notes: surplus
+          ? 'Recorded via Stripe webhook; the charge was already settled, refund due'
+          : 'Recorded via Stripe webhook',
       });
     }
 
@@ -2561,28 +2947,44 @@ async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> 
     }
 
     // Rent obligation ids live in another table and can equal a fine's line item id.
-    if (payable.payableType === 'assessment_line_item') {
+    if (!surplus && payable.payableType === 'assessment_line_item') {
       await markViolationFinePaidForLineItem(tx, payable.payableId, payerUserId);
     }
   });
-  if (!processed) {
-    return;
+  if (processed && !outcome.alreadyRecorded) {
+    // Fire-and-forget payment confirmation email — never block webhook processing
+    sendPaymentConfirmationEmail(
+      communityId,
+      payerUserId,
+      paymentAmount,
+      {
+        assessmentId: payable.assessmentId,
+        unitId: payable.unitId,
+        dueDate: payable.dueDate,
+      },
+      describePaymentForReceipt(latestCharge, freshIntent.id, paymentMethod),
+    ).catch(() => {
+      // Swallowed intentionally — email failure must not block webhook
+    });
   }
 
-  // Fire-and-forget payment confirmation email — never block webhook processing
-  sendPaymentConfirmationEmail(
-    communityId,
-    payerUserId,
-    paymentAmount,
-    {
-      assessmentId: payable.assessmentId,
-      unitId: payable.unitId,
-      dueDate: payable.dueDate,
-    },
-    describePaymentForReceipt(latestCharge, freshIntent.id, paymentMethod),
-  ).catch(() => {
-    // Swallowed intentionally — email failure must not block webhook
-  });
+  // The charge was settled by an intent the row did not name (one opened before
+  // it kept a single live intent), so the one it did name may still be open.
+  if (outcome.supersededIntentId) {
+    const superseded = outcome.supersededIntentId;
+    await cancelOpenIntent(stripe, superseded, event.account ?? null).catch((err: unknown) => {
+      console.warn('[finance] could not cancel a superseded PaymentIntent', {
+        communityId,
+        paymentIntentId: superseded,
+        error: formatErrorForLog(err),
+      });
+    });
+  }
+
+  // On every delivery, processed or not, and last: if it fails the event fails,
+  // Stripe redelivers, the fence skips the writes and only this is retried. The
+  // notice is deduplicated per payment.
+  await notifyManagersOfSurplusPayment(communityId, payable, freshIntent.id, paymentAmount);
 }
 
 async function handleChargeRefunded(event: Stripe.Event): Promise<void> {
@@ -2712,7 +3114,14 @@ async function handleChargeRefunded(event: Stripe.Event): Promise<void> {
   await runFinanceEventWrites(communityId, event, async (tx) => {
     // Only reset payable status AFTER validating the refund amount — avoid modifying
     // state if the event data is corrupt.
-    if (isFullRefund) {
+    // A charge reopens only if nothing else pays for it: refunding either of two
+    // payments leaves the other one standing.
+    const status = (await lockPayable(tx, payable))?.status ?? null;
+    const reopen =
+      isFullRefund
+      && status !== 'waived'
+      && !(await hasOtherStandingPayment(tx, payable, paymentIntent?.id ?? null));
+    if (reopen) {
       if (payable.payableType === 'assessment_line_item') {
         await tx.update(
           assessmentLineItems,
@@ -2747,6 +3156,7 @@ async function handleChargeRefunded(event: Stripe.Event): Promise<void> {
         lineItemId: payable.payableId,
         assessmentLineItemId: payable.payableId,
         assessmentId: payable.assessmentId ?? undefined,
+        stripePaymentIntentId: paymentIntent?.id,
         stripeChargeId: charge.id,
       },
       createdByUserId: payerUserId,

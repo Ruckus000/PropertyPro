@@ -1161,6 +1161,26 @@ describe('notification-service', () => {
         { _type: 'inArray', col: tables.users.id, vals: ['u-submitter'] },
       ]);
     });
+
+    it('says when a database error, not an empty audience, is why nobody was told', async () => {
+      const audience = { type: 'specific_user', userId: 'u-submitter' } as const;
+      const user = { id: 'u-submitter', email: 's@example.com', fullName: 'Submitter', deletedAt: null };
+
+      setupMock([], [user]);
+      insertNotificationsMock.mockRejectedValueOnce(new Error('insert failed'));
+      const insertFailed = await createNotificationsForEvent(COMMUNITY_ID, inAppEvent, audience);
+      expect(insertFailed).toMatchObject({ created: 0, failed: true });
+
+      createScopedClientMock.mockImplementationOnce(() => {
+        throw new Error('connection lost');
+      });
+      const lookupFailed = await createNotificationsForEvent(COMMUNITY_ID, inAppEvent, audience);
+      expect(lookupFailed).toMatchObject({ created: 0, failed: true });
+
+      setupMock([], []);
+      const nobody = await createNotificationsForEvent(COMMUNITY_ID, inAppEvent, audience);
+      expect(nobody.failed).toBeUndefined();
+    });
   });
 
   // -------------------------------------------------------------------------
