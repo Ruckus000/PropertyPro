@@ -11,7 +11,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { failureMessage } from '@/lib/api/failure-message';
-import { shownSpelling } from '@/lib/utils/shown-spelling';
+import { declineReason, describeEvent, invitationFailed } from '@/lib/esign/event-labels';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -86,10 +86,6 @@ function formatDateTime(date: Date | string | null): string {
     hour: 'numeric',
     minute: '2-digit',
   });
-}
-
-function formatEventType(type: string): string {
-  return shownSpelling(type.replace(/_/g, ' ')).replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 export function SubmissionDetail({
@@ -360,6 +356,10 @@ export function SubmissionDetail({
                   isPending &&
                   !blockedBySequence &&
                   (signer.status === 'pending' || signer.status === 'opened');
+                const emailFailed =
+                  isPending &&
+                  (signer.status === 'pending' || signer.status === 'opened') &&
+                  invitationFailed(signer.id, events);
                 const canRemind =
                   isPending &&
                   !blockedBySequence &&
@@ -389,6 +389,16 @@ export function SubmissionDetail({
                         {signer.completedAt &&
                           ` \u00B7 Signed ${formatDateTime(signer.completedAt)}`}
                       </p>
+                      {emailFailed && (
+                        <p className="mt-1 flex items-start gap-1.5 text-sm text-content">
+                          <AlertTriangle
+                            aria-hidden="true"
+                            className="mt-0.5 h-4 w-4 shrink-0 text-status-warning"
+                          />
+                          {signer.name ?? signer.email} may not have received their link. Copy the link or
+                          send a reminder.
+                        </p>
+                      )}
                       {(signer.reminderCount > 0 || signer.lastReminderAt) && (
                         <p className="text-xs text-content-secondary mt-1">
                           {`Reminders sent: ${signer.reminderCount}`}
@@ -466,7 +476,10 @@ export function SubmissionDetail({
               <AlertDialogHeader>
                 <AlertDialogTitle>Cancel signing request?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  All pending signatures will be voided. This action cannot be undone.
+                  All pending signatures will be voided. This action cannot be undone.{' '}
+                  {submission.sendEmail === false
+                    ? 'Nobody will be emailed, because this request does not send email.'
+                    : 'Signers whose turn has come will be emailed that it was canceled.'}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -507,8 +520,13 @@ export function SubmissionDetail({
                     </div>
                     <div className="min-w-0 pt-0.5">
                       <p className="text-sm text-content">
-                        {formatEventType(event.eventType)}
+                        {describeEvent(event, signers)}
                       </p>
+                      {declineReason(event) && (
+                        <p className="text-xs text-content-secondary">
+                          &ldquo;{declineReason(event)}&rdquo;
+                        </p>
+                      )}
                       <p className="text-xs text-content-secondary">
                         {formatDateTime(event.createdAt)}
                       </p>

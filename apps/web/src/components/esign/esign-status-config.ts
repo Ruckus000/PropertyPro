@@ -15,6 +15,8 @@ import {
   FileSignature,
   Send,
   Download,
+  Mail,
+  MailX,
 } from 'lucide-react';
 
 const STATUS_ICONS: Record<keyof typeof ESIGN_STATUS_CONFIG, typeof Clock> = {
@@ -58,6 +60,11 @@ export const EVENT_ICONS: Record<string, typeof Clock> = {
   consent_given: CheckCircle2,
   verified: CheckCircle2,
   downloaded: Download,
+  invitation_sent: Mail,
+  invitation_failed: MailX,
+  notice_sent: Mail,
+  notice_failed: MailX,
+  signed_copy_downloaded: Download,
 };
 
 /**

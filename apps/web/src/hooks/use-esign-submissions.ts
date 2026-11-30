@@ -57,6 +57,25 @@ export function useEsignSubmission(communityId: number, submissionId: number | n
   });
 }
 
+/** What happened to each invitation when a request was created. Null when the request was already sent. */
+export interface EsignDelivery {
+  /** True when the request is set to email its signers. */
+  requested: boolean;
+  /** Invitations the mail service accepted. */
+  sent: number;
+  /** Signers not invited yet because it is not their turn. */
+  waiting: number;
+  failed: Array<{ signerId: number; name: string }>;
+}
+
+export interface CreateEsignSubmissionResult {
+  submission: EsignSubmissionRecord;
+  signers: EsignSignerRecord[];
+  delivery: EsignDelivery | null;
+  /** True when this key had already created the request, so nothing new was sent. */
+  replayed: boolean;
+}
+
 export function useCreateEsignSubmission(communityId: number) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -82,8 +101,10 @@ export function useCreateEsignSubmission(communityId: number) {
       messageSubject?: string;
       messageBody?: string;
       linkedDocumentId?: number;
+      /** One per attempt: sending the same key again returns the request it made. */
+      requestKey?: string;
     }) =>
-      requestJson<{ submission: EsignSubmissionRecord; signers: EsignSignerRecord[] }>(
+      requestJson<CreateEsignSubmissionResult>(
         '/api/v1/esign/submissions',
         {
           method: 'POST',

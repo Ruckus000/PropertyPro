@@ -32,8 +32,21 @@ export interface SigningContext {
   waitingFor: string | null;
   pdfUrl: string | null;
   community: { name: string; timeZone: string };
-  sender: { name: string } | null;
+  /** Who a reply reaches. `email` is null when no current manager has an address on file. `isRequester` is true only when that person sent the request. */
+  sender: { name: string; email: string | null; isRequester: boolean } | null;
   documentName: string;
+  /** The signer's own copy of the signed document; `none` for anyone who did not sign. */
+  copy: SignedCopyInfo;
+}
+
+export interface SignedCopyInfo {
+  state: 'none' | 'pending' | 'available' | 'expired';
+  /** ISO time the copy link stops working, when the request has completed. */
+  until: string | null;
+  /** True when this signer has been emailed the completion notice. */
+  emailed: boolean;
+  /** True when the request emails signers at all. */
+  willEmail: boolean;
 }
 
 /** True when the server refused a second signature from a signer who already signed. */
@@ -90,6 +103,17 @@ export function useDeclineSigning(submissionExternalId: string, slug: string) {
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ action: 'decline', reason }),
         },
+      ),
+  });
+}
+
+/** Asks for a short-lived download link for the signer's own signed copy. */
+export function useDownloadSignedCopy(submissionExternalId: string, slug: string) {
+  return useMutation({
+    mutationFn: async () =>
+      requestJson<{ downloadUrl: string }>(
+        `/api/v1/esign/sign/${submissionExternalId}/${slug}/download`,
+        { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
       ),
   });
 }

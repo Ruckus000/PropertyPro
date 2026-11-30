@@ -9,7 +9,7 @@ keywords: ["esign","send","document","signature","signers","recipients","order",
 relatedArticles: ["esign-template"]
 featureGates: [hasEsign]
 contextPaths: ["/esign", "/esign/submissions/*"]
-updatedAt: "2026-11-11"
+updatedAt: "2026-11-30"
 ---
 
 <StepByStep>
@@ -28,13 +28,13 @@ Choose **Upload a PDF** or **Use a document you have**, then select **Next**. Sk
 
 <Step title="Add the recipients and signing order" shot="snd-form">
 
-Enter each recipient’s **Name**, **Email** and **Role**, including people outside the community. Select **Add a recipient** for more. Under **Order**, **Everyone at once** lets everyone sign in any order. **One after another, in order** makes later signers wait; they still get their email right away.
+Enter each recipient’s **Name**, **Email** and **Role**, including people outside the community. Select **Add a recipient** for more. Under **Order**, **Everyone at once** lets everyone sign in any order. **One after another, in order** makes later signers wait; each is emailed when it is their turn.
 
 </Step>
 
 <Step title="Add a message and expiry" shot="snd-exp">
 
-The **Email subject** and **Message** go in the email. **Expires after** is 7, 14 or 30 days (14 by default), or **Does not expire**. Clear **Email each recipient their link** if you would rather copy the links yourself.
+The **Email subject** and **Message** go in the email. **Expires after** is 7, 14 or 30 days (14 by default), or **Does not expire**. Clear **Email each recipient their link** if you would rather copy the links yourself; then no signer is emailed about the request unless you send a reminder. You are still emailed when something happens to it.
 
 </Step>
 
@@ -48,12 +48,12 @@ On **Place fields**, give every recipient at least one field. On **Review**, che
 
 ## Track and follow up
 
-Open a request from the **Requests** tab. Each signer shows **Pending**, **Opened**, **Completed** or **Declined**. Select **Send reminder** to email a signer again (up to 3 per signer), or **Copy signing link** to share it yourself. **Waiting on** lists everyone who still has to sign. When everyone has signed, select **Download Signed Document**.
+Open a request from the **Requests** tab. Each signer shows **Pending**, **Opened**, **Completed** or **Declined**. Select **Send reminder** to email a signer again (up to 3 per signer), or **Copy signing link** to share it yourself. **Waiting on** lists everyone who still has to sign. If an invitation may not have reached a signer, that signer shows a note to copy their link or send a reminder. When everyone has signed, you are emailed, and so is each signer when the request sends email. You can select **Download Signed Document**. Each signer can also download their own copy from their link for 30 days.
 
 <Figure shot="snd-track" alt="Request with its signers and their status" />
 
 <Callout type="warning" title="Canceling">
 
-**Cancel Request** voids every pending signature and cannot be undone; signers are not told. There is no bulk send yet, so send one request per owner for community-wide forms.
+**Cancel Request** voids every pending signature and cannot be undone. When the request sends email, signers whose turn has come are emailed that it was canceled. There is no bulk send yet, so send one request per owner for community-wide forms.
 
 </Callout>

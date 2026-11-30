@@ -19,6 +19,8 @@
  *   esign/my-pending.ts — My-pending: user-scoped pending signers (dashboard widget / non-admin view)
  *   esign/signing.ts — Signing flow (token-authenticated)
  *   esign/completion.ts — Completion logic (only `finalizeSubmission` is re-exported)
+ *   esign/signed-copy.ts — A signer's own download of the signed document
+ *   esign/notifications.ts — Every email a request sends and the record of it (internal)
  *   esign/consent.ts — Consent management
  */
 export type {
@@ -43,6 +45,7 @@ export {
 export type {
   EsignListSigner,
   EsignSubmissionListRow,
+  SubmissionDelivery,
 } from './esign/submissions';
 export {
   createSubmission,
@@ -50,6 +53,7 @@ export {
   listSubmissionsWithSigners,
   getSubmission,
   cancelSubmission,
+  findReplayedSubmission,
   sendReminder,
 } from './esign/submissions';
 export type {
@@ -65,6 +69,8 @@ export {
   submitSignature,
   declineSigning,
 } from './esign/signing';
+export { createSignedCopyLink, getSignedCopyInfo } from './esign/signed-copy';
+export { isLongClosed, resolveRequestSender } from './esign/notifications';
 export { finalizeSubmission } from './esign/completion';
 export {
   getConsentStatus,

@@ -13,7 +13,6 @@ import {
   esignSigners,
   esignSubmissions,
   esignTemplates,
-  users,
 } from '@propertypro/db';
 import {
   and,
@@ -36,7 +35,14 @@ import {
 import { describeField, validateSignedValuesForSigner, withEffectiveStatus } from './helpers';
 import { canEmbedPng, findUnsupportedCharacters } from '../esign-pdf-service';
 import { checkAndCompleteSubmission } from './completion';
+import { findBlockingPriorSigner } from '@/lib/esign/submission-status';
+import {
+  notifyDeclined,
+  notifyFinalizeFailed,
+  sendInvitations,
+} from './notifications';
 import { formatErrorForLog } from '@propertypro/shared/observability';
+import { cleanSignerText, clipUserAgent } from './text';
 
 // ---------------------------------------------------------------------------
 // Signing flow (token-authenticated — admin client for unscoped SELECTs, scoped client for mutations)
@@ -52,6 +58,11 @@ export async function getSignerContext(
      * second load changes nothing and logs nothing.
      */
     markOpened?: { ipAddress: string; userAgent: string };
+    /**
+     * What to say when the association is no longer active. The default speaks
+     * to someone about to sign; a caller with another purpose supplies its own.
+     */
+    inactiveMessage?: string;
   },
 ): Promise<{
   signer: EsignSignerRecord;
@@ -69,10 +80,14 @@ export async function getSignerContext(
   isWaiting: boolean;
   waitingFor: string | null;
   community: { name: string; timeZone: string };
-  /** Who sent the request, for the signer's page. Null if that account is gone. */
-  sender: { name: string } | null;
   /** What to call this document on screen and in the signed file's name. */
   documentName: string;
+  /**
+   * Signers who have not signed. Read only for a signer who has signed on a
+   * request still stored as pending past its expiry, the one case that cannot
+   * be told apart from a request that expired unfinished without it.
+   */
+  unsignedCount?: number;
 }> {
   // Authorization contract: this unauthenticated public read is gated by
   // possession of the signing-link token pair (submissionExternalId + slug).
@@ -130,31 +145,23 @@ export async function getSignerContext(
   const template =
     tplRows.length > 0 ? { ...(tplRows[0] as EsignTemplateRecord) } : null;
 
-  const [communityRows, senderRows] = await Promise.all([
-    db
-      .select({
-        name: communities.name,
-        timezone: communities.timezone,
-        deletedAt: communities.deletedAt,
-      })
-      .from(communities)
-      .where(eq(communities.id, signer.communityId))
-      .limit(1),
-    db
-      .select({ fullName: users.fullName })
-      .from(users)
-      .where(eq(users.id, submission.createdBy))
-      .limit(1),
-  ]);
+  const communityRows = await db
+    .select({
+      name: communities.name,
+      timezone: communities.timezone,
+      deletedAt: communities.deletedAt,
+    })
+    .from(communities)
+    .where(eq(communities.id, signer.communityId))
+    .limit(1);
 
   const communityRow = communityRows[0];
   if (!communityRow || communityRow.deletedAt) {
     throw new UnprocessableEntityError(
-      'This association is no longer active, so this document cannot be signed.',
+      options?.inactiveMessage ?? 'This association is no longer active, so this document cannot be signed.',
     );
   }
   const community = { name: communityRow.name, timeZone: communityRow.timezone };
-  const sender = senderRows[0] ? { name: senderRows[0].fullName } : null;
   const documentName =
     submission.messageSubject ?? template?.name ?? 'Document for signature';
 
@@ -203,6 +210,25 @@ export async function getSignerContext(
     }
   }
 
+  let unsignedCount: number | undefined;
+  if (
+    signer.status === 'completed' &&
+    submission.status === 'pending' &&
+    submission.effectiveStatus === 'expired'
+  ) {
+    const rows = await db
+      .select({ status: esignSigners.status })
+      .from(esignSigners)
+      .where(
+        and(
+          eq(esignSigners.submissionId, signer.submissionId),
+          eq(esignSigners.communityId, signer.communityId),
+          isNull(esignSigners.deletedAt),
+        ),
+      );
+    unsignedCount = rows.filter((row) => row.status !== 'completed').length;
+  }
+
   if (
     options?.markOpened &&
     !isWaiting &&
@@ -224,7 +250,7 @@ export async function getSignerContext(
         eventType: 'opened',
         eventData: {},
         ipAddress: options.markOpened!.ipAddress,
-        userAgent: options.markOpened!.userAgent,
+        userAgent: clipUserAgent(options.markOpened!.userAgent),
       });
       return true;
     });
@@ -240,8 +266,8 @@ export async function getSignerContext(
     isWaiting,
     waitingFor,
     community,
-    sender,
     documentName,
+    unsignedCount,
   };
 }
 
@@ -355,9 +381,10 @@ export async function submitSignature(
   slug: string,
   input: SubmitSignatureInput,
   ipAddress: string,
-  userAgent: string,
+  rawUserAgent: string,
   expectedSubmissionExternalId?: string,
 ): Promise<SubmitSignatureResult> {
+  const userAgent = clipUserAgent(rawUserAgent);
   const context = await getSignerContext(
     slug,
     expectedSubmissionExternalId,
@@ -378,7 +405,7 @@ export async function submitSignature(
   // not at all. Touching the submission row first takes its lock: a decline or
   // cancel that got there first has already changed its status and this
   // update matches nothing, and one that arrives later waits for this commit.
-  await scoped.transaction(async (tx) => {
+  const { unblocked, signersNow } = await scoped.transaction(async (tx) => {
     const open = await tx.update(
       esignSubmissions,
       { updatedAt: now },
@@ -447,19 +474,65 @@ export async function submitSignature(
       ipAddress,
       userAgent,
     });
+
+    // Who this signature let in. The submission row lock taken above serializes
+    // signers, so of two people finishing at once exactly one transaction sees
+    // the transition from blocked to not blocked.
+    const after = (await tx.selectFrom(
+      esignSigners,
+      {},
+      eq(esignSigners.submissionId, signer.submissionId),
+    )) as EsignSignerRecord[];
+    const before = after.map((row) => (row.id === signer.id ? { ...row, status: signer.status } : row));
+    const order = context.submission.signingOrder;
+    const nowOpen = after.filter(
+      (row) =>
+        (row.status === 'pending' || row.status === 'opened') &&
+        findBlockingPriorSigner(order, before, row) !== null &&
+        findBlockingPriorSigner(order, after, row) === null,
+    );
+    return { unblocked: nowOpen, signersNow: after };
   });
+
+  // Signers behind this one are invited only when links are not being shared
+  // by hand, and only after the signature is safely committed.
+  if (unblocked.length > 0 && context.submission.sendEmail) {
+    await sendInvitations({
+      communityId: signer.communityId,
+      submission: context.submission,
+      signers: signersNow,
+      inviteIds: unblocked.map((row) => row.id),
+      kind: 'turn',
+      documentName: context.documentName,
+    });
+  }
 
   // The signature is saved above. Whatever finalizing does from here, this
   // signer must not be told their signature failed.
   let completionStatus: SubmitSignatureResult['submissionStatus'];
+  let failedHere = false;
   try {
-    completionStatus = (await checkAndCompleteSubmission(signer.communityId, signer.submissionId)).status;
+    const completion = await checkAndCompleteSubmission(signer.communityId, signer.submissionId);
+    completionStatus = completion.status;
+    failedHere = completion.failedHere === true;
   } catch (error) {
     console.error('[esign-service] finalizing after a signature threw', {
       submissionId: signer.submissionId,
       error: formatErrorForLog(error),
     });
-    completionStatus = 'processing_failed';
+    // Only a request every signer has signed can be a failed signed copy. With
+    // signers still to come, finalizing was never due, and the sender must not
+    // be told a copy failed that nobody has asked for yet.
+    const everyoneSigned = signersNow.length > 0 && signersNow.every((row) => row.status === 'completed');
+    completionStatus = everyoneSigned ? 'processing_failed' : 'pending';
+    failedHere = everyoneSigned;
+  }
+
+  // The sender is not on this page, so a signed copy that could not be made is
+  // theirs to hear about now. The manager's retry does not call this: they are
+  // already looking at the result.
+  if (failedHere) {
+    await notifyFinalizeFailed({ communityId: signer.communityId, submission: context.submission });
   }
 
   if (completionStatus === 'processing_failed') {
@@ -497,12 +570,15 @@ export async function declineSigning(
   const context = await getSignerContext(slug, expectedSubmissionExternalId);
   assertSignerContextCanAct(context);
   const { signer } = context;
+  // The same text is stored and emailed: no control or invisible character
+  // (a NUL would make the database refuse the whole decline).
+  const cleanReason = (reason ? cleanSignerText(reason) : '') || null;
   const scoped = createScopedClient(signer.communityId);
 
   // Same lock order as submitSignature: the submission row first. Whichever of
   // a sign, a decline or a cancel gets there first wins, and the others find
   // the request no longer pending and are refused.
-  await scoped.transaction(async (tx) => {
+  const signersBefore = await scoped.transaction(async (tx) => {
     const closed = await tx.update(
       esignSubmissions,
       { status: 'declined' },
@@ -518,6 +594,14 @@ export async function declineSigning(
         closedRequestMessage(String((current[0] as { status?: string } | undefined)?.status ?? '')),
       );
     }
+
+    // Read before the decliner's own row changes, so who had been invited is
+    // judged as it stood when they declined.
+    const rows = (await tx.selectFrom(
+      esignSigners,
+      {},
+      eq(esignSigners.submissionId, signer.submissionId),
+    )) as EsignSignerRecord[];
 
     const declined = await tx.update(
       esignSigners,
@@ -536,10 +620,19 @@ export async function declineSigning(
       submissionId: signer.submissionId,
       signerId: signer.id,
       eventType: 'declined',
-      eventData: { reason: reason ?? null },
+      eventData: { reason: cleanReason },
       ipAddress: meta?.ipAddress ?? null,
-      userAgent: meta?.userAgent ?? null,
+      userAgent: meta ? clipUserAgent(meta.userAgent) : null,
     });
+    return rows;
+  });
+
+  await notifyDeclined({
+    communityId: signer.communityId,
+    submission: context.submission,
+    signers: signersBefore,
+    declinerId: signer.id,
+    reason: cleanReason,
   });
 
   return { success: true };

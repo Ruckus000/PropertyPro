@@ -10,3 +10,13 @@ export function cleanSignerText(value: string): string {
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+/** The most of a browser's user-agent string kept on a record; whoever holds a link sends it. */
+export const MAX_USER_AGENT_CHARS = 300;
+
+/** A user-agent string cut to `MAX_USER_AGENT_CHARS` characters, never in the middle of one. */
+export function clipUserAgent(value: string): string {
+  return value.length <= MAX_USER_AGENT_CHARS
+    ? value
+    : Array.from(value).slice(0, MAX_USER_AGENT_CHARS).join('');
+}

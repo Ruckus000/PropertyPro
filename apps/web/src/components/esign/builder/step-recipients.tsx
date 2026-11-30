@@ -286,6 +286,11 @@ export function StepRecipients({
                 <option value="parallel">Everyone at once</option>
                 <option value="sequential">One after another, in order</option>
               </select>
+              {state.signingOrder === 'sequential' && state.sendEmail && (
+                <p className="mt-1 text-sm text-content-secondary">
+                  Each person is emailed when it is their turn.
+                </p>
+              )}
             </div>
 
             <div>
@@ -343,7 +348,9 @@ export function StepRecipients({
             <span>
               Email each recipient their link
               <span className="mt-0.5 block text-content-secondary">
-                Leave this off to copy the links yourself from the request.
+                {state.sendEmail
+                  ? 'Leave this off to copy the links yourself from the request.'
+                  : 'No signer will be emailed about this request unless you send a reminder. Copy the links from the request to share them.'}
               </span>
             </span>
           </label>

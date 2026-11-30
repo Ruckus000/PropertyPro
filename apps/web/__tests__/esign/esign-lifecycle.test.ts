@@ -21,6 +21,7 @@ const {
   computeDocumentHashMock,
   uploadSignedDocumentMock,
   sendEmailMock,
+  sendBulkEmailMock,
   esignReminderEmailMock,
   esignInvitationEmailMock,
   eqMock,
@@ -69,6 +70,11 @@ const {
   computeDocumentHashMock: vi.fn(),
   uploadSignedDocumentMock: vi.fn(),
   sendEmailMock: vi.fn(),
+  sendBulkEmailMock: vi.fn(async (requests: unknown[]) => ({
+    results: requests.map(() => ({ success: true, id: 'email-1' })),
+    successCount: requests.length,
+    failureCount: 0,
+  })),
   esignReminderEmailMock: vi.fn(() => ({ type: 'EsignReminderEmail' })),
   esignInvitationEmailMock: vi.fn(() => ({ type: 'EsignInvitationEmail' })),
   eqMock: vi.fn((...args: unknown[]) => ({ type: 'eq', args })),
@@ -88,6 +94,7 @@ vi.mock('@propertypro/db', () => ({
   esignConsent: esignConsentTable,
   communities: communitiesTable,
   users: usersTable,
+  userRoles: { userId: Symbol('roles.userId'), role: Symbol('roles.role') },
   logAuditEvent: logAuditEventMock,
 }));
 
@@ -117,6 +124,9 @@ vi.mock('../../src/lib/services/esign-pdf-service', () => ({
 
 vi.mock('@propertypro/email', () => ({
   sendEmail: sendEmailMock,
+  sendBulkEmail: sendBulkEmailMock,
+  EsignUpdateEmail: vi.fn(() => ({ type: 'EsignUpdateEmail' })),
+  EsignCompletedEmail: vi.fn(() => ({ type: 'EsignCompletedEmail' })),
   EsignReminderEmail: esignReminderEmailMock,
   EsignInvitationEmail: esignInvitationEmailMock,
 }));
@@ -220,6 +230,11 @@ function transactionClientFor(scoped: object): object {
       return (target[method] as (...a: unknown[]) => unknown)(...args);
     };
   }
+  // The audit row is written through the transaction, so it commits or rolls back with the change.
+  tx.logAudit = (params: Record<string, unknown>) => {
+    writes.push({ method: 'logAudit', table: undefined });
+    return logAuditEventMock({ ...params, communityId: 1 });
+  };
   return tx;
 }
 
@@ -674,8 +689,10 @@ describe('E-Sign Full Lifecycle', () => {
 
       expect(result.submission).toBeDefined();
       expect(result.signers).toHaveLength(2);
-      // 1 submission + 1 batch signers insert + 1 event = 3 inserts
-      expect(scoped.insert).toHaveBeenCalledTimes(3);
+      // 1 submission + 1 batch signers insert + 1 event, then one batch insert
+      // recording the outcome of both invitations = 4 inserts
+      expect(scoped.insert).toHaveBeenCalledTimes(4);
+      expect(sendBulkEmailMock).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -1726,8 +1743,11 @@ describe('E-Sign: send with no template', () => {
     const inserts: Array<{ table: unknown; data: unknown }> = [];
     return {
       inserts,
-      selectFrom: vi.fn(async () => {
-        throw new Error('a template-less send must not read esign_templates');
+      selectFrom: vi.fn(async (table: unknown) => {
+        if (table === esignTemplatesTable) {
+          throw new Error('a template-less send must not read esign_templates');
+        }
+        return [];
       }),
       insert: vi.fn(async (table: unknown, data: unknown) => {
         inserts.push({ table, data });
@@ -1841,8 +1861,12 @@ describe('E-Sign: send with no template', () => {
       sendEmail: true,
     });
 
-    expect(sendEmailMock).toHaveBeenCalledWith(
-      expect.objectContaining({ subject: 'Signature requested: Limited proxy.pdf' }),
+    expect(sendBulkEmailMock).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({ to: 'a@test.com', subject: 'Signature requested: Limited proxy.pdf' }),
+        expect.objectContaining({ to: 'b@test.com', subject: 'Signature requested: Limited proxy.pdf' }),
+      ],
+      { partial: true },
     );
   });
 });

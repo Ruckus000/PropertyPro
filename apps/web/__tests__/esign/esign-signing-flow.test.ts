@@ -12,11 +12,21 @@ const h = vi.hoisted(() => {
   return {
     scoped: null as unknown as Record<string, ReturnType<typeof import('vitest')['vi']['fn']>>,
     unscopedRows: {} as Record<string, unknown[]>,
+    /** What the signers query WITHOUT a limit returns: the earlier signers a sequential request checks. */
+    priorSigners: [] as unknown[],
     logAuditEvent: vi.fn(),
     canEmbedPng: vi.fn(async () => true),
     findUnsupportedCharacters: vi.fn(async () => [] as string[]),
     flattenSignedPdf: vi.fn(),
     uploadSignedDocument: vi.fn(),
+    notify: {
+      sendInvitations: vi.fn(async () => []),
+      notifyDeclined: vi.fn(async () => undefined),
+      notifyCanceled: vi.fn(async () => undefined),
+      notifyCompleted: vi.fn(async () => undefined),
+      notifyFinalizeFailed: vi.fn(async () => undefined),
+      resolveRequestSender: vi.fn(async () => null),
+    },
     tables: {
       esignSubmissions: table('submissions', ['id', 'status', 'updatedAt', 'expiresAt', 'communityId']),
       esignSigners: table('signers', ['id', 'status', 'submissionId', 'slug', 'sortOrder', 'deletedAt', 'communityId']),
@@ -42,7 +52,8 @@ vi.mock('@propertypro/db/unsafe', () => ({
         where: () => {
           const name = Object.entries(h.tables).find(([, value]) => value === table)?.[0] ?? '';
           const rows = h.unscopedRows[name] ?? [];
-          return Object.assign(Promise.resolve(rows), { limit: () => Promise.resolve(rows) });
+          const awaited = name === 'esignSigners' ? h.priorSigners : rows;
+          return Object.assign(Promise.resolve(awaited), { limit: () => Promise.resolve(rows) });
         },
       }),
     }),
@@ -57,6 +68,8 @@ vi.mock('@propertypro/db/filters', () => ({
   isNull: (column: unknown) => ({ op: 'isNull', column }),
 }));
 vi.mock('@propertypro/email', () => ({}));
+// Who is emailed is tested in esign-notifications.test.ts; here only that the flow asks for it.
+vi.mock('../../src/lib/services/esign/notifications', () => h.notify);
 vi.mock('../../src/lib/services/esign-pdf-service', () => ({
   flattenSignedPdf: h.flattenSignedPdf,
   computeDocumentHash: () => 'hash',
@@ -114,6 +127,7 @@ interface ClientStub {
   update: ReturnType<typeof vi.fn>;
   insert: ReturnType<typeof vi.fn>;
   selectFrom: ReturnType<typeof vi.fn>;
+  logAudit: ReturnType<typeof vi.fn>;
 }
 interface ScopedStub extends ClientStub {
   transaction: ReturnType<typeof vi.fn>;
@@ -127,6 +141,7 @@ function scopedStub(updates: unknown[][] = [], selects: unknown[][] = []): Scope
     update: vi.fn(async () => updateQueue.shift() ?? [{ id: 1 }]),
     insert: vi.fn(async () => [{ id: 1 }]),
     selectFrom: vi.fn(async () => selectQueue.shift() ?? []),
+    logAudit: vi.fn(async (params: Record<string, unknown>) => h.logAuditEvent({ ...params, communityId: 7 })),
   });
   const tx = client();
   const self: ScopedStub = {
@@ -139,12 +154,12 @@ function scopedStub(updates: unknown[][] = [], selects: unknown[][] = []): Scope
 }
 
 function givenRows(rows: { signer?: unknown; submission?: unknown; community?: unknown; prior?: unknown[] } = {}) {
+  h.priorSigners = rows.prior ?? [];
   h.unscopedRows = {
     esignSigners: [rows.signer ?? signerRow()],
     esignSubmissions: [rows.submission ?? submissionRow()],
     esignTemplates: [],
     communities: [rows.community ?? { name: 'Sunset Condos', timezone: 'America/New_York', deletedAt: null }],
-    users: [{ fullName: 'Pat Manager' }],
   };
 }
 
@@ -165,11 +180,10 @@ beforeEach(() => {
 });
 
 describe('getSignerContext', () => {
-  it('returns the community, the sender and the document name', async () => {
+  it('returns the community and the document name', async () => {
     givenRows({ submission: submissionRow({ messageSubject: null }) });
     const context = await getSignerContext('slug-1', 'sub-ext');
     expect(context.community).toEqual({ name: 'Sunset Condos', timeZone: 'America/New_York' });
-    expect(context.sender).toEqual({ name: 'Pat Manager' });
     expect(context.documentName).toBe('Document for signature');
   });
 
@@ -205,6 +219,51 @@ describe('getSignerContext', () => {
     await expect(getSignerContext('slug-1', 'sub-ext')).rejects.toThrow(
       'This association is no longer active, so this document cannot be signed.',
     );
+  });
+
+  it('says what the caller asked it to say, not the signing sentence, when the association is gone', async () => {
+    givenRows({ community: { name: 'Gone HOA', timezone: 'UTC', deletedAt: new Date() } });
+    await expect(
+      getSignerContext('slug-1', 'sub-ext', { inactiveMessage: 'The copy is not available from this link.' }),
+    ).rejects.toThrow('The copy is not available from this link.');
+  });
+
+  it('keeps at most 300 characters of the user agent when it records the open', async () => {
+    givenRows({ signer: signerRow({ status: 'pending' }) });
+    const scoped = scopedStub([[{ id: 1 }]]);
+    await getSignerContext('slug-1', 'sub-ext', { markOpened: { ipAddress: '203.0.113.5', userAgent: 'u'.repeat(8000) } });
+    expect(scoped.tx.insert).toHaveBeenCalledWith(
+      h.tables.esignEvents,
+      expect.objectContaining({ eventType: 'opened', userAgent: 'u'.repeat(300) }),
+    );
+  });
+
+  describe('counting who has not signed, which only one case needs', () => {
+    const pastExpiry = () => new Date(Date.now() - 86_400_000);
+
+    it('counts the unsigned for a signer who signed on a request still stored as pending past its expiry', async () => {
+      givenRows({
+        signer: signerRow({ status: 'completed' }),
+        submission: submissionRow({ expiresAt: pastExpiry() }),
+        prior: [{ status: 'completed' }, { status: 'completed' }],
+      });
+      expect((await getSignerContext('slug-1', 'sub-ext')).unsignedCount).toBe(0);
+      givenRows({
+        signer: signerRow({ status: 'completed' }),
+        submission: submissionRow({ expiresAt: pastExpiry() }),
+        prior: [{ status: 'completed' }, { status: 'opened' }, { status: 'pending' }],
+      });
+      expect((await getSignerContext('slug-1', 'sub-ext')).unsignedCount).toBe(2);
+    });
+
+    it.each([
+      ['a signer who has not signed', signerRow({ status: 'opened' }), submissionRow({ expiresAt: pastExpiry() })],
+      ['a request that has not expired', signerRow({ status: 'completed' }), submissionRow()],
+      ['a request that was closed rather than left to expire', signerRow({ status: 'completed' }), submissionRow({ status: 'cancelled', expiresAt: pastExpiry() })],
+    ])('reads nothing for %s', async (_name, signer, submission) => {
+      givenRows({ signer, submission, prior: [{ status: 'opened' }] });
+      expect((await getSignerContext('slug-1', 'sub-ext')).unsignedCount).toBeUndefined();
+    });
   });
 
   it('is not "waiting" in a declined sequential request', async () => {
@@ -353,7 +412,11 @@ describe('submitSignature', () => {
     h.flattenSignedPdf.mockRejectedValueOnce(new Error('boom'));
     scopedStub(
       [[{ id: 10 }], [{ id: 1 }], [{ id: 10, templateId: null, fieldsSchema: schema, sourceDocumentPath: 'doc.pdf' }]],
-      [[{ id: 1, role: 'signer', status: 'completed', signedValues: {} }]],
+      // First the signers as the transaction sees them, then the completion check's own read.
+      [
+        [{ id: 1, role: 'signer', status: 'completed', signedValues: {} }],
+        [{ id: 1, role: 'signer', status: 'completed', signedValues: {} }],
+      ],
     );
     const result = await submitSignature('slug-1', signInput(), '1.1.1.1', 'UA', 'sub-ext');
     expect(result.success).toBe(true);
@@ -362,7 +425,78 @@ describe('submitSignature', () => {
   });
 });
 
+describe('submitSignature: a finalization check that throws', () => {
+  const rowOf = (id: number, sortOrder: number, status: string) =>
+    signerRow({ id, sortOrder, status, slug: `slug-${id}`, email: `s${id}@test.com`, name: `Signer ${id}` });
+
+  /** The completion check's own read of the signers fails; the transaction's read is untouched. */
+  function checkThrows(rows: unknown[]) {
+    const scoped = scopedStub([[{ id: 10 }], [{ id: 1 }]], [rows]);
+    scoped.selectFrom.mockRejectedValueOnce(new Error('db blip'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    return scoped;
+  }
+
+  it('leaves the request pending, and tells the sender nothing, while signers are still to come', async () => {
+    checkThrows([rowOf(1, 0, 'completed'), rowOf(2, 0, 'pending'), rowOf(3, 0, 'pending')]);
+    const result = await submitSignature('slug-1', signInput(), '1.1.1.1', 'UA', 'sub-ext');
+    expect(result).toMatchObject({ success: true, signerStatus: 'completed', submissionStatus: 'pending' });
+    expect(result.message).toBeUndefined();
+    expect(h.notify.notifyFinalizeFailed).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed signed copy, and tells the sender once, when everyone had signed', async () => {
+    checkThrows([rowOf(1, 0, 'completed'), rowOf(2, 0, 'completed')]);
+    const result = await submitSignature('slug-1', signInput(), '1.1.1.1', 'UA', 'sub-ext');
+    expect(result.submissionStatus).toBe('processing_failed');
+    expect(result.message).toContain('Your signature is saved');
+    expect(h.notify.notifyFinalizeFailed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('what a signer\'s browser sends is kept short', () => {
+  const LONG = 'u'.repeat(8000);
+
+  it('on a signature: the event and the consent record carry at most 300 characters', async () => {
+    givenRows({ signer: signerRow({ userId: 'user-5' }) });
+    const scoped = scopedStub();
+    await submitSignature('slug-1', signInput(), '1.1.1.1', LONG, 'sub-ext');
+    const written = scoped.tx.insert.mock.calls.map((call) => (call[1] as { userAgent?: string }).userAgent);
+    expect(written).toHaveLength(3);
+    expect(written.every((agent) => agent === 'u'.repeat(300))).toBe(true);
+  });
+
+  it('on a decline', async () => {
+    const scoped = scopedStub();
+    await declineSigning('slug-1', 'No', 'sub-ext', { ipAddress: '1.1.1.1', userAgent: LONG });
+    expect(scoped.tx.insert).toHaveBeenCalledWith(
+      h.tables.esignEvents,
+      expect.objectContaining({ eventType: 'declined', userAgent: 'u'.repeat(300) }),
+    );
+  });
+});
+
 describe('declineSigning', () => {
+  it('stores and emails the reason without control or invisible characters, so a NUL cannot fail the decline', async () => {
+    const scoped = scopedStub();
+    await declineSigning('slug-1', 'a\u0000b\u200B c\n\n d', 'sub-ext', { ipAddress: '1.1.1.1', userAgent: 'UA' });
+    expect(scoped.tx.insert).toHaveBeenCalledWith(
+      h.tables.esignEvents,
+      expect.objectContaining({ eventType: 'declined', eventData: { reason: 'ab c d' } }),
+    );
+    expect(h.notify.notifyDeclined).toHaveBeenCalledWith(expect.objectContaining({ reason: 'ab c d' }));
+  });
+
+  it('stores no reason, rather than invisible ones, when nothing visible is left', async () => {
+    const scoped = scopedStub();
+    await declineSigning('slug-1', '\u200B \u0000', 'sub-ext', { ipAddress: '1.1.1.1', userAgent: 'UA' });
+    expect(scoped.tx.insert).toHaveBeenCalledWith(
+      h.tables.esignEvents,
+      expect.objectContaining({ eventType: 'declined', eventData: { reason: null } }),
+    );
+    expect(h.notify.notifyDeclined).toHaveBeenCalledWith(expect.objectContaining({ reason: null }));
+  });
+
   it('closes the submission and the signer conditionally, in one transaction, with the IP and user agent', async () => {
     const scoped = scopedStub();
     await declineSigning('slug-1', 'No thanks', 'sub-ext', { ipAddress: '203.0.113.9', userAgent: 'UA/3' });
@@ -401,6 +535,12 @@ describe('cancelSubmission', () => {
     const where = JSON.stringify(scoped.tx.update.mock.calls[0]![2]);
     expect(where).toContain('"value":"pending"');
     expect(scoped.tx.insert).toHaveBeenCalledWith(h.tables.esignEvents, expect.objectContaining({ eventType: 'cancelled' }));
+    // The audit row commits with the cancel, through the same transaction.
+    expect(scoped.tx.logAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'user-1', action: 'esign_submission_cancelled', resourceId: '10' }),
+    );
+    expect(scoped.logAudit).not.toHaveBeenCalled();
+    expect(h.logAuditEvent).toHaveBeenCalledTimes(1);
     expect(scoped.update).not.toHaveBeenCalled();
     expect(scoped.insert).not.toHaveBeenCalled();
   });
@@ -409,6 +549,7 @@ describe('cancelSubmission', () => {
     const scoped = stubForCancel([]);
     await expect(cancelSubmission(7, 'user-1', 10)).rejects.toThrow('can be canceled');
     expect(scoped.tx.insert).not.toHaveBeenCalled();
+    expect(scoped.tx.logAudit).not.toHaveBeenCalled();
     expect(h.logAuditEvent).not.toHaveBeenCalled();
   });
 });
@@ -526,5 +667,168 @@ describe('finalizeSubmission', () => {
     const result = await finalizeSubmission(7, 10, actor);
     expect(result.status).toBe('completed');
     expect(scoped.tx.insert).not.toHaveBeenCalledWith(h.tables.esignEvents, expect.objectContaining({ eventType: 'submission_completed' }));
+  });
+});
+
+
+// ---------------------------------------------------------------------------
+// Who is told. What the emails say is esign-notifications.test.ts; here, that
+// each step asks for the right notice, from the right place, once.
+// ---------------------------------------------------------------------------
+
+describe('who the flow tells', () => {
+  const row = (id: number, sortOrder: number, status: string, extra: Record<string, unknown> = {}) =>
+    signerRow({ id, sortOrder, status, slug: `slug-${id}`, email: `s${id}@test.com`, name: `Signer ${id}`, ...extra });
+
+  /** Everyone's rows as the signature transaction reads them back, with signer 1 already completed. */
+  function afterSigning(rows: unknown[]) {
+    return scopedStub([[{ id: 10 }], [{ id: 1 }]], [rows]);
+  }
+
+  it('invites the signer whose turn this signature opened, after the commit, and nobody further back', async () => {
+    givenRows({ submission: submissionRow({ signingOrder: 'sequential', sendEmail: true }) });
+    afterSigning([row(1, 0, 'completed'), row(2, 1, 'pending'), row(3, 2, 'pending')]);
+    await submitSignature('slug-1', signInput(), '1.1.1.1', 'UA', 'sub-ext');
+    expect(h.notify.sendInvitations).toHaveBeenCalledTimes(1);
+    expect(h.notify.sendInvitations).toHaveBeenCalledWith(
+      expect.objectContaining({ communityId: 7, inviteIds: [2], kind: 'turn' }),
+    );
+  });
+
+  it('does not invite anyone behind a signer who shares the position of one still to sign', async () => {
+    givenRows({ submission: submissionRow({ signingOrder: 'sequential', sendEmail: true }) });
+    afterSigning([row(1, 0, 'completed'), row(2, 0, 'pending'), row(3, 1, 'pending')]);
+    await submitSignature('slug-1', signInput(), '1.1.1.1', 'UA', 'sub-ext');
+    expect(h.notify.sendInvitations).not.toHaveBeenCalled();
+  });
+
+  it('invites every signer a position opens at once', async () => {
+    givenRows({ submission: submissionRow({ signingOrder: 'sequential', sendEmail: true }) });
+    afterSigning([row(1, 0, 'completed'), row(2, 1, 'pending'), row(3, 1, 'opened'), row(4, 2, 'pending')]);
+    await submitSignature('slug-1', signInput(), '1.1.1.1', 'UA', 'sub-ext');
+    expect(h.notify.sendInvitations).toHaveBeenCalledWith(expect.objectContaining({ inviteIds: [2, 3] }));
+  });
+
+  it('invites no one when the links are shared by hand', async () => {
+    givenRows({ submission: submissionRow({ signingOrder: 'sequential', sendEmail: false }) });
+    afterSigning([row(1, 0, 'completed'), row(2, 1, 'pending')]);
+    await submitSignature('slug-1', signInput(), '1.1.1.1', 'UA', 'sub-ext');
+    expect(h.notify.sendInvitations).not.toHaveBeenCalled();
+  });
+
+  it('invites no one in a parallel request', async () => {
+    givenRows({ submission: submissionRow({ signingOrder: 'parallel', sendEmail: true }) });
+    afterSigning([row(1, 0, 'completed'), row(2, 1, 'pending')]);
+    await submitSignature('slug-1', signInput(), '1.1.1.1', 'UA', 'sub-ext');
+    expect(h.notify.sendInvitations).not.toHaveBeenCalled();
+  });
+
+  it('tells nobody when the signature itself is refused', async () => {
+    givenRows({ submission: submissionRow({ signingOrder: 'sequential', sendEmail: true }) });
+    scopedStub([[]], [[{ id: 10, status: 'declined' }]]);
+    await expect(submitSignature('slug-1', signInput(), '1.1.1.1', 'UA', 'sub-ext')).rejects.toThrow();
+    expect(h.notify.sendInvitations).not.toHaveBeenCalled();
+    expect(h.notify.notifyFinalizeFailed).not.toHaveBeenCalled();
+  });
+
+  it('tells the sender when the last signature could not be finalized', async () => {
+    h.flattenSignedPdf.mockRejectedValueOnce(new Error('boom'));
+    scopedStub(
+      [[{ id: 10 }], [{ id: 1 }], [{ id: 10, templateId: null, fieldsSchema: schema, sourceDocumentPath: 'doc.pdf' }]],
+      [
+        [{ id: 1, role: 'signer', status: 'completed', signedValues: {} }],
+        [{ id: 1, role: 'signer', status: 'completed', signedValues: {} }],
+      ],
+    );
+    await submitSignature('slug-1', signInput(), '1.1.1.1', 'UA', 'sub-ext');
+    expect(h.notify.notifyFinalizeFailed).toHaveBeenCalledTimes(1);
+    expect(h.notify.notifyFinalizeFailed).toHaveBeenCalledWith(
+      expect.objectContaining({ communityId: 7, submission: expect.objectContaining({ id: 10 }) }),
+    );
+  });
+
+  it('does not tell the sender about a failure from a finalization that was not this signature', async () => {
+    // The request is already failed: this signer's check finds it so and claims nothing.
+    scopedStub(
+      [[{ id: 10 }], [{ id: 1 }], []],
+      [
+        [{ id: 1, role: 'signer', status: 'completed', signedValues: {} }],
+        [{ id: 1, role: 'signer', status: 'completed', signedValues: {} }],
+        [{ status: 'processing_failed' }],
+      ],
+    );
+    const result = await submitSignature('slug-1', signInput(), '1.1.1.1', 'UA', 'sub-ext');
+    expect(result.submissionStatus).toBe('processing_failed');
+    expect(h.notify.notifyFinalizeFailed).not.toHaveBeenCalled();
+  });
+
+  it('sends the completion notice only from the attempt that wrote the result', async () => {
+    const subRowProcessing = submissionRow({ status: 'processing' });
+    const signedValues = { sig: { fieldId: 'sig', type: 'signature', value: PNG, signedAt: 'x' } };
+    h.flattenSignedPdf.mockResolvedValue(new Uint8Array([1]));
+    h.uploadSignedDocument.mockResolvedValue('p');
+    const won = scopedStub(
+      [[{ ...subRowProcessing }], [{ ...subRowProcessing, status: 'completed' }]],
+      [[subRowProcessing], [{ id: 1, role: 'signer', status: 'completed', signedValues }]],
+    );
+    await finalizeSubmission(7, 10, { userId: 'manager-1' });
+    expect(won.tx.update).toHaveBeenCalled();
+    expect(h.notify.notifyCompleted).toHaveBeenCalledTimes(1);
+
+    h.notify.notifyCompleted.mockClear();
+    scopedStub(
+      [[{ ...subRowProcessing }], []], // the claim was lost before the result was written
+      [[subRowProcessing], [{ id: 1, role: 'signer', status: 'completed', signedValues }], [{ status: 'completed' }]],
+    );
+    await finalizeSubmission(7, 10, { userId: 'manager-1' });
+    expect(h.notify.notifyCompleted).not.toHaveBeenCalled();
+  });
+
+  it('does not tell the sender when the manager retry fails: they are looking at the result', async () => {
+    const subRowProcessing = submissionRow({ status: 'processing' });
+    h.flattenSignedPdf.mockRejectedValueOnce(new Error('boom'));
+    scopedStub(
+      [[{ ...subRowProcessing }], [{ id: 10 }]],
+      [[subRowProcessing], [{ id: 1, role: 'signer', status: 'completed', signedValues: {} }]],
+    );
+    const result = await finalizeSubmission(7, 10, { userId: 'manager-1' });
+    expect(result.status).toBe('processing_failed');
+    expect(h.notify.notifyFinalizeFailed).not.toHaveBeenCalled();
+  });
+
+  it('on a decline, hands over the signers as they stood before it, with the reason', async () => {
+    givenRows({ submission: submissionRow({ signingOrder: 'sequential', sendEmail: true }) });
+    const before = [row(1, 0, 'opened'), row(2, 1, 'pending')];
+    scopedStub([[{ id: 10 }], [{ id: 1 }]], [before]);
+    await declineSigning('slug-1', 'No thanks', 'sub-ext', { ipAddress: '1.1.1.1', userAgent: 'UA' });
+    expect(h.notify.notifyDeclined).toHaveBeenCalledTimes(1);
+    expect(h.notify.notifyDeclined).toHaveBeenCalledWith(
+      expect.objectContaining({ communityId: 7, signers: before, declinerId: 1, reason: 'No thanks' }),
+    );
+  });
+
+  it('on a refused decline, tells nobody', async () => {
+    scopedStub([[]], [[{ status: 'processing' }]]);
+    await expect(declineSigning('slug-1', 'x', 'sub-ext')).rejects.toThrow();
+    expect(h.notify.notifyDeclined).not.toHaveBeenCalled();
+  });
+
+  it('on a cancel, hands over the signers read in the same transaction', async () => {
+    const signers = [row(1, 0, 'completed'), row(2, 1, 'pending')];
+    const scoped = scopedStub(
+      [[{ id: 10 }]],
+      [[{ id: 10, communityId: 7, status: 'pending', templateId: null, signingOrder: 'sequential' }], [], [], signers],
+    );
+    await cancelSubmission(7, 'user-1', 10);
+    expect(scoped.tx.selectFrom).toHaveBeenCalledWith(h.tables.esignSigners, {}, expect.anything());
+    expect(h.notify.notifyCanceled).toHaveBeenCalledWith(
+      expect.objectContaining({ communityId: 7, signers, submission: expect.objectContaining({ id: 10 }) }),
+    );
+  });
+
+  it('on a refused cancel, tells nobody', async () => {
+    scopedStub([[]], [[{ id: 10, communityId: 7, status: 'pending', templateId: null }], [], []]);
+    await expect(cancelSubmission(7, 'user-1', 10)).rejects.toThrow('can be canceled');
+    expect(h.notify.notifyCanceled).not.toHaveBeenCalled();
   });
 });

@@ -20,6 +20,7 @@ const {
   updateTemplateMock,
   createTemplateMock,
   toastSuccessMock,
+  toastWarningMock,
   checkPdfBytesMock,
 } = vi.hoisted(() => ({
   useEsignTemplateMock: vi.fn(),
@@ -30,10 +31,11 @@ const {
   updateTemplateMock: vi.fn(),
   createTemplateMock: vi.fn(),
   toastSuccessMock: vi.fn(),
+  toastWarningMock: vi.fn(),
   checkPdfBytesMock: vi.fn(),
 }));
 
-vi.mock('sonner', () => ({ toast: { success: toastSuccessMock, error: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { success: toastSuccessMock, warning: toastWarningMock, error: vi.fn() } }));
 vi.mock('@/lib/esign/pdf-check', () => ({ checkPdfBytes: checkPdfBytesMock }));
 
 vi.mock('next/navigation', () => ({
@@ -113,7 +115,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   useEsignTemplateMock.mockReturnValue({ data: undefined, isLoading: false });
   useEsignTemplatePdfUrlMock.mockReturnValue({ data: undefined });
-  createSubmissionMock.mockResolvedValue({ submission: { id: 149 }, signers: [] });
+  createSubmissionMock.mockResolvedValue({
+    submission: { id: 149 },
+    signers: [],
+    delivery: { requested: true, sent: 2, waiting: 0, failed: [] },
+    replayed: false,
+  });
   updateTemplateMock.mockResolvedValue({ id: 5 });
   createTemplateMock.mockResolvedValue({ id: 9 });
   checkPdfBytesMock.mockResolvedValue({ pageCount: 2 });
@@ -298,6 +305,175 @@ async function sendIt(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: /Send for signing/ }));
 }
 
+const resolved = (delivery: unknown, replayed = false) => ({
+  submission: { id: 149 },
+  signers: [],
+  delivery,
+  replayed,
+});
+
+describe('EsignBuilder — what the toast claims', () => {
+  it('names who is waiting for their turn', async () => {
+    const user = userEvent.setup();
+    createSubmissionMock.mockResolvedValue(
+      resolved({ requested: true, sent: 1, waiting: 1, failed: [] }),
+    );
+    await seededSend(user);
+    await sendIt(user);
+    await waitFor(() =>
+      expect(toastSuccessMock).toHaveBeenCalledWith(
+        'Sent to Ann Alvarez. Bob Brown will be emailed when it is their turn.',
+      ),
+    );
+  });
+
+  it('warns, by name, about anyone who could not be emailed and does not call them sent', async () => {
+    const user = userEvent.setup();
+    createSubmissionMock.mockResolvedValue(
+      resolved({ requested: true, sent: 1, waiting: 0, failed: [{ signerId: 2, name: 'Bob Brown' }] }),
+    );
+    await seededSend(user);
+    await sendIt(user);
+    await waitFor(() => expect(toastWarningMock).toHaveBeenCalled());
+    const text = toastWarningMock.mock.calls[0]![0] as string;
+    expect(text).toContain('Sent to Ann Alvarez.');
+    expect(text).toContain('Bob Brown may not have received their link.');
+    expect(text).toMatch(/copy their link or send a reminder/);
+    expect(text).not.toContain('Sent to Ann Alvarez and Bob Brown');
+    expect(toastSuccessMock).not.toHaveBeenCalled();
+    expect(pushMock).toHaveBeenCalledWith('/esign/submissions/149?communityId=1');
+  });
+
+  it('claims no one was sent to when every send failed', async () => {
+    const user = userEvent.setup();
+    createSubmissionMock.mockResolvedValue(
+      resolved({
+        requested: true,
+        sent: 0,
+        waiting: 0,
+        failed: [
+          { signerId: 1, name: 'Ann Alvarez' },
+          { signerId: 2, name: 'Bob Brown' },
+        ],
+      }),
+    );
+    await seededSend(user);
+    await sendIt(user);
+    await waitFor(() => expect(toastWarningMock).toHaveBeenCalled());
+    expect(toastWarningMock.mock.calls[0]![0]).not.toMatch(/Sent to/);
+  });
+
+  it('says a replayed request already exists, and claims nothing about its emails', async () => {
+    const user = userEvent.setup();
+    createSubmissionMock.mockResolvedValue(resolved(null, true));
+    await seededSend(user);
+    await sendIt(user);
+    await waitFor(() =>
+      expect(toastWarningMock).toHaveBeenCalledWith(
+        'This request was already created. Check below that each signer was emailed.',
+      ),
+    );
+  });
+});
+
+describe('EsignBuilder — a replayed request with email off', () => {
+  it('tells the sender to copy the links, using what the server returned about the request', async () => {
+    const user = userEvent.setup();
+    createSubmissionMock.mockResolvedValue({
+      ...resolved(null, true),
+      submission: { id: 149, sendEmail: false, signingOrder: 'parallel', status: 'pending' },
+    });
+    await seededSend(user);
+    await sendIt(user);
+    await waitFor(() =>
+      expect(toastWarningMock).toHaveBeenCalledWith(
+        'This request was already created. Copy the links to share it.',
+      ),
+    );
+  });
+});
+
+describe('EsignBuilder — one request per attempt', () => {
+  const keyOf = (call: number) =>
+    (createSubmissionMock.mock.calls[call]![0] as { requestKey?: string }).requestKey;
+
+  it('sends a key, and the same key when it is pressed again after a lost response', async () => {
+    const user = userEvent.setup();
+    createSubmissionMock.mockRejectedValueOnce(new Error('Failed to fetch'));
+    await seededSend(user);
+    await sendIt(user);
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: /Send for signing/ }));
+    await waitFor(() => expect(createSubmissionMock).toHaveBeenCalledTimes(2));
+    expect(keyOf(0)).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keyOf(1)).toBe(keyOf(0));
+  });
+
+  it('sends a new key once anything has been edited', async () => {
+    const user = userEvent.setup();
+    createSubmissionMock.mockRejectedValueOnce(new Error('Failed to fetch'));
+    await seededSend(user);
+    await sendIt(user);
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await user.type(screen.getAllByLabelText(/^Name \*/)[1]!, 'e');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: /Send for signing/ }));
+    await waitFor(() => expect(createSubmissionMock).toHaveBeenCalledTimes(2));
+    expect(keyOf(1)).not.toBe(keyOf(0));
+  });
+
+  it('posts once on a double click', async () => {
+    const user = userEvent.setup();
+    let release!: (v: unknown) => void;
+    createSubmissionMock.mockImplementation(() => new Promise((r) => { release = r; }));
+    await seededSend(user);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    const send = screen.getByRole('button', { name: /Send for signing/ });
+    fireEvent.click(send);
+    fireEvent.click(send);
+    await waitFor(() => expect(createSubmissionMock).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(createSubmissionMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      release(resolved({ requested: true, sent: 2, waiting: 0, failed: [] }));
+    });
+  });
+});
+
+describe('EsignBuilder — what the steps say about email', () => {
+  it('says each person is emailed when it is their turn, only for one-after-another with email on', async () => {
+    const user = userEvent.setup();
+    await seededSend(user);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    // Review step, parallel.
+    expect(screen.getByText('Each recipient is emailed their link')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.queryByText('Each person is emailed when it is their turn.')).toBeNull();
+    await user.selectOptions(screen.getByLabelText('Order'), 'sequential');
+    expect(screen.getByText('Each person is emailed when it is their turn.')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('Each recipient is emailed when it is their turn')).toBeDefined();
+  });
+
+  it('says no signer will be emailed unless the sender sends a reminder, when email is off', async () => {
+    const user = userEvent.setup();
+    await seededSend(user);
+    await user.click(screen.getByLabelText(/Email each recipient their link/));
+    expect(screen.getByText(/No signer will be emailed about this request unless you send a reminder\./)).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText(/No signer will be emailed about this request unless you send a reminder\./)).toBeDefined();
+    expect(screen.queryByText(/Each recipient is emailed/)).toBeNull();
+  });
+});
+
 describe('EsignBuilder — recipients step', () => {
   it('hides the internal role when sending a fresh document, and shows the person instead', async () => {
     render(<EsignBuilder communityId={1} mode="send" />);
@@ -453,7 +629,7 @@ describe('EsignBuilder — sending', () => {
     await sendIt(user);
 
     await waitFor(() => expect(createSubmissionMock).toHaveBeenCalledTimes(1));
-    expect(toastSuccessMock).toHaveBeenCalledWith('Sent to Ann Alvarez and Bob Brown');
+    expect(toastSuccessMock).toHaveBeenCalledWith('Sent to Ann Alvarez and Bob Brown.');
     expect(pushMock).toHaveBeenCalledWith('/esign/submissions/149?communityId=1');
   });
 
@@ -461,6 +637,12 @@ describe('EsignBuilder — sending', () => {
     const user = userEvent.setup();
     await seededSend(user);
     await user.click(screen.getByLabelText(/Email each recipient their link/));
+    createSubmissionMock.mockResolvedValue({
+      submission: { id: 149 },
+      signers: [],
+      delivery: { requested: false, sent: 0, waiting: 0, failed: [] },
+      replayed: false,
+    });
     await sendIt(user);
 
     await waitFor(() => expect(toastSuccessMock).toHaveBeenCalled());

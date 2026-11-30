@@ -12,14 +12,16 @@ const m = vi.hoisted(() => {
     submissions: { id: Symbol('s.id'), status: Symbol('s.status') },
     signers: { id: Symbol('g.id'), submissionId: Symbol('g.sub') },
     events: { id: Symbol('e.id') },
+    userRoles: { userId: Symbol('r.user'), role: Symbol('r.role') },
+    users: { id: Symbol('u.id') },
+    communities: { id: Symbol('c.id') },
   };
   return {
     tables,
     createScopedClient: vi.fn(),
     logAuditEvent: vi.fn(),
-    sendEmail: vi.fn(),
+    sendBulk: vi.fn(),
     invitation: vi.fn(() => ({ type: 'invite' })),
-    createAdmin: vi.fn(),
   };
 });
 
@@ -29,12 +31,16 @@ vi.mock('@propertypro/db', () => ({
   esignSubmissions: m.tables.submissions,
   esignSigners: m.tables.signers,
   esignEvents: m.tables.events,
+  userRoles: m.tables.userRoles,
+  users: m.tables.users,
+  communities: m.tables.communities,
   logAuditEvent: m.logAuditEvent,
 }));
 vi.mock('@propertypro/db/filters', () => ({
   eq: (...a: unknown[]) => ({ eq: a }),
   and: (...a: unknown[]) => ({ and: a }),
   inArray: (...a: unknown[]) => ({ inArray: a }),
+  or: (...a: unknown[]) => ({ or: a }),
 }));
 vi.mock('@propertypro/db/unsafe', () => ({ createUnscopedClient: vi.fn() }));
 vi.mock('../../src/lib/services/esign-pdf-service', () => ({
@@ -42,9 +48,9 @@ vi.mock('../../src/lib/services/esign-pdf-service', () => ({
   computeDocumentHash: vi.fn(),
   uploadSignedDocument: vi.fn(),
 }));
-vi.mock('@propertypro/db/supabase/admin', () => ({ createAdminTypedClient: m.createAdmin }));
 vi.mock('@propertypro/email', () => ({
-  sendEmail: m.sendEmail,
+  sendEmail: vi.fn(),
+  sendBulkEmail: m.sendBulk,
   EsignInvitationEmail: m.invitation,
   EsignReminderEmail: vi.fn(),
 }));
@@ -52,6 +58,7 @@ vi.mock('@propertypro/email', () => ({
 import {
   createSubmission,
   createTemplate,
+  findReplayedSubmission,
   listSubmissions,
   listTemplates,
   updateTemplate,
@@ -87,7 +94,16 @@ const TEMPLATE = {
  * insert records which of the two it went through, so a write that was meant to
  * commit with the request but went round the transaction shows up.
  */
-function scopedClient(opts: { template?: unknown; txFails?: boolean; order?: string[] } = {}) {
+function scopedClient(
+  opts: {
+    template?: unknown;
+    txFails?: boolean;
+    txError?: unknown;
+    existing?: { submission: unknown; signers: unknown[] };
+    order?: string[];
+    timezone?: string | null;
+  } = {},
+) {
   const order = opts.order ?? [];
   const inserts: Array<{ table: unknown; data: unknown; viaTx: boolean }> = [];
   const insertVia = (viaTx: boolean) =>
@@ -97,13 +113,27 @@ function scopedClient(opts: { template?: unknown; txFails?: boolean; order?: str
       if (Array.isArray(data)) return data.map((d, i) => ({ id: i + 1, ...(d as object) }));
       return [{ id: 77, externalId: 'ext-77', signingOrder: 'parallel', ...(data as object) }];
     });
-  const tx = { insert: insertVia(true) };
+  // The audit row goes through the transaction's own client, so it commits with the request.
+  const tx = {
+    insert: insertVia(true),
+    logAudit: vi.fn(async (params: Record<string, unknown>) => m.logAuditEvent({ ...params, communityId: 1 })),
+  };
   const client: Record<string, unknown> = {
-    selectFrom: vi.fn(async () => [opts.template ?? TEMPLATE]),
+    selectFrom: vi.fn(async (table: unknown) => {
+      if (opts.existing && table === m.tables.submissions) return [opts.existing.submission];
+      if (opts.existing && table === m.tables.signers) return opts.existing.signers;
+      if (table === m.tables.userRoles) return [{ userId: 'u', role: 'root_manager' }];
+      if (table === m.tables.users) return [{ id: 'u', fullName: 'Jane Admin', email: 'j@x.com' }];
+      if (table === m.tables.communities) {
+        return [{ id: 1, name: 'Sunset Condos', timezone: opts.timezone ?? 'America/New_York' }];
+      }
+      return [opts.template ?? TEMPLATE];
+    }),
     insert: insertVia(false),
     update: vi.fn(async (_t: unknown, data: unknown) => [{ id: 3, ...(data as object) }]),
     transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => {
       order.push('tx:start');
+      if (opts.txError) throw opts.txError;
       if (opts.txFails) throw new Error('signer insert failed');
       const out = await fn(tx);
       order.push('tx:commit');
@@ -112,15 +142,6 @@ function scopedClient(opts: { template?: unknown; txFails?: boolean; order?: str
   };
   return { client, tx, inserts, order };
 }
-
-const adminWith = (timezone: string | null) => ({
-  from: (table: string) => ({
-    select: () =>
-      table === 'users'
-        ? { eq: () => ({ single: async () => ({ data: { full_name: 'Jane Admin', email: 'j@x.com' } }) }) }
-        : { eq: () => ({ limit: async () => ({ data: [{ name: 'Sunset Condos', timezone }] }) }) },
-  }),
-});
 
 const two = [
   { email: 'a@x.com', name: 'Ann Alvarez', role: 'owner', sortOrder: 0 },
@@ -132,8 +153,11 @@ const base = { signers: two, signingOrder: 'parallel' as const, sendEmail: false
 beforeEach(() => {
   vi.clearAllMocks();
   m.logAuditEvent.mockResolvedValue(undefined);
-  m.sendEmail.mockResolvedValue({ id: 'e' });
-  m.createAdmin.mockReturnValue(adminWith('America/New_York'));
+  m.sendBulk.mockImplementation(async (requests: unknown[]) => ({
+    results: requests.map(() => ({ success: true, id: 'e' })),
+    successCount: requests.length,
+    failureCount: 0,
+  }));
 });
 
 describe('createSubmission refuses what could never be completed', () => {
@@ -263,18 +287,32 @@ describe('createSubmission writes the request', () => {
   it('writes the request, signers and first event in one transaction, then emails after the commit', async () => {
     const a = scopedClient();
     m.createScopedClient.mockReturnValue(a.client);
-    m.sendEmail.mockImplementation(async () => {
+    m.sendBulk.mockImplementation(async (requests: unknown[]) => {
       a.order.push('email');
-      return { id: 'e' };
+      return {
+        results: requests.map(() => ({ success: true, id: 'e' })),
+        successCount: requests.length,
+        failureCount: 0,
+      };
+    });
+    m.logAuditEvent.mockImplementation(async () => {
+      a.order.push('audit');
     });
 
     await createSubmission(1, 'u', { ...base, templateId: 3, sendEmail: true });
 
-    expect(a.order).toEqual(['tx:start', 'insert', 'insert', 'insert', 'tx:commit', 'email', 'email']);
-    expect(a.inserts.map((i) => i.table)).toEqual([m.tables.submissions, m.tables.signers, m.tables.events]);
-    // All three through the transaction's own client, none round it.
-    expect(a.inserts.map((i) => i.viaTx)).toEqual([true, true, true]);
-    expect(a.client.insert).not.toHaveBeenCalled();
+    // The audit row commits with the request; then one batch for both signers,
+    // then the record of how it went (events are written outside the transaction).
+    expect(a.order).toEqual([
+      'tx:start', 'insert', 'insert', 'insert', 'audit', 'tx:commit', 'email', 'insert',
+    ]);
+    expect(a.inserts.map((i) => i.table)).toEqual([
+      m.tables.submissions, m.tables.signers, m.tables.events, m.tables.events,
+    ]);
+    // The first three through the transaction's own client, none round it; the
+    // outcome events are the only write after the commit.
+    expect(a.inserts.map((i) => i.viaTx)).toEqual([true, true, true, false]);
+    expect(a.client.insert).toHaveBeenCalledTimes(1);
   });
 
   it('sends no email, and writes no audit entry, when the transaction fails', async () => {
@@ -282,16 +320,24 @@ describe('createSubmission writes the request', () => {
     await expect(createSubmission(1, 'u', { ...base, templateId: 3, sendEmail: true })).rejects.toThrow(
       'signer insert failed',
     );
-    expect(m.sendEmail).not.toHaveBeenCalled();
+    expect(m.sendBulk).not.toHaveBeenCalled();
     expect(m.logAuditEvent).not.toHaveBeenCalled();
   });
 
-  it('prints the expiry in the community time zone, not as an ISO string or the server clock', async () => {
+  it('sends nothing, and commits nothing, when the audit row cannot be written', async () => {
     const a = scopedClient();
     m.createScopedClient.mockReturnValue(a.client);
+    m.logAuditEvent.mockRejectedValueOnce(new Error('audit down'));
+    await expect(createSubmission(1, 'u', { ...base, templateId: 3, sendEmail: true })).rejects.toThrow('audit down');
+    expect(a.order).not.toContain('tx:commit');
+    expect(m.sendBulk).not.toHaveBeenCalled();
+  });
+
+  it('prints the expiry in the community time zone, not as an ISO string or the server clock', async () => {
     // Auckland is far enough from UTC and from any developer's machine that a
     // formatter left on the server's zone cannot match by accident.
-    m.createAdmin.mockReturnValue(adminWith('Pacific/Auckland'));
+    const a = scopedClient({ timezone: 'Pacific/Auckland' });
+    m.createScopedClient.mockReturnValue(a.client);
     const expiresAt = new Date(Date.now() + 5 * 24 * 3600 * 1000);
 
     await createSubmission(1, 'u', { ...base, templateId: 3, sendEmail: true, expiresAt: expiresAt.toISOString() });
@@ -305,6 +351,125 @@ describe('createSubmission writes the request', () => {
       }).format(expiresAt),
     );
     expect(printed).not.toMatch(/T\d\d:\d\d/);
+  });
+});
+
+describe('one press of Send is one request', () => {
+  const KEY = '3f1c2a1e-6c1c-4f6e-9a55-0d7a1f2f9a10';
+  const duplicate = (constraint = 'esign_submissions_external_id_unique') =>
+    Object.assign(new Error('drizzle wrapped'), { cause: { code: '23505', constraint_name: constraint } });
+  const externalIdOf = (a: ReturnType<typeof scopedClient>) =>
+    (a.inserts[0]!.data as { externalId: string }).externalId;
+
+  it('derives the same external id from the same key, person and community, in the shape of a uuid', async () => {
+    const first = scopedClient();
+    m.createScopedClient.mockReturnValue(first.client);
+    await createSubmission(1, 'u', { ...base, templateId: 3, requestKey: KEY });
+    const second = scopedClient();
+    m.createScopedClient.mockReturnValue(second.client);
+    await createSubmission(1, 'u', { ...base, templateId: 3, requestKey: KEY });
+    expect(externalIdOf(first)).toBe(externalIdOf(second));
+    expect(externalIdOf(first)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  });
+
+  it('gives another person, another community or another key their own request', async () => {
+    const ids = new Set<string>();
+    for (const [community, user, key] of [
+      [1, 'u', KEY],
+      [1, 'someone-else', KEY],
+      [2, 'u', KEY],
+      [1, 'u', '9a1c2a1e-6c1c-4f6e-9a55-0d7a1f2f9a10'],
+    ] as const) {
+      const a = scopedClient();
+      m.createScopedClient.mockReturnValue(a.client);
+      await createSubmission(community, user, { ...base, templateId: 3, requestKey: key });
+      ids.add(externalIdOf(a));
+    }
+    expect(ids.size).toBe(4);
+  });
+
+  it('makes a random external id when there is no key', async () => {
+    const first = scopedClient();
+    m.createScopedClient.mockReturnValue(first.client);
+    await createSubmission(1, 'u', { ...base, templateId: 3 });
+    const second = scopedClient();
+    m.createScopedClient.mockReturnValue(second.client);
+    await createSubmission(1, 'u', { ...base, templateId: 3 });
+    expect(externalIdOf(first)).not.toBe(externalIdOf(second));
+  });
+
+  it('returns the request the first press made, with no email, event or audit row of its own', async () => {
+    const existing = { submission: { id: 9, externalId: 'x', createdBy: 'u' }, signers: [{ id: 1 }, { id: 2 }] };
+    const a = scopedClient({ txError: duplicate(), existing });
+    m.createScopedClient.mockReturnValue(a.client);
+
+    const result = await createSubmission(1, 'u', { ...base, templateId: 3, sendEmail: true, requestKey: KEY });
+
+    expect(result).toMatchObject({ replayed: true, delivery: null, submission: { id: 9 }, signers: [{ id: 1 }, { id: 2 }] });
+    expect(m.sendBulk).not.toHaveBeenCalled();
+    expect(m.logAuditEvent).not.toHaveBeenCalled();
+    expect(a.client.insert).not.toHaveBeenCalled();
+  });
+
+  it('looks the earlier request up by its id AND its creator, in this community only', async () => {
+    const existing = { submission: { id: 9 }, signers: [] };
+    const a = scopedClient({ txError: duplicate(), existing });
+    m.createScopedClient.mockReturnValue(a.client);
+    await createSubmission(1, 'u', { ...base, templateId: 3, requestKey: KEY });
+    const lookup = (a.client.selectFrom as ReturnType<typeof vi.fn>).mock.calls.find(
+      (call) => call[0] === m.tables.submissions,
+    )!;
+    expect(JSON.stringify(lookup[2])).toContain('"u"');
+    expect(m.createScopedClient).toHaveBeenCalledWith(1);
+  });
+
+  it('does not treat a duplicate with no key as a replay', async () => {
+    m.createScopedClient.mockReturnValue(scopedClient({ txError: duplicate() }).client);
+    await expect(createSubmission(1, 'u', { ...base, templateId: 3 })).rejects.toThrow('drizzle wrapped');
+  });
+
+  it('does not treat some other unique violation as a replay', async () => {
+    m.createScopedClient.mockReturnValue(scopedClient({ txError: duplicate('esign_signers_external_id_unique') }).client);
+    await expect(createSubmission(1, 'u', { ...base, templateId: 3, requestKey: KEY })).rejects.toThrow('drizzle wrapped');
+  });
+
+  describe('findReplayedSubmission, asked by the route before it reads the PDF', () => {
+    it('finds the request by the very id a send with this key would have made, for this creator', async () => {
+      const made = scopedClient();
+      m.createScopedClient.mockReturnValue(made.client);
+      await createSubmission(1, 'u', { ...base, templateId: 3, requestKey: KEY });
+
+      const existing = { submission: { id: 9 }, signers: [{ id: 1 }] };
+      const a = scopedClient({ existing });
+      m.createScopedClient.mockReturnValue(a.client);
+      await expect(findReplayedSubmission(1, 'u', KEY)).resolves.toEqual(existing);
+      const lookup = (a.client.selectFrom as ReturnType<typeof vi.fn>).mock.calls.find(
+        (call) => call[0] === m.tables.submissions,
+      )!;
+      expect(JSON.stringify(lookup[2])).toContain(externalIdOf(made));
+      expect(JSON.stringify(lookup[2])).toContain('"u"');
+    });
+
+    it('is null when that person made nothing with that key', async () => {
+      const a = scopedClient({ existing: { submission: undefined, signers: [] } });
+      (a.client.selectFrom as ReturnType<typeof vi.fn>).mockImplementation(async () => []);
+      m.createScopedClient.mockReturnValue(a.client);
+      await expect(findReplayedSubmission(1, 'u', KEY)).resolves.toBeNull();
+    });
+  });
+
+  it('says so in a plain 409, not the database error, when the earlier request has been removed', async () => {
+    const a = scopedClient({ txError: duplicate(), existing: { submission: undefined, signers: [] } });
+    (a.client.selectFrom as ReturnType<typeof vi.fn>).mockImplementation(async (table: unknown) =>
+      table === m.tables.submissions ? [] : [TEMPLATE],
+    );
+    m.createScopedClient.mockReturnValue(a.client);
+    const error = await createSubmission(1, 'u', { ...base, templateId: 3, requestKey: KEY }).catch((e) => e);
+    expect(error).toMatchObject({ statusCode: 409, code: 'CONFLICT' });
+    expect(error.message).toBe(
+      'This request was already created and has since been removed. Reload the page and send it again.',
+    );
+    expect(error.message).not.toMatch(/drizzle|constraint|violates/i);
   });
 });
 

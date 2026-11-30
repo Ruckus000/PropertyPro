@@ -100,6 +100,14 @@ export interface SendEmailResult {
   id: string;
 }
 
+export interface SendBulkEmailOptions {
+  /**
+   * Let Resend accept the valid messages when some are refused, instead of
+   * rejecting the whole request. Results stay aligned with the requests.
+   */
+  partial?: boolean;
+}
+
 export interface SendBulkEmailResult {
   results: {
     success: boolean;

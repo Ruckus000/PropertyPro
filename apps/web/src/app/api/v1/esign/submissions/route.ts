@@ -16,6 +16,7 @@ import { requireEntitledForAdminRead } from '@/lib/middleware/read-entitlement-g
 import { assertNotDemoGrace } from '@/lib/middleware/demo-grace-guard';
 import {
   createSubmission,
+  findReplayedSubmission,
   getTemplate,
   listSubmissionsWithSigners,
 } from '@/lib/services/esign-service';
@@ -80,6 +81,16 @@ export const POST = withErrorHandler(
     await requireEsignWritePermission(membership);
     await requirePlanFeature(communityId, 'hasEsign');
 
+    // The same key again means the first press already made this request, so
+    // hand it back before reading any PDF. A race between two presses is
+    // still settled by the database in `createSubmission`.
+    if (body.requestKey) {
+      const existing = await findReplayedSubmission(communityId, actorUserId, body.requestKey);
+      if (existing) {
+        return { submission: existing.submission, signers: existing.signers, delivery: null, replayed: true };
+      }
+    }
+
     // A request that carries its own document arrived by the same presigned
     // upload a template's PDF does, so the server has seen neither the path nor
     // the bytes. Re-check both, exactly as `POST /esign/templates` does — a
@@ -125,6 +136,7 @@ export const POST = withErrorHandler(
         messageSubject: body.messageSubject,
         messageBody: body.messageBody,
         linkedDocumentId: body.linkedDocumentId,
+        requestKey: body.requestKey,
       },
       requestId,
       { template },

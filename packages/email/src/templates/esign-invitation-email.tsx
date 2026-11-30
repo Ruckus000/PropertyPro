@@ -1,5 +1,6 @@
 import { EmailLayout, type EmailMastheadChip } from '../components/email-layout';
-import { ActionRow, CategoryMark, FinePrint, Headline, Quote, StatusPill, Strong } from '../components/email-blocks';
+import { ActionRow, CategoryMark, FinePrint, Headline, Paragraph, Quote, StatusPill, Strong } from '../components/email-blocks';
+import type { ReactNode } from 'react';
 import { emailTheme as c, type EmailTone } from '../components/theme';
 import type { BaseEmailProps } from '../types';
 
@@ -13,6 +14,30 @@ export interface EsignSigner {
   signedAt?: string;
 }
 
+/** The person a reply to an e-sign email reaches. */
+export interface EsignContact {
+  name: string;
+  email: string;
+}
+
+/** User-written text (names, document titles) must wrap instead of widening the card. */
+export function Wrap({ children }: { children: ReactNode }) {
+  return <span style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{children}</span>;
+}
+
+/**
+ * One line of body text saying who a reply reaches. Replies go to the
+ * Reply-To header, so the email says whose address that is.
+ */
+export function EsignContactLine({ contact }: { contact?: EsignContact }) {
+  if (!contact) return null;
+  return (
+    <Paragraph size={15}>
+      Questions? Reply to this email to reach <Wrap>{contact.name}</Wrap> (<Wrap>{contact.email}</Wrap>).
+    </Paragraph>
+  );
+}
+
 export interface EsignInvitationEmailProps extends BaseEmailProps {
   signerName: string;
   senderName: string;
@@ -24,6 +49,8 @@ export interface EsignInvitationEmailProps extends BaseEmailProps {
   signers?: EsignSigner[];
   /** Optional page count, shown under the document name. */
   pageCount?: number;
+  /** Who a reply reaches. */
+  contact?: EsignContact;
 }
 
 const SIGNER_STATUS: Record<EsignSigner['status'], { tone: EmailTone; label: string }> = {
@@ -75,7 +102,7 @@ export function EsignDocumentPanel({
       <tbody>
         <tr>
           <td style={{ padding: hasSigners ? '19px 20px 14px' : '19px 20px 17px' }}>
-            <div style={{ fontSize: '17px', fontWeight: 600, color: c.ink, wordBreak: 'break-word' }}>{documentName}</div>
+            <div style={{ fontSize: '17px', fontWeight: 600, color: c.ink, wordBreak: 'break-word', overflowWrap: 'anywhere' }}>{documentName}</div>
             {hasPages && (
               <div style={{ fontSize: '12px', color: c.body, marginTop: '3px' }}>
                 {pageCount === 1 ? '1 page' : `${pageCount} pages`}
@@ -104,7 +131,7 @@ export function EsignDocumentPanel({
                             verticalAlign: 'middle',
                           }}
                         >
-                          {signer.name}
+                          <Wrap>{signer.name}</Wrap>
                           {signer.role && <span style={{ color: c.meta, fontWeight: 400 }}> · {signer.role}</span>}
                         </td>
                         <td
@@ -151,7 +178,11 @@ export function EsignInvitationEmail({
   messageBody,
   signers,
   pageCount,
+  contact,
 }: EsignInvitationEmailProps) {
+  // The caller passes the association's own name when no person stands behind
+  // the request, and "Sunset Palms from Sunset Palms" reads as a mistake.
+  const fromPerson = senderName.trim() !== branding.communityName.trim();
   return (
     <EmailLayout
       branding={branding}
@@ -164,16 +195,24 @@ export function EsignInvitationEmail({
       <Headline
         lede={
           <>
-            Hi {signerName} — {senderName} from <Strong>{branding.communityName}</Strong> has asked you to sign this
-            document.
+            Hi <Wrap>{signerName}</Wrap> —{' '}
+            {fromPerson ? (
+              <>
+                <Wrap>{senderName}</Wrap> from <Strong>{branding.communityName}</Strong>
+              </>
+            ) : (
+              <Strong>{branding.communityName}</Strong>
+            )}{' '}
+            has asked you to sign this document.
           </>
         }
       >
-        {documentName}
+        <Wrap>{documentName}</Wrap>
       </Headline>
       {messageBody && <Quote attribution={`— ${senderName}`}>{messageBody}</Quote>}
       <EsignDocumentPanel documentName={documentName} pageCount={pageCount} signers={signers} />
       <ActionRow href={signingUrl} label="Review & sign" variant="violet" />
+      <EsignContactLine contact={contact} />
       <FinePrint>
         {expiresAt && <>This signing request expires on {expiresAt}. </>}
         If you did not expect this request, you can safely ignore this email.

@@ -5,6 +5,7 @@ export type {
   EmailCategory,
   SendEmailOptions,
   SendEmailResult,
+  SendBulkEmailOptions,
   SendBulkEmailResult,
 } from "./types";
 
@@ -93,10 +94,13 @@ export { RootClaimedEmail } from "./templates/root-claimed-email";
 export type { RootClaimedEmailProps } from "./templates/root-claimed-email";
 
 export { EsignInvitationEmail } from "./templates/esign-invitation-email";
-export type { EsignInvitationEmailProps, EsignSigner } from "./templates/esign-invitation-email";
+export type { EsignInvitationEmailProps, EsignSigner, EsignContact } from "./templates/esign-invitation-email";
 
 export { EsignCompletedEmail } from "./templates/esign-completed-email";
 export type { EsignCompletedEmailProps } from "./templates/esign-completed-email";
+
+export { EsignUpdateEmail } from "./templates/esign-update-email";
+export type { EsignUpdateEmailProps, EsignUpdateKind } from "./templates/esign-update-email";
 
 export { EsignReminderEmail } from "./templates/esign-reminder-email";
 export type { EsignReminderEmailProps } from "./templates/esign-reminder-email";

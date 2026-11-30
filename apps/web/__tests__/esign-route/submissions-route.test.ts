@@ -19,7 +19,9 @@ const {
   requirePlanFeatureMock,
   assertCommunityOwnedStoragePathMock,
   getTemplateMock,
+  findReplayedSubmissionMock,
 } = vi.hoisted(() => ({
+  findReplayedSubmissionMock: vi.fn(),
   assertCommunityOwnedStoragePathMock: vi.fn(),
   getTemplateMock: vi.fn(),
   listSubmissionsMock: vi.fn(),
@@ -58,6 +60,7 @@ vi.mock('@/lib/esign/esign-route-helpers', () => ({
 vi.mock('@/lib/services/esign-service', () => ({
   getTemplate: getTemplateMock,
   createSubmission: createSubmissionMock,
+  findReplayedSubmission: findReplayedSubmissionMock,
   listSubmissionsWithSigners: listSubmissionsMock,
 }));
 
@@ -122,6 +125,7 @@ beforeEach(() => {
   requirePlanFeatureMock.mockResolvedValue(undefined);
   assertCommunityOwnedStoragePathMock.mockReturnValue(undefined);
   getTemplateMock.mockResolvedValue(TEMPLATE);
+  findReplayedSubmissionMock.mockResolvedValue(null);
 });
 
 describe('GET /api/v1/esign/submissions', () => {
@@ -218,6 +222,88 @@ describe('POST /api/v1/esign/submissions', () => {
       'req-1',
       { template: TEMPLATE },
     );
+  });
+
+  it('passes the request key to the service, and returns what the service answered with delivery and replay', async () => {
+    const answer = { ...CREATE_RESULT, delivery: { requested: true, sent: 1, waiting: 0, failed: [] }, replayed: false };
+    createSubmissionMock.mockResolvedValueOnce(answer);
+    const key = '3f1c2a1e-6c1c-4f6e-9a55-0d7a1f2f9a10';
+    const req = new NextRequest('http://localhost:3000/api/v1/esign/submissions', {
+      method: 'POST',
+      body: JSON.stringify({ ...CREATE_BODY, requestKey: key }),
+      headers: { 'content-type': 'application/json', 'x-request-id': 'req-2' },
+    });
+    const response = await POST(req);
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toEqual(answer);
+    expect(createSubmissionMock).toHaveBeenCalledWith(
+      COMMUNITY_ID,
+      'user-staff',
+      expect.objectContaining({ requestKey: key }),
+      'req-2',
+      { template: TEMPLATE },
+    );
+  });
+
+  describe('a repeat of the same request key', () => {
+    const KEY = '3f1c2a1e-6c1c-4f6e-9a55-0d7a1f2f9a10';
+    const post = () =>
+      POST(
+        new NextRequest('http://localhost:3000/api/v1/esign/submissions', {
+          method: 'POST',
+          body: JSON.stringify({ ...CREATE_BODY, requestKey: KEY }),
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+
+    it('hands back the request already made, before any template or PDF is read', async () => {
+      findReplayedSubmissionMock.mockResolvedValueOnce(CREATE_RESULT);
+      const response = await post();
+
+      expect(response.status).toBe(200);
+      expect((await response.json()).data).toEqual({ ...CREATE_RESULT, delivery: null, replayed: true });
+      expect(findReplayedSubmissionMock).toHaveBeenCalledWith(COMMUNITY_ID, 'user-staff', KEY);
+      expect(createSubmissionMock).not.toHaveBeenCalled();
+      expect(getTemplateMock).not.toHaveBeenCalled();
+      expect(inspectStoredPdf).not.toHaveBeenCalled();
+      expect(assertCommunityOwnedStoragePathMock).not.toHaveBeenCalled();
+    });
+
+    it('is asked only after the caller is allowed to send, so a key tells a stranger nothing', async () => {
+      requirePlanFeatureMock.mockRejectedValueOnce(new ValidationError('plan'));
+      await post();
+      expect(findReplayedSubmissionMock).not.toHaveBeenCalled();
+      expect(requireEsignWritePermissionMock).toHaveBeenCalled();
+    });
+
+    it('goes on to send when nothing was made under that key, and is not asked without a key', async () => {
+      await post();
+      expect(createSubmissionMock).toHaveBeenCalledTimes(1);
+      createSubmissionMock.mockClear();
+      findReplayedSubmissionMock.mockClear();
+      await POST(
+        new NextRequest('http://localhost:3000/api/v1/esign/submissions', {
+          method: 'POST',
+          body: JSON.stringify(CREATE_BODY),
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+      expect(findReplayedSubmissionMock).not.toHaveBeenCalled();
+      expect(createSubmissionMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('refuses a request key that is not a uuid, before any gate', async () => {
+    const req = new NextRequest('http://localhost:3000/api/v1/esign/submissions', {
+      method: 'POST',
+      body: JSON.stringify({ ...CREATE_BODY, requestKey: 'not-a-uuid' }),
+      headers: { 'content-type': 'application/json' },
+    });
+    const response = await POST(req);
+    expect(response.status).toBe(400);
+    expect(createSubmissionMock).not.toHaveBeenCalled();
+    expect(assertNotDemoGraceMock).not.toHaveBeenCalled();
   });
 
   it('rejects invalid body via contract validation without calling gates', async () => {

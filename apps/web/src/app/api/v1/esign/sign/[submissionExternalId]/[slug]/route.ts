@@ -14,6 +14,9 @@ import {
   signerContextCanAct,
   submitSignature,
   declineSigning,
+  getSignedCopyInfo,
+  isLongClosed,
+  resolveRequestSender,
 } from '@/lib/services/esign-service';
 import { esignSignGetContract, esignSignPostContract } from './contract';
 
@@ -64,6 +67,16 @@ export const GET = withErrorHandler(
       }
     }
 
+    // Who a reply reaches: the sender while they are still a manager here, else
+    // the current root manager. A request that closed long ago names nobody, and
+    // a page must still load when this cannot be read.
+    const requestSender = isLongClosed(signerContext.submission)
+      ? null
+      : await resolveRequestSender(
+          signerContext.signer.communityId,
+          signerContext.submission.createdBy,
+        ).catch(() => null);
+
     return {
       signer: {
         id: signerContext.signer.id,
@@ -86,12 +99,15 @@ export const GET = withErrorHandler(
         description: signerContext.template?.description ?? null,
       },
       community: signerContext.community,
-      sender: signerContext.sender,
+      sender: requestSender
+        ? { name: requestSender.name, email: requestSender.email, isRequester: requestSender.isRequester }
+        : null,
       documentName: signerContext.documentName,
       pdfUrl,
       fields: signerFields,
       isWaiting: signerContext.isWaiting,
       waitingFor: signerContext.waitingFor,
+      copy: await getSignedCopyInfo(signerContext),
     };
   }),
 );
