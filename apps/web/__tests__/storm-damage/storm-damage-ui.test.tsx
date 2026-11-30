@@ -297,3 +297,17 @@ describe('StormDamageSection — page frame and focus return', () => {
     await waitFor(() => expect(within(header()).getByRole('button', { name: 'Report Damage' })).toHaveFocus());
   });
 });
+
+describe('StormDamageSection — the status select has a name', () => {
+  it('names each select after its report, starting with the visible word', () => {
+    useStormDamageReportsMock.mockReturnValue({
+      data: [REPORT, { ...REPORT, id: 2, locationLabel: 'Pool deck' }],
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    render(<StormDamageSection communityId={42} canManage />, { wrapper: makeWrapper() });
+    expect(screen.getByRole('combobox', { name: /^Status of .*Building B — 3rd floor hallway$/ })).toBeVisible();
+    expect(screen.getByRole('combobox', { name: /^Status of .*Pool deck$/ })).toBeVisible();
+  });
+});

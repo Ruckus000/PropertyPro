@@ -47,4 +47,14 @@ describe('StepStrip', () => {
     render(<StepStrip steps={STEPS} current={0} label="Import steps" />);
     expect(screen.getByRole('list', { name: 'Import steps' })).toBeVisible();
   });
+
+  it('marks the current step in ink, never coral (spec 11.3: selected things use ink)', () => {
+    const { container } = render(<StepStrip steps={STEPS} current={1} />);
+    const marks = container.querySelectorAll('[data-step-mark]');
+    expect(marks[1]).toHaveClass('bg-surface-inverse', 'text-content-inverse');
+    expect(container.innerHTML).not.toContain('bg-interactive');
+    // The other states keep the quiet card fill, so the filled mark stays the one that stands out.
+    expect(marks[0]).not.toHaveClass('bg-surface-inverse');
+    expect(marks[2]).not.toHaveClass('bg-surface-inverse');
+  });
 });

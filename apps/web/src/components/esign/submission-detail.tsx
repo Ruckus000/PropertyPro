@@ -287,8 +287,8 @@ export function SubmissionDetail({
             ) : (
               <div className="relative min-h-[500px] bg-surface-muted flex items-center justify-center">
                 <div className="text-center">
-                  <FileSignature className="h-12 w-12 mx-auto text-content-disabled mb-3" />
-                  <p className="text-sm text-content-disabled">
+                  <FileSignature aria-hidden="true" className="h-12 w-12 mx-auto text-content-disabled mb-3" />
+                  <p className="text-sm text-content-secondary">
                     PDF preview unavailable
                   </p>
                 </div>
@@ -371,13 +371,13 @@ export function SubmissionDetail({
                       <p className="text-xs text-content-tertiary truncate">
                         {signer.email}
                       </p>
-                      <p className="text-xs text-content-disabled mt-0.5">
+                      <p className="text-xs text-content-secondary mt-0.5">
                         Role: {signer.role}
                         {signer.completedAt &&
                           ` \u00B7 Signed ${formatDateTime(signer.completedAt)}`}
                       </p>
                       {(signer.reminderCount > 0 || signer.lastReminderAt) && (
-                        <p className="text-xs text-content-disabled mt-1">
+                        <p className="text-xs text-content-secondary mt-1">
                           {`Reminders sent: ${signer.reminderCount}`}
                           {signer.lastReminderAt &&
                             ` \u00B7 Last reminder ${formatDateTime(signer.lastReminderAt)}`}
@@ -427,17 +427,17 @@ export function SubmissionDetail({
                         </div>
                       )}
                       {showSigningLink && (
-                        <p className="text-xs text-content-disabled mt-2">
+                        <p className="text-xs text-content-secondary mt-2">
                           Share the signing link above if this signer needs a nudge.
                         </p>
                       )}
                       {!showSigningLink && blockedBySequence && isPending && (
-                        <p className="text-xs text-content-disabled mt-2">
+                        <p className="text-xs text-content-secondary mt-2">
                           Signing link unlocks after earlier signers complete the document.
                         </p>
                       )}
                       {!showSigningLink && !blockedBySequence && signer.reminderCount >= ESIGN_MAX_REMINDERS && (
-                        <p className="text-xs text-content-disabled mt-2">
+                        <p className="text-xs text-content-secondary mt-2">
                           Maximum reminders sent for this signer.
                         </p>
                       )}
@@ -475,7 +475,7 @@ export function SubmissionDetail({
               Activity Timeline
             </h3>
             {events.length === 0 && (
-              <p className="text-sm text-content-disabled">No events recorded.</p>
+              <p className="text-sm text-content-secondary">No events recorded.</p>
             )}
             <div className="relative">
               {events.map((event: EsignEventRecord, idx: number) => {
@@ -496,7 +496,7 @@ export function SubmissionDetail({
                       <p className="text-sm text-content">
                         {formatEventType(event.eventType)}
                       </p>
-                      <p className="text-xs text-content-disabled">
+                      <p className="text-xs text-content-secondary">
                         {formatDateTime(event.createdAt)}
                       </p>
                     </div>

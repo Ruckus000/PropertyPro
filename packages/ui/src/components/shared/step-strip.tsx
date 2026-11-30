@@ -32,7 +32,7 @@ const STATE_WORD: Record<StepState, string> = {
 
 const MARK: Record<StepState, string> = {
   done: "border-edge-strong bg-surface-card text-content",
-  current: "border-transparent bg-interactive text-content-inverse",
+  current: "border-transparent bg-surface-inverse text-content-inverse",
   upcoming: "border-edge-strong bg-surface-card text-content-secondary",
 };
 

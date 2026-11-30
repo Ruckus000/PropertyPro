@@ -56,4 +56,30 @@ describe('Section kit', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
+  it('drops a header action below the text when there is no room beside it', () => {
+    render(
+      <SectionHeader title="Assessments" description="Every charge this association bills." action={<button>New</button>} />,
+    );
+    const row = screen.getByRole('heading', { level: 2 }).parentElement!.parentElement!;
+    expect(row).toHaveClass('flex-wrap');
+    // Several buttons wrap inside the action box instead of running past the section.
+    expect(screen.getByRole('button', { name: 'New' }).parentElement).not.toHaveClass('shrink-0');
+    // Without a floor the description would shrink to a column before wrapping.
+    expect(screen.getByRole('heading', { level: 2 }).parentElement).toHaveClass('flex-1', 'basis-60');
+  });
+  it('keeps a short title beside its action when there is no description', () => {
+    render(<SectionHeader title="Payments" action={<button>New</button>} />);
+    expect(screen.getByRole('heading', { level: 2 }).parentElement).not.toHaveClass('basis-60');
+  });
+  it('says an error with an icon and a leading word, not with colour alone', () => {
+    const { container } = render(<SectionError message="We couldn't load packages." />);
+    expect(screen.getByRole('alert')).toHaveTextContent("Error: We couldn't load packages.");
+    expect(screen.getByText('Error:')).toBeVisible();
+    expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText("We couldn't load packages.")).toBeVisible();
+  });
+  it('drops Try again below a long error message on a narrow screen', () => {
+    render(<SectionError message="We couldn't load packages." onRetry={() => {}} />);
+    expect(screen.getByRole('alert')).toHaveClass('flex-wrap');
+  });
 });

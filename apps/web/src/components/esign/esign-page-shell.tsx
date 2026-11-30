@@ -25,7 +25,7 @@ import Link from 'next/link';
 import { FileSignature, Plus } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '@/components/shared/page-header';
 import { useEsignSubmissions } from '@/hooks/use-esign-submissions';
 import { useUrlView } from '@/hooks/use-url-view';
@@ -116,38 +116,38 @@ export function EsignPageShell({
     );
 
   const tabs = (
-    <Tabs value={view} onValueChange={setView}>
-      <TabsList aria-label="View" className={TABS_LIST}>
-        {VIEWS.map((option) => (
-          <TabsTrigger key={option.value} value={option.value} className={TAB_TRIGGER}>
-            {option.label}
-            {option.value === 'waiting' && owed > 0 ? (
-              <>
-                {' '}
-                <span className="rounded-full bg-status-warning-subtle px-1.5 text-xs font-semibold text-status-warning">
-                  {owed}
-                </span>
-                <span className="sr-only"> outstanding</span>
-              </>
-            ) : null}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-    </Tabs>
+    <TabsList aria-label="View" className={TABS_LIST}>
+      {VIEWS.map((option) => (
+        <TabsTrigger key={option.value} value={option.value} className={TAB_TRIGGER}>
+          {option.label}
+          {option.value === 'waiting' && owed > 0 ? (
+            <>
+              {' '}
+              <span className="rounded-full bg-status-warning-subtle px-1.5 text-xs font-semibold text-status-warning">
+                {owed}
+              </span>
+              <span className="sr-only"> outstanding</span>
+            </>
+          ) : null}
+        </TabsTrigger>
+      ))}
+    </TabsList>
   );
 
   // No `about` sentence: describeAccess is not checked against this page's
   // admin-only gate, and the owner approves the description wording.
   return (
-    <PageLayout
-      template="list"
-      records="table"
-      header={<PageHeader title="E-Sign" icon={<FileSignature />} actions={primaryAction} />}
-      tabs={tabs}
-    >
-      <div className="flex flex-col gap-5">
-        {view === 'requests' ? (
-          <>
+    <Tabs value={view} onValueChange={setView}>
+      <PageLayout
+        template="list"
+        records="table"
+        header={<PageHeader title="E-Sign" icon={<FileSignature />} actions={primaryAction} />}
+        tabs={tabs}
+      >
+        {/* Only the selected panel mounts its body. The others stay as empty hidden
+            panels, so every tab has something to point at. */}
+        <TabsContent value="requests" className="mt-0">
+          <div className="flex flex-col gap-5">
             <AwaitingYouPanel
               communityId={communityId}
               requests={requests}
@@ -168,10 +168,10 @@ export function EsignPageShell({
               isError={submissionsQuery.isError}
               onRetry={onRetry}
             />
-          </>
-        ) : null}
+          </div>
+        </TabsContent>
 
-        {view === 'waiting' ? (
+        <TabsContent value="waiting" className="mt-0">
           <WaitingView
             communityId={communityId}
             requests={requests}
@@ -180,10 +180,12 @@ export function EsignPageShell({
             isError={submissionsQuery.isError}
             onRetry={onRetry}
           />
-        ) : null}
+        </TabsContent>
 
-        {view === 'templates' ? <TemplatesView communityId={communityId} /> : null}
-      </div>
-    </PageLayout>
+        <TabsContent value="templates" className="mt-0">
+          <TemplatesView communityId={communityId} />
+        </TabsContent>
+      </PageLayout>
+    </Tabs>
   );
 }

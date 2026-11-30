@@ -10,7 +10,8 @@
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { axe } from 'vitest-axe';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // jsdom has no scrollIntoView; a linked document scrolls its inspector into view.
@@ -736,5 +737,44 @@ describe('the page frame', () => {
     renderLibrary();
     expect(screen.getByRole('heading', { level: 1, name: 'Documents' })).toBeTruthy();
     expect(screen.queryByRole('tablist')).toBeNull();
+  });
+});
+
+describe('every view tab points at its panel', () => {
+  beforeEach(() => {
+    useDocumentsMock.mockReturnValue({ ...READY, data: [DOC] });
+    useComplianceChecklistMock.mockReturnValue({ data: [], isLoading: false, isSuccess: true, error: null } as never);
+  });
+  afterEach(() => {
+    searchParams = new URLSearchParams();
+  });
+
+  const expectPaired = (count: number) => {
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(count);
+    for (const tab of tabs) {
+      expect(document.getElementById(tab.getAttribute('aria-controls')!)).toHaveAttribute('role', 'tabpanel');
+    }
+    const panel = screen.getByRole('tabpanel');
+    expect(panel).toHaveAttribute('aria-labelledby', screen.getByRole('tab', { selected: true }).id);
+    expect(panel).not.toBeEmptyDOMElement();
+  };
+
+  it.each([
+    ['list', null],
+    ['board', 'board view'],
+    ['timeline', 'timeline view'],
+  ])('on %s', async (view, body) => {
+    searchParams = new URLSearchParams(`view=${view}`);
+    const { container } = renderLibrary();
+    if (body) await screen.findByText(body);
+    expectPaired(3);
+    const ids = (await axe(container)).violations.map((v) => v.id);
+    expect(ids).not.toContain('aria-valid-attr-value');
+  });
+
+  it('keeps tabs and panels paired where there is no Timeline', () => {
+    renderLibrary({ canReadCompliance: false });
+    expectPaired(2);
   });
 });

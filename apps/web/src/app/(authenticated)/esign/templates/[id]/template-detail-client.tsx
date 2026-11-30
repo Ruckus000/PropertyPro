@@ -393,6 +393,7 @@ export function TemplateDetailClient({
                   onPageChange={setCurrentPage}
                   onDocumentLoad={handleDocumentLoad}
                   scale={1}
+                  fitToWidth
                 >
                   <FieldOverlay
                     fields={fields}

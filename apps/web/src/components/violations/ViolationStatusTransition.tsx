@@ -295,7 +295,7 @@ export function ViolationStatusTransition({
                     {hearingNoticeWarning.message}
                   </p>
                 ) : (
-                  <p className="mt-1 text-xs text-content-disabled">
+                  <p className="mt-1 text-xs text-content-secondary">
                     Most Florida condo bylaws require at least {HEARING_NOTICE_DAYS} days&apos;
                     notice. Check your governing documents.
                   </p>

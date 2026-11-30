@@ -242,7 +242,7 @@ function ArcDetailContent({ submission }: { submission: ArcSubmission }) {
     <div className="space-y-6">
       {/* Status */}
       <div>
-        <h4 className="text-sm font-medium text-content-secondary">Status</h4>
+        <h3 className="text-sm font-medium text-content-secondary">Status</h3>
         <Badge
           variant="outline"
           className={cn('mt-1 capitalize', STATUS_BADGE_CLASSES[submission.status])}
@@ -253,16 +253,16 @@ function ArcDetailContent({ submission }: { submission: ArcSubmission }) {
 
       {/* Description */}
       <div>
-        <h4 className="text-sm font-medium text-content-secondary">Description</h4>
+        <h3 className="text-sm font-medium text-content-secondary">Description</h3>
         <p className="mt-1 text-sm whitespace-pre-wrap">{submission.description}</p>
       </div>
 
       {/* Dates */}
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <h4 className="text-sm font-medium text-content-secondary">
+          <h3 className="text-sm font-medium text-content-secondary">
             Est. Start Date
-          </h4>
+          </h3>
           <p className="mt-1 text-sm">
             {submission.estimatedStartDate
               ? formatShortDate(submission.estimatedStartDate)
@@ -270,9 +270,9 @@ function ArcDetailContent({ submission }: { submission: ArcSubmission }) {
           </p>
         </div>
         <div>
-          <h4 className="text-sm font-medium text-content-secondary">
+          <h3 className="text-sm font-medium text-content-secondary">
             Est. Completion
-          </h4>
+          </h3>
           <p className="mt-1 text-sm">
             {submission.estimatedCompletionDate
               ? formatShortDate(submission.estimatedCompletionDate)
@@ -289,9 +289,9 @@ function ArcDetailContent({ submission }: { submission: ArcSubmission }) {
       */}
       {submission.ruleReference && (
         <div>
-          <h4 className="text-sm font-medium text-content-secondary">
+          <h3 className="text-sm font-medium text-content-secondary">
             {submission.status === 'denied' ? 'Rule or covenant relied on' : 'Rule reference'}
-          </h4>
+          </h3>
           <p className="mt-1 text-sm whitespace-pre-wrap">
             {submission.ruleReference}
           </p>
@@ -301,9 +301,9 @@ function ArcDetailContent({ submission }: { submission: ArcSubmission }) {
       {/* Review Notes */}
       {submission.reviewNotes && (
         <div>
-          <h4 className="text-sm font-medium text-content-secondary">
+          <h3 className="text-sm font-medium text-content-secondary">
             Review Notes
-          </h4>
+          </h3>
           <p className="mt-1 text-sm whitespace-pre-wrap">
             {submission.reviewNotes}
           </p>
@@ -313,9 +313,9 @@ function ArcDetailContent({ submission }: { submission: ArcSubmission }) {
       {/* Decision */}
       {submission.decidedAt && (
         <div>
-          <h4 className="text-sm font-medium text-content-secondary">
+          <h3 className="text-sm font-medium text-content-secondary">
             Decided
-          </h4>
+          </h3>
           <p className="mt-1 text-sm">
             {formatShortDate(submission.decidedAt)}
           </p>
@@ -324,9 +324,9 @@ function ArcDetailContent({ submission }: { submission: ArcSubmission }) {
 
       {/* Submitted */}
       <div>
-        <h4 className="text-sm font-medium text-content-secondary">
+        <h3 className="text-sm font-medium text-content-secondary">
           Submitted
-        </h4>
+        </h3>
         <p className="mt-1 text-sm">{formatShortDate(submission.createdAt)}</p>
       </div>
     </div>

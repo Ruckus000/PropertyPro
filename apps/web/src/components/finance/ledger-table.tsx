@@ -191,6 +191,7 @@ export function LedgerTable({ communityId, unitId, onShowAllUnits }: LedgerTable
           </span>
         ) : null}
         <select
+          aria-label="Entry type"
           value={entryType}
           onChange={(e) => setEntryType(e.target.value)}
           className="h-11 rounded-md border border-edge-control bg-transparent px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 md:h-9"

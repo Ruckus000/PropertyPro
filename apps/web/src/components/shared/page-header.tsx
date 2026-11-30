@@ -85,10 +85,14 @@ export function PageHeader({
                 {icon}
               </span>
             )}
-            <h1 className="min-w-0 font-display text-3xl font-medium tracking-tight text-content">
-              {title}
-            </h1>
-            {status}
+            {/* Title and status wrap together, away from the place mark: on a phone the
+                status drops below a title it has no room beside. */}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="min-w-0 break-words font-display text-3xl font-medium tracking-tight text-content">
+                {title}
+              </h1>
+              {status}
+            </div>
           </div>
           {showRight && (
             <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">

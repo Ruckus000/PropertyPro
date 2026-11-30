@@ -6,7 +6,7 @@
  * the per-status filter counts.
  */
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { useArcSubmissionsMock } = vi.hoisted(() => ({
@@ -103,5 +103,29 @@ describe('ArcSubmissionsTab', () => {
 
     expect(screen.getByText(/No ARC submissions found/i)).toBeVisible();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('steps from the panel title (h2) to h3 in the review panel, skipping no level', () => {
+    useArcSubmissionsMock.mockReturnValue({
+      data: [
+        makeSubmission({
+          estimatedStartDate: '2026-05-01',
+          ruleReference: 'Art. VII',
+          reviewNotes: 'n',
+          decidedAt: '2026-04-02T00:00:00.000Z',
+          attachmentDocumentIds: [12],
+        }),
+      ],
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    render(<ArcSubmissionsTab communityId={42} />);
+    fireEvent.click(screen.getByText('Replace front door'));
+
+    const panel = within(screen.getByRole('dialog'));
+    expect(panel.getAllByRole('heading', { level: 2 })).toHaveLength(1);
+    expect(panel.getByRole('heading', { level: 3, name: 'Status' })).toBeVisible();
+    expect(panel.queryAllByRole('heading', { level: 4 })).toEqual([]);
   });
 });

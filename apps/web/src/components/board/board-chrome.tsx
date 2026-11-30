@@ -11,7 +11,7 @@
 import { createContext, useContext } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { MessagesSquare } from 'lucide-react';
+import { Vote } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '@/components/shared/page-header';
@@ -143,7 +143,7 @@ export function BoardFrame({
       template="list"
       records={records}
       header={
-        <PageHeader title="Community Board" icon={<MessagesSquare />} description={text} actions={actions} />
+        <PageHeader title="Community Board" icon={<Vote />} description={text} actions={actions} />
       }
       tabs={<BoardTabs communityId={communityId} electionsEnabled={electionsEnabled} />}
     >

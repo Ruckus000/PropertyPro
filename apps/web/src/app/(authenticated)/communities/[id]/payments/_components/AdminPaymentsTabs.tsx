@@ -5,7 +5,7 @@ import { CreditCard } from 'lucide-react';
 import type { CommunityType } from '@propertypro/shared';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { PageHeader } from '@/components/shared/page-header';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AssessmentManager } from '@/components/finance/assessment-manager';
 import { DelinquencyTable } from '@/components/finance/delinquency-table';
 import { FinanceKpiRow } from '@/components/finance/finance-kpi-row';
@@ -85,53 +85,56 @@ export function AdminPaymentsTabs({ communityId, communityType, userId, userRole
   }
 
   const tabs = (
-    <Tabs value={activeTab} onValueChange={handleTabChange}>
-      <TabsList aria-label="Payments view" className={TABS_LIST}>
-        {TABS.map((tab) => (
-          <TabsTrigger key={tab.value} value={tab.value} className={TAB_TRIGGER}>
-            {tab.label}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-    </Tabs>
+    <TabsList aria-label="Payments view" className={TABS_LIST}>
+      {TABS.map((tab) => (
+        <TabsTrigger key={tab.value} value={tab.value} className={TAB_TRIGGER}>
+          {tab.label}
+        </TabsTrigger>
+      ))}
+    </TabsList>
   );
 
   // No `about` sentence: tenant exclusions and manager-only writes make
   // describeAccess overclaim here.
   return (
-    <PageLayout
-      template="list"
-      header={
-        <PageHeader
-          title="Payments"
-          icon={<CreditCard />}
-          description="Assessments, what each unit owes, and the ledger behind it."
-        />
-      }
-      tabs={tabs}
-    >
-      {/* Only the active view mounts: a cold entry on Ledger fetches the ledger
-          and nothing else. The overview enables the delinquency KPIs outright —
-          an overview that reads "--" for overdue is not an overview. */}
-      {activeTab === 'overview' && (
-        <div className="space-y-5">
-          <FinanceKpiRow communityId={communityId} delinquencyEnabled />
-          <RecentPayments communityId={communityId} />
-        </div>
-      )}
-      {activeTab === 'assessments' && (
-        <AssessmentManager
-          communityId={communityId}
-          communityType={communityType}
-          userId={userId}
-          userRole={userRole}
-          timeZone={timeZone}
-        />
-      )}
-      {activeTab === 'delinquency' && <DelinquencyTable communityId={communityId} />}
-      {activeTab === 'ledger' && (
-        <LedgerTable communityId={communityId} unitId={unitId} onShowAllUnits={showAllUnits} />
-      )}
-    </PageLayout>
+    <Tabs value={activeTab} onValueChange={handleTabChange}>
+      <PageLayout
+        template="list"
+        header={
+          <PageHeader
+            title="Payments"
+            icon={<CreditCard />}
+            description="Assessments, what each unit owes, and the ledger behind it."
+          />
+        }
+        tabs={tabs}
+      >
+        {/* Only the active panel mounts its body: a cold entry on Ledger fetches the
+            ledger and nothing else. The others stay as empty hidden panels, so every
+            tab has something to point at. The overview enables the delinquency KPIs
+            outright — an overview that reads "--" for overdue is not an overview. */}
+        <TabsContent value="overview" className="mt-0">
+          <div className="space-y-5">
+            <FinanceKpiRow communityId={communityId} delinquencyEnabled />
+            <RecentPayments communityId={communityId} />
+          </div>
+        </TabsContent>
+        <TabsContent value="assessments" className="mt-0">
+          <AssessmentManager
+            communityId={communityId}
+            communityType={communityType}
+            userId={userId}
+            userRole={userRole}
+            timeZone={timeZone}
+          />
+        </TabsContent>
+        <TabsContent value="delinquency" className="mt-0">
+          <DelinquencyTable communityId={communityId} />
+        </TabsContent>
+        <TabsContent value="ledger" className="mt-0">
+          <LedgerTable communityId={communityId} unitId={unitId} onShowAllUnits={showAllUnits} />
+        </TabsContent>
+      </PageLayout>
+    </Tabs>
   );
 }
