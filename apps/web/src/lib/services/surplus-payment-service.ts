@@ -120,6 +120,8 @@ export interface HeldPayment extends PayableRef {
 
 interface Applied {
   row: SurplusRow | null;
+  /** The payment is on the ledger. Only told when one of its refunds failed. */
+  recorded: boolean;
   /** The form left open for a charge this settled. It can still take money until it is canceled. */
   supersededIntentId: string | null;
   /** Failed refunds that could not be put back yet: their `charge.refunded` is still to come. */
@@ -149,26 +151,22 @@ async function applyRefunds(
 
     const { restored, behind, paidCents, heldCents } = await restoreFailedRefunds(tx, payment, refunds);
     let supersededIntentId: string | null = null;
-    // Nothing follows from a refund that came back if the money is gone again,
-    // or if the payment itself is not on the ledger yet: its own event decides.
+    // Nothing follows from a refund that came back if the money is gone again, or
+    // if the payment itself is not on the ledger: recording it decides.
     if (restored.length > 0 && charge && paidCents > 0 && heldCents > 0) {
       if (charge.status !== 'paid' && charge.status !== 'waived') {
-        const owedCents = (await readCharge(tx, payment))?.amountCents ?? Infinity;
-        const beingTakenBack = restored.some(
-          (refund) => refund.failure_reason === 'charge_for_pending_refund_disputed',
-        );
-        if (heldCents >= owedCents && !beingTakenBack) {
-          await settleCharge(tx, payment);
-          if (charge.paymentIntentId !== payment.paymentIntentId) {
-            supersededIntentId = charge.paymentIntentId;
-          }
+        // Only a payment refunded in full makes its charge owed, and this one no
+        // longer is. (A part refund or a dispute never does.)
+        await settleCharge(tx, payment);
+        if (charge.paymentIntentId !== payment.paymentIntentId) {
+          supersededIntentId = charge.paymentIntentId;
         }
       } else if (!row) {
         row = await flagIfNowSurplus(tx, payment, paidCents, charge.status);
         if (row) row = await updateRow(tx, row.id, deriveRefundState(row, refunds));
       }
     }
-    return { row, behind, supersededIntentId };
+    return { row, behind, supersededIntentId, recorded: paidCents > 0 };
   });
 }
 
@@ -372,33 +370,41 @@ export async function syncRefundedPayment(communityId: number, payment: HeldPaym
 /**
  * A refund of any payment changed. If it did not go through, the money is put
  * back on the ledger and the managers are told. `behind` asks for the event to
- * be delivered again.
+ * be delivered again; `unrecorded` means the payment it belongs to never was.
  */
 export async function handleRefundOutcome(
   communityId: number,
   payment: HeldPayment,
   refundId: string,
-): Promise<{ behind: boolean }> {
+): Promise<{ behind: boolean; unrecorded: boolean }> {
   const refunds = await listRefunds(getStripeClient(), payment);
-  const { row, behind } = await syncPayment(communityId, payment, refunds);
+  const { row, behind, recorded } = await syncPayment(communityId, payment, refunds);
   const refund = refunds.find((candidate) => candidate.id === refundId);
   // Asked for again since: whoever asked had seen this one fail.
   const superseded =
     row !== null
     && (row.status === 'pending' || row.status === 'refunded')
+    && row.stripeRefundId !== null
     && row.stripeRefundId !== refundId;
   if (refund && !isLive(refund) && !superseded) {
     const { unitLabel } = await withUnitLabel(createScopedClient(communityId), payment);
     await notify(communityId, {
       title: 'A refund did not go through',
-      body: `The $${centsToDollars(refund.amount)} refund to ${unitLabel} did not go through, so the payment is still held. ${
+      body: `The $${centsToDollars(refund.amount)} refund to ${unitLabel} did not go through${
+        refund.failure_reason === 'charge_for_pending_refund_disputed'
+          ? ' because the payment is being disputed with their bank'
+          : ', so the payment is still held'
+      }. ${
         row ? 'You can see why, and try again, in Payments under Refunds.' : 'Check it in your Stripe dashboard.'
       }`,
       sourceType: 'surplus_refund_failed',
       sourceId: refundId,
     });
   }
-  return { behind: behind.has(refundId) };
+  return {
+    behind: behind.has(refundId),
+    unrecorded: refund !== undefined && !isLive(refund) && !recorded,
+  };
 }
 
 /** A dispute was opened. If that payment was refunded too, the resident may be paid twice. */
@@ -437,15 +443,13 @@ const NOT_COVERED =
 
 /**
  * The other payments that cover this charge as Stripe has them now: not
- * refunded, even in part, and not disputed. Null when the charge is cancelled
- * and needs none.
+ * refunded, even in part, and not disputed. `claim` decides whether any is needed.
  */
 async function readCoveringPayments(
   scoped: ScopedClient,
   stripe: Stripe,
   row: SurplusRow,
-): Promise<Set<string> | null> {
-  if ((await readCharge(scoped, row))?.status === 'waived') return null;
+): Promise<Set<string>> {
   const covering = new Set<string>();
   for (const intentId of await standingPayments(scoped, payableOf(row), 'count')) {
     if (intentId === null || intentId === row.paymentIntentId) continue;
@@ -466,7 +470,7 @@ async function readCoveringPayments(
 async function claim(
   communityId: number,
   row: SurplusRow,
-  covering: Set<string> | null,
+  covering: Set<string>,
   by: RefundRequester,
 ): Promise<SurplusRow | null> {
   return createScopedClient(communityId).transaction(async (tx) => {
@@ -499,7 +503,7 @@ async function claim(
         ),
       );
       for (const other of leaving) standing.delete(other.paymentIntentId);
-      if (!covering || ![...covering].some((intentId) => standing.has(intentId))) {
+      if (![...covering].some((intentId) => standing.has(intentId))) {
         throw new ConflictError(NOT_COVERED);
       }
     }
@@ -820,7 +824,6 @@ interface ChargeFacts {
   [key: string]: unknown;
   status: string;
   dueDate: string;
-  amountCents: number;
 }
 
 async function readCharge(
@@ -831,12 +834,12 @@ async function readCharge(
     row.payableType === 'assessment_line_item'
       ? await scoped.selectFrom<ChargeFacts>(
           assessmentLineItems,
-          { status: assessmentLineItems.status, dueDate: assessmentLineItems.dueDate, amountCents: assessmentLineItems.amountCents },
+          { status: assessmentLineItems.status, dueDate: assessmentLineItems.dueDate },
           eq(assessmentLineItems.id, row.payableId),
         )
       : await scoped.selectFrom<ChargeFacts>(
           rentObligations,
-          { status: rentObligations.status, dueDate: rentObligations.dueDate, amountCents: rentObligations.amountCents },
+          { status: rentObligations.status, dueDate: rentObligations.dueDate },
           eq(rentObligations.id, row.payableId),
         );
   return charge ?? null;

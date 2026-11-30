@@ -3138,7 +3138,7 @@ async function handleRefundChanged(event: Stripe.Event): Promise<void> {
   if (!(await eventAccountOwnsCommunity(event, communityId))) return;
   if (!(await getPayableById(communityId, payableType, payableId))) return;
 
-  const { behind } = await handleRefundOutcome(
+  const { behind, unrecorded } = await handleRefundOutcome(
     communityId,
     {
       payableType,
@@ -3150,6 +3150,15 @@ async function handleRefundChanged(event: Stripe.Event): Promise<void> {
     },
     refund.id,
   );
+  // Its success event was answered while nothing of it was held, and will not
+  // come again. Now something is, so it is recorded as that event would have.
+  if (unrecorded) {
+    await handlePaymentIntentSucceeded({
+      ...event,
+      type: 'payment_intent.succeeded',
+      data: { object: paymentIntent },
+    } as Stripe.PaymentIntentSucceededEvent);
+  }
   if (behind && Date.now() / 1000 - event.created < REFUND_FAILED_RETRY_WINDOW_SECONDS) {
     throw new Error(`Refund ${refund.id} failed before it was posted to the ledger; retrying the event`);
   }
