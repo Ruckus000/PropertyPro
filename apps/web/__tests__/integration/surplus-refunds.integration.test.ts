@@ -8,7 +8,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, desc, eq } from '@propertypro/db/filters';
 import { MULTI_TENANT_COMMUNITIES } from '../fixtures/multi-tenant-communities';
 import {
@@ -1587,7 +1587,6 @@ describeDb('refunding a surplus payment (db-backed integration)', () => {
     const { second, row } = await duplicate();
     await refundByManager(row.id);
     const failed = stripe.failRefund(stripe.refunds[0]!.id);
-    vi.spyOn(console, 'error').mockImplementation(() => {});
     await scoped().update(
       kit.dbModule.stripeConnectedAccounts,
       { stripeAccountId: `acct_other_${kit.runSuffix}` },
