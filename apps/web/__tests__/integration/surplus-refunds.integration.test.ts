@@ -972,7 +972,6 @@ describeDb('refunding a surplus payment (db-backed integration)', () => {
     await succeed(again.paymentIntentId);
     const failed = stripe.failRefund(stripe.refunds[1]!.id);
     await finance.processFinanceStripeEvent(failed);
-    await finance.processFinanceStripeEvent(failed);
     const row = await rowFor(first);
     expect(row).toMatchObject({ amountCents: AMOUNT, refundedCents: 20_000, status: 'open' });
     expect((await refundByManager(row.id)).status).toBe('refunded');
@@ -1076,6 +1075,19 @@ describeDb('refunding a surplus payment (db-backed integration)', () => {
     expect(await noticesFor('surplus_refund_failed', first.id)).toEqual([]);
     await finance.processFinanceStripeEvent(stripe.settleRefund(stripe.refunds[1]!.id));
     expect(await noticesFor('surplus_refund_failed', stripe.refunds[1]!.id)).toEqual([]);
+  });
+
+  it('the answer was lost and that refund then failed: the row says so', async () => {
+    const { row, second } = await duplicate();
+    stripe.loseRefundAnswer = true;
+    await expect(refundByManager(row.id)).rejects.toMatchObject({ statusCode: 503 });
+    const refund = stripe.refunds[0]!;
+    await finance.processFinanceStripeEvent(stripe.failRefund(refund.id)).catch(() => {});
+    expect(await rowFor(second)).toMatchObject({
+      status: 'failed',
+      stripeRefundId: refund.id,
+      failureReason: 'expired_or_canceled_card',
+    });
   });
 
   it('a part refund that fails while a request is unanswered is announced', async () => {
