@@ -114,7 +114,7 @@ export function ArcDecisionForm({
 
   return (
     <div className="space-y-4 rounded-md border border-edge bg-surface-hover p-4">
-      <h4 className="text-sm font-semibold text-content">Record a decision</h4>
+      <h3 className="text-sm font-semibold text-content">Record a decision</h3>
 
       {error && (
         <div role="alert" className="rounded-md bg-status-danger-bg px-3 py-2 text-sm text-status-danger">

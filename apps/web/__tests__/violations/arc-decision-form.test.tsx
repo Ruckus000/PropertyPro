@@ -71,6 +71,11 @@ describe('ArcDecisionForm', () => {
     reviewMock.mockResolvedValue({});
   });
 
+  it('is headed one level under the review panel title', () => {
+    renderForm();
+    expect(screen.getByRole('heading', { level: 3, name: 'Record a decision' })).toBeVisible();
+  });
+
   it('refuses a denial with no written reason, and never calls the API', async () => {
     // The HB 1203 requirement, enforced where the reviewer can see it.
     renderForm();
