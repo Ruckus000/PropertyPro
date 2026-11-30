@@ -641,6 +641,7 @@ export const INTENTIONALLY_EXCLUDED: Record<string, string> = {
 
   // ── Payment-processor state (not association records) ─────────────────────
   stripe_connected_accounts: 'Payment-processor linkage, not an association record. Contains Stripe account ids.',
+  surplus_payments: 'Refund work queue keyed to Stripe ids. The payment and its refund are both exported in the ledger.',
   finance_stripe_webhook_events: 'Processor event journal — an internal idempotency log.',
   rent_obligations: 'Apartment rent ledger; belongs to the operator, not the association record set.',
   rent_payments: 'Apartment rent payments — belongs to the operator, not the association record set.',

@@ -152,9 +152,10 @@ describe('platform_admin_audit_log RLS registration', () => {
     // leases_v3_expand (lease_residents, lease_deposits, lease_renewal_offers),
     // then 87 → 88 by 0090 (notice_consent) — all tenant tables — 88 → 87 by
     // 0091 dropping onboarding_wizard_state, and 87 → 84 by 0094 dropping
-    // access_requests, calendar_sync_tokens and accounting_connections. The
+    // access_requests, calendar_sync_tokens and accounting_connections; then
+    // 84 → 85 by 0107 (surplus_payments). The
     // assertion still does its job: it pins the value so an accidental bump is
     // visible.
-    expect(RLS_EXPECTED_TENANT_TABLE_COUNT).toBe(84);
+    expect(RLS_EXPECTED_TENANT_TABLE_COUNT).toBe(85);
   });
 });

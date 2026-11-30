@@ -56,6 +56,15 @@ vi.mock('@/components/finance/ledger-table', () => ({
   },
 }));
 
+vi.mock('@/components/finance/refunds-tab', () => ({
+  RefundsTab: (props: { userRole: string }) => <div>Refunds Content {props.userRole}</div>,
+}));
+let surplus: Array<{ status: string; paysForCharge: boolean }> | undefined;
+vi.mock('@/hooks/use-surplus-payments', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-surplus-payments')>()),
+  useSurplusPayments: () => ({ data: surplus }),
+}));
+
 import { AdminPaymentsTabs } from '@/app/(authenticated)/communities/[id]/payments/_components/AdminPaymentsTabs';
 
 const BODIES = ['Assessments Content', 'Delinquency Content', 'Ledger Content'];
@@ -72,6 +81,7 @@ const historyReplace = vi.spyOn(window.history, 'replaceState').mockImplementati
 beforeEach(() => {
   historyReplace.mockClear();
   search = new URLSearchParams();
+  surplus = [];
   routerReplace.mockReset();
   kpiSpy.mockReset();
   assessmentSpy.mockReset();
@@ -84,7 +94,7 @@ afterEach(() => {
 });
 
 describe('AdminPaymentsTabs — one switcher', () => {
-  it('offers exactly Overview, Assessments, Delinquency and Ledger — no nested level, no Recent Payments tab', () => {
+  it('offers exactly Overview, Assessments, Delinquency, Ledger and Refunds — no nested level, no Recent Payments tab', () => {
     renderTabs();
 
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
@@ -92,7 +102,33 @@ describe('AdminPaymentsTabs — one switcher', () => {
       'Assessments',
       'Delinquency',
       'Ledger',
+      'Refunds',
     ]);
+  });
+
+  it('the Refunds tab counts the payments a manager must act on, and only those', () => {
+    surplus = [
+      { status: 'open', paysForCharge: false },
+      { status: 'failed', paysForCharge: false },
+      { status: 'open', paysForCharge: true },
+      { status: 'pending', paysForCharge: false },
+      { status: 'refunded', paysForCharge: false },
+    ];
+    renderTabs();
+    expect(screen.getByRole('tab', { name: 'Refunds (2)' })).toBeInTheDocument();
+  });
+
+  it('a refund count that has not loaded is not shown as zero', () => {
+    surplus = undefined;
+    renderTabs();
+    expect(screen.getByRole('tab', { name: 'Refunds' })).toBeInTheDocument();
+  });
+
+  it('?tab=refunds, where the manager notice links, opens Refunds', async () => {
+    search = new URLSearchParams('tab=refunds');
+    renderTabs();
+    expect(await screen.findByText('Refunds Content property_manager')).toBeInTheDocument();
+    expect(screen.queryByText('KPI Row')).not.toBeInTheDocument();
   });
 
   it('mounts only the Overview body on cold entry: KPIs with delinquency enabled, and recent payments', () => {

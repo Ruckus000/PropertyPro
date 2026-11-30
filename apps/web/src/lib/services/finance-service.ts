@@ -20,6 +20,7 @@ import {
   users,
   type PaginatedResult,
   type ScopedClient,
+  type SurplusReason,
   type PaginationInput,
 } from '@propertypro/db';
 import { mergeCommunitySettings } from '@/lib/services/community-settings-service';
@@ -50,7 +51,13 @@ import {
   readIntentForDisplay,
   readIntentOrRefuse,
 } from '@/lib/finance/payment-intent-guard';
-import { createNotificationsForEvent } from '@/lib/services/notification-service';
+import { hasOtherStandingPayment, lockPayable } from '@/lib/finance/payable-ledger';
+import {
+  notifyRefundFailed,
+  recordSurplusPayment,
+  settleSurplusPayment,
+  syncSurplusPayment,
+} from '@/lib/services/surplus-payment-service';
 import { listActorUnitIds } from '@/lib/units/actor-units';
 import { formatUnitLabel } from '@/lib/units/format-unit-label';
 import { withUnitLabels } from '@/lib/units/unit-labels';
@@ -230,6 +237,8 @@ const VALID_LINE_ITEM_STATUSES: readonly AssessmentLineItemStatus[] = [
 const STRIPE_FINANCE_EVENT_TYPES: ReadonlySet<string> = new Set([
   'payment_intent.succeeded',
   'charge.refunded',
+  'refund.updated',
+  'refund.failed',
   'charge.dispute.created',
   'charge.dispute.closed',
 ]);
@@ -2578,39 +2587,6 @@ function connectRequestOptions(event: Stripe.Event): { stripeAccount: string } |
   return event.account ? { stripeAccount: event.account } : undefined;
 }
 
-/** Why a payment pays for nothing: the charge was already paid, or was cancelled. */
-type SurplusReason = 'duplicate' | 'charge_cancelled';
-
-interface LockedPayable {
-  [key: string]: unknown;
-  status: PayableStatus;
-  paymentIntentId: string | null;
-}
-
-/** Lock the charge's row for the rest of the transaction and read it. */
-async function lockPayable(
-  tx: ScopedClient,
-  payable: Pick<PayableRecord, 'payableType' | 'payableId'>,
-): Promise<LockedPayable | null> {
-  const [row] =
-    payable.payableType === 'assessment_line_item'
-      ? await tx
-          .selectFrom<LockedPayable>(
-            assessmentLineItems,
-            { status: assessmentLineItems.status, paymentIntentId: assessmentLineItems.paymentIntentId },
-            eq(assessmentLineItems.id, payable.payableId),
-          )
-          .for('update')
-      : await tx
-          .selectFrom<LockedPayable>(
-            rentObligations,
-            { status: rentObligations.status, paymentIntentId: rentObligations.paymentIntentId },
-            eq(rentObligations.id, payable.payableId),
-          )
-          .for('update');
-  return row ?? null;
-}
-
 /** Whether this PaymentIntent's payment is already on the ledger. */
 async function hasPaymentEntry(tx: ScopedClient, paymentIntentId: string): Promise<boolean> {
   const rows = await tx.selectFrom<{ id: number }>(
@@ -2623,103 +2599,6 @@ async function hasPaymentEntry(tx: ScopedClient, paymentIntentId: string): Promi
     ),
   );
   return rows.length > 0;
-}
-
-/**
- * Whether some OTHER payment still covers this charge: money received for it
- * under a different PaymentIntent, less what was refunded of those.
- */
-async function hasOtherStandingPayment(
-  tx: ScopedClient,
-  payable: Pick<PayableRecord, 'payableType' | 'payableId' | 'unitId'>,
-  refundedIntentId: string | null,
-): Promise<boolean> {
-  const rows = await tx.selectFrom<{
-    entryType: LedgerEntryType;
-    amountCents: number;
-    sourceId: string | null;
-    metadata: Record<string, unknown>;
-  }>(
-    ledgerEntries,
-    {
-      entryType: ledgerEntries.entryType,
-      amountCents: ledgerEntries.amountCents,
-      sourceId: ledgerEntries.sourceId,
-      metadata: ledgerEntries.metadata,
-    },
-    and(
-      eq(ledgerEntries.unitId, payable.unitId),
-      eq(ledgerEntries.sourceType, 'payment'),
-      inArray(ledgerEntries.entryType, ['payment', 'refund']),
-      sql`${ledgerEntries.metadata}->>'payableType' = ${payable.payableType}`,
-      sql`${ledgerEntries.metadata}->>'payableId' = ${String(payable.payableId)}`,
-    ),
-  );
-  let standingCents = 0;
-  for (const row of rows) {
-    const intentId = row.metadata['stripePaymentIntentId'] ?? null;
-    if (intentId === refundedIntentId) continue;
-    standingCents -= row.amountCents;
-  }
-  return standingCents > 0;
-}
-
-const SURPLUS_NOTICE_SOURCE = 'surplus_payment';
-
-/**
- * Tell the community's managers that a payment needs refunding. Runs on every
- * delivery of the success event and does nothing unless the ledger says this
- * payment is surplus; the notification's own unique key stops repeats. Throws
- * when the notice cannot be saved, so the event is retried.
- */
-async function notifyManagersOfSurplusPayment(
-  communityId: number,
-  payable: PayableRecord,
-  paymentIntentId: string,
-  amountCents: number,
-): Promise<void> {
-  const scoped = createScopedClient(communityId);
-  const [entry] = await scoped.selectFrom<{ metadata: Record<string, unknown> }>(
-    ledgerEntries,
-    { metadata: ledgerEntries.metadata },
-    and(
-      eq(ledgerEntries.entryType, 'payment'),
-      eq(ledgerEntries.sourceType, 'payment'),
-      eq(ledgerEntries.sourceId, paymentIntentId),
-    ),
-  );
-  if (entry?.metadata?.['refundDue'] !== true) return;
-
-  const duplicate = entry.metadata['surplusReason'] === 'duplicate';
-  const [unit] = await scoped.selectFrom<{ unitNumber: string; building: string | null }>(
-    units,
-    { unitNumber: units.unitNumber, building: units.building },
-    eq(units.id, payable.unitId),
-  );
-  const unitName = unit ? formatUnitLabel(unit) : 'A unit';
-  const amount = `$${centsToDollars(amountCents)}`;
-  captureMessage('finance_surplus_payment', {
-    level: 'warning',
-    extra: { communityId, payableType: payable.payableType, payableId: payable.payableId, duplicate },
-  });
-  const result = await createNotificationsForEvent(
-    communityId,
-    {
-      category: 'system',
-      title: duplicate ? 'Duplicate payment: refund due' : 'Payment for a cancelled charge: refund due',
-      body: duplicate
-        ? `${unitName} paid ${amount} for a charge due ${formatDateOnly(payable.dueDate)} that was already paid. Refund the second payment from your Stripe dashboard.`
-        : `${unitName} paid ${amount} for a charge due ${formatDateOnly(payable.dueDate)} that had been cancelled. Refund the payment from your Stripe dashboard.`,
-      actionUrl: `/communities/${communityId}/payments?tab=ledger`,
-      sourceType: SURPLUS_NOTICE_SOURCE,
-      sourceId: paymentIntentId,
-      priority: 'high',
-    },
-    'community_admins',
-  );
-  if (result.failed) {
-    throw new Error('The surplus payment notice could not be saved; retrying the event');
-  }
 }
 
 async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> {
@@ -2780,6 +2659,9 @@ async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> 
       requestOptions,
     );
     if (latestCharge.amount_refunded >= latestCharge.amount) {
+      // The refund may be our own automatic one, made by an earlier delivery of
+      // this event that then failed to tell the managers.
+      await settleSurplusPayment(communityId, freshIntent.id);
       return;
     }
     // Record actual Stripe processing fee for admin reporting
@@ -2905,6 +2787,19 @@ async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> 
       },
       createdByUserId: payerUserId,
     });
+    if (surplus) {
+      await recordSurplusPayment(tx, communityId, {
+        payableType,
+        payableId,
+        unitId,
+        paymentIntentId: freshIntent.id,
+        stripeAccountId: event.account ?? null,
+        payerUserId,
+        amountCents: paymentAmount,
+        stripeFeeCents: stripeFeeActualCents ?? null,
+        reason: surplus,
+      });
+    }
 
     if (payable.payableType === 'rent_obligation' && payable.leaseId) {
       await tx.insert(rentPayments, {
@@ -2982,9 +2877,8 @@ async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> 
   }
 
   // On every delivery, processed or not, and last: if it fails the event fails,
-  // Stripe redelivers, the fence skips the writes and only this is retried. The
-  // notice is deduplicated per payment.
-  await notifyManagersOfSurplusPayment(communityId, payable, freshIntent.id, paymentAmount);
+  // Stripe redelivers, the fence skips the writes and only this is retried.
+  await settleSurplusPayment(communityId, freshIntent.id);
 }
 
 async function handleChargeRefunded(event: Stripe.Event): Promise<void> {
@@ -3201,6 +3095,43 @@ async function handleChargeRefunded(event: Stripe.Event): Promise<void> {
       });
     }
   });
+
+  // On every delivery, so a failure here is retried without posting twice.
+  if (paymentIntent) await syncSurplusPayment(communityId, paymentIntent.id);
+}
+
+/**
+ * How long a failed refund is retried while its own `charge.refunded` has not
+ * been posted. Stripe does not order events. Past this age that event is taken
+ * to have never come, so there is nothing on the ledger to put back.
+ */
+const REFUND_FAILED_RETRY_WINDOW_SECONDS = 24 * 60 * 60;
+
+/** `refund.updated` / `refund.failed`: what became of a refund the bank had to accept. */
+async function handleRefundChanged(event: Stripe.Event): Promise<void> {
+  const refund = event.data.object as Stripe.Refund;
+  const paymentIntentId =
+    typeof refund.payment_intent === 'string' ? refund.payment_intent : refund.payment_intent?.id;
+  if (!paymentIntentId) return;
+  const paymentIntent = await getStripeClient().paymentIntents.retrieve(
+    paymentIntentId,
+    undefined,
+    connectRequestOptions(event),
+  );
+  const communityId = parseMetadataInt(paymentIntent.metadata ?? {}, 'communityId');
+  if (!communityId || !(await eventAccountOwnsCommunity(event, communityId))) return;
+
+  const synced = await syncSurplusPayment(communityId, paymentIntentId);
+  if (!synced) return;
+  if (synced.row.status === 'failed' && synced.row.stripeRefundId === refund.id) {
+    await notifyRefundFailed(communityId, synced.row, refund.id);
+  }
+  if (
+    synced.ledgerBehind
+    && Date.now() / 1000 - event.created < REFUND_FAILED_RETRY_WINDOW_SECONDS
+  ) {
+    throw new Error(`Refund ${refund.id} failed before it was posted to the ledger; retrying the event`);
+  }
 }
 
 interface DisputeContext {
@@ -3211,6 +3142,7 @@ interface DisputeContext {
   payerUserId: string;
   payableType: PayableType | null;
   payableId: number | null;
+  paymentIntentId: string | undefined;
 }
 
 /**
@@ -3282,6 +3214,7 @@ async function resolveDisputeContext(event: Stripe.Event): Promise<DisputeContex
     payerUserId,
     payableType,
     payableId,
+    paymentIntentId: paymentIntent?.id,
   };
 }
 
@@ -3305,6 +3238,8 @@ async function handleChargeDisputeCreated(event: Stripe.Event): Promise<void> {
         payableId: payableId ?? undefined,
         lineItemId: payableType === 'assessment_line_item' ? payableId ?? undefined : undefined,
         stripeChargeId: chargeId,
+        stripePaymentIntentId: ctx.paymentIntentId,
+        stripeDisputeId: dispute.id,
         notes: `Dispute reason: ${dispute.reason}`,
       },
       createdByUserId: ctx.payerUserId,
@@ -3418,6 +3353,8 @@ async function handleChargeDisputeClosed(event: Stripe.Event): Promise<void> {
         payableId: payableId ?? undefined,
         lineItemId: payableType === 'assessment_line_item' ? payableId ?? undefined : undefined,
         stripeChargeId: chargeId,
+        stripePaymentIntentId: ctx.paymentIntentId,
+        stripeDisputeId: dispute.id,
         originalEntryId: opening.id,
         notes: `Dispute closed: ${dispute.status}`,
       },
@@ -3438,6 +3375,10 @@ export async function processFinanceStripeEvent(event: Stripe.Event): Promise<vo
         break;
       case 'charge.refunded':
         await handleChargeRefunded(event);
+        break;
+      case 'refund.updated':
+      case 'refund.failed':
+        await handleRefundChanged(event);
         break;
       case 'charge.dispute.created':
         await handleChargeDisputeCreated(event);

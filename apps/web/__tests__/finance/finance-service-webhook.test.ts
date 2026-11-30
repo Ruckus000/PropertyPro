@@ -121,6 +121,14 @@ vi.mock('@propertypro/email', () => ({
   sendEmail: sendEmailMock,
 }));
 
+// Covered against a real database in integration/surplus-refunds.
+vi.mock('@/lib/services/surplus-payment-service', () => ({
+  notifyRefundFailed: vi.fn(),
+  recordSurplusPayment: vi.fn(),
+  settleSurplusPayment: vi.fn(),
+  syncSurplusPayment: vi.fn(),
+}));
+
 vi.mock('@propertypro/db/filters', () => ({
   and: andMock,
   asc: ascMock,

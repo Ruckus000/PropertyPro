@@ -1,0 +1,308 @@
+/**
+ * The Payments page's Refunds view: what each payment says, what a click sends,
+ * and that nothing is ever shown as done before it is.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { axe } from 'vitest-axe';
+import { RefundsTab } from '@/components/finance/refunds-tab';
+import type { SurplusPaymentItem } from '@/hooks/use-surplus-payments';
+
+const base: SurplusPaymentItem = {
+  id: 7,
+  unitId: 3,
+  unitLabel: 'A • Unit 301',
+  payerName: 'Rosa Diaz',
+  dueDate: '2026-01-15',
+  amountCents: 25_000,
+  refundedCents: 0,
+  stripeFeeCents: 755,
+  reason: 'duplicate',
+  status: 'open',
+  unconfirmed: false,
+  failureReason: null,
+  automatic: false,
+  paysForCharge: false,
+  createdAt: '2026-01-16T15:00:00.000Z',
+  requestedAt: null,
+};
+
+let payments: SurplusPaymentItem[] | 'error';
+let rule: { autoRefundDuplicates: boolean } | 'error';
+/** What the server says to a refund POST. */
+let onRefund: () => { status: number; body: unknown };
+let onRule: () => { status: number; body: unknown };
+const sent: Array<{ method: string; url: string; body: unknown }> = [];
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const refusal = (status: number, message: string) => ({ status, body: { error: { code: 'X', message } } });
+
+beforeEach(() => {
+  payments = [base];
+  rule = { autoRefundDuplicates: false };
+  sent.length = 0;
+  onRefund = () => {
+    payments = [{ ...base, status: 'refunded', refundedCents: 25_000 }];
+    return { status: 200, body: { data: payments[0] } };
+  };
+  onRule = () => {
+    rule = { autoRefundDuplicates: true };
+    return { status: 200, body: { data: rule } };
+  };
+  vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? 'GET';
+    if (method !== 'GET') sent.push({ method, url, body: JSON.parse(String(init?.body)) });
+    if (url.includes('/refund-rule')) {
+      if (method === 'PATCH') {
+        const r = onRule();
+        return json(r.status, r.body);
+      }
+      return rule === 'error' ? json(500, { error: {} }) : json(200, { data: rule });
+    }
+    if (url.includes('/surplus/')) {
+      const r = onRefund();
+      return json(r.status, r.body);
+    }
+    return payments === 'error'
+      ? json(500, { error: {} })
+      : json(200, {
+          data: { data: payments, pagination: { nextCursor: null, hasMore: false, pageSize: 100 } },
+        });
+  });
+});
+
+function show(userRole = 'property_manager') {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <RefundsTab communityId={3} userRole={userRole} timeZone="America/New_York" />
+    </QueryClientProvider>,
+  );
+}
+
+const row = async () => (await screen.findByText(/from A • Unit 301/)).closest('li')!;
+
+describe('what a payment says', () => {
+  it('names the money, the unit, the payer and why it is here', async () => {
+    show();
+    const item = within(await row());
+    expect(item.getByText('$250.00')).toBeInTheDocument();
+    expect(item.getByText(/A • Unit 301, Rosa Diaz/)).toBeInTheDocument();
+    expect(item.getByText(/due Jan 15, 2026 that was already paid/)).toBeInTheDocument();
+    expect(item.getByText('Refund due')).toBeInTheDocument();
+  });
+
+  it.each<[string, Partial<SurplusPaymentItem>, RegExp, RegExp | null]>([
+    ['cancelled charge', { reason: 'charge_cancelled' }, /^Refund due$/, /had been cancelled/],
+    ['bank refund', { status: 'pending' }, /^Refund under way$/, /resident's bank/],
+    ['unconfirmed', { status: 'pending', unconfirmed: true }, /^Not confirmed by Stripe$/, /not be sent twice/],
+    ['done', { status: 'refunded' }, /^Refunded$/, null],
+    ['done by the rule', { status: 'refunded', automatic: true }, /^Refunded$/, /automatic refund rule/],
+    ['failed', { status: 'failed', failureReason: 'insufficient_funds' }, /^Refund failed$/, /balance was too low/],
+    ['failed, unknown reason', { status: 'failed', failureReason: 'zzz' }, /^Refund failed$/, /refused it/],
+    ['now the only payment', { paysForCharge: true }, /^Pays for the charge$/, /Nothing to refund/],
+    ['part returned', { refundedCents: 10_000 }, /^Refund due$/, /\$100.00 already returned, \$150.00 to go/],
+  ])('%s', async (_name, over, word, detail) => {
+    payments = [{ ...base, ...over }];
+    show();
+    const item = within(await row());
+    expect(item.getByText(word)).toBeInTheDocument();
+    if (detail) expect(item.getByText(detail)).toBeInTheDocument();
+  });
+
+  it.each<[string, Partial<SurplusPaymentItem>, string | null]>([
+    ['open', {}, 'Refund $250.00 to A • Unit 301, Rosa Diaz'],
+    ['part returned', { refundedCents: 10_000 }, 'Refund $150.00 to A • Unit 301, Rosa Diaz'],
+    ['failed', { status: 'failed' }, 'Try again: refund $250.00 to A • Unit 301, Rosa Diaz'],
+    ['pending', { status: 'pending' }, 'Check the refund to A • Unit 301, Rosa Diaz with Stripe'],
+    ['refunded', { status: 'refunded' }, null],
+    ['the only payment left', { paysForCharge: true }, null],
+  ])('offers the right action: %s', async (_name, over, name) => {
+    payments = [{ ...base, ...over }];
+    show();
+    const buttons = within(await row()).queryAllByRole('button');
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(name ? [name] : []);
+  });
+
+  it('puts what needs a person first', async () => {
+    payments = [
+      { ...base, id: 3, status: 'refunded', unitLabel: 'Unit 1' },
+      { ...base, id: 2, status: 'pending', unitLabel: 'Unit 2' },
+      { ...base, id: 1, status: 'failed', unitLabel: 'Unit 3' },
+    ];
+    show();
+    await screen.findByText(/from Unit 3/);
+    expect(screen.getAllByText(/from Unit/).map((el) => el.textContent)).toEqual([
+      ' from Unit 3, Rosa Diaz',
+      ' from Unit 1, Rosa Diaz',
+      ' from Unit 2, Rosa Diaz',
+    ]);
+  });
+
+  it('empty, loading and failed are three different things', async () => {
+    payments = [];
+    const { unmount } = show();
+    expect(screen.getByText('Loading payments to refund')).toBeInTheDocument();
+    expect(await screen.findByText('No payments to refund')).toBeInTheDocument();
+    unmount();
+    payments = 'error';
+    show();
+    expect(await screen.findByText(/couldn't load the payments/)).toBeInTheDocument();
+    expect(screen.queryByText('No payments to refund')).not.toBeInTheDocument();
+  });
+});
+
+describe('refunding', () => {
+  const ask = async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(within(await row()).getByRole('button'));
+    return { user, dialog: await screen.findByRole('alertdialog') };
+  };
+
+  it('asks first, saying how much, to whom and what it costs', async () => {
+    const { dialog } = await ask();
+    expect(sent).toEqual([]);
+    expect(within(dialog).getByText('Refund $250.00 to Rosa Diaz?')).toBeInTheDocument();
+    expect(within(dialog).getByText(/processing fee of \$7\.55.*association pays/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/PropertyPro fee is returned to the association/)).toBeInTheDocument();
+  });
+
+  it('"Not now" sends nothing and gives the focus back', async () => {
+    const { user } = await ask();
+    await user.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(sent).toEqual([]);
+    await waitFor(() => expect(within(screen.getByText(/from A/).closest('li')!).getByRole('button')).toHaveFocus());
+  });
+
+  it('sends one request and then shows what the server says', async () => {
+    const { user } = await ask();
+    await user.click(screen.getByRole('button', { name: 'Refund $250.00' }));
+    expect(await screen.findByText('Refunded')).toBeInTheDocument();
+    expect(sent).toEqual([
+      { method: 'POST', url: '/api/v1/payments/surplus/7/refund', body: { communityId: 3 } },
+    ]);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(document.body).not.toHaveFocus());
+  });
+
+  it('a pending answer closes the question and says "under way", not "refunded"', async () => {
+    onRefund = () => {
+      payments = [{ ...base, status: 'pending' }];
+      return { status: 200, body: { data: payments[0] } };
+    };
+    const { user } = await ask();
+    await user.click(screen.getByRole('button', { name: 'Refund $250.00' }));
+    expect(await screen.findByText('Refund under way')).toBeInTheDocument();
+    expect(screen.queryByText('Refunded')).not.toBeInTheDocument();
+  });
+
+  it('a refusal keeps the question open and says why, with no second button to press', async () => {
+    onRefund = () => refusal(409, 'Another payment may not cover this charge.');
+    const { user, dialog } = await ask();
+    await user.click(screen.getByRole('button', { name: 'Refund $250.00' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('may not cover this charge');
+    expect(within(dialog).queryByRole('button', { name: 'Refund $250.00' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toBeInTheDocument();
+  });
+
+  it('an answer that never came: the list is read again and says so', async () => {
+    onRefund = () => {
+      payments = [{ ...base, status: 'pending', unconfirmed: true }];
+      return refusal(503, "Stripe didn't confirm this refund.");
+    };
+    const { user } = await ask();
+    await user.click(screen.getByRole('button', { name: 'Refund $250.00' }));
+    await user.click(await screen.findByRole('button', { name: 'Close' }));
+    expect(await screen.findByText('Not confirmed by Stripe')).toBeInTheDocument();
+  });
+
+  it('checking a pending refund asks nothing and shows the answer', async () => {
+    payments = [{ ...base, status: 'pending' }];
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole('button', { name: /^Check the refund/ }));
+    expect(await screen.findByText('Refunded')).toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+  });
+
+  it('a check that fails says so on its row', async () => {
+    payments = [{ ...base, status: 'pending' }];
+    onRefund = () => refusal(503, "We couldn't reach Stripe.");
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole('button', { name: /^Check the refund/ }));
+    expect(await within(await row()).findByRole('alert')).toHaveTextContent("couldn't reach Stripe");
+  });
+});
+
+describe('the automatic rule', () => {
+  it('a property manager sees it and cannot change it', async () => {
+    show();
+    const toggle = await screen.findByRole('switch', { name: /duplicate payments automatically/i });
+    expect(toggle).toBeDisabled();
+    expect(screen.getByText(/Only the root manager can change this/)).toBeInTheDocument();
+  });
+
+  it('the root manager turns it on only after being told what it does', async () => {
+    const user = userEvent.setup();
+    show('root_manager');
+    const toggle = await screen.findByRole('switch');
+    await user.click(toggle);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(sent).toEqual([]);
+    expect(dialog).toHaveTextContent(/without anyone reviewing them/);
+    expect(dialog).toHaveTextContent(/already listed are not affected/);
+    expect(dialog).toHaveTextContent(/up to 60 days/);
+    await user.click(within(dialog).getByRole('button', { name: 'Turn on' }));
+    await waitFor(() => expect(screen.getByRole('switch')).toBeChecked());
+    expect(sent).toEqual([
+      { method: 'PATCH', url: '/api/v1/payments/refund-rule', body: { communityId: 3, autoRefundDuplicates: true } },
+    ]);
+  });
+
+  it('turning it off is asked too', async () => {
+    rule = { autoRefundDuplicates: true };
+    onRule = () => ({ status: 200, body: { data: { autoRefundDuplicates: false } } });
+    const user = userEvent.setup();
+    show('root_manager');
+    await user.click(await screen.findByRole('switch'));
+    await user.click(await screen.findByRole('button', { name: 'Turn off' }));
+    await waitFor(() => expect(screen.getByRole('switch')).not.toBeChecked());
+    expect(sent[0]!.body).toEqual({ communityId: 3, autoRefundDuplicates: false });
+  });
+
+  it('a change that failed does not move the switch', async () => {
+    onRule = () => refusal(403, 'Only the root manager can change the automatic refund rule.');
+    const user = userEvent.setup();
+    show('root_manager');
+    await user.click(await screen.findByRole('switch'));
+    await user.click(await screen.findByRole('button', { name: 'Turn on' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Only the root manager');
+    await user.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(await screen.findByRole('switch')).not.toBeChecked();
+  });
+
+  it('a rule that could not be read is never shown as off', async () => {
+    rule = 'error';
+    show('root_manager');
+    expect(await screen.findByText(/couldn't load the automatic refund rule/)).toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
+});
+
+describe('accessibility', () => {
+  it('the list, the rule and the question pass axe', async () => {
+    const user = userEvent.setup();
+    const { container } = show('root_manager');
+    await screen.findByRole('switch');
+    await row();
+    expect((await axe(container)).violations).toEqual([]);
+    await user.click(within(await row()).getByRole('button'));
+    expect((await axe(await screen.findByRole('alertdialog'))).violations).toEqual([]);
+  });
+});

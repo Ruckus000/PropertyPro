@@ -729,6 +729,13 @@
       "when": 1796007452170,
       "tag": "0106_rent_obligation_payment_intent",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1796040877683,
+      "tag": "0107_surplus_payments",
+      "breakpoints": true
     }
   ]
 }

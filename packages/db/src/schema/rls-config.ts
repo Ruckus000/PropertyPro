@@ -271,6 +271,11 @@ export const RLS_TENANT_TABLES = [
     notes: 'Connect account lifecycle is managed by finance admins only.',
   },
   {
+    tableName: 'surplus_payments',
+    policyFamily: 'tenant_admin_write',
+    notes: 'Payments that must be refunded and the state of each refund. Manager-tier on every command including SELECT (a row names the payer); Data API grants are revoked in 0107.',
+  },
+  {
     tableName: 'units',
     policyFamily: 'tenant_member_configurable',
     notes: 'Writes configurable via community_settings.unitsWriteLevel. Units are community inventory; communities may restrict creation/modification to admin-tier roles.',
@@ -591,8 +596,9 @@ export const RLS_GLOBAL_EXCLUSION_NAMES = RLS_GLOBAL_TABLE_EXCLUSIONS.map(
 // + lease_residents / lease_deposits / lease_renewal_offers = 87,
 // + notice_consent (0090) = 88, - onboarding_wizard_state (0091) = 87,
 // - access_requests / calendar_sync_tokens / accounting_connections (0094) = 84.
+// + surplus_payments (0107) = 85.
 // RE-DERIVE AT MERGE, same as every bump above.
-export const RLS_EXPECTED_TENANT_TABLE_COUNT = 84;
+export const RLS_EXPECTED_TENANT_TABLE_COUNT = 85;
 
 export type RlsTenantTableName = (typeof RLS_TENANT_TABLES)[number]['tableName'];
 export type RlsGlobalExclusionName = (typeof RLS_GLOBAL_TABLE_EXCLUSIONS)[number]['tableName'];
