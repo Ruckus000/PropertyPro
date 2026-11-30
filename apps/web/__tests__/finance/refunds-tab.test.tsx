@@ -78,11 +78,14 @@ beforeEach(() => {
 
 function show(userRole = 'property_manager') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <RefundsTab communityId={3} userRole={userRole} timeZone="America/New_York" />
-    </QueryClientProvider>,
-  );
+  return {
+    client,
+    ...render(
+      <QueryClientProvider client={client}>
+        <RefundsTab communityId={3} userRole={userRole} timeZone="America/New_York" />
+      </QueryClientProvider>,
+    ),
+  };
 }
 
 const row = async () => (await screen.findByText(/from A • Unit 301/)).closest('li')!;
@@ -145,6 +148,16 @@ describe('what a payment says', () => {
       ' from Unit 2, Rosa Diaz',
       ' from Unit 1, Rosa Diaz',
     ]);
+  });
+
+  it('an empty list that could not be read again is not called empty', async () => {
+    payments = [];
+    const { client } = show();
+    await screen.findByText('No payments to refund');
+    payments = 'error';
+    await client.refetchQueries();
+    expect(await screen.findByText(/couldn't load the payments/)).toBeInTheDocument();
+    expect(screen.queryByText('No payments to refund')).not.toBeInTheDocument();
   });
 
   it('empty, loading and failed are three different things', async () => {
@@ -370,6 +383,45 @@ describe('refunding', () => {
       answers.get('1')!(json(200, { data: { ...A, status: 'refunded' } }));
       await waitFor(() => expect(screen.getByTestId('refund-announcement')).toHaveTextContent(/Ann/));
       expect(document.body).not.toHaveFocus();
+    });
+
+    it('a check error is gone for good once the row moved on, even if it comes back to pending', async () => {
+      const user = userEvent.setup();
+      show();
+      await user.click(await check('Unit A'));
+      answers.get('1')!(json(503, { error: { code: 'X', message: 'no refund was started' } }));
+      await screen.findByText('no refund was started');
+      for (const status of ['failed', 'pending'] as const) {
+        payments = [{ ...A, status }, B];
+        await user.click(await check('Unit B'));
+        answer('2', B);
+        await waitFor(() => expect(screen.getAllByText(/^Refund (failed|under way)$/)).toHaveLength(2));
+        await waitFor(() =>
+          expect(screen.queryAllByText('Refund failed')).toHaveLength(status === 'failed' ? 1 : 0));
+      }
+      expect(screen.queryByText('no refund was started')).not.toBeInTheDocument();
+    });
+
+    it('a check that errors while its row settles is still said, and the focus kept', async () => {
+      const user = userEvent.setup();
+      show();
+      await user.click(await check('Unit A'));
+      payments = [{ ...A, status: 'refunded' }, B];
+      answers.get('1')!(json(503, { error: { code: 'X', message: "We couldn't reach Stripe." } }));
+      await waitFor(() => expect(screen.getByTestId('refund-announcement')).toHaveTextContent("couldn't reach Stripe"));
+      expect(document.body).not.toHaveFocus();
+    });
+
+    it('a refund whose refetch fails still shows what the server answered', async () => {
+      payments = [{ ...A, status: 'open' }];
+      const user = userEvent.setup();
+      show();
+      await user.click(await screen.findByRole('button', { name: /^Refund .* to Unit A/ }));
+      await user.click(await screen.findByRole('button', { name: 'Refund $250.00' }));
+      payments = 'error';
+      answers.get('1')!(json(200, { data: { ...A, status: 'refunded', refundedCents: 25_000 } }));
+      expect(await screen.findByText('Refunded')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Refund .* to Unit A/ })).not.toBeInTheDocument();
     });
 
     it('the focus is not lost when the checked button goes away', async () => {

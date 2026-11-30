@@ -59,6 +59,12 @@ export function useSurplusRefund(communityId: number, action: 'refund' | 'check'
         headers: JSON_HEADERS,
         body: JSON.stringify({ communityId, action }),
       }),
+    // The answer itself, before the re-read: if that fails, the list must not
+    // go on offering what was just done.
+    onSuccess: (item) =>
+      queryClient.setQueryData<SurplusPaymentItem[]>(surplusKey(communityId), (list) =>
+        list?.map((payment) => (payment.id === item.id ? item : payment)),
+      ),
     // Settled, not success: an unconfirmed request is an error here and a row
     // that now reads "not confirmed" there.
     onSettled: () =>
@@ -68,6 +74,15 @@ export function useSurplusRefund(communityId: number, action: 'refund' | 'check'
         queryClient.invalidateQueries({ queryKey: FINANCE_KEYS.payments(communityId) }),
       ]),
   });
+}
+
+/** Reads a payment as the list has it now, which a callback's own render may not show yet. */
+export function useReadSurplusPayment(communityId: number) {
+  const queryClient = useQueryClient();
+  return (id: number) =>
+    queryClient
+      .getQueryData<SurplusPaymentItem[]>(surplusKey(communityId))
+      ?.find((payment) => payment.id === id);
 }
 
 export function useRefundRule(communityId: number) {

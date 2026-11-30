@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Section,
   SectionError,
@@ -23,6 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import {
   needsRefund,
+  useReadSurplusPayment,
   useRefundRule,
   useSurplusRefund,
   useSurplusPayments,
@@ -133,6 +134,7 @@ function PaymentRow({
   onRefund,
   onCheckStart,
   onChecked,
+  onCheckFailed,
 }: {
   communityId: number;
   payment: SurplusPaymentItem;
@@ -141,10 +143,16 @@ function PaymentRow({
   onCheckStart: () => void;
   /** `hadFocus`: the manager is still on this row's button, which may be about to go, or has gone. */
   onChecked: (result: SurplusPaymentItem, hadFocus: boolean) => void;
+  onCheckFailed: (sentence: string, hadFocus: boolean) => void;
 }) {
   // One per row: two rows can be checked at once.
   const check = useSurplusRefund(communityId, 'check');
   const button = useRef<HTMLButtonElement | null>(null);
+  const { isError: checkFailed, reset: forgetCheck } = check;
+  useEffect(() => {
+    // An error is about the refund that was pending, not the next one.
+    if (checkFailed && payment.status !== 'pending') forgetCheck();
+  }, [checkFailed, forgetCheck, payment.status]);
   const { kind, word, detail } = describe(payment);
   const who = payment.payerName ? `${payment.unitLabel}, ${payment.payerName}` : payment.unitLabel;
   return (
@@ -189,6 +197,11 @@ function PaymentRow({
                 check.mutate(payment.id, {
                   onSuccess: (result) =>
                     onChecked(result, document.activeElement === (button.current ?? document.body)),
+                  onError: (error) =>
+                    onCheckFailed(
+                      message(error),
+                      document.activeElement === (button.current ?? document.body),
+                    ),
                 });
               }}
             >
@@ -207,6 +220,7 @@ const message = (error: unknown) =>
 function PaymentsToRefund({ communityId, timeZone }: { communityId: number; timeZone: string }) {
   const { data: payments, isPending, isError, refetch } = useSurplusPayments(communityId);
   const refund = useSurplusRefund(communityId, 'refund');
+  const readPayment = useReadSurplusPayment(communityId);
   const [asking, setAsking] = useState<SurplusPaymentItem | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const heading = useRef<HTMLDivElement | null>(null);
@@ -243,7 +257,7 @@ function PaymentsToRefund({ communityId, timeZone }: { communityId: number; time
       </div>
     );
   } else if (payments.length === 0) {
-    body = (
+    body = isError ? null : (
       <SectionFirstRun
         title="No payments to refund"
         description="If a resident pays a charge twice, or pays one that was cancelled, it appears here and you are notified."
@@ -271,6 +285,13 @@ function PaymentsToRefund({ communityId, timeZone }: { communityId: number; time
             }}
             // Emptied first, or the same answer twice would be said once.
             onCheckStart={() => setSaid('')}
+            onCheckFailed={(sentence, hadFocus) => {
+              // While the row is pending it shows and announces this itself. Once
+              // it has settled, its button and its error are gone.
+              if (readPayment(payment.id)?.status === 'pending') return;
+              say(sentence);
+              if (hadFocus) heading.current?.focus();
+            }}
             onChecked={(result, hadFocus) => {
               say(outcomeSentence(result));
               if (hadFocus && result.status !== 'pending') heading.current?.focus();
