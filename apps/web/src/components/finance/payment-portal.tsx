@@ -78,6 +78,8 @@ interface UnitLineItem {
   paidAt: string | null;
   paymentIntentId: string | null;
   lateFeeCents: number;
+  /** A payment for this charge is clearing at Stripe. Unit statements only. */
+  paymentProcessing?: boolean;
 }
 
 interface CommunityLineItem extends UnitLineItem {
@@ -388,15 +390,16 @@ export function PaymentPortal({
   const overdueCount = data.summary?.overdueCount
     ?? unpaidItems.filter((li) => li.status === 'overdue').length;
   const outstandingCount = data.summary?.outstandingCount ?? unpaidItems.length;
+  const processingCount = unpaidItems.filter((li) => li.paymentProcessing).length;
   const balanceLabel = mode === 'community' ? 'Community Balance' : 'Current Balance';
   /*
-   * Resident-only, and only when something is actually owed. In community mode
+   * Resident-only, and only when something is owed that is not already being paid. In community mode
    * the viewer is staff reading someone else's ledger, not a person who needs
    * to know where to send a cheque; with nothing outstanding the table already
    * says "All caught up!" and payment guidance would be noise.
    */
   const showOfflinePaymentGuidance
-    = mode === 'unit' && !paymentsEnabled && outstandingCount > 0;
+    = mode === 'unit' && !paymentsEnabled && outstandingCount > processingCount;
 
   return (
     <div className="space-y-6">
@@ -690,6 +693,10 @@ function UpcomingAssessments({
     );
   }
 
+  // A clearing payment shows even after online payments are switched off, when
+  // the resident would otherwise look for another way to pay the same charge.
+  const showActionColumn = canPay || items.some((item) => item.paymentProcessing);
+
   return (
     <>
       <table className="w-full divide-y divide-edge">
@@ -701,7 +708,7 @@ function UpcomingAssessments({
             <th className={`${TH_RIGHT} hidden md:table-cell`}>Amount</th>
             <th className={`${TH_RIGHT} hidden md:table-cell`}>Late fee</th>
             <th className={TH_RIGHT}>Total</th>
-            {canPay && <th className={TH_RIGHT}>Action</th>}
+            {showActionColumn && <th className={TH_RIGHT}>Action</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-edge-subtle">
@@ -728,18 +735,22 @@ function UpcomingAssessments({
                   {item.lateFeeCents > 0 ? formatCents(item.lateFeeCents) : '-'}
                 </td>
                 <td className={`${TD_RIGHT} whitespace-nowrap font-medium`}>{formatCents(totalCents)}</td>
-                {canPay && (
+                {showActionColumn && (
                   <td className="px-3 py-2 text-right align-top">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onPointerEnter={preloadPaymentDialog}
-                      onFocus={preloadPaymentDialog}
-                      onClick={(event) => onPay(item, event)}
-                    >
-                      Pay Now
-                    </Button>
+                    {item.paymentProcessing ? (
+                      <StatusGlyph kind="in-progress" label="Payment processing" className="text-left" />
+                    ) : canPay && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onPointerEnter={preloadPaymentDialog}
+                        onFocus={preloadPaymentDialog}
+                        onClick={(event) => onPay(item, event)}
+                      >
+                        Pay Now
+                      </Button>
+                    )}
                   </td>
                 )}
               </tr>
