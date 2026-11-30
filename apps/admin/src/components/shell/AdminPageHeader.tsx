@@ -13,11 +13,9 @@ interface AdminPageHeaderProps {
 }
 
 /**
- * Admin paints its page title: unlike apps/web (whose PageHeader renders an
- * sr-only h1 because that app has a breadcrumb trail naming the page), the
- * admin console has no breadcrumb trail, so the Fraunces h1 here is how a
- * screen names itself. Do not reuse or mimic web's PageHeader — the two apps
- * made opposite decisions on purpose.
+ * Admin always paints its page title: the console has no breadcrumb trail, so
+ * the Fraunces h1 here is how a screen names itself. Web's PageHeader paints
+ * only inside a PageLayout and has a trail. Do not reuse or merge the two.
  */
 export function AdminPageHeader({
   title,

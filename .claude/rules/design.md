@@ -2,7 +2,20 @@
 
 # Design System Rules
 
-Full reference: `/DESIGN.md`. Tokens are DEFINED in `packages/tokens` (`src/primitives.ts` / `src/semantic.ts` / `src/static.ts`) and GENERATED into `packages/ui/src/styles/tokens.css` — never hand-edit that file.
+Full reference: `/DESIGN.md`. The two files must agree: a change to one updates the other in the same pull request. Tokens are DEFINED in `packages/tokens` (`src/primitives.ts` / `src/semantic.ts` / `src/static.ts`) and GENERATED into `packages/ui/src/styles/tokens.css` — never hand-edit that file.
+
+## Direction
+
+**A calm record book where time is always visible.** The app is mostly quiet: paper, ink and hairlines. Six rules decide the rest (approved by the owner; full text in `docs/superpowers/specs/2026-11-21-page-anatomy-design.md`). They govern the signed-in app in `apps/web`, not marketing, the public site or `apps/admin`.
+
+1. **Time is the product.** A record with a deadline shows how much time is left, never a bare date.
+2. **Quiet until it matters.** Coral means the action to take: the primary button and links (and the focus ring, which shows where you are about to act). Other colour is for status and time only.
+3. **One page, one shape.** Every page is a header, a main column and an optional side panel, in one of the six `PageLayout` templates.
+4. **Say something true first.** A page opens with a figure or fact that is useful before the first record exists. A failed load is never drawn as a zero, an empty list or "all clear".
+5. **Fewer boxes.** Type and rules carry the hierarchy. Never a card inside a card.
+6. **Icons name, glyphs tell.** An icon says what kind of thing this is. A `StatusGlyph` says what state it is in.
+
+**Not built yet, so do not import it or describe it as existing:** the time-left chip (until then, write the time left in words beside the date), the statute chip, the icon registry, the canvas parts (key-figure band, calendar, chart), the new shell (batch 6), and coral that ignores a community's brand colour. Where the spec differs from `DESIGN.md` or `.claude/rules/design.md` on something already built, those two files are right: the owner changed table text size, the selected-filter look and the rollout order after the spec was written.
 
 ## Component Tooling
 
@@ -10,7 +23,7 @@ Full reference: `/DESIGN.md`. Tokens are DEFINED in `packages/tokens` (`src/prim
 - shadcn/ui components: canonical layer for standard controls, Tailwind + CVA. Twelve of them (Button, Card, Badge, Skeleton, Input, Textarea, Label, Switch, Dialog, AlertDialog, Sheet, Command) now live in **`packages/ui/src/components/ui/`** so both apps consume one implementation; the matching `apps/web/src/components/ui/` files are one-line re-export shims, so every existing `@/components/ui/...` import still resolves and remains the right thing for web code to write. The rest (Checkbox, Separator, Tooltip, Popover, Tabs, Select, Table, DropdownMenu, Chart, HelpTooltip) are still implemented in `apps/web/src/components/ui/`.
 - Design system components: `packages/ui/src/components/` — status Badge family, NavRail, PhoneFrame, TipTap editor. The old `@deprecated` `packages/ui` `Button`/`Card` are **deleted**; the shadcn Button/Card above are the only ones, and admin uses them too.
 - Layout primitives: `packages/ui/src/primitives/` — Stack (HStack/VStack/Center), Text, Box with polymorphic `as` prop
-- Domain patterns: five moved to **`packages/ui/src/components/shared/`** (AlertBanner, EmptyState, KpiCard, PageBody, QuickFilterTabs); `apps/web/src/components/shared/` re-exports them, and KpiCard/EmptyState are thin web wrappers that bind `next/link` and resolve the web-only preset keys — packages/ui has no `next` dependency. The rest (PageHeader, DataTable, StatusBadge, Breadcrumbs, …) are still implemented in `apps/web/src/components/shared/`. Documented (not implemented) at `docs/design-system/README.md`
+- Domain patterns: five moved to **`packages/ui/src/components/shared/`** (AlertBanner, EmptyState, KpiCard, PageBody, QuickFilterTabs); `apps/web/src/components/shared/` re-exports them, and KpiCard/EmptyState are thin web wrappers that bind `next/link` and resolve the web-only preset keys — packages/ui has no `next` dependency. The page kit (PageLayout, Section, RecordRow, SidePanel, StatusGlyph, StepStrip) is in the same `packages/ui` directory with no web re-export: import each part by file path. The rest (PageHeader, DataTable, StatusBadge, Breadcrumbs, …) are still implemented in `apps/web/src/components/shared/`. Documented (not implemented) at `docs/design-system/README.md`
 - Status config: canonical source `packages/ui/src/constants/status.ts`, re-exported via `apps/web/src/lib/constants/status.ts`
 - New components: Tailwind classes + CVA variants. Own the source (shadcn model), never install as a dependency.
 - **`packages/ui` declares `"sideEffects": ["**/*.css"]` — keep every module in it import-time pure.** Without that field a bundler must assume any module in the package might have import side effects, so it cannot drop unused exports, and tsup emits every component into one shared chunk: importing a single symbol retained all of them. That is what put the web site-editor route 107 KiB over its hard perf budget (771.7 → 664.6 KiB once the field landed). The value is a narrow glob, not `false`, because the package still ships CSS (`./styles.css`) and an untrue `false` would let a bundler silently drop a stylesheet import. Adding an import-time side effect — a bare `import './x'`, a stylesheet import, a global config call, a self-registering map — breaks a promise nothing type-checks: webpack drops it in production builds only, and no test fails. `packages/shared` makes the same promise and `pnpm guard:shared-side-effects` enforces it; that guard accepts `--root`, so `pnpm exec tsx scripts/verify-shared-side-effects.ts --root packages/ui/src` audits this package too. It currently reports 71 findings that are all `"use client"` directive prologues (14) and same-module `X.displayName = …` assignments (57) — both safe, and both idioms the guard has no exemption for because `packages/shared` has neither.
@@ -19,7 +32,7 @@ Full reference: `/DESIGN.md`. Tokens are DEFINED in `packages/tokens` (`src/prim
 
 - 4px base grid. ONLY token values: space-1(4px), space-2(8px), space-3(12px), space-4(16px), space-5(20px), space-6(24px), space-8(32px)
 - Component internals: `inline`/`stack`/`inset` semantic spacing
-- Page layout: `section`/`page` semantic spacing. Dashboard sections: `space-y-6`, grids: `gap-6 lg:grid-cols-2`
+- Page layout: `section`/`page` semantic spacing. Inside a `PageLayout` the layout sets the gaps (`gap-5`, `gap-x-6`), so add none between its parts. On dashboards not yet moved: sections `space-y-6`, grids `gap-6 lg:grid-cols-2`
 - Macro spacing is constant across viewports. Only micro spacing adapts.
 - NEVER use ad-hoc spacing values.
 - **Exception: the public association site** (`components/public-site`) is a
@@ -31,10 +44,12 @@ Full reference: `/DESIGN.md`. Tokens are DEFINED in `packages/tokens` (`src/prim
 - **Page gutter is the shell's job, not the page's.** The authenticated page gutter
   (horizontal `px`, vertical `py`, centred max-width) is single-sourced in
   `PageContainer` (`components/layout/page-container.tsx`, rendered by the app shell:
-  `px-4 sm:px-6 py-5`, `max-w-[1600px]`, fluid). Author pages with `PageBody`
-  (`components/shared/page-body.tsx`) as the content root — it owns vertical rhythm
-  (`space-y-6`) and optional narrower centred columns
+  `px-4 sm:px-6 py-5`, `max-w-[1600px]`, fluid). Build a page with
+  `PageLayout` (see Page templates), which owns the spacing between its parts. A page
+  not yet moved uses `PageBody` (`components/shared/page-body.tsx`) as its content
+  root: it owns vertical rhythm (`space-y-6`) and optional narrower centred columns
   (`width="prose|form|content|reading|narrow"`), and applies NO horizontal padding.
+  Never put a `PageBody` inside a `PageLayout`.
   Do NOT add root `px-*`/`py-*` (double-pads the gutter) or a page-level `<main>`
   (the shell owns the only `<main>`). `guard:page-padding` enforces the horizontal half
   only — root `px`/`pl`/`pr`/`p-<n>`, and a nested `<main>` (shrink-only
@@ -46,9 +61,10 @@ Full reference: `/DESIGN.md`. Tokens are DEFINED in `packages/tokens` (`src/prim
 - ALWAYS use semantic CSS variables: `--text-primary`, `--surface-card`, `--border-default`, `--interactive-primary`. Never raw hex.
 - Borders first, shadows second. Use `--border-default` before reaching for elevation.
 - Elevation: E0 (flat — cards at rest, no shadow) → E1 (sticky bars; card hover only where a call site opts in) → E2 (dropdowns/popovers) → E3 (modals). E2/E3 are ONLY for overlays. Buttons carry no shadow in any variant. Shadows are slate-tinted and single-sourced from `--elevation-*`; Tailwind `shadow-sm`/`shadow`→E1, `shadow-md`→E2, `shadow-lg`/`xl`/`2xl`→E3.
-- One filled primary button per view region (card/modal/page header/form footer); everything else `outline`/`ghost`/`link`.
+- One filled primary button per view region (card/modal/page header/form footer); everything else `outline`/`ghost`/`link`. It sits in the page header, except on a form page (footer, with Cancel only in the header) and a settings page (section footer).
+- Coral is for the primary action, links and focus rings. Selected navigation, tabs, filters and the current step are ink. `QuickFilterTabs` defaults to coral, so pass `tone="ink"`; `Badge`'s default variant and a switch that is on are coral too, and are not a precedent.
 - Radius (Geist scale, adopted 2026-11-03): xs(4px), sm(6px) inputs, md(8px) cards/buttons, lg(12px) modals, full badges/avatars. Tailwind `rounded-*` read `var(--radius-*)`, so a radius edit is a token edit.
-- Status: NEVER color alone. Always icon + text + color. Use `getStatusConfig()` from `packages/ui/src/constants/status.ts` (re-exported via `apps/web/src/lib/constants/status.ts`).
+- Status: NEVER color alone. Always icon + text + color. Inside a `PageLayout`: `StatusGlyph` with its word. On pages not yet moved: `StatusBadge`, which reads `getStatusConfig()` from `packages/ui/src/constants/status.ts` (re-exported via `apps/web/src/lib/constants/status.ts`). What each glyph means, and the missing shared table, are in DESIGN.md (Status Communication): reuse the feature's existing map, never add a second one.
 
 ## Token enforcement
 
@@ -175,14 +191,20 @@ Full reference: `/DESIGN.md`. Tokens are DEFINED in `packages/tokens` (`src/prim
 - Textareas: a multi-line field with a 60px minimum height at every width (not a 44/32 control). Radius sm, `border-edge-control`, no shadow.
 - Cards: radius md, flat at rest (E0, no shadow). Padding 16 (`CardHeader` `p-4`, `CardContent`/`CardFooter` `p-4 pt-0`). E1 on hover only where a call site opts in.
 - Modals: radius lg. E3. Widths: sm(400) md(560) lg(720) xl(960).
-- Table rows: `py-2` body cells at `text-base` (one step above interface text, owner decision 2026-11-23: about 43px in large text at a 16px root), 32px header (`h-8`) at `text-sm`, 12px cell padding. Do not set a smaller text size on `<Table>`: tailwind-merge lets a caller's `text-sm` win.
+- Table rows: `py-2` body cells at `text-base` (one step above interface text, owner decision 2026-11-23: about 43px in large text at a 16px root), 32px header (`h-8`) at `text-sm`, 12px cell padding. Do not set a smaller text size on `<Table>` or its cells: tailwind-merge lets a caller's `text-sm` win. Dimensions live in `apps/web/src/components/ui/table.tsx`.
 - Page frame: `PageContainer` gutter `px-4 sm:px-6`, `py-5`, `max-w-[1600px]` (fluid, centred above that). Components that must lay out by the width of their own box (the sidebar and top nav change how much of the viewport a page gets) use the `cq` container-query vocabulary: mark the box `cq`, then `cq-sm`/`cq-md`/`cq-lg:` apply from 480/720/960px of that box (named container `cq`, `apps/web/tailwind.config.ts`). Touch heights (44px vs 32px) stay on the viewport `md:` breakpoint, never on `cq-*`.
 - Touch targets: 44px below 768px; on desktop (>=768px) the floor for a control is 32px. Button `sm` (28px) is the single dense exception, still above WCAG 2.5.8's 24px minimum. Dialog/Sheet close buttons are `md:h-9` (36px), which meets the floor. Shared controls that are not Button (QuickFilterTabs, TabsTrigger, the AlertBanner dismiss, NavRail sub-items) carry the same 44px floor; for a raw `<button>` or standalone link write `min-h-11 md:min-h-0`. `ponytail:` raw `<button>`s outside the shared primitives are held only to WCAG 2.5.8's 24px AA floor (probed at 375px by `e2e/responsive-overflow.spec.ts` via `e2e/helpers/target-size.ts`), not 44px; census 2026-11-03: 352 raw buttons in `apps/web/src`, 31 floored. Trigger: the 24px probe fails, or a phone user reports a control they cannot hit.
 
 ## State Handling
 
-- Every data-dependent view MUST handle: loading (Skeleton), empty (EmptyState), error (AlertBanner danger), and success states.
-- Empty states: use configs from `apps/web/src/lib/constants/empty-states.ts`. Always include a constructive action.
+- Every data-dependent view MUST handle loading (Skeleton), empty, error and success states.
+- **A section, list or record failed to load:** `SectionError` with `onRetry` inside a `PageLayout` (header, tabs and panel stay); AlertBanner danger with Retry on pages not yet moved.
+- **A save, send or delete failed:** AlertBanner danger in the form or dialog, or a toast when the action has no form. Keep what was typed. There is no global mutation error handler, so an unhandled failure says nothing at all; get the words from `failureMessage` (`apps/web/src/lib/api/failure-message.ts`).
+- **Something the whole page must know:** AlertBanner in `PageLayout`'s `banner` slot.
+- **Nothing exists yet:** `SectionFirstRun` inside a `PageLayout`; a setup guide or scene where `docs/design-system/patterns/empty-states.md` gives the page one; `EmptyState` on pages not yet moved. Use configs from `apps/web/src/lib/constants/empty-states.ts`, and always include a constructive action when the viewer has one.
+- **Filters hide everything:** one line naming the filter and "Clear filters". No illustration.
+- Read the query's `isError` before drawing an empty state, a zero or "all clear". `data ?? []` on its own turns a failed load into good news; `apps/web/__tests__/states/` pins the cases that did.
+- Confirm with the shared Dialog or AlertDialog, never `window.confirm()`. Existing calls, some on moved pages, are debt and not a precedent.
 - Compliance escalation: calm(>30d) / aware(8-30d) / urgent(1-7d) / critical(overdue). See `packages/ui/src/tokens/compliance.ts`.
 - Form states: focus (ring), disabled (muted bg + disabled text), error (border-error + danger text), required (asterisk).
 - Button states: normal, hover, focused, pressed, disabled, loading.
@@ -199,7 +221,7 @@ Full reference: `/DESIGN.md`. Tokens are DEFINED in `packages/tokens` (`src/prim
 - Empty state titles: encouraging, action-oriented ("Let's get you compliant", not "No data found")
 - Error messages: what happened + what to do ("We couldn't load this data. Please try again.")
 - Button labels: verb-first ("Upload Document", "Add Owners", "Export Report")
-- Status labels: use `STATUS_CONFIG` from `packages/ui/src/constants/status.ts` for consistent naming
+- Status labels: one word per state across the app. `StatusBadge` takes it from `STATUS_CONFIG`; `StatusGlyph` takes it from the feature's status map
 
 ## Page Navigation & Breadcrumbs
 
@@ -210,7 +232,8 @@ Full reference: `/DESIGN.md`. Tokens are DEFINED in `packages/tokens` (`src/prim
   affordance.
 - Every authenticated detail/new/edit page MUST render a page-title `<h1>` so
   the trail can resolve a real leaf label — via `<PageHeader title="...">` (the
-  canonical header, which renders the `<h1>`) or a literal `<h1>`. The current
+  canonical header, which renders the `<h1>`). `guard:breadcrumbs` also accepts a
+  literal `<h1>`, but `guard:page-header` rejects one, so use `PageHeader`. The current
   page label is that `<h1>` title.
 - **`PageHeader` paints its title and description only inside a `PageLayout`.**
   Outside one (every page not yet moved) the decision transferred from the
@@ -226,16 +249,15 @@ Full reference: `/DESIGN.md`. Tokens are DEFINED in `packages/tokens` (`src/prim
   `pnpm guard:page-header` fails on any literal `<h1>` in the authenticated app
   (every `(authenticated)/**/*.tsx` plus the page-shell components it lists), so
   a page cannot quietly paint a title the rest of the app no longer has. Escape
-  hatch `// page-header:exempt — <reason>`, reserved for outcome headlines that
-  ARE the content (`payments/success`) and rail-less orientation pages
-  (`select-community`).
+  hatch `// page-header:exempt — <reason>`, reserved for rail-less orientation
+  pages (`select-community`).
 - **This whole section is about `apps/web` only.** `guard:page-header` and
   `guard:breadcrumbs` both root at `apps/web/src/app/(authenticated)`. The admin
-  console has no breadcrumb trail, so it took the opposite decision and **paints**
-  its titles: use `AdminPageHeader`
+  console has no breadcrumb trail, so it has its own header that always **paints**
+  the title: use `AdminPageHeader`
   (`apps/admin/src/components/shell/AdminPageHeader.tsx`), which renders a visible
   Fraunces `<h1>` plus optional `description` / `eyebrow` / `backHref` / `actions`.
-  Do not import web's `PageHeader` into admin or make the two agree.
+  Do not import web's `PageHeader` into admin or merge the two.
 - Parent-crumb labels are derived from route segments in
   `apps/web/src/lib/breadcrumbs/segment-labels.ts`. Section labels that map to a
   sidebar nav item are pulled from `nav-config.ts` by id (single source — a
@@ -261,13 +283,23 @@ Full reference: `/DESIGN.md`. Tokens are DEFINED in `packages/tokens` (`src/prim
 - Build a signed-in page with `PageLayout` (`template`: `list`, `detail`, `form`,
   `settings`, `canvas` or `focus`), `PageHeader` in its `header` slot, and the Section kit (`Section`,
   `SectionHeader`, `SectionToolbar`, `SectionFooter`, `SectionError`,
-  `SectionFirstRun`) or `RecordList` / `RecordRow` for the body. All of these
-  except `PageHeader` live in `packages/ui/src/components/shared/`.
+  `SectionFirstRun`) or `RecordList` / `RecordRow` for the body. Records are shown one way
+  per page: rows for narrative records, the shared `DataTable` for tabular ones, cards
+  (in a `bare` section) for records with their own controls. All of these except
+  `PageHeader` and `DataTable` live in `packages/ui/src/components/shared/`.
 - Status inside these pages is a `StatusGlyph` with its word. The optional side
   panel (`panel` prop) holds a glance figure and the "who can see this" sentences.
 - The route's `page.tsx` does auth and permission checks, then renders one client
   or server component that owns the `PageLayout`. It names that file in a leading
   `// page-template: delegated to <path>` comment.
+- List rows carry no Edit or Delete (those live on the record's page). A table keeps
+  about five columns. Both are owner decisions. Pin a wide table's action column
+  (`meta.pinEnd`) so an action is never off screen.
+- **Undecided, so follow the page you are on and do not settle them in a page change:**
+  record titles as coral links or ink; phone filters wrapping or scrolling sideways;
+  "Canceled" or "Cancelled".
+- The guards see the frame, not what is inside it. Photograph the page with real rows
+  at 1440, 1280, 768 and 375 before calling it moved.
 - `pnpm guard:page-template` checks every signed-in page: it has a `PageLayout`,
   delegates to a file that has one, only redirects, or carries
   `// page-template:exempt — <reason>`. Pages not yet moved are listed in

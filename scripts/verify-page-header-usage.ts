@@ -3,12 +3,11 @@
 // CI guard: in the authenticated app, PageHeader owns the page <h1>. No page,
 // and no page-shell component, renders its own <h1>.
 //
-// Background: PageHeader stopped painting its title and description (the
-// page-title decision in .claude/rules/design.md — the rail says which page you
-// are on; the <h1> is rendered sr-only for the breadcrumb leaf and assistive
-// tech). A page that still authors a literal <h1> paints a title the rest of
-// the app no longer has, so it is a second convention, not a variant. This
-// guard fails on it.
+// Background: PageHeader paints its title inside a PageLayout and renders it
+// sr-only on pages not yet moved (the page-title decision in
+// .claude/rules/design.md). Either way its <h1> is the breadcrumb leaf and what
+// assistive tech reads. A page that authors a literal <h1> is a second
+// convention, not a variant. This guard fails on it.
 //
 // Scope:
 //   apps/web/src/app/(authenticated)/**/*.tsx     every page and colocated client

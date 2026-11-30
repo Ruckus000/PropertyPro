@@ -1,12 +1,13 @@
 # Empty states: the "guided blueprint" pattern
 
-Status: **approved direction, not yet implemented** (2026-11-11).
+Status: **built** (approved 2026-11-11; shipped 2026-11-20 in #1471 to #1488).
 Why it looks like this: [`docs/audits/2026-11-11-empty-state-design-audit.md`](../../audits/2026-11-11-empty-state-design-audit.md).
 Mockups: <https://claude.ai/artifact/H2DDrAFquaiRAKL6NrNr8N> (row "Merged · Guided blueprint").
 
 This file is the rulebook for every empty state in `apps/web`. The current
 implementation is `packages/ui/src/components/shared/empty-state.tsx` with copy in
-`apps/web/src/lib/constants/empty-states.ts`; both change when this lands.
+`apps/web/src/lib/constants/empty-states.ts`, plus the setup guide in
+`apps/web/src/components/shared/setup-guide/`.
 
 ---
 
@@ -43,7 +44,7 @@ Pick exactly one. Getting this wrong is the most common empty-state bug
 | **Waiting** | Nothing exists, and the viewer can't create it (resident) | Calm scene + one line + their one action if any (§4.4) |
 | **All clear** | The list is empty because nothing needs attention (no violations, nothing to sign) | Celebratory scene, no CTA, or a link to history |
 | **No results** | Rows exist but search or filters hide them | No scene. One line naming the filter + "Clear filters" |
-| **Error** | The load failed | `AlertBanner` danger with Retry. Never an illustration |
+| **Error** | The load failed | `SectionError` with Retry inside a `PageLayout`, `AlertBanner` danger with Retry on pages not yet moved. Never an illustration |
 | **Loading** | In flight | `Skeleton`. Never an illustration |
 
 ## 3. Sizes
@@ -52,7 +53,7 @@ Pick exactly one. Getting this wrong is the most common empty-state bug
 
 | Size | Container | Art box | Text | Steps? |
 |---|---|---|---|---|
-| **Hero** | A whole page's content (`PageBody` root) | 18–22rem wide, beside text ≥ `md`, below text on phones | `<h2>` text-2xl, body text-base, ≤ 60ch | Yes, for Setup |
+| **Hero** | A whole page's content (`PageLayout` main column, or the `PageBody` root on a page not yet moved) | 18–22rem wide, beside text ≥ `md`, below text on phones | `<h2>` text-2xl, body text-base, ≤ 60ch | Yes, for Setup |
 | **Section** | A tab, panel or card that fills a column | 10rem | `<h3>` text-lg, body text-sm | Optional, max 3 |
 | **Compact** | Dashboard widget, dropdown, table body, small card | 4.5–6rem vignette (prop only, no landscape) | One line, text-sm, optional link | No |
 

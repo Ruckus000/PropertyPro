@@ -55,8 +55,9 @@ docs/                   # Specs, ADRs, audits, design system
 > components** (AlertBanner, EmptyState, KpiCard, PageBody, QuickFilterTabs) were
 > lifted into `packages/ui` so both apps consume one implementation. Admin paints
 > its page titles (`components/shell/AdminPageHeader.tsx` renders a visible
-> Fraunces `<h1>`) because it has no breadcrumb trail — the opposite of web's
-> `PageHeader`, whose `<h1>` is `sr-only`. Do not make the two agree.
+> Fraunces `<h1>`) because it has no breadcrumb trail. Web's `PageHeader` is a separate
+> component: it paints its title only inside a `PageLayout` and is `sr-only` elsewhere.
+> Do not merge the two.
 >
 > **Four subsystems arrived in waves 3–4**, with migrations `0072_support_tickets`
 > and `0073_platform_admin_preferences`. **Both are applied to production**
