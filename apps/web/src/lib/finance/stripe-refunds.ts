@@ -13,7 +13,7 @@ const TIMEOUT_MS = 8_000;
 /** A refund request is given longer: giving up on one leaves its outcome unknown. */
 const REFUND_TIMEOUT_MS = 20_000;
 
-type RefundTarget = Pick<SurplusPayment, 'paymentIntentId' | 'stripeAccountId'>;
+export type RefundTarget = Pick<SurplusPayment, 'paymentIntentId' | 'stripeAccountId'>;
 
 function options(target: RefundTarget, timeout = TIMEOUT_MS) {
   return {
@@ -79,6 +79,30 @@ export async function readPaidCharge(
   }
 }
 
+/** What ends a dispute with the money still the association's. */
+const DISPUTE_OVER: ReadonlySet<string> = new Set(['won', 'warning_closed']);
+
+/**
+ * Whether the bank is taking this payment back, or has. Stripe's `disputed` flag
+ * stays set after a dispute is won, so the disputes themselves decide.
+ */
+export async function isDisputed(
+  stripe: Stripe,
+  target: RefundTarget,
+  charge: Stripe.Charge,
+): Promise<boolean> {
+  if (!charge.disputed) return false;
+  try {
+    const { data } = await stripe.disputes.list(
+      { payment_intent: target.paymentIntentId, limit: 100 },
+      options(target),
+    );
+    return data.length === 0 || data.some((dispute) => !DISPUTE_OVER.has(dispute.status));
+  } catch (err) {
+    throw unreachable(err);
+  }
+}
+
 /** Marks a refund as the one this request asked for. */
 export const REFUND_MARK = 'surplusRefund';
 export const refundMark = (row: Pick<SurplusPayment, 'id' | 'attempt'>) => `${row.id}-${row.attempt}`;
@@ -138,7 +162,7 @@ export interface RefundState {
   refundedCents: number;
 }
 
-const isLive = (refund: Stripe.Refund) => refund.status !== 'failed' && refund.status !== 'canceled';
+export const isLive = (refund: Stripe.Refund) => refund.status !== 'failed' && refund.status !== 'canceled';
 
 /**
  * What a surplus payment's refund has come to, from everything Stripe lists for
@@ -146,13 +170,19 @@ const isLive = (refund: Stripe.Refund) => refund.status !== 'failed' && refund.s
  * two reads of Stripe can be applied in the wrong order.
  */
 export function deriveRefundState(row: SurplusPayment, refunds: readonly Stripe.Refund[]): RefundState {
+  const { status, stripeRefundId, failureReason } = row;
+  // Read before the refund this row already knows was made: older than the row.
+  if (stripeRefundId !== null && !refunds.some((refund) => refund.id === stripeRefundId)) {
+    return { status, stripeRefundId, failureReason, refundedCents: row.refundedCents };
+  }
+
   const live = refunds.filter(isLive);
   const refundedCents = live.reduce((sum, refund) => sum + refund.amount, 0);
   const kept: RefundState = {
-    status: row.status,
-    stripeRefundId: row.stripeRefundId,
-    failureReason: row.failureReason,
-    refundedCents: row.status === 'failed' ? row.refundedCents : refundedCents,
+    status,
+    stripeRefundId,
+    failureReason,
+    refundedCents: status === 'failed' ? row.refundedCents : refundedCents,
   };
 
   if (refundedCents >= row.amountCents) {

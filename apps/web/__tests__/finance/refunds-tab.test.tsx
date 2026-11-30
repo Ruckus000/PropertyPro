@@ -24,6 +24,7 @@ const base: SurplusPaymentItem = {
   unconfirmed: false,
   failureReason: null,
   automatic: false,
+  takenBack: false,
   paysForCharge: false,
   createdAt: '2026-01-16T15:00:00.000Z',
   requestedAt: null,
@@ -105,6 +106,8 @@ describe('what a payment says', () => {
     ['failed', { status: 'failed', failureReason: 'insufficient_funds' }, /^Refund failed$/, /balance was too low/],
     ['failed, unknown reason', { status: 'failed', failureReason: 'zzz' }, /^Refund failed$/, /refused it/],
     ['now the only payment', { paysForCharge: true }, /^Pays for the charge$/, /Nothing to refund/],
+    ['failed, and now the only payment', { status: 'failed', paysForCharge: true }, /^Pays for the charge$/, /did not go through/],
+    ['lost to a dispute', { takenBack: true }, /^Taken back by the bank$/, /Nothing to refund/],
     ['part returned', { refundedCents: 10_000 }, /^Refund due$/, /\$100.00 already returned, \$150.00 to go/],
   ])('%s', async (_name, over, word, detail) => {
     payments = [{ ...base, ...over }];
@@ -121,6 +124,7 @@ describe('what a payment says', () => {
     ['pending', { status: 'pending' }, 'Check the refund to A • Unit 301, Rosa Diaz with Stripe'],
     ['refunded', { status: 'refunded' }, null],
     ['the only payment left', { paysForCharge: true }, null],
+    ['lost to a dispute', { takenBack: true }, null],
   ])('offers the right action: %s', async (_name, over, name) => {
     payments = [{ ...base, ...over }];
     show();
@@ -128,7 +132,7 @@ describe('what a payment says', () => {
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(name ? [name] : []);
   });
 
-  it('puts what needs a person first', async () => {
+  it('puts what needs a person first, then what is waiting, then what is finished', async () => {
     payments = [
       { ...base, id: 3, status: 'refunded', unitLabel: 'Unit 1' },
       { ...base, id: 2, status: 'pending', unitLabel: 'Unit 2' },
@@ -138,8 +142,8 @@ describe('what a payment says', () => {
     await screen.findByText(/from Unit 3/);
     expect(screen.getAllByText(/from Unit/).map((el) => el.textContent)).toEqual([
       ' from Unit 3, Rosa Diaz',
-      ' from Unit 1, Rosa Diaz',
       ' from Unit 2, Rosa Diaz',
+      ' from Unit 1, Rosa Diaz',
     ]);
   });
 
@@ -184,7 +188,7 @@ describe('refunding', () => {
     await user.click(screen.getByRole('button', { name: 'Refund $250.00' }));
     expect(await screen.findByText('Refunded')).toBeInTheDocument();
     expect(sent).toEqual([
-      { method: 'POST', url: '/api/v1/payments/surplus/7/refund', body: { communityId: 3 } },
+      { method: 'POST', url: '/api/v1/payments/surplus/7/refund', body: { communityId: 3, action: 'refund' } },
     ]);
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     await waitFor(() => expect(document.body).not.toHaveFocus());
@@ -227,7 +231,7 @@ describe('refunding', () => {
     show();
     await user.click(await screen.findByRole('button', { name: /^Check the refund/ }));
     expect(await screen.findByText('Refunded')).toBeInTheDocument();
-    expect(sent).toHaveLength(1);
+    expect(sent.map((s) => s.body)).toEqual([{ communityId: 3, action: 'check' }]);
   });
 
   it('a check that fails says so on its row', async () => {
@@ -257,7 +261,7 @@ describe('the automatic rule', () => {
     expect(sent).toEqual([]);
     expect(dialog).toHaveTextContent(/without anyone reviewing them/);
     expect(dialog).toHaveTextContent(/already listed are not affected/);
-    expect(dialog).toHaveTextContent(/up to 60 days/);
+    expect(dialog).toHaveTextContent(/up to 60 days.*pay them twice/);
     await user.click(within(dialog).getByRole('button', { name: 'Turn on' }));
     await waitFor(() => expect(screen.getByRole('switch')).toBeChecked());
     expect(sent).toEqual([

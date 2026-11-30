@@ -228,12 +228,17 @@ operation that has already half-completed.
    **Resident payments need a second endpoint.** Under direct charges, payments,
    refunds and disputes happen on each association's connected account, so Stripe
    sends them only to a **Connect** endpoint ("Events on connected accounts").
-   Create one at the **same URL**, subscribed to exactly these four:
+   Create one at the **same URL**, subscribed to exactly these six:
 
    | | |
    |---|---|
    | `payment_intent.succeeded` | `charge.refunded` |
    | `charge.dispute.created` | `charge.dispute.closed` |
+   | `refund.updated` | `refund.failed` |
+
+   The two `refund.*` events say what became of a refund the bank had to accept.
+   Without them a bank refund reads "under way" until a manager clicks "Check with
+   Stripe", and one the bank sends back is not put back on the ledger until then.
 
    Its `whsec_…` goes in `STRIPE_CONNECT_WEBHOOK_SECRET`. The route tries the
    platform secret first, then this one. A connected-account event only ever

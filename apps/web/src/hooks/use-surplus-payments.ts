@@ -20,6 +20,7 @@ export interface SurplusPaymentItem {
   unconfirmed: boolean;
   failureReason: string | null;
   automatic: boolean;
+  takenBack: boolean;
   paysForCharge: boolean;
   createdAt: string;
   requestedAt: string | null;
@@ -30,7 +31,9 @@ const ruleKey = (communityId: number) => [...FINANCE_KEYS.all, 'refund-rule', co
 
 /** Waiting for a manager to do something. */
 export const needsRefund = (payment: SurplusPaymentItem) =>
-  (payment.status === 'open' || payment.status === 'failed') && !payment.paysForCharge;
+  (payment.status === 'open' || payment.status === 'failed')
+  && !payment.paysForCharge
+  && !payment.takenBack;
 
 export function useSurplusPayments(communityId: number) {
   return useQuery({
@@ -46,15 +49,15 @@ export function useSurplusPayments(communityId: number) {
   });
 }
 
-/** Refunds one payment, or checks on a refund already asked for. Repeating it never refunds twice. */
-export function useRefundSurplusPayment(communityId: number) {
+/** Refunds one payment, or only asks Stripe what became of a refund. */
+export function useSurplusRefund(communityId: number, action: 'refund' | 'check') {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: number) =>
       requestJson<SurplusPaymentItem>(`/api/v1/payments/surplus/${id}/refund`, {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ communityId }),
+        body: JSON.stringify({ communityId, action }),
       }),
     // Settled, not success: an unconfirmed request is an error here and a row
     // that now reads "not confirmed" there.

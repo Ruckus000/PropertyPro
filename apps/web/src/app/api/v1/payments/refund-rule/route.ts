@@ -20,7 +20,8 @@ import {
 } from '@/lib/finance/common';
 import { assertNotDemoGrace } from '@/lib/middleware/demo-grace-guard';
 import { requireEntitledForAdminRead } from '@/lib/middleware/read-entitlement-guard';
-import { getAutoRefundDuplicates, setAutoRefundDuplicates } from '@/lib/services/community-settings-service';
+import { getAutoRefundDuplicates } from '@/lib/services/community-settings-service';
+import { setAutomaticRefunds } from '@/lib/services/surplus-payment-service';
 import { getRefundRuleContract, patchRefundRuleContract } from './contract';
 
 export const GET = withErrorHandler(
@@ -45,7 +46,7 @@ export const PATCH = withErrorHandler(
     requireRootManager(membership, 'Only the root manager can change the automatic refund rule.');
 
     const { autoRefundDuplicates } = body;
-    const previous = await setAutoRefundDuplicates(communityId, autoRefundDuplicates);
+    const previous = await setAutomaticRefunds(communityId, autoRefundDuplicates);
     await logAuditEvent({
       userId: actorUserId,
       action: 'settings_changed',

@@ -48,9 +48,15 @@ export async function lockPayable(
 
 /**
  * The PaymentIntents whose money still pays for this charge: what each took,
- * less refunds and disputes, plus any of those that were later reversed.
+ * less its refunds, plus any refund that did not go through. A dispute takes a
+ * payment out only when asked for (`disputes: 'count'`): it decides what may be
+ * refunded, but an open dispute does not make a paid charge owed again.
  */
-export async function standingPayments(tx: ScopedClient, payable: PayableRef): Promise<Set<string | null>> {
+export async function standingPayments(
+  tx: ScopedClient,
+  payable: PayableRef,
+  disputes: 'count' | 'ignore',
+): Promise<Set<string | null>> {
   const rows = await tx.selectFrom<{
     entryType: LedgerEntryType;
     amountCents: number;
@@ -76,7 +82,7 @@ export async function standingPayments(tx: ScopedClient, payable: PayableRef): P
       entryType === 'payment'
       || entryType === 'refund'
       // Convenience fees and their reversals are the other entries of these types.
-      || metadata['stripeDisputeId'] !== undefined
+      || (disputes === 'count' && metadata['stripeDisputeId'] !== undefined)
       || metadata['stripeRefundId'] !== undefined;
     if (!movesMoney) continue;
     const intentId = (metadata['stripePaymentIntentId'] as string | undefined) ?? null;
@@ -91,7 +97,7 @@ export async function hasOtherStandingPayment(
   payable: PayableRef,
   intentId: string | null,
 ): Promise<boolean> {
-  const standing = await standingPayments(tx, payable);
+  const standing = await standingPayments(tx, payable, 'ignore');
   standing.delete(intentId);
   return standing.size > 0;
 }

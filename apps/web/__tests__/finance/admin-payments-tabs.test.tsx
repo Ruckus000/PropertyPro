@@ -59,7 +59,7 @@ vi.mock('@/components/finance/ledger-table', () => ({
 vi.mock('@/components/finance/refunds-tab', () => ({
   RefundsTab: (props: { userRole: string }) => <div>Refunds Content {props.userRole}</div>,
 }));
-let surplus: Array<{ status: string; paysForCharge: boolean }> | undefined;
+let surplus: Array<{ status: string; paysForCharge: boolean; takenBack?: boolean }> | undefined;
 vi.mock('@/hooks/use-surplus-payments', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-surplus-payments')>()),
   useSurplusPayments: () => ({ data: surplus }),
@@ -111,6 +111,7 @@ describe('AdminPaymentsTabs — one switcher', () => {
       { status: 'open', paysForCharge: false },
       { status: 'failed', paysForCharge: false },
       { status: 'open', paysForCharge: true },
+      { status: 'open', paysForCharge: false, takenBack: true },
       { status: 'pending', paysForCharge: false },
       { status: 'refunded', paysForCharge: false },
     ];

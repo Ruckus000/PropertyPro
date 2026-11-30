@@ -19,6 +19,7 @@ export const surplusPaymentSchema = z.object({
   unconfirmed: z.boolean(),
   failureReason: z.string().nullable(),
   automatic: z.boolean(),
+  takenBack: z.boolean(),
   paysForCharge: z.boolean(),
   createdAt: z.string(),
   requestedAt: z.string().nullable(),

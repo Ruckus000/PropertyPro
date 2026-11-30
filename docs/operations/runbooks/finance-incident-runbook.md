@@ -40,6 +40,7 @@ Follow in order; do not skip idempotency checks.
      - Confirm `processedAt` is set when processing succeeded.
      - Confirm corresponding finance event exists in `finance_stripe_webhook_events` for finance event types (`payment_intent.succeeded`, `charge.refunded`, `charge.dispute.created`).
      - Validate payable status and expected ledger delta (`payment`, `refund`, `fee`, `adjustment`) for the same payable/source IDs.
+     - `refund.updated` / `refund.failed` write no row there: compare `surplus_payments.status` with the refund in Stripe.
 5. **Verify recovery outcome**
    - No remaining affected events stuck with `processedAt = null`.
    - Replayed events do not create duplicate finance mutations.

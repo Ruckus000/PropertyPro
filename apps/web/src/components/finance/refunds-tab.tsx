@@ -24,7 +24,7 @@ import { Switch } from '@/components/ui/switch';
 import {
   needsRefund,
   useRefundRule,
-  useRefundSurplusPayment,
+  useSurplusRefund,
   useSurplusPayments,
   useUpdateRefundRule,
   type SurplusPaymentItem,
@@ -64,12 +64,20 @@ function describe(payment: SurplusPaymentItem): {
   word: string;
   detail: string | null;
 } {
+  if (payment.takenBack) {
+    return {
+      kind: 'done',
+      word: 'Taken back by the bank',
+      detail: 'The resident disputed this payment and their bank returned it. Nothing to refund.',
+    };
+  }
   if (payment.paysForCharge) {
     return {
       kind: 'done',
       word: 'Pays for the charge',
-      detail:
-        'The other payment was refunded or disputed, so this one now covers the charge. Nothing to refund.',
+      detail: `${
+        payment.status === 'failed' ? 'A refund of this payment did not go through. ' : ''
+      }The other payment was refunded or disputed, so this one now covers the charge. Nothing to refund.`,
     };
   }
   switch (payment.status) {
@@ -178,8 +186,8 @@ const message = (error: unknown) =>
 
 function PaymentsToRefund({ communityId, timeZone }: { communityId: number; timeZone: string }) {
   const { data: payments, isPending, isError, refetch } = useSurplusPayments(communityId);
-  const refund = useRefundSurplusPayment(communityId);
-  const check = useRefundSurplusPayment(communityId);
+  const refund = useSurplusRefund(communityId, 'refund');
+  const check = useSurplusRefund(communityId, 'check');
   const [asking, setAsking] = useState<SurplusPaymentItem | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const heading = useRef<HTMLDivElement | null>(null);
@@ -211,8 +219,9 @@ function PaymentsToRefund({ communityId, timeZone }: { communityId: number; time
       />
     );
   } else {
-    // What needs a person first; the server's newest-first order within each.
-    const ordered = [...payments.filter(needsRefund), ...payments.filter((p) => !needsRefund(p))];
+    // What needs a person, what is waiting, what is finished; newest first within each.
+    const rank = (p: SurplusPaymentItem) => (needsRefund(p) ? 0 : p.status === 'pending' ? 1 : 2);
+    const ordered = [...payments].sort((a, b) => rank(a) - rank(b));
     body = (
       <ul className="divide-y divide-edge">
         {ordered.map((payment) => (
@@ -367,7 +376,7 @@ function AutomaticRefunds({ communityId, canChange }: { communityId: number; can
               <AlertDialogDescription>
                 {on
                   ? 'Duplicates recorded from now on will wait here for a manager. A refund already sent is not affected.'
-                  : "Duplicates recorded from now on will be refunded in full without anyone reviewing them. Ones already listed are not affected. The association pays Stripe's processing fee on each. A resident's bank can also reverse a bank payment for up to 60 days, even one already refunded."}
+                  : "Duplicates recorded from now on will be refunded in full without anyone reviewing them. Ones already listed are not affected. The association pays Stripe's processing fee on each. A resident can still dispute a payment with their bank after it was refunded (bank payments for up to 60 days, cards for longer), which can pay them twice."}
               </AlertDialogDescription>
             </AlertDialogHeader>
             {update.isError ? (

@@ -123,7 +123,8 @@ vi.mock('@propertypro/email', () => ({
 
 // Covered against a real database in integration/surplus-refunds.
 vi.mock('@/lib/services/surplus-payment-service', () => ({
-  notifyRefundFailed: vi.fn(),
+  handleRefundOutcome: vi.fn(async () => ({ behind: false })),
+  notifyDisputedRefund: vi.fn(),
   recordSurplusPayment: vi.fn(),
   settleSurplusPayment: vi.fn(),
   syncSurplusPayment: vi.fn(),

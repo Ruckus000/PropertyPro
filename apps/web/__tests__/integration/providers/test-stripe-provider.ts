@@ -89,6 +89,9 @@ export class StripePaymentsDouble {
   refuseRefund: { code: string; message: string } | null = null;
   /** The refund is made, but the answer never arrives. */
   loseRefundAnswer = false;
+  /** Awaited before, and after, a list of refunds is read. */
+  beforeListRefunds: () => Promise<void> = async () => {};
+  afterListRefunds: () => Promise<void> = async () => {};
   /** Awaited inside every refund request, before it takes effect. */
   beforeRefund: () => Promise<void> = async () => {};
   private readonly idempotent = new Map<string, FakeRefund | 'running'>();
@@ -200,16 +203,24 @@ export class StripePaymentsDouble {
           requireAccount(options);
           return { ...this.disputes.get(id)! };
         },
+        list: async (params: { payment_intent: string }, options?: { stripeAccount?: string }) => {
+          requireAccount(options);
+          const charge = this.chargeOf(params.payment_intent).id;
+          const data = [...this.disputes.values()].filter((d) => d['charge'] === charge);
+          return { data: data.map((d) => ({ ...d })), has_more: false };
+        },
       },
       refunds: {
         list: async (params: { payment_intent: string }, options?: { stripeAccount?: string }) => {
           requireAccount(options);
           answer('listRefunds', params.payment_intent);
+          await this.beforeListRefunds();
           // Newest first, as Stripe lists.
           const data = this.refunds
             .filter((r) => r.payment_intent === params.payment_intent)
             .map((r) => ({ ...r }))
             .reverse();
+          await this.afterListRefunds();
           return { data, has_more: false };
         },
         create: async (
@@ -397,6 +408,7 @@ export class StripePaymentsDouble {
     const dispute = {
       id: `dp_${intentId}`, amount: charge.amount, charge: charge.id, reason: 'fraudulent', status,
     };
+    // Stripe leaves `disputed` true on the charge whatever the outcome.
     this.disputes.set(dispute.id, dispute);
     return this.event(`charge.dispute.${type}`, { object: { ...dispute } });
   }

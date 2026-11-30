@@ -53,7 +53,8 @@ import {
 } from '@/lib/finance/payment-intent-guard';
 import { hasOtherStandingPayment, lockPayable } from '@/lib/finance/payable-ledger';
 import {
-  notifyRefundFailed,
+  handleRefundOutcome,
+  notifyDisputedRefund,
   recordSurplusPayment,
   settleSurplusPayment,
   syncSurplusPayment,
@@ -3118,18 +3119,29 @@ async function handleRefundChanged(event: Stripe.Event): Promise<void> {
     undefined,
     connectRequestOptions(event),
   );
-  const communityId = parseMetadataInt(paymentIntent.metadata ?? {}, 'communityId');
-  if (!communityId || !(await eventAccountOwnsCommunity(event, communityId))) return;
+  const metadata = paymentIntent.metadata ?? {};
+  const communityId = parseMetadataInt(metadata, 'communityId');
+  const payableType = parsePayableType(metadata);
+  const payableId = payableType ? parsePayableId(metadata, payableType) : null;
+  const unitId = parseMetadataInt(metadata, 'unitId');
+  // Not one of ours, like any other charge on an association's own account.
+  if (!communityId || !payableType || !payableId || !unitId) return;
+  if (!(await eventAccountOwnsCommunity(event, communityId))) return;
+  if (!(await getPayableById(communityId, payableType, payableId))) return;
 
-  const synced = await syncSurplusPayment(communityId, paymentIntentId);
-  if (!synced) return;
-  if (synced.row.status === 'failed' && synced.row.stripeRefundId === refund.id) {
-    await notifyRefundFailed(communityId, synced.row, refund.id);
-  }
-  if (
-    synced.ledgerBehind
-    && Date.now() / 1000 - event.created < REFUND_FAILED_RETRY_WINDOW_SECONDS
-  ) {
+  const { behind } = await handleRefundOutcome(
+    communityId,
+    {
+      payableType,
+      payableId,
+      unitId,
+      paymentIntentId,
+      stripeAccountId: event.account ?? null,
+      payerUserId: parseMetadataString(metadata, 'userId'),
+    },
+    refund.id,
+  );
+  if (behind && Date.now() / 1000 - event.created < REFUND_FAILED_RETRY_WINDOW_SECONDS) {
     throw new Error(`Refund ${refund.id} failed before it was posted to the ledger; retrying the event`);
   }
 }
@@ -3245,6 +3257,10 @@ async function handleChargeDisputeCreated(event: Stripe.Event): Promise<void> {
       createdByUserId: ctx.payerUserId,
     });
   });
+  // On every delivery; the notice's own key stops a second one.
+  if (ctx.paymentIntentId) {
+    await notifyDisputedRefund(ctx.communityId, ctx.paymentIntentId, dispute.id);
+  }
 }
 
 /**
@@ -3303,9 +3319,15 @@ async function handleChargeDisputeClosed(event: Stripe.Event): Promise<void> {
 
   await runFinanceEventWrites(ctx.communityId, event, async (tx) => {
     // Reverse exactly what `charge.dispute.created` posted, and only once.
-    const entries = await tx.selectFrom<{ id: number; entryType: LedgerEntryType; amountCents: number }>(
+    const entries = await tx.selectFrom<{
+      id: number;
+      entryType: LedgerEntryType;
+      amountCents: number;
+      metadata: Record<string, unknown>;
+    }>(
       ledgerEntries,
       {
+        metadata: ledgerEntries.metadata,
         id: ledgerEntries.id,
         entryType: ledgerEntries.entryType,
         amountCents: ledgerEntries.amountCents,
@@ -3353,8 +3375,11 @@ async function handleChargeDisputeClosed(event: Stripe.Event): Promise<void> {
         payableId: payableId ?? undefined,
         lineItemId: payableType === 'assessment_line_item' ? payableId ?? undefined : undefined,
         stripeChargeId: chargeId,
-        stripePaymentIntentId: ctx.paymentIntentId,
-        stripeDisputeId: dispute.id,
+        // Only what the opening says too: one recorded before it named its
+        // payment must not be answered by a reversal that does.
+        ...(opening.metadata?.['stripeDisputeId']
+          ? { stripePaymentIntentId: ctx.paymentIntentId, stripeDisputeId: dispute.id }
+          : {}),
         originalEntryId: opening.id,
         notes: `Dispute closed: ${dispute.status}`,
       },
