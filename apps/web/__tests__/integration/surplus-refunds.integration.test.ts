@@ -167,7 +167,7 @@ describeDb('refunding a surplus payment (db-backed integration)', () => {
     });
     const first = form.paymentIntentId;
     const extras = Array.from({ length: extra }, (_, n) => {
-      const intentId = `pi_extra${n}_${stripe.account}_${runNumber}`;
+      const intentId = `pi_extra${n}_${type}_${id}_${kit.runSuffix}`;
       stripe.intents.set(intentId, { ...stripe.intent(first), id: intentId });
       return intentId;
     });
@@ -1113,6 +1113,69 @@ describeDb('refunding a surplus payment (db-backed integration)', () => {
   });
 
   // ── Events that came before the payment was recorded ─────────────────────
+
+  it('Stripe unreadable while recording, rule off: what it turns out to be is still said', async () => {
+    const { extras } = await paidCharge();
+    const event = stripe.succeededEvent(extras[0]!);
+    stripe.isDown = (method) => method === 'listRefunds';
+    await expect(finance.processFinanceStripeEvent(event)).rejects.toThrow();
+    expect(await noticesFor('surplus_payment', `${extras[0]}:unconfirmed`)).toHaveLength(2);
+    stripe.isDown = () => false;
+    stripe.refundEvent(extras[0]!);
+    await finance.processFinanceStripeEvent(event);
+    const [notice] = await noticesFor('surplus_payment', extras[0]!);
+    expect(notice!.title).toBe('Duplicate payment: already refunded');
+  });
+
+  it("a refund outcome whose metadata names another unit's charge changes nothing", async () => {
+    const { first } = await paidCharge('assessment_line_item', 0);
+    await finance.processFinanceStripeEvent(stripe.refundEvent(first));
+    const [otherUnit] = await scoped().insert(kit.dbModule.units, {
+      unitNumber: `SUR-X-${runNumber}-${kit.runSuffix}`,
+      building: 'A',
+      floor: 1,
+    });
+    const [other] = await scoped().insert(kit.dbModule.assessmentLineItems, {
+      assessmentId: null,
+      unitId: readNumberField(otherUnit!, 'id'),
+      amountCents: AMOUNT,
+      dueDate: '2026-01-15',
+      status: 'pending',
+      lateFeeCents: 0,
+    });
+    const otherId = readNumberField(other!, 'id');
+    const intent = stripe.intent(first);
+    for (const key of Object.keys(intent.metadata)) {
+      if (/^(payableId|lineItemId|assessmentLineItemId)$/.test(key)) intent.metadata[key] = String(otherId);
+    }
+    await finance.processFinanceStripeEvent(stripe.failRefund(stripe.refunds[0]!.id));
+    expect(await chargeStatus('assessment_line_item', otherId)).toBe('pending');
+  });
+
+  it('a page of payments costs the same reads however many rows it has, and keeps them apart', async () => {
+    const payables: Array<{ payableType: PayableType; payableId: number; unitId: number }> = [];
+    const firsts: string[] = [];
+    for (const type of ['assessment_line_item', 'rent_obligation', 'assessment_line_item'] as const) {
+      const { id, first } = await duplicate(type);
+      payables.push({ payableType: type, payableId: id, unitId });
+      firsts.push(first);
+    }
+    await finance.processFinanceStripeEvent(stripe.disputeEvent(firsts[0]!));
+    const ledger = await import('../../src/lib/finance/payable-ledger');
+    const client = scoped();
+    let reads = 0;
+    const counting = new Proxy(client, {
+      get(target, key) {
+        if (key === 'selectFrom') reads += 1;
+        return Reflect.get(target, key);
+      },
+    });
+    const standing = await ledger.standingByCharge(counting, payables);
+    expect(reads).toBe(1);
+    expect(payables.map((p) => ledger.standingOf(standing, p, 'count').size)).toEqual([1, 2, 2]);
+    expect(payables.map((p) => ledger.standingOf(standing, p, 'ignore').size)).toEqual([2, 2, 2]);
+    expect(ledger.standingOf(standing, payables[1]!, 'count')).toContain(firsts[1]);
+  });
 
   it('a part refund made before the payment was recorded is known from the start', async () => {
     const { extras } = await paidCharge();

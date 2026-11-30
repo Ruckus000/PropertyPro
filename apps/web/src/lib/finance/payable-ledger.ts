@@ -46,49 +46,91 @@ export async function lockPayable(
   return row ?? null;
 }
 
+/** The PaymentIntents whose money still pays for one charge, with disputes counted or not. */
+interface Standing {
+  count: ReadonlySet<string | null>;
+  ignore: ReadonlySet<string | null>;
+}
+
+const keyOf = (type: unknown, id: unknown, unitId: unknown) => `${String(type)}:${String(id)}:${String(unitId)}`;
+
 /**
- * The PaymentIntents whose money still pays for this charge: what each took,
- * less its refunds, plus any refund that did not go through. A dispute takes a
- * payment out only when asked for (`disputes: 'count'`): it decides what may be
- * refunded, but an open dispute does not make a paid charge owed again.
+ * Which PaymentIntents still pay for each of these charges: what each took, less
+ * its refunds, plus any refund that did not go through. One read for all of them.
  */
-export async function standingPayments(
+export async function standingByCharge(
   tx: ScopedClient,
-  payable: PayableRef,
-  disputes: 'count' | 'ignore',
-): Promise<Set<string | null>> {
+  payables: readonly PayableRef[],
+): Promise<Map<string, Standing>> {
+  if (payables.length === 0) return new Map();
   const rows = await tx.selectFrom<{
+    unitId: number;
     entryType: LedgerEntryType;
     amountCents: number;
     metadata: Record<string, unknown>;
   }>(
     ledgerEntries,
     {
+      unitId: ledgerEntries.unitId,
       entryType: ledgerEntries.entryType,
       amountCents: ledgerEntries.amountCents,
       metadata: ledgerEntries.metadata,
     },
     and(
-      eq(ledgerEntries.unitId, payable.unitId),
+      inArray(ledgerEntries.unitId, [...new Set(payables.map((payable) => payable.unitId))]),
       eq(ledgerEntries.sourceType, 'payment'),
       inArray(ledgerEntries.entryType, ['payment', 'refund', 'fee', 'adjustment']),
-      sql`${ledgerEntries.metadata}->>'payableType' = ${payable.payableType}`,
-      sql`${ledgerEntries.metadata}->>'payableId' = ${String(payable.payableId)}`,
+      inArray(
+        sql`${ledgerEntries.metadata}->>'payableId'`,
+        [...new Set(payables.map((payable) => String(payable.payableId)))],
+      ),
     ),
   );
-  const cents = new Map<string | null, number>();
-  for (const { entryType, amountCents, metadata } of rows) {
+
+  const totals = new Map<string, { count: Map<string | null, number>; ignore: Map<string | null, number> }>();
+  for (const { unitId, entryType, amountCents, metadata } of rows) {
+    const isDispute = metadata['stripeDisputeId'] !== undefined;
     const movesMoney =
       entryType === 'payment'
       || entryType === 'refund'
       // Convenience fees and their reversals are the other entries of these types.
-      || (disputes === 'count' && metadata['stripeDisputeId'] !== undefined)
+      || isDispute
       || metadata['stripeRefundId'] !== undefined;
     if (!movesMoney) continue;
+    const key = keyOf(metadata['payableType'], metadata['payableId'], unitId);
+    const total = totals.get(key) ?? { count: new Map(), ignore: new Map() };
+    totals.set(key, total);
     const intentId = (metadata['stripePaymentIntentId'] as string | undefined) ?? null;
-    cents.set(intentId, (cents.get(intentId) ?? 0) - amountCents);
+    total.count.set(intentId, (total.count.get(intentId) ?? 0) - amountCents);
+    if (!isDispute) total.ignore.set(intentId, (total.ignore.get(intentId) ?? 0) - amountCents);
   }
-  return new Set([...cents].filter(([, total]) => total > 0).map(([intentId]) => intentId));
+
+  const positive = (cents: Map<string | null, number>) =>
+    new Set([...cents].filter(([, held]) => held > 0).map(([intentId]) => intentId));
+  return new Map(
+    [...totals].map(([key, total]) => [key, { count: positive(total.count), ignore: positive(total.ignore) }]),
+  );
+}
+
+/**
+ * One charge's answer, as a set the caller may change. A dispute takes a payment
+ * out only when asked for (`'count'`): it decides what may be refunded, but an
+ * open dispute does not make a paid charge owed again.
+ */
+export function standingOf(
+  standing: ReadonlyMap<string, Standing>,
+  payable: PayableRef,
+  disputes: 'count' | 'ignore',
+): Set<string | null> {
+  return new Set(standing.get(keyOf(payable.payableType, payable.payableId, payable.unitId))?.[disputes]);
+}
+
+export async function standingPayments(
+  tx: ScopedClient,
+  payable: PayableRef,
+  disputes: 'count' | 'ignore',
+): Promise<Set<string | null>> {
+  return standingOf(await standingByCharge(tx, [payable]), payable, disputes);
 }
 
 /** Whether some OTHER payment still covers this charge. */

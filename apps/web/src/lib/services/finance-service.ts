@@ -2694,8 +2694,13 @@ async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> 
   const paymentAmount = freshIntent.amount_received > 0 ? freshIntent.amount_received : freshIntent.amount;
 
   // Set inside the transaction, read after it commits.
-  const outcome: { alreadyRecorded: boolean; supersededIntentId: string | null } = {
+  const outcome: {
+    alreadyRecorded: boolean;
+    supersededIntentId: string | null;
+    surplus: SurplusReason | null;
+  } = {
     alreadyRecorded: false,
+    surplus: null,
     supersededIntentId: null,
   };
   const processed = await runFinanceEventWrites(communityId, event, async (tx) => {
@@ -2725,6 +2730,7 @@ async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> 
     const surplus: SurplusReason | null =
       status === 'paid' ? 'duplicate' : status === 'waived' ? 'charge_cancelled' : null;
 
+    outcome.surplus = surplus;
     if (surplus) {
       logFinanceWebhookEvent('error', 'Payment received for a charge that was already settled', {
         eventId: event.id,
@@ -2847,6 +2853,12 @@ async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> 
       await markViolationFinePaidForLineItem(tx, payable.payableId, payerUserId);
     }
   });
+  if (processed && outcome.surplus) {
+    captureMessage('finance_surplus_payment', {
+      level: 'warning',
+      extra: { communityId, payableType, payableId, reason: outcome.surplus },
+    });
+  }
   if (processed && !outcome.alreadyRecorded) {
     // Fire-and-forget payment confirmation email — never block webhook processing
     sendPaymentConfirmationEmail(
@@ -3136,7 +3148,10 @@ async function handleRefundChanged(event: Stripe.Event): Promise<void> {
   // Not one of ours, like any other charge on an association's own account.
   if (!communityId || !payableType || !payableId || !unitId) return;
   if (!(await eventAccountOwnsCommunity(event, communityId))) return;
-  if (!(await getPayableById(communityId, payableType, payableId))) return;
+  // Whoever owns the connected account can edit this metadata, and what follows
+  // can settle the charge it names: it must be a charge on the payment's own unit.
+  const payable = await getPayableById(communityId, payableType, payableId);
+  if (payable?.unitId !== unitId) return;
 
   const { behind, unrecorded } = await handleRefundOutcome(
     communityId,

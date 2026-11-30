@@ -10,7 +10,7 @@
  * payments on the overview.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'vitest-axe';
 
@@ -204,17 +204,17 @@ describe('AdminPaymentsTabs — one unit\'s ledger (Directory unit panel)', () =
 });
 
 describe('AdminPaymentsTabs — every tab points at its panel', () => {
-  it.each(['overview', 'assessments', 'delinquency', 'ledger'])('on %s', async (tab) => {
+  it.each(['overview', 'assessments', 'delinquency', 'ledger', 'refunds'])('on %s', async (tab) => {
     search = new URLSearchParams(`tab=${tab}`);
     const { container } = renderTabs();
     const tabs = screen.getAllByRole('tab');
-    expect(tabs).toHaveLength(4);
+    expect(tabs).toHaveLength(5);
     for (const each of tabs) {
       expect(document.getElementById(each.getAttribute('aria-controls')!)).toHaveAttribute('role', 'tabpanel');
     }
     const panel = screen.getByRole('tabpanel');
     expect(panel).toHaveAttribute('aria-labelledby', screen.getByRole('tab', { selected: true }).id);
-    expect(panel).not.toBeEmptyDOMElement();
+    await waitFor(() => expect(panel).not.toBeEmptyDOMElement());
     expect(await axe(container)).toHaveNoViolations();
   });
 });

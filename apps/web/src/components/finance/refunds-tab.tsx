@@ -114,6 +114,12 @@ function describe(payment: SurplusPaymentItem): {
   }
 }
 
+/** What a refund or a check came to, for a screen reader. */
+function outcomeSentence(payment: SurplusPaymentItem): string {
+  const { word, detail } = describe(payment);
+  return `${word}: ${dollars(payment.amountCents)} from ${payment.payerName ?? payment.unitLabel}.${detail ? ` ${detail}` : ''}`;
+}
+
 /** "Paid a charge due Jan 15, 2026 that was already paid." */
 const story = (payment: SurplusPaymentItem) =>
   `Paid a charge${payment.dueDate ? ` due ${formatDateOnly(payment.dueDate)}` : ''} that ${
@@ -170,7 +176,7 @@ function PaymentRow({
             <Button
               variant="outline"
               disabled={checking}
-              aria-label={`Check the refund to ${who} with Stripe`}
+              aria-label={`Check with Stripe: refund to ${who}`}
               onClick={onCheck}
             >
               {checking ? 'Checking' : 'Check with Stripe'}
@@ -192,6 +198,10 @@ function PaymentsToRefund({ communityId, timeZone }: { communityId: number; time
   const [asking, setAsking] = useState<SurplusPaymentItem | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const heading = useRef<HTMLDivElement | null>(null);
+  // Said once the dialog has closed: while it is open, everything behind it,
+  // this region included, is hidden from a screen reader.
+  const toSay = useRef('');
+  const [said, setSaid] = useState('');
   // Kept while the dialog closes, so its words do not vanish first.
   const shown = useRef<SurplusPaymentItem | null>(null);
   if (asking) shown.current = asking;
@@ -232,10 +242,15 @@ function PaymentsToRefund({ communityId, timeZone }: { communityId: number; time
             timeZone={timeZone}
             onRefund={(button) => {
               opener.current = button;
+              toSay.current = '';
+              setSaid('');
               refund.reset();
               setAsking(payment);
             }}
-            onCheck={() => check.mutate(payment.id)}
+            onCheck={() => {
+              setSaid('');
+              check.mutate(payment.id, { onSuccess: (result) => setSaid(outcomeSentence(result)) });
+            }}
             checking={check.isPending && check.variables === payment.id}
             checkError={check.isError && check.variables === payment.id ? message(check.error) : null}
           />
@@ -254,6 +269,9 @@ function PaymentsToRefund({ communityId, timeZone }: { communityId: number; time
         />
       </div>
       {body}
+      <p role="status" className="sr-only" data-testid="refund-announcement">
+        {said}
+      </p>
 
       <AlertDialog
         open={asking !== null}
@@ -266,6 +284,7 @@ function PaymentsToRefund({ communityId, timeZone }: { communityId: number; time
             event.preventDefault();
             // The button is gone once the refund went through.
             (opener.current?.isConnected ? opener.current : heading.current)?.focus();
+            setSaid(toSay.current);
           }}
         >
           {target ? (
@@ -293,7 +312,14 @@ function PaymentsToRefund({ communityId, timeZone }: { communityId: number; time
                 {refund.isError ? null : (
                   <Button
                     disabled={refund.isPending}
-                    onClick={() => refund.mutate(target.id, { onSuccess: () => setAsking(null) })}
+                    onClick={() =>
+                      refund.mutate(target.id, {
+                        onSuccess: (result) => {
+                          toSay.current = outcomeSentence(result);
+                          setAsking(null);
+                        },
+                      })
+                    }
                   >
                     {refund.isPending ? 'Refunding' : `Refund ${dollars(remaining(target))}`}
                   </Button>

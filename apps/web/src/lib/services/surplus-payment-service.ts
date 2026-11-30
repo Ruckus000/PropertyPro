@@ -30,7 +30,13 @@ import { formatErrorForLog } from '@propertypro/shared/observability';
 import type Stripe from 'stripe';
 import { AppError, ConflictError, NotFoundError } from '@/lib/api/errors';
 import { centsToDollars } from '@/lib/finance/common';
-import { lockPayable, standingPayments, type PayableRef } from '@/lib/finance/payable-ledger';
+import {
+  lockPayable,
+  standingByCharge,
+  standingOf,
+  standingPayments,
+  type PayableRef,
+} from '@/lib/finance/payable-ledger';
 import {
   createRefund,
   deriveRefundState,
@@ -777,7 +783,7 @@ export async function settleSurplusPayment(
   const outcome = await refundAutomatically(communityId, row);
   const { unitLabel } = await withUnitLabel(scoped, row);
   const { title, next } = describeOutcome(row, outcome);
-  const charge = await readCharge(scoped, row);
+  const charge = (await readCharges(scoped, [row])).get(`${row.payableType}:${row.payableId}`);
   await notify(communityId, {
     title,
     body: `${unitLabel} paid $${centsToDollars(row.amountCents)} for a charge${
@@ -788,7 +794,8 @@ export async function settleSurplusPayment(
     sourceType: 'surplus_payment',
     // A first notice that could only say "not confirmed" must not stand in the
     // way of the one that says how it ended.
-    sourceId: outcome.kind === 'unknown' ? `${paymentIntentId}:unconfirmed` : paymentIntentId,
+    sourceId:
+      outcome.kind === 'unknown' || unread !== null ? `${paymentIntentId}:unconfirmed` : paymentIntentId,
   });
   if (outcome.kind === 'unknown') throw outcome.error;
   if (unread !== null) throw unread;
@@ -826,23 +833,34 @@ interface ChargeFacts {
   dueDate: string;
 }
 
-async function readCharge(
+/** The charges behind these payments, by `type:id`. At most one read per type. */
+async function readCharges(
   scoped: ScopedClient,
-  row: Pick<PayableRef, 'payableType' | 'payableId'>,
-): Promise<ChargeFacts | null> {
-  const [charge] =
-    row.payableType === 'assessment_line_item'
-      ? await scoped.selectFrom<ChargeFacts>(
-          assessmentLineItems,
-          { status: assessmentLineItems.status, dueDate: assessmentLineItems.dueDate },
-          eq(assessmentLineItems.id, row.payableId),
-        )
-      : await scoped.selectFrom<ChargeFacts>(
-          rentObligations,
-          { status: rentObligations.status, dueDate: rentObligations.dueDate },
-          eq(rentObligations.id, row.payableId),
-        );
-  return charge ?? null;
+  rows: ReadonlyArray<Pick<PayableRef, 'payableType' | 'payableId'>>,
+): Promise<Map<string, ChargeFacts>> {
+  const idsOf = (type: PayableRef['payableType']) => [
+    ...new Set(rows.filter((row) => row.payableType === type).map((row) => row.payableId)),
+  ];
+  const found = new Map<string, ChargeFacts>();
+  const lineItemIds = idsOf('assessment_line_item');
+  if (lineItemIds.length > 0) {
+    const charges = await scoped.selectFrom<ChargeFacts & { id: number }>(
+      assessmentLineItems,
+      { id: assessmentLineItems.id, status: assessmentLineItems.status, dueDate: assessmentLineItems.dueDate },
+      inArray(assessmentLineItems.id, lineItemIds),
+    );
+    for (const charge of charges) found.set(`assessment_line_item:${charge.id}`, charge);
+  }
+  const obligationIds = idsOf('rent_obligation');
+  if (obligationIds.length > 0) {
+    const charges = await scoped.selectFrom<ChargeFacts & { id: number }>(
+      rentObligations,
+      { id: rentObligations.id, status: rentObligations.status, dueDate: rentObligations.dueDate },
+      inArray(rentObligations.id, obligationIds),
+    );
+    for (const charge of charges) found.set(`rent_obligation:${charge.id}`, charge);
+  }
+  return found;
 }
 
 async function toItems(scoped: ScopedClient, rows: readonly SurplusRow[]): Promise<SurplusPaymentItem[]> {
@@ -857,41 +875,40 @@ async function toItems(scoped: ScopedClient, rows: readonly SurplusRow[]): Promi
           inArray(users.id, payerIds),
         );
   const names = new Map(payers.map((payer) => [payer.id, payer.fullName]));
-  // ponytail: one or two queries per row. Trigger: a community has more than 100
-  // surplus payments.
-  return Promise.all(
-    labelled.map(async (row) => {
-      const charge = await readCharge(scoped, row);
-      let takenBack = false;
-      let paysForCharge = false;
-      if (row.status === 'open' || row.status === 'failed') {
-        const standing = await standingPayments(scoped, payableOf(row), 'count');
-        takenBack =
-          !standing.delete(row.paymentIntentId)
-          && (await standingPayments(scoped, payableOf(row), 'ignore')).has(row.paymentIntentId);
-        paysForCharge = !takenBack && charge?.status !== 'waived' && standing.size === 0;
-      }
-      return {
-        id: row.id,
-        unitId: row.unitId,
-        unitLabel: row.unitLabel,
-        payerName: row.payerUserId ? (names.get(row.payerUserId) ?? null) : null,
-        dueDate: charge?.dueDate ?? null,
-        amountCents: row.amountCents,
-        refundedCents: row.refundedCents,
-        stripeFeeCents: row.stripeFeeCents,
-        reason: row.reason,
-        status: row.status,
-        unconfirmed: row.status === 'pending' && row.stripeRefundId === null,
-        failureReason: row.failureReason,
-        automatic: askedByRule(row),
-        takenBack,
-        paysForCharge,
-        createdAt: row.createdAt.toISOString(),
-        requestedAt: row.requestedAt?.toISOString() ?? null,
-      };
-    }),
-  );
+  // A fixed number of reads, one at a time, however long the page is.
+  const charges = await readCharges(scoped, rows);
+  const standing = await standingByCharge(scoped, rows.map(payableOf));
+  return labelled.map((row) => {
+    const charge = charges.get(`${row.payableType}:${row.payableId}`) ?? null;
+    let takenBack = false;
+    let paysForCharge = false;
+    if (row.status === 'open' || row.status === 'failed') {
+      const covering = standingOf(standing, payableOf(row), 'count');
+      takenBack =
+        !covering.delete(row.paymentIntentId)
+        && standingOf(standing, payableOf(row), 'ignore').has(row.paymentIntentId);
+      paysForCharge = !takenBack && charge?.status !== 'waived' && covering.size === 0;
+    }
+    return {
+      id: row.id,
+      unitId: row.unitId,
+      unitLabel: row.unitLabel,
+      payerName: row.payerUserId ? (names.get(row.payerUserId) ?? null) : null,
+      dueDate: charge?.dueDate ?? null,
+      amountCents: row.amountCents,
+      refundedCents: row.refundedCents,
+      stripeFeeCents: row.stripeFeeCents,
+      reason: row.reason,
+      status: row.status,
+      unconfirmed: row.status === 'pending' && row.stripeRefundId === null,
+      failureReason: row.failureReason,
+      automatic: askedByRule(row),
+      takenBack,
+      paysForCharge,
+      createdAt: row.createdAt.toISOString(),
+      requestedAt: row.requestedAt?.toISOString() ?? null,
+    };
+  });
 }
 
 async function toItem(communityId: number, row: SurplusRow): Promise<SurplusPaymentItem> {

@@ -121,7 +121,7 @@ describe('what a payment says', () => {
     ['open', {}, 'Refund $250.00 to A • Unit 301, Rosa Diaz'],
     ['part returned', { refundedCents: 10_000 }, 'Refund $150.00 to A • Unit 301, Rosa Diaz'],
     ['failed', { status: 'failed' }, 'Try again: refund $250.00 to A • Unit 301, Rosa Diaz'],
-    ['pending', { status: 'pending' }, 'Check the refund to A • Unit 301, Rosa Diaz with Stripe'],
+    ['pending', { status: 'pending' }, 'Check with Stripe: refund to A • Unit 301, Rosa Diaz'],
     ['refunded', { status: 'refunded' }, null],
     ['the only payment left', { paysForCharge: true }, null],
     ['lost to a dispute', { takenBack: true }, null],
@@ -205,6 +205,28 @@ describe('refunding', () => {
     expect(screen.queryByText('Refunded')).not.toBeInTheDocument();
   });
 
+  it.each<[string, Partial<SurplusPaymentItem>, RegExp]>([
+    ['it worked', { status: 'refunded', refundedCents: 25_000 }, /Refunded.*\$250\.00.*Rosa Diaz/],
+    ['Stripe refused', { status: 'failed', failureReason: 'insufficient_funds' }, /Refund failed.*Rosa Diaz.*balance was too low/],
+  ])('says out loud how it ended: %s', async (_name, over, words) => {
+    onRefund = () => {
+      payments = [{ ...base, ...over }];
+      return { status: 200, body: { data: payments[0] } };
+    };
+    const { user } = await ask();
+    await user.click(screen.getByRole('button', { name: 'Refund $250.00' }));
+    await waitFor(() => expect(screen.getByTestId('refund-announcement')).toHaveTextContent(words));
+    expect(screen.getByTestId('refund-announcement')).toHaveAttribute('role', 'status');
+  });
+
+  it('says out loud what a check found', async () => {
+    payments = [{ ...base, status: 'pending' }];
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole('button', { name: /^Check with Stripe/ }));
+    await waitFor(() => expect(screen.getByTestId('refund-announcement')).toHaveTextContent(/Refunded/));
+  });
+
   it('a refusal keeps the question open and says why, with no second button to press', async () => {
     onRefund = () => refusal(409, 'Another payment may not cover this charge.');
     const { user, dialog } = await ask();
@@ -229,7 +251,7 @@ describe('refunding', () => {
     payments = [{ ...base, status: 'pending' }];
     const user = userEvent.setup();
     show();
-    await user.click(await screen.findByRole('button', { name: /^Check the refund/ }));
+    await user.click(await screen.findByRole('button', { name: /^Check with Stripe/ }));
     expect(await screen.findByText('Refunded')).toBeInTheDocument();
     expect(sent.map((s) => s.body)).toEqual([{ communityId: 3, action: 'check' }]);
   });
@@ -239,7 +261,7 @@ describe('refunding', () => {
     onRefund = () => refusal(503, "We couldn't reach Stripe.");
     const user = userEvent.setup();
     show();
-    await user.click(await screen.findByRole('button', { name: /^Check the refund/ }));
+    await user.click(await screen.findByRole('button', { name: /^Check with Stripe/ }));
     expect(await within(await row()).findByRole('alert')).toHaveTextContent("couldn't reach Stripe");
   });
 });

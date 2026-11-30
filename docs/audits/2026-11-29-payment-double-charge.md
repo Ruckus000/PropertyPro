@@ -95,7 +95,11 @@ Known limits:
 - A refund started in the Stripe dashboard between our check and our request is not seen.
 - A community whose plan no longer includes finance, or whose subscription lapsed, cannot open the Refunds
   screen and refunds in its own Stripe dashboard.
-- Payments flagged by PR 1 before `0107` and this code shipped have no row; refund those in Stripe.
+- A resident can also dispute the payment that stands, after the duplicate was refunded, and end up having
+  paid nothing. That is the same as disputing a single payment.
+- Payments flagged by PR 1 (live since 2026-11-30) before this code shipped have no row. Run this before
+  applying `0107`, and refund anything it lists from the Stripe dashboard:
+  `select community_id, unit_id, source_id, amount_cents from ledger_entries where metadata->>'refundDue' = 'true' and deleted_at is null;`
 
 Migration `0107` adds `surplus_payments` (expand-only). Apply it to production before merging. The Connect
 webhook must also subscribe to `refund.updated` and `refund.failed` (`docs/runbooks/stripe-live-cutover.md`).

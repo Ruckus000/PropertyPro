@@ -121,6 +121,8 @@ vi.mock('@propertypro/email', () => ({
   sendEmail: sendEmailMock,
 }));
 
+const { captureMessageMock } = vi.hoisted(() => ({ captureMessageMock: vi.fn() }));
+vi.mock('@sentry/nextjs', () => ({ captureMessage: captureMessageMock, captureException: vi.fn() }));
 // Covered against a real database in integration/surplus-refunds.
 vi.mock('@/lib/services/surplus-payment-service', () => ({
   handleRefundOutcome: vi.fn(async () => ({ behind: false, unrecorded: false })),
@@ -571,6 +573,16 @@ describe('processFinanceStripeEvent', () => {
         expect.objectContaining({ status: 'paid' }),
         expect.objectContaining({ column: violationFinesTable.id, value: 9 }),
       );
+    });
+
+    it.each([
+      ['paid', 1],
+      ['waived', 1],
+      ['pending', 0],
+    ])('a payment for a %s charge raises the Sentry warning %i time(s)', async (status, times) => {
+      stubPayable(assessmentLineItemsTable, { ...lineItem(44, 7), status });
+      await pay({ payableType: 'assessment_line_item', payableId: '44' });
+      expect(captureMessageMock.mock.calls.filter(([m]) => m === 'finance_surplus_payment')).toHaveLength(times);
     });
 
     it('leaves a same-amount fine alone when an assessment is paid', async () => {
