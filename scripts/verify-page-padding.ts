@@ -16,7 +16,7 @@
 //      inside the shell's `<main id="main-content">` (an a11y defect; historically
 //      also duplicated the id).
 //
-// Pages that need a narrower reading column use `<PageBody width="prose|form|...">`
+// Pages not yet on PageLayout that need a narrower reading column use `<PageBody width="prose|form|...">`
 // (centred max-width, NO horizontal padding) instead of hand-writing
 // `mx-auto max-w-* px-*`.
 //
@@ -157,7 +157,7 @@ export function checkPagePadding(
     }
     console.error(
       '\nFix: remove the root px-*/py-* and any nested <main>; let the shell gutter (PageContainer)' +
-        ' own it, and use <PageBody width="..."> for a narrower column. If truly intentional, add' +
+        ' own it, and use <PageBody width="..."> for a narrower column (only on a page without PageLayout). If truly intentional, add' +
         ' `// page-padding:exempt — <reason>`.',
     );
     return 1;

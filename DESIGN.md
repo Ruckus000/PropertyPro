@@ -1,5 +1,22 @@
 # PropertyPro Design System
 
+## Direction
+
+**A calm record book where time is always visible.** The app is mostly quiet: paper, ink and hairlines. Six rules decide the rest (approved by the owner; full text in `docs/superpowers/specs/2026-11-21-page-anatomy-design.md`). They govern the signed-in app in `apps/web`, not marketing, the public site or `apps/admin`.
+
+1. **Time is the product.** A record with a deadline shows how much time is left, never a bare date.
+2. **Quiet until it matters.** Coral means the action to take: the primary button and links (and the focus ring, which shows where you are about to act). Other colour is for status and time only.
+3. **One page, one shape.** Every page is a header, a main column and an optional side panel, in one of the six `PageLayout` templates.
+4. **Say something true first.** A page opens with a figure or fact that is useful before the first record exists. A failed load is never drawn as a zero, an empty list or "all clear".
+5. **Fewer boxes.** Type and rules carry the hierarchy. Never a card inside a card.
+6. **Icons name, glyphs tell.** An icon says what kind of thing this is. A `StatusGlyph` says what state it is in.
+
+**Not built yet, so do not import it or describe it as existing:** the time-left chip (until then, write the time left in words beside the date), the statute chip, the icon registry, the canvas parts (key-figure band, calendar, chart), the new shell (batch 6), and coral that ignores a community's brand colour. Where the spec differs from `DESIGN.md` or `.claude/rules/design.md` on something already built, those two files are right: the owner changed table text size, the selected-filter look and the rollout order after the spec was written.
+
+**How the two files relate.** `.claude/rules/design.md` holds the rules for anyone changing UI; this file is the reference behind them. They must say the same thing. A change to one updates the other in the same pull request. If they differ, check the code, then correct both.
+
+---
+
 ## Philosophy
 
 PropertyPro is a **production compliance system**, not a marketing site. Every visual decision serves readability under deadline pressure, clear hierarchy without noise, and predictable interaction behavior.
@@ -82,21 +99,21 @@ the offending line (email-template hex, chart/canvas internals).
 
 ## Typography
 
-**Fonts:** Geist (sans-serif, body/data/headings — `--font-sans`) and Geist Mono (monospace — `--font-mono`), both vendored in `apps/web/src/app/fonts/` and loaded with `next/font/local`. `apps/admin` loads the same two faces from byte-identical copies in `apps/admin/src/app/fonts/` (as `--font-sans` / `--font-mono`) and sets no root font size; web scales its app-shell root with the viewport (see Type scale). Fraunces (display serif — `--font-display`) was removed from four authenticated components, which moved to Geist `font-semibold tracking-tight`: the dashboard status headline, the audit trail scope label, the site-editor title bar and the site settings heading. Fraunces is kept for signup (`front-porch-shell.tsx`), the printable audit record, the marketing landing page and `apps/admin`'s `AdminPageHeader`. It also still reaches any standalone visible `<h1>` in web through the global `h1` rule in `apps/web/src/app/globals.css` (for example payments/success, select-community, the auth pages, help pages and the error/not-found pages) — see the page-titles note below. The marketing page keeps Inter, loaded by its own layout as `--font-marketing-sans`, so the app's sans face cannot restyle it.
+**Fonts:** Geist (sans-serif, body/data/headings — `--font-sans`) and Geist Mono (monospace — `--font-mono`), both vendored in `apps/web/src/app/fonts/` and loaded with `next/font/local`. `apps/admin` loads the same two faces from byte-identical copies in `apps/admin/src/app/fonts/` (as `--font-sans` / `--font-mono`) and sets no root font size; web scales its app-shell root with the viewport (see Type scale). Fraunces (display serif — `--font-display`) was removed from four authenticated components, which moved to Geist `font-semibold tracking-tight`: the dashboard status headline, the audit trail scope label, the site-editor title bar and the site settings heading. In the signed-in app Fraunces sets the page title (`PageHeader` inside a `PageLayout`) and the side panel's glance figure (`side-panel.tsx`), and nothing else new. It is also kept for login, signup (`front-porch-shell.tsx`), the loading screen (`property-pro-loader.tsx`), the printable audit record, the marketing landing page, and in `apps/admin` the page title and the rail's mark. It also reaches any standalone visible `<h1>` in web through the global `h1` rule in `apps/web/src/app/globals.css` (for example select-community, the auth pages, help pages and the error/not-found pages). The marketing page keeps Inter, loaded by its own layout as `--font-marketing-sans`, so the app's sans face cannot restyle it.
 
-> **Page titles are not painted — in `apps/web`.** Per the PropertyPro design prototype ("the rail already says which page you are on"), `PageHeader` renders its `h1` visually hidden and does not paint `description`; the header is a toolbar. The `h1` still exists for the breadcrumb leaf and assistive tech. Consequence, accepted 2026-09-02: a standalone visible `h1` in web still picks up Fraunces from the global `h1` rule in `globals.css`, until it migrates onto `PageHeader` or opts out with `font-sans`.
+> **Page titles are painted on every page built with `PageLayout`** (owner decision 2026-11-21, reversing 2026-09-02). Inside a `PageLayout`, `PageHeader` paints the `h1` in Fraunces (`font-display text-3xl font-medium`), the `description`, the place mark and the status. On a page not yet moved, it keeps the old behaviour: the `h1` is visually hidden and only the toolbar paints. Never paint a title by hand to make an unmoved page match; move the page.
 >
-> **`apps/admin` made the opposite decision, on purpose.** The console has no breadcrumb trail, so a screen's `h1` is the only thing that names it: `apps/admin/src/components/shell/AdminPageHeader.tsx` paints a visible Fraunces `h1` (`font-display text-2xl md:text-3xl`) plus an optional `description`, `eyebrow`, `backHref` and `actions`. Do not reconcile the two components or mimic one in the other app — they answer different questions. (`guard:page-header` polices only web's `(authenticated)/**`, so nothing stops admin painting its titles.)
+> **`apps/admin` has its own header, on purpose.** The console has no breadcrumb trail, so a screen's `h1` is the only thing that names it: `apps/admin/src/components/shell/AdminPageHeader.tsx` paints a visible Fraunces `h1` (`font-display text-2xl md:text-3xl`) plus an optional `description`, `eyebrow`, `backHref` and `actions`. Do not merge the two components or import one into the other app. (`guard:page-header` polices only web's `(authenticated)/**`.)
 
 | Token | Size | Usage |
 |-------|------|-------|
 | `xs` | 12px | Metadata labels only — never primary content |
 | `sm` | 14px | Captions, helper text |
-| `base` | 16px | Body text (minimum for readable content) |
+| `base` | 16px | Body text (minimum for readable content), table cells, section titles (semibold, `SectionHeader`) |
 | `lg` | 18px | Emphasized body, subheadings |
-| `xl` | 20px | Section headings |
-| `2xl` | 24px | Page headings |
-| `3xl` | 30px | Hero/display text |
+| `xl` | 20px | Headings on surfaces outside the page kit |
+| `2xl` | 24px | Headings on surfaces outside the page kit |
+| `3xl` | 30px | Page titles (`PageHeader`), glance figures, hero text |
 
 Those are the standard-mode token values. Large text is on by default, so the sizes the default experience renders are one step up. The tables give sizes at the browser default root of 16px.
 
@@ -135,9 +152,9 @@ Four layers, each with a specific role:
 | **shadcn/ui** | `packages/ui/src/components/ui/` (Button, Card, Badge, Skeleton, Input, Textarea, Label, Switch, Dialog, AlertDialog, Sheet, Command) + `apps/web/src/components/ui/` (Checkbox, Separator, Tooltip, Popover, Tabs, Select, Table, DropdownMenu, Chart, HelpTooltip) | **Canonical layer for standard controls** — form controls, dialogs, tables, tabs, buttons, cards — Tailwind + CVA. The twelve lifted into `packages/ui` are shared with admin; `apps/web/src/components/ui/` keeps a one-line re-export for each, so every `@/components/ui/...` import is unchanged |
 | **Design system** | `packages/ui/src/components/` | Status Badge family, NavRail, PhoneFrame, TipTap editor. The old `@deprecated` `packages/ui` `Button`/`Card` are **deleted** — both apps now use the shadcn Button/Card above |
 | **Primitives** | `packages/ui/src/primitives/` | Layout building blocks (Stack, Text, Box) — polymorphic `as` prop |
-| **Domain patterns** | `packages/ui/src/components/shared/` (AlertBanner, EmptyState, KpiCard, PageBody, QuickFilterTabs) + `apps/web/src/components/shared/` (PageHeader, DataTable, StatusBadge, Breadcrumbs, …) | App-specific compositions. The five in `packages/ui` are re-exported from `apps/web/src/components/shared/`; KpiCard and EmptyState go through thin web wrappers that bind `next/link` and resolve web-only preset keys, since `packages/ui` carries no `next` dependency. Documented (not implemented) at `docs/design-system/README.md` |
+| **Domain patterns** | `packages/ui/src/components/shared/` (AlertBanner, EmptyState, KpiCard, PageBody, QuickFilterTabs, and the page kit: PageLayout, Section, RecordRow, SidePanel, StatusGlyph, StepStrip) + `apps/web/src/components/shared/` (PageHeader, DataTable, StatusBadge, Breadcrumbs, …) | App-specific compositions. The first five are re-exported from `apps/web/src/components/shared/`; KpiCard and EmptyState go through thin web wrappers that bind `next/link` and resolve web-only preset keys, since `packages/ui` carries no `next` dependency. Documented (not implemented) at `docs/design-system/README.md` |
 
-**When to use which:** shadcn/ui for standard controls. `packages/ui` for the branded/token-driven elements listed above. Primitives for layout. `apps/web/src/components/shared/` for domain-specific compositions — keep importing from the web paths; they resolve to the shared implementations.
+**When to use which:** shadcn/ui for standard controls. `packages/ui` for the branded/token-driven elements listed above. Primitives for layout. `apps/web/src/components/shared/` for domain-specific compositions — keep importing from the web paths where one exists; they resolve to the shared implementations. The page kit has no web re-export: import each part by file path (`@propertypro/ui/components/shared/section`).
 
 ### Component Dimensions
 
@@ -150,9 +167,9 @@ Four layers, each with a specific role:
 | Modal | — | lg (12px) | E3. Widths: 400/560/720/960px |
 | Badge | 20 / 24 / 28 | full | Status indicators |
 | NavRail item | 44 | md (8px) | Rail: 64px collapsed, 240px expanded |
-| Table row | 40 (body) / 32 (header) | — | Cell padding: 12px |
+| Table row | about 43 (body) / 32 (header) | — | Body cells `py-2` at `text-base` (owner decision 2026-11-23), header `h-8` at `text-sm`, cell padding 12px. Never set a smaller text size on `<Table>` or its cells (a few still do: Directory setup, the resident import) |
 
-Source: `packages/ui/src/tokens/components.ts` (Badge/Card/Modal/NavRail/Table); Button dimensions live in `packages/ui/src/components/ui/button.tsx`'s CVA. The deprecated `packages/ui` Button that kept the old 36/40/48 scale for admin is deleted — admin renders this same scale.
+Source: `packages/ui/src/tokens/components.ts` (Badge/Card/Modal/NavRail). Table dimensions live in `apps/web/src/components/ui/table.tsx`; the `table` block in `components.ts` still says 40 and nothing reads it. Button dimensions live in `packages/ui/src/components/ui/button.tsx`'s CVA. The deprecated `packages/ui` Button that kept the old 36/40/48 scale for admin is deleted — admin renders this same scale.
 
 **Desktop control floor is 32px.** Below 768px every interactive control is 44px, and the primitives carry that rule so call sites do not. From 768px up a control is at least 32px; Button `sm` (28px) is the single dense exception, and it still clears WCAG 2.5.8's 24px minimum. The Dialog/Sheet close button is `md:h-9` (36px), which meets the floor.
 
@@ -177,10 +194,10 @@ Source: `packages/tokens/src/static.ts` (elevation values); `packages/ui/src/tok
 
 ### Accent Scarcity
 
-- **One filled primary button per view region.** Everything else in that region is `outline`, `ghost`, or `link`. A "region" is a card, modal, page header, or form footer. (Review-checklist rule — not lint-enforceable.)
-- Brand coral (the "Florida Modern" primary, matching the marketing landing page) appears only on primary actions, focus rings, and active nav. Per-community branding may override the primary via `--theme-primary`.
+- **One filled primary button per view region.** It sits in the page header, except on a form page (footer) and a settings page (section footer). Everything else in that region is `outline`, `ghost`, or `link`. A "region" is a card, modal, page header, or form footer. (Review-checklist rule — not lint-enforceable.)
+- Brand coral (the "Florida Modern" primary, matching the marketing landing page) appears only on the primary action, links and focus rings. Selected navigation, tabs, filters and the current step are ink. Still coral, and not to be copied: the top nav (off unless `NEXT_PUBLIC_TOP_NAV_ENABLED`; batch 6 deletes it), `Badge`'s default variant, a switch that is on, and `QuickFilterTabs` without `tone="ink"` (its default). Per-community branding still overrides the primary via `--theme-primary`; the approved direction fixes it to coral in the signed-in app, and that is not built.
 - Ink, not black: `--text-primary` is deep slate (`#111827`) by design — never introduce pure-black text.
-- Data tables run dense with tabular figures (`tabular-nums` is built into the canonical Table) while page chrome keeps generous macro-spacing — "dense data, generous chrome."
+- Data tables run close-set with tabular figures (`tabular-nums` is built into the canonical Table) while page chrome keeps generous macro-spacing.
 
 ---
 
@@ -190,8 +207,9 @@ Signed-in pages are built from one kit, so every page has the same frame.
 
 - `PageLayout` sets the frame (`template`: `list`, `detail`, `form`, `settings`, `canvas` or `focus`) and takes the header, optional tabs, an optional side panel and the body.
 - `PageHeader` goes in the `header` slot. Inside a `PageLayout` it paints the title, description, icon and status.
-- The body is made of `Section` blocks (`SectionHeader`, `SectionToolbar`, `SectionFooter`, `SectionError`, `SectionFirstRun`). Lists of records use `RecordList` / `RecordRow` or the shared `DataTable`.
-- The kit lives in `packages/ui/src/components/shared/` (`page-layout.tsx`, `section.tsx`, `record-row.tsx`, `side-panel.tsx`, `status-glyph.tsx`).
+- The body is made of `Section` blocks (`SectionHeader`, `SectionToolbar`, `SectionFooter`, `SectionError`, `SectionFirstRun`). Records are shown one way per page: rows (`RecordList` / `RecordRow`) for narrative records, the shared `DataTable` for tabular ones, cards for records with their own controls. A section that holds cards is `bare`.
+- `PageBody` is for pages not yet moved. Never put one inside a `PageLayout`.
+- The kit lives in `packages/ui/src/components/shared/` (`page-layout.tsx`, `section.tsx`, `record-row.tsx`, `side-panel.tsx`, `status-glyph.tsx`, `step-strip.tsx`).
 - `pnpm guard:page-template` enforces this. A page passes when it has a `PageLayout`, delegates to a file that has one, only redirects, or is marked exempt with a reason. Pages not yet moved sit in `scripts/page-template-baseline.json`, which can only shrink.
 - Reference pages: Packages, Visitors (staff view) and Emergency Alerts (list, detail and new). Follow their structure when moving another page.
 
@@ -202,9 +220,22 @@ Signed-in pages are built from one kit, so every page has the same frame.
 ### Every Data View Must Handle Four States
 
 1. **Loading** — Skeleton placeholders for content areas, Spinner for in-progress actions, Button `loading` prop for submits
-2. **Empty** — EmptyState pattern: icon + encouraging title + description + action. Use configs from `apps/web/src/lib/constants/empty-states.ts`
-3. **Error** — AlertBanner `status="danger"` with actionable recovery ("We couldn't load this data. Please try again." + Retry button)
+2. **Empty** — nothing exists yet, or the filters hide everything. The two never share wording
+3. **Error** — what failed and what to do next
 4. **Success** — The actual content, rendered with proper hierarchy
+
+Which component draws each one is decided by the page it is on:
+
+| State | Inside a `PageLayout` | Page not yet moved |
+|---|---|---|
+| A section, list or record failed to load | `SectionError` with `onRetry`, where the content would be. The header, tabs and panel stay | AlertBanner `status="danger"` with Retry |
+| A save, send or delete failed | AlertBanner `status="danger"` in the form or dialog, beside the action; a toast when the action has no form. What was typed is kept | Same |
+| Something the whole page must know | AlertBanner in the `banner` slot | AlertBanner above the content |
+| Nothing exists yet | `SectionFirstRun`; a setup guide or scene where `docs/design-system/patterns/empty-states.md` gives the page one (these use EmptyState) | EmptyState, with configs from `apps/web/src/lib/constants/empty-states.ts` |
+| Filters or search hide everything | One line naming the filter, plus "Clear filters". No illustration | Same |
+| A confirmation | The shared Dialog or AlertDialog, never `window.confirm()` (existing calls, some on moved pages, are debt and not a precedent) | Same |
+
+Read the query's `isError` before drawing an empty state, a zero or "all clear". `data ?? []` on its own turns a failed load into good news.
 
 ### Status Communication
 
@@ -217,7 +248,19 @@ Signed-in pages are built from one kit, so every page has the same frame.
 | Urgent | 1–7 days | Prominent warning |
 | Critical | Overdue | Persistent danger |
 
-**Rule:** NEVER communicate status by color alone. Always pair with icon + text label. Critical items must be visible without scrolling on dashboard. Use `getStatusConfig()` from `packages/ui/src/constants/status.ts` (re-exported via `apps/web/src/lib/constants/status.ts`).
+**Rule:** NEVER communicate status by color alone. Always pair with icon + text label. Critical items must be visible without scrolling on dashboard.
+
+Inside a `PageLayout`, a record's status is a `StatusGlyph` with its word. On pages not yet moved it is a `StatusBadge`, which reads `getStatusConfig()` from `packages/ui/src/constants/status.ts` (re-exported via `apps/web/src/lib/constants/status.ts`). Never a hand-coloured pill on either. The five glyphs mean:
+
+| `kind` | Means |
+|---|---|
+| `not-started` | Not started, or closed with nothing left to do |
+| `in-progress` | Under way |
+| `attention` | Someone needs to act |
+| `overdue` | Late, failed or severe |
+| `done` | Finished well |
+
+`ponytail:` there is no shared status-to-glyph table, so each feature keeps its own map and they disagree (Expired, Submitted, Open, Archived, Closed). Reuse the feature's existing map and do not add a second one for the same record. Trigger: the next time a status word is added or changed, or the shared table is built.
 
 ### Form Design
 
@@ -229,10 +272,9 @@ Signed-in pages are built from one kit, so every page has the same frame.
 
 ### Data Display
 
-- DataRow pattern: 44px touch target on mobile, 32px on desktop
-- Tables: row height 40px, header 32px, 12px cell padding
-- ColumnHeader for sortable columns
-- StatusPills for aggregated status summaries
+- Tables use the shared `DataTable` in a `Section`; dimensions are in Component Dimensions above. About five columns; dropped data goes under the name or onto the record's page
+- A wide table's action column is pinned (`meta.pinEnd`), so an action is never off screen
+- List rows carry no Edit or Delete. Those live on the record's page
 - CSV export for any tabular data visible to admins
 
 ### UX Writing
@@ -240,7 +282,7 @@ Signed-in pages are built from one kit, so every page has the same frame.
 - **Empty state titles:** Encouraging and action-oriented ("Let's get you compliant", not "No data found")
 - **Error messages:** What happened + what to do ("We couldn't load this data. Please try again.")
 - **Button labels:** Verb-first ("Upload Document", "Add Owners", "Export Report")
-- **Status labels:** Use `STATUS_CONFIG` for consistent naming across the app
+- **Status labels:** One word per state across the app. `StatusBadge` takes it from `STATUS_CONFIG`; `StatusGlyph` takes it from the feature's status map (see Status Communication)
 
 ---
 
@@ -252,7 +294,7 @@ Signed-in pages are built from one kit, so every page has the same frame.
 - **Motion:** All animations respect `prefers-reduced-motion`. Motion must be functional (feedback/orientation/attention), never decorative.
 - **Color:** Never rely on color alone. Always icon + text + color for status.
 - **Forced colors:** `@media (forced-colors: active)` fallback (3px solid CanvasText) for focus ring
-- **ARIA:** `role="alert"` on AlertBanner, `aria-expanded` on collapsible sections, `aria-hidden="true"` on decorative icons
+- **ARIA:** `role="alert"` on AlertBanner and SectionError, `aria-expanded` on collapsible sections, `aria-hidden="true"` on decorative icons
 - **Large text:** on by default (`.large-text` on `<html>`), one type step up; users can switch to standard size
 
 Source: `packages/ui/src/styles/tokens.css` (focus ring + motion + forced-colors sections)
@@ -271,4 +313,4 @@ Every PR touching UI must pass:
 - [ ] Touch targets meet minimums (44px mobile, 32px desktop)
 - [ ] Status uses icon + text + color (never color alone)
 - [ ] `prefers-reduced-motion` respected (no decorative animation)
-- [ ] Loading, empty, and error states handled for all data-dependent views
+- [ ] Loading, empty, and error states handled for all data-dependent views, and a failed load never reads as empty, zero or "all clear"

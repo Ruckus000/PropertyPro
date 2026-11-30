@@ -3,7 +3,8 @@ import * as React from "react";
 import { cn } from "../../utils/cn";
 
 /**
- * PageBody — the canonical content wrapper for authenticated pages.
+ * PageBody — the content wrapper for authenticated pages not yet on PageLayout.
+ * Never put one inside a PageLayout, which owns the spacing between its parts.
  *
  * Standardises the two things pages used to improvise (and got inconsistent):
  *   1. vertical rhythm between sections (`space-y-*`), and
