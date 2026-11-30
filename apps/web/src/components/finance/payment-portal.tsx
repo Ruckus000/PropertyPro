@@ -390,15 +390,16 @@ export function PaymentPortal({
   const overdueCount = data.summary?.overdueCount
     ?? unpaidItems.filter((li) => li.status === 'overdue').length;
   const outstandingCount = data.summary?.outstandingCount ?? unpaidItems.length;
+  const processingCount = unpaidItems.filter((li) => li.paymentProcessing).length;
   const balanceLabel = mode === 'community' ? 'Community Balance' : 'Current Balance';
   /*
-   * Resident-only, and only when something is actually owed. In community mode
+   * Resident-only, and only when something is owed that is not already being paid. In community mode
    * the viewer is staff reading someone else's ledger, not a person who needs
    * to know where to send a cheque; with nothing outstanding the table already
    * says "All caught up!" and payment guidance would be noise.
    */
   const showOfflinePaymentGuidance
-    = mode === 'unit' && !paymentsEnabled && outstandingCount > 0;
+    = mode === 'unit' && !paymentsEnabled && outstandingCount > processingCount;
 
   return (
     <div className="space-y-6">
@@ -692,8 +693,8 @@ function UpcomingAssessments({
     );
   }
 
-  // A clearing payment shows even after online payments are switched off, so
-  // nobody is sent to pay by check for a charge their bank is already paying.
+  // A clearing payment shows even after online payments are switched off, when
+  // the resident would otherwise look for another way to pay the same charge.
   const showActionColumn = canPay || items.some((item) => item.paymentProcessing);
 
   return (

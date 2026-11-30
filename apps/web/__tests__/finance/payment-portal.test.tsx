@@ -5,7 +5,7 @@
  * Focuses on: money display accuracy, loading/error states, and empty state.
  */
 import { describe, expect, it, vi, beforeEach, type Mock } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PropsWithChildren } from 'react';
@@ -1220,6 +1220,35 @@ describe('PaymentPortal rows below md and the lazy dialog', () => {
       const headings = screen.getAllByRole('columnheader').length;
       expect(row('2026-01-01').getAllByRole('cell')).toHaveLength(headings);
       expect(row('2026-02-01').getAllByRole('cell')).toHaveLength(headings);
+    });
+
+    it('asks a resident to arrange payment only while some charge is not already being paid', async () => {
+      const guidance = () => screen.queryByText(/online payments aren't available/i);
+      await renderRows([outstanding(1, 'overdue', true), outstanding(2, 'pending', true)], false);
+      expect(screen.getAllByText('Payment processing')).toHaveLength(2);
+      expect(guidance()).toBeNull();
+
+      cleanup();
+      await renderRows([outstanding(1, 'overdue', true), outstanding(2, 'pending', false)], false);
+      expect(guidance()).toBeInTheDocument();
+    });
+
+    it('still asks when charges that are not listed are owed', async () => {
+      mockBothFetches(
+        {
+          unitId: 301, balanceCents: 0, ledgerEntries: [], lineItems: [outstanding(1, 'overdue', true)],
+          summary: { totalDueCents: 70000, overdueCount: 1, outstandingCount: 2 }, truncated: true,
+        },
+        { mode: 'unit' },
+      );
+      const PaymentPortal = await importPaymentPortal();
+      const { Wrapper } = createWrapper();
+      render(
+        <Wrapper>
+          <PaymentPortal communityId={42} userRole="owner" paymentsEnabled={false} />
+        </Wrapper>,
+      );
+      expect(await screen.findByText(/online payments aren't available/i)).toBeInTheDocument();
     });
   });
 });
