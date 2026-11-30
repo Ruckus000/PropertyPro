@@ -68,7 +68,7 @@ export const DELETE = withErrorHandler(
     // cron soft-deleted it between the lookup and here.
     await interveneCommunityDeletion(activeRequestId, {
       adminUserId: userId,
-      notes: 'Cancelled by community administrator',
+      notes: 'Canceled by community administrator',
     });
 
     return { cancelled: true as const };

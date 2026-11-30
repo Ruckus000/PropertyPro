@@ -396,7 +396,7 @@ export async function cancelSubmission(
   const { submission } = await getSubmission(communityId, submissionId);
 
   if (submission.effectiveStatus !== 'pending') {
-    throw new UnprocessableEntityError('Only pending submissions can be cancelled');
+    throw new UnprocessableEntityError('Only pending submissions can be canceled');
   }
 
   const scoped = createScopedClient(communityId);

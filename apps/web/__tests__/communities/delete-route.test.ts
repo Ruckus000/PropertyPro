@@ -138,7 +138,7 @@ describe('DELETE /api/v1/communities/delete', () => {
     expect(json.data).toEqual({ cancelled: true });
     expect(interveneCommunityDeletionMock).toHaveBeenCalledWith(42, {
       adminUserId: 'admin-user',
-      notes: 'Cancelled by community administrator',
+      notes: 'Canceled by community administrator',
     });
   });
 

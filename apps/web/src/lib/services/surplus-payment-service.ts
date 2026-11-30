@@ -729,7 +729,7 @@ function describeOutcome(
   outcome: AutomaticOutcome,
   ruleOn: boolean,
 ): { title: string; next: string } {
-  const due = row.reason === 'duplicate' ? 'Duplicate payment' : 'Payment for a cancelled charge';
+  const due = row.reason === 'duplicate' ? 'Duplicate payment' : 'Payment for a canceled charge';
   if (outcome.kind === 'row' && askedByRule(outcome.row)) {
     switch (outcome.row.status) {
       case 'refunded':
@@ -813,7 +813,7 @@ export async function settleSurplusPayment(
     body: `${unitLabel} paid $${centsToDollars(row.amountCents)} for a charge${
       charge ? ` due ${formatDateOnly(charge.dueDate)}` : ''
     } that ${
-      row.reason === 'duplicate' ? 'was already paid' : 'had been cancelled'
+      row.reason === 'duplicate' ? 'was already paid' : 'had been canceled'
     }. ${next}`,
     sourceType: 'surplus_payment',
     // A first notice that could only say "not confirmed" must not stand in the

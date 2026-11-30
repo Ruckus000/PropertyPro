@@ -11,6 +11,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { failureMessage } from '@/lib/api/failure-message';
+import { shownSpelling } from '@/lib/utils/shown-spelling';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -86,9 +87,7 @@ function formatDateTime(date: Date | string | null): string {
 }
 
 function formatEventType(type: string): string {
-  return type
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+  return shownSpelling(type.replace(/_/g, ' ')).replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 export function SubmissionDetail({
@@ -463,7 +462,7 @@ export function SubmissionDetail({
                   onClick={handleCancel}
                   disabled={cancelMutation.isPending}
                 >
-                  {cancelMutation.isPending ? 'Cancelling...' : 'Cancel Request'}
+                  {cancelMutation.isPending ? 'Canceling...' : 'Cancel Request'}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>

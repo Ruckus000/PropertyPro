@@ -100,7 +100,7 @@ export async function createLease(
   }
 
   if (payload.status === 'cancelled') {
-    throw new ValidationError('A new lease cannot be created as cancelled');
+    throw new ValidationError('A new lease cannot be created as canceled');
   }
 
   // Validate unit belongs to this community

@@ -154,7 +154,7 @@ export function RequestRow({
             <div className="min-w-0 flex-1">
               <Link
                 href={`/esign/submissions/${request.id}?communityId=${communityId}`}
-                className="block truncate font-medium text-content hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                className="block truncate font-medium text-content underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
               >
                 {title}
               </Link>

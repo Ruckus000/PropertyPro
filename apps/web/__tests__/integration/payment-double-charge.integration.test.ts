@@ -599,7 +599,7 @@ describeDb('one charge is paid once (db-backed integration)', () => {
       metadata: { refundDue: true, surplusReason: 'charge_cancelled' },
     });
     const notices = await noticesFor(paymentIntentId);
-    expect(notices.map((n) => n.title)).toEqual(['Payment for a cancelled charge: refund due']);
+    expect(notices.map((n) => n.title)).toEqual(['Payment for a canceled charge: refund due']);
 
     await finance.processFinanceStripeEvent(stripe.refundEvent(paymentIntentId));
     expect((await chargeRow('assessment_line_item', id))['status']).toBe('waived');

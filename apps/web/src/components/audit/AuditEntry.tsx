@@ -207,7 +207,7 @@ function Bold({
         e.stopPropagation();
         onScope(scope, label);
       }}
-      className="relative z-10 rounded-sm text-left font-medium text-content underline-offset-4 hover:text-content-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      className="relative z-10 rounded-sm text-left font-medium text-content underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       title={`Show only activity for ${label}`}
     >
       {label}

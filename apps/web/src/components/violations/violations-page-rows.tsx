@@ -5,7 +5,7 @@
  */
 import Link from 'next/link';
 import type { ViolationStatus } from '@propertypro/db';
-import { RecordRow } from '@propertypro/ui/components/shared/record-row';
+import { RECORD_TITLE_LINK, RecordRow } from '@propertypro/ui/components/shared/record-row';
 import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { formatShortDate } from '@/lib/utils/format-date';
 import {
@@ -59,7 +59,7 @@ export function ViolationRow({
         linkable ? (
           <Link
             href={`/violations/${v.id}?communityId=${communityId}`}
-            className="inline-flex min-h-11 max-w-full items-center text-content-link hover:underline md:min-h-0"
+            className={RECORD_TITLE_LINK}
           >
             <span className="truncate">{text}</span>
           </Link>

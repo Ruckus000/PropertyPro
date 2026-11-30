@@ -355,8 +355,8 @@ export default function SigningPage() {
       <SigningShell>
         <StateCard
           icon={<XCircle className="h-12 w-12 text-content-disabled" />}
-          title="Request cancelled"
-          description="This signing request has been cancelled by the sender."
+          title="Request canceled"
+          description="This signing request has been canceled by the sender."
         />
       </SigningShell>
     );

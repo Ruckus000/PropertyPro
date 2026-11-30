@@ -281,7 +281,7 @@ export function LeaseRosterPage({
                 </span>
                 <span className="text-xs text-content-secondary">
                   {lease.status === 'cancelled'
-                    ? `Cancelled before move-in · was to start ${fmt(lease.startDate)}`
+                    ? `Canceled before move-in · was to start ${fmt(lease.startDate)}`
                     : lease.endVia === 'transfer'
                       ? `Transferred · ${fmt(lastDay)}`
                       : lease.endVia === 'early' || lease.status === 'terminated'

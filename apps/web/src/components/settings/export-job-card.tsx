@@ -64,7 +64,7 @@ export function ExportJobCard({ communityId }: ExportJobCardProps) {
     setError(null);
     try {
       await cancelJob.mutateAsync(job.id);
-      setNotice('Export cancelled.');
+      setNotice('Export canceled.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not cancel the export.');
     }
@@ -152,7 +152,7 @@ function JobStatus({ job }: { job: ExportJob }) {
     ready: 'Ready to download.',
     failed: 'Preparation failed.',
     expired: 'This archive has been deleted. Request a new one — there is no charge.',
-    cancelled: 'Cancelled.',
+    cancelled: 'Canceled.',
   };
 
   return (

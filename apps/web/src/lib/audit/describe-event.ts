@@ -10,6 +10,7 @@
  * compile. Strings that are not in the union (older rows, admin-console
  * actions) fall back to a readable version of the raw action name.
  */
+import { shownSpelling } from '@/lib/utils/shown-spelling';
 import type { AuditAction } from '@propertypro/db';
 import { isRoutineEntry, SUPPORT_METADATA_KEY } from './audit-catalog';
 import { resourceKey, type AuditLogEntry, type AuditResourceInfo, type AuditScope } from './types';
@@ -245,7 +246,7 @@ const ACTION_PHRASES: Record<AuditAction, PhraseSpec> = {
   esign_template_cloned: { verb: 'copied the e-sign template', verbAlone: 'copied an e-sign template' },
   esign_submission_created: { verb: 'sent a document for signature', object: 'none', trailing: (e) => signerCount(e) },
   esign_submission_completed: { verb: 'received every signature on a signature request', object: 'none' },
-  esign_submission_cancelled: { verb: 'cancelled a signature request', object: 'none' },
+  esign_submission_cancelled: { verb: 'canceled a signature request', object: 'none' },
   esign_reminder_sent: { verb: 'sent a signing reminder', object: 'none' },
   esign_document_verified: { verb: 'checked a signed document', object: 'none' },
   esign_consent_revoked: { verb: 'withdrew consent to sign electronically', object: 'none' },
@@ -260,7 +261,7 @@ const ACTION_PHRASES: Record<AuditAction, PhraseSpec> = {
     object: titleFromMetadata,
     trailing: (e) => recipients(e.metadata?.['recipientCount']),
   },
-  emergency_broadcast_canceled: { verb: 'cancelled the emergency alert', verbAlone: 'cancelled an emergency alert', object: titleFromMetadata },
+  emergency_broadcast_canceled: { verb: 'canceled the emergency alert', verbAlone: 'canceled an emergency alert', object: titleFromMetadata },
   emergency_broadcast_scheduled: { verb: 'scheduled the emergency alert', verbAlone: 'scheduled an emergency alert', object: titleFromMetadata },
   emergency_broadcast_missed: {
     verb: 'did not send the scheduled emergency alert',
@@ -285,7 +286,7 @@ const ACTION_PHRASES: Record<AuditAction, PhraseSpec> = {
   election_opened: { verb: 'opened voting for', verbAlone: 'opened voting in an election' },
   election_closed: { verb: 'closed voting for', verbAlone: 'closed voting in an election' },
   election_certified: { verb: 'certified the results of', verbAlone: 'certified election results' },
-  election_canceled: { verb: 'cancelled the election', verbAlone: 'cancelled an election' },
+  election_canceled: { verb: 'canceled the election', verbAlone: 'canceled an election' },
   election_candidate_added: { verb: 'added a candidate to', verbAlone: 'added an election candidate' },
   election_candidate_removed: { verb: 'removed a candidate from', verbAlone: 'removed an election candidate' },
   election_eligibility_snapshotted: { verb: 'locked the voter list for', verbAlone: 'locked an election’s voter list' },
@@ -343,7 +344,7 @@ const ACTION_PHRASES: Record<AuditAction, PhraseSpec> = {
     object: 'none',
     badge: { tone: 'danger', label: 'Permanent' },
   },
-  community_canceled: { verb: 'cancelled the community’s subscription', object: 'none', badge: { tone: 'danger', label: 'Cancelled' } },
+  community_canceled: { verb: 'canceled the community’s subscription', object: 'none', badge: { tone: 'danger', label: 'Canceled' } },
   support_session_started: { verb: 'started a support session', object: 'none' },
   support_session_ended: { verb: 'ended a support session', object: 'none' },
   support_consent_granted: {
@@ -828,7 +829,7 @@ export function humanize(raw: string): string {
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .trim()
     .toLowerCase();
-  return capitalize(words);
+  return capitalize(shownSpelling(words));
 }
 
 function capitalize(s: string): string {

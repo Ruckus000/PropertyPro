@@ -127,7 +127,7 @@ export const DELETE = withErrorHandler(
       // The account is already deleted (the cron got there first), so saying
       // it stays open would be false. Restoring it is a support action.
       throw new ConflictError(
-        'Your account has already been deleted, so this request can no longer be cancelled. Contact support to restore it.',
+        'Your account has already been deleted, so this request can no longer be canceled. Contact support to restore it.',
       );
     }
     // `cancelled` or `already_cancelled`: either way the account stays open.

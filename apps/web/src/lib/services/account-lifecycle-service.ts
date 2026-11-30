@@ -800,7 +800,7 @@ export async function interveneCommunityDeletion(
   }
   if (result.outcome !== 'cancelled') {
     throw new ConflictError(
-      'This community has already been deleted, so its deletion can no longer be cancelled. Contact support to restore it.',
+      'This community has already been deleted, so its deletion can no longer be canceled. Contact support to restore it.',
     );
   }
   const updated = result.request;

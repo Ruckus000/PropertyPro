@@ -58,6 +58,14 @@ export function RecordRow({
   );
 }
 
+/**
+ * The link or button inside a row's `title`, when the title opens its record: ink,
+ * underlined on hover and keyboard focus (owner decision 2026-11-30). Wrap the text
+ * in a `truncate` span. The ring is inset because the row's title clips an outer one.
+ */
+export const RECORD_TITLE_LINK =
+  "inline-flex min-h-11 max-w-full items-center rounded-sm text-left font-medium text-content underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus md:min-h-0";
+
 export function RecordList({ className, ...props }: React.HTMLAttributes<HTMLUListElement>) {
   return <ul className={cn("divide-y divide-edge", className)} {...props} />;
 }

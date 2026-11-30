@@ -43,7 +43,7 @@ const STATUS_CONFIG: Record<DeletionRequestDisplayState, { variant: BadgeVariant
   // Claimed by the purge cron, not finished; retried nightly.
   purging: { variant: 'danger', icon: Trash2, label: 'Purging' },
   purged: { variant: 'neutral', icon: XCircle, label: 'Purged' },
-  cancelled: { variant: 'info', icon: CheckCircle, label: 'Cancelled' },
+  cancelled: { variant: 'info', icon: CheckCircle, label: 'Canceled' },
   // A recovery that stopped part way; the account is still deleted.
   recovery_unfinished: { variant: 'warning', icon: RotateCcw, label: 'Recovery Unfinished' },
   recovered: { variant: 'success', icon: RotateCcw, label: 'Recovered' },
@@ -158,7 +158,7 @@ export function DeletionRequestsDashboard({
             <option value="cooling">Cooling Off</option>
             <option value="soft_deleted">Soft Deleted</option>
             <option value="purged">Purged</option>
-            <option value="cancelled">Cancelled</option>
+            <option value="cancelled">Canceled</option>
             <option value="recovered">Recovered</option>
           </select>
         </div>

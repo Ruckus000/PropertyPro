@@ -12,6 +12,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { FileText } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { RECORD_TITLE_LINK } from '@propertypro/ui/components/shared/record-row';
 import { Section, SectionError, SectionHeader } from '@propertypro/ui/components/shared/section';
 import type { AccessSentence } from '@propertypro/ui/components/shared/side-panel';
 import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
@@ -157,7 +158,7 @@ function ExpirationAlerts({ alerts, communityId }: { alerts: ExpirationAlert[]; 
             />
             <Link
               href={contractHref(communityId, alert.contractId)}
-              className={`${TOUCH} min-w-0 font-medium text-content hover:underline ${FOCUS}`}
+              className={`${TOUCH} min-w-0 font-medium text-content underline-offset-4 hover:underline focus-visible:underline ${FOCUS}`}
             >
               <span className="truncate">{alert.title}</span>
             </Link>
@@ -198,7 +199,7 @@ function ContractsTable({
                 <TableCell className="max-w-0">
                   <Link
                     href={contractHref(communityId, contract.id)}
-                    className={`${TOUCH} max-w-full font-medium text-content-link hover:underline ${FOCUS}`}
+                    className={RECORD_TITLE_LINK}
                   >
                     <span className="truncate">{contract.title}</span>
                   </Link>

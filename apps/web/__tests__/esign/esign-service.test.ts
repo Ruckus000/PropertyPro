@@ -1173,7 +1173,7 @@ describe('esign-service', () => {
       createScopedClientMock.mockReturnValue(scoped);
 
       await expect(cancelSubmission(1, 'user-1', 1)).rejects.toThrow(
-        'Only pending submissions can be cancelled',
+        'Only pending submissions can be canceled',
       );
     });
 

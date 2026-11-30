@@ -9,7 +9,7 @@
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { RecordList, RecordRow } from '@propertypro/ui/components/shared/record-row';
+import { RECORD_TITLE_LINK, RecordList, RecordRow } from '@propertypro/ui/components/shared/record-row';
 import { Section, SectionError, SectionFirstRun } from '@propertypro/ui/components/shared/section';
 import { BoardFrame } from '@/components/board/board-chrome';
 import { Button } from '@/components/ui/button';
@@ -97,7 +97,7 @@ export function BoardForumPanel({ communityId }: BoardForumPanelProps) {
                   title={
                     <Link
                       href={`/communities/${communityId}/board/forum/${thread.id}`}
-                      className="inline-flex min-h-11 max-w-full items-center rounded-sm font-medium text-content hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:min-h-0"
+                      className={RECORD_TITLE_LINK}
                     >
                       <span className="truncate">{thread.title}</span>
                     </Link>

@@ -8,7 +8,7 @@
  */
 import Link from 'next/link';
 import { SearchX } from 'lucide-react';
-import { RecordList, RecordRow } from '@propertypro/ui/components/shared/record-row';
+import { RECORD_TITLE_LINK, RecordList, RecordRow } from '@propertypro/ui/components/shared/record-row';
 import { Section, SectionFooter, SectionHeader } from '@propertypro/ui/components/shared/section';
 import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -96,7 +96,7 @@ function AnnouncementRow({ item, communityId }: { item: AnnouncementListItem; co
       title={
         <Link
           href={`/announcements/${item.id}?communityId=${communityId}`}
-          className="inline-flex min-h-11 max-w-full items-center text-content-link hover:underline md:min-h-0"
+          className={RECORD_TITLE_LINK}
         >
           <span className="truncate">{item.title}</span>
         </Link>

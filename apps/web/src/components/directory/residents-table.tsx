@@ -84,11 +84,11 @@ export function ResidentsTable({
                   <button
                     type="button"
                     onClick={() => onOpenResident(r.userId)}
-                    className={cn('flex w-full min-w-0 items-center gap-3 rounded-sm py-1 text-left text-content', FOCUS)}
+                    className={cn('group flex w-full min-w-0 items-center gap-3 rounded-sm py-1 text-left text-content', FOCUS)}
                   >
                     <Avatar initials={r.initials} tone={avatarToneFor(r.isUnitOwner, hasOwnerRole)} size="lg" />
                     <span className="flex min-w-0 flex-col">
-                      <span className="truncate font-semibold" title={r.displayName}>
+                      <span className="truncate font-semibold underline-offset-4 group-hover:underline group-focus-visible:underline" title={r.displayName}>
                         {r.displayName}
                       </span>
                       {/* Email, then the board seat, on tablet+; on phones the subline carries unit · type · board. */}
@@ -111,7 +111,7 @@ export function ResidentsTable({
                       type="button"
                       onClick={() => onOpenUnit(r.unit!.id)}
                       title={r.unit.locationLabel}
-                      className={cn('font-medium text-content-link hover:underline', FOCUS)}
+                      className={cn('font-medium text-content underline-offset-4 hover:underline focus-visible:underline', FOCUS)}
                     >
                       {r.unit.unitNumber}
                     </button>

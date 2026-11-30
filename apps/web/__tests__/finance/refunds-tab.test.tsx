@@ -101,7 +101,7 @@ describe('what a payment says', () => {
   });
 
   it.each<[string, Partial<SurplusPaymentItem>, RegExp, RegExp | null]>([
-    ['cancelled charge', { reason: 'charge_cancelled' }, /^Refund due$/, /had been cancelled/],
+    ['cancelled charge', { reason: 'charge_cancelled' }, /^Refund due$/, /had been canceled/],
     ['bank refund', { status: 'pending' }, /^Refund under way$/, /resident's bank/],
     ['unconfirmed', { status: 'pending', unconfirmed: true }, /^Not confirmed by Stripe$/, /not be sent twice/],
     ['done', { status: 'refunded' }, /^Refunded$/, null],

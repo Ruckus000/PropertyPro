@@ -53,14 +53,14 @@ export function AccountRecoveredEmail({
             Account restored
           </Headline>
           <Paragraph>
-            You can sign in again with your existing email address and password. Visitor passes that were cancelled when
-            the account was turned off stay cancelled; create new ones if you still need them.
+            You can sign in again with your existing email address and password. Visitor passes that were canceled when
+            the account was turned off stay canceled; create new ones if you still need them.
           </Paragraph>
         </>
       ) : (
         <>
-          <Headline lede={<>Hi {recipientName} — the request to delete your account has been cancelled.</>}>
-            Account deletion cancelled
+          <Headline lede={<>Hi {recipientName} — the request to delete your account has been canceled.</>}>
+            Account deletion canceled
           </Headline>
           <Paragraph>Nothing else changes: your account stays open and you can keep signing in as usual.</Paragraph>
         </>

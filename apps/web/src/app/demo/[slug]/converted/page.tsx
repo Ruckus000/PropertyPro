@@ -126,7 +126,7 @@ export default async function ConvertedPage({ params, searchParams }: ConvertedP
             Checkout was not completed
           </h1>
           <p className="mb-6 text-base text-[var(--text-secondary)]">
-            Your checkout session expired or was cancelled. You can try again anytime.
+            Your checkout session expired or was canceled. You can try again anytime.
           </p>
           <a
             href={`/demo/${slug}/upgrade`}
