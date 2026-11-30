@@ -127,7 +127,7 @@ vi.mock('@/lib/services/surplus-payment-service', () => ({
   notifyDisputedRefund: vi.fn(),
   recordSurplusPayment: vi.fn(),
   settleSurplusPayment: vi.fn(),
-  syncSurplusPayment: vi.fn(),
+  syncRefundedPayment: vi.fn(),
 }));
 
 vi.mock('@propertypro/db/filters', () => ({

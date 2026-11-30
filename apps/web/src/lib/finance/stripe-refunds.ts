@@ -166,31 +166,28 @@ export const isLive = (refund: Stripe.Refund) => refund.status !== 'failed' && r
 
 /**
  * What a surplus payment's refund has come to, from everything Stripe lists for
- * it. For one refund the state only moves pending → refunded → failed, because
- * two reads of Stripe can be applied in the wrong order.
+ * it. Two reads of Stripe can be applied in the wrong order, so a list older than
+ * the row changes nothing.
  */
 export function deriveRefundState(row: SurplusPayment, refunds: readonly Stripe.Refund[]): RefundState {
   const { status, stripeRefundId, failureReason } = row;
-  // Read before the refund this row already knows was made: older than the row.
-  if (stripeRefundId !== null && !refunds.some((refund) => refund.id === stripeRefundId)) {
+  // A list older than the row: it lacks the refund the row names, or shows it in
+  // a state it has since left (pending → succeeded → failed, never back).
+  const own = refunds.find((refund) => refund.id === stripeRefundId);
+  const older =
+    own === undefined
+    || (status === 'failed' && isLive(own))
+    || (status === 'refunded' && isLive(own) && own.status !== 'succeeded');
+  if (stripeRefundId !== null && older) {
     return { status, stripeRefundId, failureReason, refundedCents: row.refundedCents };
   }
 
   const live = refunds.filter(isLive);
   const refundedCents = live.reduce((sum, refund) => sum + refund.amount, 0);
-  const kept: RefundState = {
-    status,
-    stripeRefundId,
-    failureReason,
-    refundedCents: status === 'failed' ? row.refundedCents : refundedCents,
-  };
 
   if (refundedCents >= row.amountCents) {
     const latest = live[0]!;
     const settled = live.every((refund) => refund.status === 'succeeded');
-    if (latest.id === row.stripeRefundId && (row.status === 'failed' || row.status === 'refunded')) {
-      return kept;
-    }
     return {
       status: settled ? 'refunded' : 'pending',
       stripeRefundId: latest.id,
@@ -215,5 +212,5 @@ export function deriveRefundState(row: SurplusPayment, refunds: readonly Stripe.
       refundedCents,
     };
   }
-  return { ...kept, refundedCents };
+  return { status, stripeRefundId, failureReason, refundedCents };
 }

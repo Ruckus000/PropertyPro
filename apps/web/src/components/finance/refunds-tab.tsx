@@ -66,9 +66,10 @@ function describe(payment: SurplusPaymentItem): {
 } {
   if (payment.takenBack) {
     return {
-      kind: 'done',
-      word: 'Taken back by the bank',
-      detail: 'The resident disputed this payment and their bank returned it. Nothing to refund.',
+      kind: 'in-progress',
+      word: 'Disputed with the bank',
+      detail:
+        'The resident disputed this payment, and their bank is holding or has returned the money. Do not refund it as well.',
     };
   }
   if (payment.paysForCharge) {

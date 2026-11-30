@@ -57,7 +57,7 @@ import {
   notifyDisputedRefund,
   recordSurplusPayment,
   settleSurplusPayment,
-  syncSurplusPayment,
+  syncRefundedPayment,
 } from '@/lib/services/surplus-payment-service';
 import { listActorUnitIds } from '@/lib/units/actor-units';
 import { formatUnitLabel } from '@/lib/units/format-unit-label';
@@ -3098,7 +3098,16 @@ async function handleChargeRefunded(event: Stripe.Event): Promise<void> {
   });
 
   // On every delivery, so a failure here is retried without posting twice.
-  if (paymentIntent) await syncSurplusPayment(communityId, paymentIntent.id);
+  if (paymentIntent) {
+    await syncRefundedPayment(communityId, {
+      payableType,
+      payableId,
+      unitId,
+      paymentIntentId: paymentIntent.id,
+      stripeAccountId: event.account ?? null,
+      payerUserId,
+    });
+  }
 }
 
 /**

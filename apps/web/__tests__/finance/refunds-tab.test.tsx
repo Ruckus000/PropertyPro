@@ -107,7 +107,7 @@ describe('what a payment says', () => {
     ['failed, unknown reason', { status: 'failed', failureReason: 'zzz' }, /^Refund failed$/, /refused it/],
     ['now the only payment', { paysForCharge: true }, /^Pays for the charge$/, /Nothing to refund/],
     ['failed, and now the only payment', { status: 'failed', paysForCharge: true }, /^Pays for the charge$/, /did not go through/],
-    ['lost to a dispute', { takenBack: true }, /^Taken back by the bank$/, /Nothing to refund/],
+    ['lost to a dispute', { takenBack: true }, /^Disputed with the bank$/, /Do not refund it/],
     ['part returned', { refundedCents: 10_000 }, /^Refund due$/, /\$100.00 already returned, \$150.00 to go/],
   ])('%s', async (_name, over, word, detail) => {
     payments = [{ ...base, ...over }];

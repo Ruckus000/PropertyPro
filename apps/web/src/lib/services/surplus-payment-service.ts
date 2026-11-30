@@ -40,6 +40,7 @@ import {
   readPaidCharge,
   unconfirmed,
 } from '@/lib/finance/stripe-refunds';
+import { cancelOpenIntent } from '@/lib/finance/payment-intent-guard';
 import { readAutoRefundDuplicates, setAutoRefundDuplicates } from '@/lib/services/community-settings-service';
 import { createNotificationsForEvent } from '@/lib/services/notification-service';
 import { getStripeClient } from '@/lib/services/stripe-service';
@@ -119,6 +120,8 @@ export interface HeldPayment extends PayableRef {
 
 interface Applied {
   row: SurplusRow | null;
+  /** The form left open for a charge this settled. It can still take money until it is canceled. */
+  supersededIntentId: string | null;
   /** Failed refunds that could not be put back yet: their `charge.refunded` is still to come. */
   behind: ReadonlySet<string>;
 }
@@ -144,16 +147,51 @@ async function applyRefunds(
       }
     }
 
-    const { restoredCents, behind } = await restoreFailedRefunds(tx, payment, refunds);
-    if (restoredCents > 0) {
-      if (charge && charge.status !== 'paid' && charge.status !== 'waived') {
-        await settleCharge(tx, payment);
-      } else if (!row && charge) {
-        row = await flagIfNowSurplus(tx, payment, restoredCents, charge.status);
+    const { restored, behind, paidCents, heldCents } = await restoreFailedRefunds(tx, payment, refunds);
+    let supersededIntentId: string | null = null;
+    // Nothing follows from a refund that came back if the money is gone again,
+    // or if the payment itself is not on the ledger yet: its own event decides.
+    if (restored.length > 0 && charge && paidCents > 0 && heldCents > 0) {
+      if (charge.status !== 'paid' && charge.status !== 'waived') {
+        const owedCents = (await readCharge(tx, payment))?.amountCents ?? Infinity;
+        const beingTakenBack = restored.some(
+          (refund) => refund.failure_reason === 'charge_for_pending_refund_disputed',
+        );
+        if (heldCents >= owedCents && !beingTakenBack) {
+          await settleCharge(tx, payment);
+          if (charge.paymentIntentId !== payment.paymentIntentId) {
+            supersededIntentId = charge.paymentIntentId;
+          }
+        }
+      } else if (!row) {
+        row = await flagIfNowSurplus(tx, payment, paidCents, charge.status);
+        if (row) row = await updateRow(tx, row.id, deriveRefundState(row, refunds));
       }
     }
-    return { row, behind };
+    return { row, behind, supersededIntentId };
   });
+}
+
+/** `applyRefunds`, then the one thing it leaves to do at Stripe. */
+async function syncPayment(
+  communityId: number,
+  payment: HeldPayment,
+  refunds: readonly Stripe.Refund[],
+): Promise<Applied> {
+  const applied = await applyRefunds(communityId, payment, refunds);
+  const { supersededIntentId } = applied;
+  if (supersededIntentId !== null) {
+    await cancelOpenIntent(getStripeClient(), supersededIntentId, payment.stripeAccountId).catch(
+      (err: unknown) => {
+        console.warn('[surplus-payments] could not cancel a superseded PaymentIntent', {
+          communityId,
+          paymentIntentId: supersededIntentId,
+          error: formatErrorForLog(err),
+        });
+      },
+    );
+  }
+  return applied;
 }
 
 async function applyToRow(
@@ -161,17 +199,24 @@ async function applyToRow(
   row: SurplusRow,
   refunds: readonly Stripe.Refund[],
 ): Promise<SurplusRow> {
-  return (await applyRefunds(communityId, row, refunds)).row ?? row;
+  return (await syncPayment(communityId, row, refunds)).row ?? row;
 }
 
 async function restoreFailedRefunds(
   tx: ScopedClient,
   payment: HeldPayment,
   refunds: readonly Stripe.Refund[],
-): Promise<{ restoredCents: number; behind: Set<string> }> {
+): Promise<{
+  restored: Stripe.Refund[];
+  behind: Set<string>;
+  /** What this payment took, and what of it the ledger now holds. */
+  paidCents: number;
+  heldCents: number;
+}> {
   const behind = new Set<string>();
+  const restored: Stripe.Refund[] = [];
   const failed = refunds.filter((refund) => !isLive(refund));
-  if (failed.length === 0) return { restoredCents: 0, behind };
+  if (failed.length === 0) return { restored, behind, paidCents: 0, heldCents: 0 };
 
   const entries = await tx.selectFrom<{
     entryType: string;
@@ -189,7 +234,7 @@ async function restoreFailedRefunds(
     and(
       eq(ledgerEntries.unitId, payment.unitId),
       eq(ledgerEntries.sourceType, 'payment'),
-      inArray(ledgerEntries.entryType, ['refund', 'adjustment']),
+      inArray(ledgerEntries.entryType, ['payment', 'refund', 'adjustment']),
       sql`${ledgerEntries.metadata}->>'stripePaymentIntentId' = ${payment.paymentIntentId}`,
     ),
   );
@@ -197,14 +242,13 @@ async function restoreFailedRefunds(
   // What the ledger shows as refunded beyond what Stripe still has refunded.
   // The refund entries do not say which refund they were, so only that excess
   // can be put back.
+  const total = (rows: typeof entries) => rows.reduce((sum, entry) => sum + entry.amountCents, 0);
+  const paidCents = -total(entries.filter((entry) => entry.entryType === 'payment'));
+  const returnedCents = total(entries.filter((entry) => entry.entryType === 'refund')) + total(restores);
   let excess =
-    entries
-      .filter((entry) => entry.entryType === 'refund')
-      .reduce((sum, entry) => sum + entry.amountCents, 0)
-    + restores.reduce((sum, entry) => sum + entry.amountCents, 0)
+    returnedCents
     - refunds.filter(isLive).reduce((sum, refund) => sum + refund.amount, 0);
 
-  let restoredCents = 0;
   for (const refund of failed) {
     if (restores.some((entry) => entry.sourceId === refund.id)) continue;
     if (excess < refund.amount) {
@@ -212,10 +256,11 @@ async function restoreFailedRefunds(
       continue;
     }
     excess -= refund.amount;
-    restoredCents += refund.amount;
+    restored.push(refund);
     await restoreFailedRefund(tx, payment, refund);
   }
-  return { restoredCents, behind };
+  const heldCents = paidCents - returnedCents + restored.reduce((sum, refund) => sum + refund.amount, 0);
+  return { restored, behind, paidCents, heldCents };
 }
 
 async function restoreFailedRefund(
@@ -284,7 +329,7 @@ async function settleCharge(tx: ScopedClient, payment: HeldPayment): Promise<voi
 async function flagIfNowSurplus(
   tx: ScopedClient,
   payment: HeldPayment,
-  amountCents: number,
+  paidCents: number,
   status: string,
 ): Promise<SurplusRow | null> {
   if (status !== 'waived') {
@@ -308,20 +353,20 @@ async function flagIfNowSurplus(
     paymentIntentId: payment.paymentIntentId,
     stripeAccountId: payment.stripeAccountId,
     payerUserId: payment.payerUserId,
-    amountCents,
+    amountCents: paidCents,
     reason: status === 'waived' ? 'charge_cancelled' : 'duplicate',
   });
   return row as SurplusRow;
 }
 
-/** Bring a surplus payment up to date with Stripe. Null if this payment is not one. */
-export async function syncSurplusPayment(
-  communityId: number,
-  paymentIntentId: string,
-): Promise<SurplusPayment | null> {
-  const row = await findByIntent(createScopedClient(communityId), paymentIntentId);
-  if (!row) return null;
-  return applyToRow(communityId, row, await listRefunds(getStripeClient(), row));
+/**
+ * A refund of any payment was posted. Brings its row up to date, and puts the
+ * money back if that refund had already come back when it was posted.
+ */
+export async function syncRefundedPayment(communityId: number, payment: HeldPayment): Promise<void> {
+  const row = await findByIntent(createScopedClient(communityId), payment.paymentIntentId);
+  const target = row ?? payment;
+  await syncPayment(communityId, target, await listRefunds(getStripeClient(), target));
 }
 
 /**
@@ -335,9 +380,13 @@ export async function handleRefundOutcome(
   refundId: string,
 ): Promise<{ behind: boolean }> {
   const refunds = await listRefunds(getStripeClient(), payment);
-  const { row, behind } = await applyRefunds(communityId, payment, refunds);
+  const { row, behind } = await syncPayment(communityId, payment, refunds);
   const refund = refunds.find((candidate) => candidate.id === refundId);
-  const superseded = row !== null && row.stripeRefundId !== null && row.stripeRefundId !== refundId;
+  // Asked for again since: whoever asked had seen this one fail.
+  const superseded =
+    row !== null
+    && (row.status === 'pending' || row.status === 'refunded')
+    && row.stripeRefundId !== refundId;
   if (refund && !isLive(refund) && !superseded) {
     const { unitLabel } = await withUnitLabel(createScopedClient(communityId), payment);
     await notify(communityId, {
@@ -406,7 +455,6 @@ async function readCoveringPayments(
       covering.add(intentId);
     }
   }
-  if (covering.size === 0) throw new ConflictError(NOT_COVERED);
   return covering;
 }
 
@@ -772,19 +820,23 @@ interface ChargeFacts {
   [key: string]: unknown;
   status: string;
   dueDate: string;
+  amountCents: number;
 }
 
-async function readCharge(scoped: ScopedClient, row: SurplusPayment): Promise<ChargeFacts | null> {
+async function readCharge(
+  scoped: ScopedClient,
+  row: Pick<PayableRef, 'payableType' | 'payableId'>,
+): Promise<ChargeFacts | null> {
   const [charge] =
     row.payableType === 'assessment_line_item'
       ? await scoped.selectFrom<ChargeFacts>(
           assessmentLineItems,
-          { status: assessmentLineItems.status, dueDate: assessmentLineItems.dueDate },
+          { status: assessmentLineItems.status, dueDate: assessmentLineItems.dueDate, amountCents: assessmentLineItems.amountCents },
           eq(assessmentLineItems.id, row.payableId),
         )
       : await scoped.selectFrom<ChargeFacts>(
           rentObligations,
-          { status: rentObligations.status, dueDate: rentObligations.dueDate },
+          { status: rentObligations.status, dueDate: rentObligations.dueDate, amountCents: rentObligations.amountCents },
           eq(rentObligations.id, row.payableId),
         );
   return charge ?? null;

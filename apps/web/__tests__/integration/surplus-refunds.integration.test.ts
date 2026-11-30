@@ -726,10 +726,19 @@ describeDb('refunding a surplus payment (db-backed integration)', () => {
   });
 
   it('a surplus payment its own dispute took back is not "refund due"', async () => {
-    const { second, row } = await duplicate();
+    const { first, second, row } = await duplicate();
     await finance.processFinanceStripeEvent(stripe.disputeEvent(second));
     const listed = (await surplus.listSurplusPayments(communityId, {})).data.find((p) => p.id === row.id);
     expect(listed).toMatchObject({ status: 'open', takenBack: true, paysForCharge: false });
+    await finance.processFinanceStripeEvent(stripe.disputeEvent(first));
+    const both = (await surplus.listSurplusPayments(communityId, {})).data.find((p) => p.id === row.id);
+    expect(both).toMatchObject({ takenBack: true, paysForCharge: false });
+  });
+
+  it('a payment for a cancelled charge never "pays for the charge"', async () => {
+    const { row } = await cancelledChargePayment();
+    const listed = (await surplus.listSurplusPayments(communityId, {})).data.find((p) => p.id === row.id);
+    expect(listed).toMatchObject({ takenBack: false, paysForCharge: false });
   });
 
   it('a dispute opened on a payment already refunded reaches the managers', async () => {
@@ -828,6 +837,204 @@ describeDb('refunding a surplus payment (db-backed integration)', () => {
     expect(await ledgerTotal()).toBe(-AMOUNT);
     // And the old failure does not hold up news of the new refund.
     await finance.processFinanceStripeEvent(stripe.settleRefund(stripe.refunds[1]!.id));
+  });
+
+  it('refunded again at Stripe before the first failure was handled: the charge stays owed', async () => {
+    const { id, first } = await paidCharge('assessment_line_item', 0);
+    await finance.processFinanceStripeEvent(stripe.refundEvent(first));
+    const failed = stripe.failRefund(stripe.refunds[0]!.id);
+    await finance.processFinanceStripeEvent(stripe.refundEvent(first));
+    await finance.processFinanceStripeEvent(failed);
+    expect(await ledgerTotal()).toBe(0);
+    expect(await chargeStatus('assessment_line_item', id)).toBe('pending');
+  });
+
+  it('only part of the money came back: the charge stays owed', async () => {
+    const { id, first } = await paidCharge('assessment_line_item', 0);
+    await finance.processFinanceStripeEvent(stripe.refundEvent(first, 5_000));
+    await finance.processFinanceStripeEvent(stripe.refundEvent(first));
+    await finance.processFinanceStripeEvent(stripe.failRefund(stripe.refunds[0]!.id));
+    expect(await ledgerTotal()).toBe(-5_000);
+    expect(await chargeStatus('assessment_line_item', id)).toBe('pending');
+  });
+
+  it("a refund that failed before its payment was recorded settles nothing, and the payment is then recorded as the charge's own", async () => {
+    const { id, first } = await (async () => {
+      const charge = await newCharge();
+      const form = await finance.createPaymentIntentForLineItem(communityId, {
+        payableType: 'assessment_line_item',
+        payableId: charge,
+        lineItemId: charge,
+        actorUserId: users.owner,
+        allowedUnitId: unitId,
+      });
+      stripe.settle(form.paymentIntentId);
+      return { id: charge, first: form.paymentIntentId };
+    })();
+    await finance.processFinanceStripeEvent(stripe.refundEvent(first));
+    await finance.processFinanceStripeEvent(stripe.failRefund(stripe.refunds[0]!.id));
+    expect(await chargeStatus('assessment_line_item', id)).toBe('pending');
+    await succeed(first);
+    expect(await chargeStatus('assessment_line_item', id)).toBe('paid');
+    expect(await rowFor(first)).toBeUndefined();
+    expect(await ledgerTotal()).toBe(-AMOUNT);
+  });
+
+  it('a refund that failed because the bank is taking the payment back does not settle the charge', async () => {
+    const { id, first } = await paidCharge('assessment_line_item', 0);
+    await finance.processFinanceStripeEvent(stripe.refundEvent(first));
+    await finance.processFinanceStripeEvent(
+      stripe.failRefund(stripe.refunds[0]!.id, 'charge_for_pending_refund_disputed'),
+    );
+    expect(await chargeStatus('assessment_line_item', id)).toBe('pending');
+  });
+
+  it('settling the charge again cancels the form opened for it meanwhile', async () => {
+    const { id, first } = await paidCharge('assessment_line_item', 0);
+    await finance.processFinanceStripeEvent(stripe.refundEvent(first));
+    const form = await finance.createPaymentIntentForLineItem(communityId, {
+      payableType: 'assessment_line_item',
+      payableId: id,
+      lineItemId: id,
+      actorUserId: users.owner,
+      allowedUnitId: unitId,
+    });
+    await finance.processFinanceStripeEvent(stripe.failRefund(stripe.refunds[0]!.id));
+    expect(await chargeStatus('assessment_line_item', id)).toBe('paid');
+    expect(stripe.intent(form.paymentIntentId).status).toBe('canceled');
+  });
+
+  it('paid again after a part refund came back: the whole payment is listed, with what was returned', async () => {
+    const { id, first } = await paidCharge('assessment_line_item', 0);
+    await finance.processFinanceStripeEvent(stripe.refundEvent(first, 20_000));
+    await finance.processFinanceStripeEvent(stripe.refundEvent(first));
+    const again = await finance.createPaymentIntentForLineItem(communityId, {
+      payableType: 'assessment_line_item',
+      payableId: id,
+      lineItemId: id,
+      actorUserId: users.owner,
+      allowedUnitId: unitId,
+    });
+    stripe.settle(again.paymentIntentId);
+    await succeed(again.paymentIntentId);
+    const failed = stripe.failRefund(stripe.refunds[1]!.id);
+    await finance.processFinanceStripeEvent(failed);
+    await finance.processFinanceStripeEvent(failed);
+    const row = await rowFor(first);
+    expect(row).toMatchObject({ amountCents: AMOUNT, refundedCents: 20_000, status: 'open' });
+    expect((await refundByManager(row.id)).status).toBe('refunded');
+    expect(stripe.chargeOf(first).amount_refunded).toBe(AMOUNT);
+  });
+
+  it('paid again, and the first payment was returned after all: nothing is listed', async () => {
+    const { id, first } = await paidCharge('assessment_line_item', 0);
+    await finance.processFinanceStripeEvent(stripe.refundEvent(first));
+    const failed = stripe.failRefund(stripe.refunds[0]!.id);
+    await finance.processFinanceStripeEvent(stripe.refundEvent(first));
+    const again = await finance.createPaymentIntentForLineItem(communityId, {
+      payableType: 'assessment_line_item',
+      payableId: id,
+      lineItemId: id,
+      actorUserId: users.owner,
+      allowedUnitId: unitId,
+    });
+    stripe.settle(again.paymentIntentId);
+    await succeed(again.paymentIntentId);
+    await finance.processFinanceStripeEvent(failed);
+    expect(await rowFor(first)).toBeUndefined();
+  });
+
+  it('a success event that arrives after its refund failed and the charge was paid again is recorded once', async () => {
+    const id = await newCharge();
+    const open = () => finance.createPaymentIntentForLineItem(communityId, {
+      payableType: 'assessment_line_item',
+      payableId: id,
+      lineItemId: id,
+      actorUserId: users.owner,
+      allowedUnitId: unitId,
+    });
+    const first = (await open()).paymentIntentId;
+    stripe.settle(first);
+    await finance.processFinanceStripeEvent(stripe.refundEvent(first));
+    const again = (await open()).paymentIntentId;
+    stripe.settle(again);
+    await succeed(again);
+    await finance.processFinanceStripeEvent(stripe.failRefund(stripe.refunds[0]!.id));
+    await succeed(first);
+    expect(await rowFor(first)).toMatchObject({ status: 'open', amountCents: AMOUNT });
+    expect(await ledgerTotal()).toBe(-2 * AMOUNT);
+  });
+
+  it('charge.refunded that arrives after its refund was given up on puts the payment back', async () => {
+    const { id, first } = await paidCharge('assessment_line_item', 0);
+    const refunded = stripe.refundEvent(first);
+    const failed = stripe.failRefund(stripe.refunds[0]!.id);
+    // More than a day old: no longer retried.
+    await finance.processFinanceStripeEvent({ ...failed, created: failed.created - 25 * 60 * 60 });
+    await finance.processFinanceStripeEvent(refunded);
+    expect(await chargeStatus('assessment_line_item', id)).toBe('paid');
+    expect(await ledgerTotal()).toBe(-AMOUNT);
+  });
+
+  it('two part refunds that both come back are both announced', async () => {
+    const { second } = await duplicate();
+    await finance.processFinanceStripeEvent(stripe.refundEvent(second, 10_000));
+    await finance.processFinanceStripeEvent(stripe.refundEvent(second));
+    for (const refund of [...stripe.refunds].reverse()) {
+      await finance.processFinanceStripeEvent(stripe.failRefund(refund.id));
+    }
+    for (const refund of stripe.refunds) {
+      expect(await noticesFor('surplus_refund_failed', refund.id)).toHaveLength(2);
+    }
+  });
+
+  it('a second failed refund not posted yet is not put back out of the first', async () => {
+    const { row } = await duplicate();
+    await refundByManager(row.id);
+    await finance.processFinanceStripeEvent(stripe.chargeRefundedEvent(stripe.refunds[0]!.id));
+    await finance.processFinanceStripeEvent(stripe.failRefund(stripe.refunds[0]!.id));
+    await refundByManager(row.id);
+    await expect(
+      finance.processFinanceStripeEvent(stripe.failRefund(stripe.refunds[1]!.id)),
+    ).rejects.toThrow(/retry/i);
+    expect(await ledgerTotal()).toBe(-2 * AMOUNT);
+  });
+
+  it('a retry whose answer is lost does not still name the refund before it', async () => {
+    const { row, second } = await duplicate();
+    await refundByManager(row.id);
+    await finance.processFinanceStripeEvent(stripe.chargeRefundedEvent(stripe.refunds[0]!.id));
+    await finance.processFinanceStripeEvent(stripe.failRefund(stripe.refunds[0]!.id));
+    stripe.isDown = (method) => method === 'refund';
+    await expect(refundByManager(row.id)).rejects.toMatchObject({ statusCode: 503 });
+    expect(await rowFor(second)).toMatchObject({ status: 'pending', stripeRefundId: null });
+  });
+
+  it('news of a refund that worked is not announced as a failure, nor is an old failure after a retry', async () => {
+    stripe.refundStatus = 'pending';
+    const { row } = await duplicate();
+    await refundByManager(row.id);
+    const first = stripe.refunds[0]!;
+    await finance.processFinanceStripeEvent(stripe.chargeRefundedEvent(first.id));
+    const failed = stripe.failRefund(first.id);
+    await checkByManager(row.id);
+    await refundByManager(row.id);
+    await finance.processFinanceStripeEvent(failed);
+    expect(await noticesFor('surplus_refund_failed', first.id)).toEqual([]);
+    await finance.processFinanceStripeEvent(stripe.settleRefund(stripe.refunds[1]!.id));
+    expect(await noticesFor('surplus_refund_failed', stripe.refunds[1]!.id)).toEqual([]);
+  });
+
+  it('a list read before one of two refunds failed, applied after, does not say refunded', async () => {
+    const { second, row } = await duplicate();
+    await finance.processFinanceStripeEvent(stripe.refundEvent(second, 10_000));
+    await finance.processFinanceStripeEvent(stripe.refundEvent(second));
+    const part = stripe.refunds[0]!;
+    await finance.processFinanceStripeEvent(stripe.failRefund(part.id));
+    expect((await rowFor(second)).status).toBe('failed');
+    part.status = 'succeeded';
+    await checkByManager(row.id);
+    expect((await rowFor(second)).status).toBe('failed');
   });
 
   // ── Events that came before the payment was recorded ─────────────────────
@@ -1114,6 +1321,33 @@ describeDb('refunding a surplus payment (db-backed integration)', () => {
     expect(stripe.refundRequests).toHaveLength(1);
     const [notice] = await noticesFor('surplus_payment', second);
     expect(notice!.title).toBe('Duplicate payment: automatic refund failed');
+  });
+
+  it('refused by Stripe, then the notice is lost: the redelivery still says it failed', async () => {
+    await setRule(true);
+    const { first, extras } = await paidCharge();
+    const event = stripe.succeededEvent(extras[0]!);
+    stripe.refuseRefund = { code: 'insufficient_funds', message: 'x' };
+    setInAppNoticesFailing(true);
+    await expect(finance.processFinanceStripeEvent(event)).rejects.toThrow(/notice/i);
+    setInAppNoticesFailing(false);
+    stripe.chargeOf(first).disputed = true;
+    await finance.processFinanceStripeEvent(event);
+    const [notice] = await noticesFor('surplus_payment', extras[0]!);
+    expect(notice!.title).toBe('Duplicate payment: automatic refund failed');
+  });
+
+  it('recorded with the rule off, notice lost, rule on: the notice does not speak for the rule', async () => {
+    const { first, extras } = await paidCharge();
+    const event = stripe.succeededEvent(extras[0]!);
+    setInAppNoticesFailing(true);
+    await expect(finance.processFinanceStripeEvent(event)).rejects.toThrow(/notice/i);
+    setInAppNoticesFailing(false);
+    await setRule(true);
+    stripe.chargeOf(first).disputed = true;
+    await finance.processFinanceStripeEvent(event);
+    const [notice] = await noticesFor('surplus_payment', extras[0]!);
+    expect(notice!.body).not.toMatch(/automatically\. /);
   });
 
   it('the rule does not refund a payment it cannot show is covered, and says so', async () => {
