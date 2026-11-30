@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { CreditCard } from 'lucide-react';
 import type { CommunityType } from '@propertypro/shared';
@@ -11,6 +12,23 @@ import { DelinquencyTable } from '@/components/finance/delinquency-table';
 import { FinanceKpiRow } from '@/components/finance/finance-kpi-row';
 import { LedgerTable } from '@/components/finance/ledger-table';
 import { RecentPayments } from '@/components/finance/recent-payments';
+import { Skeleton } from '@/components/ui/skeleton';
+import { needsRefund, useSurplusPayments } from '@/hooks/use-surplus-payments';
+
+// Its dialogs and switch are dead weight on the four everyday views. Client
+// only: Radix ids drift between server and client under next/dynamic.
+const RefundsTab = dynamic(
+  () => import('@/components/finance/refunds-tab').then((mod) => mod.RefundsTab),
+  {
+    ssr: false,
+    loading: () => (
+      <div role="status" aria-busy="true">
+        <span className="sr-only">Loading refunds</span>
+        <Skeleton className="h-32 w-full" />
+      </div>
+    ),
+  },
+);
 
 /**
  * One switcher over four readings of one ledger.
@@ -21,9 +39,10 @@ import { RecentPayments } from '@/components/finance/recent-payments';
  * the same `?tab=` param, and the inner Assessments tab unmounting the whole
  * dashboard because the outer level claimed that value first. Flattened per
  * the design prototype (pp-money.js): Overview / Assessments / Delinquency /
- * Ledger, with recent payments on the overview.
+ * Ledger, with recent payments on the overview. Refunds joined later: payments
+ * that have to go back, and the rule that returns them.
  */
-type AdminPaymentsTab = 'overview' | 'assessments' | 'delinquency' | 'ledger';
+type AdminPaymentsTab = 'overview' | 'assessments' | 'delinquency' | 'ledger' | 'refunds';
 
 // The same underline tabs the Community Board uses (components/board/board-chrome.tsx).
 const TABS_LIST =
@@ -36,6 +55,7 @@ const TABS: ReadonlyArray<{ value: AdminPaymentsTab; label: string }> = [
   { value: 'assessments', label: 'Assessments' },
   { value: 'delinquency', label: 'Delinquency' },
   { value: 'ledger', label: 'Ledger' },
+  { value: 'refunds', label: 'Refunds' },
 ];
 
 /**
@@ -48,6 +68,7 @@ function coercePaymentsTab(value: string | null): AdminPaymentsTab {
     case 'assessments':
     case 'delinquency':
     case 'ledger':
+    case 'refunds':
       return value;
     default:
       return 'overview';
@@ -84,11 +105,15 @@ export function AdminPaymentsTabs({ communityId, communityType, userId, userRole
     window.history.replaceState(null, '', `${pathname}?${params.toString()}`);
   }
 
+  // In-app notices can be turned off, so the tab itself says when money must go back.
+  const { data: surplusPayments } = useSurplusPayments(communityId);
+  const refundsDue = surplusPayments?.filter(needsRefund).length ?? 0;
+
   const tabs = (
     <TabsList aria-label="Payments view" className={TABS_LIST}>
       {TABS.map((tab) => (
         <TabsTrigger key={tab.value} value={tab.value} className={TAB_TRIGGER}>
-          {tab.label}
+          {tab.value === 'refunds' && refundsDue > 0 ? `Refunds (${refundsDue})` : tab.label}
         </TabsTrigger>
       ))}
     </TabsList>
@@ -133,6 +158,9 @@ export function AdminPaymentsTabs({ communityId, communityType, userId, userRole
         </TabsContent>
         <TabsContent value="ledger" className="mt-0">
           <LedgerTable communityId={communityId} unitId={unitId} onShowAllUnits={showAllUnits} />
+        </TabsContent>
+        <TabsContent value="refunds" className="mt-0">
+          <RefundsTab communityId={communityId} userRole={userRole} timeZone={timeZone} />
         </TabsContent>
       </PageLayout>
     </Tabs>

@@ -19,6 +19,7 @@ interface FakeIntent {
   status: Stripe.PaymentIntent.Status;
   metadata: Record<string, string>;
   latest_charge: string | null;
+  application_fee_amount: number | null;
 }
 
 interface FakeCharge {
@@ -26,11 +27,36 @@ interface FakeCharge {
   amount: number;
   amount_refunded: number;
   payment_intent: string;
+  disputed: boolean;
+  application_fee_amount: number | null;
 }
+
+export interface FakeRefund {
+  id: string;
+  object: 'refund';
+  amount: number;
+  charge: string;
+  payment_intent: string;
+  status: 'pending' | 'succeeded' | 'failed';
+  failure_reason: string | null;
+  metadata: Record<string, string>;
+  created: number;
+  /** Its charge's `amount_refunded` before and after, for `charge.refunded`. */
+  before: number;
+  after: number;
+}
+
+type StripeCall = 'create' | 'retrieve' | 'cancel' | 'refund' | 'listRefunds';
 
 /** What stripe-node throws when it gets no answer in time. */
 class FakeStripeConnectionError extends Error {
   readonly type = 'StripeConnectionError';
+}
+
+/** Two requests with one idempotency key in flight at once. */
+class FakeStripeIdempotencyError extends Error {
+  readonly type = 'StripeIdempotencyError';
+  readonly code = 'idempotency_key_in_use';
 }
 
 class FakeStripeError extends Error {
@@ -52,13 +78,29 @@ const CANCELABLE: readonly string[] = [
 export class StripePaymentsDouble {
   readonly intents = new Map<string, FakeIntent>();
   readonly charges = new Map<string, FakeCharge>();
+  readonly refunds: FakeRefund[] = [];
+  private readonly disputes = new Map<string, Record<string, unknown>>();
   readonly calls: string[] = [];
+  /** Every refund request that reached Stripe, with its key. */
+  readonly refundRequests: Array<{ key: string | undefined; params: Record<string, unknown> }> = [];
+  /** What a refund is when Stripe accepts it: a card's is done at once, a bank's is not. */
+  refundStatus: 'succeeded' | 'pending' = 'succeeded';
+  /** Stripe's answer to a refund request, when it is a refusal. */
+  refuseRefund: { code: string; message: string } | null = null;
+  /** The refund is made, but the answer never arrives. */
+  loseRefundAnswer = false;
+  /** Awaited before, and after, a list of refunds is read. */
+  beforeListRefunds: () => Promise<void> = async () => {};
+  afterListRefunds: () => Promise<void> = async () => {};
+  /** Awaited inside every refund request, before it takes effect. */
+  beforeRefund: () => Promise<void> = async () => {};
+  private readonly idempotent = new Map<string, FakeRefund | 'running'>();
   /** Which calls get no answer: Stripe is slow, down or rate limiting. */
-  isDown: (method: 'create' | 'retrieve' | 'cancel', id?: string) => boolean = () => false;
+  isDown: (method: StripeCall, id?: string) => boolean = () => false;
   /** Awaited inside every `create`, so a test can hold two calls at the same point. */
   beforeCreate: () => Promise<void> = async () => {};
   /** Awaited by every `retrieve` that answers. */
-  beforeRetrieve: () => Promise<void> = async () => {};
+  beforeRetrieve: (id: string) => Promise<void> = async () => {};
   /** Runs just before a `cancel` takes effect: the browser winning the race. */
   beforeCancel: (id: string) => void = () => {};
   private sequence = 0;
@@ -70,7 +112,7 @@ export class StripePaymentsDouble {
 
   /** What `getStripeClient()` returns. */
   get client(): Stripe {
-    const answer = (method: 'create' | 'retrieve' | 'cancel', id?: string) => {
+    const answer = (method: StripeCall, id?: string) => {
       this.calls.push(method);
       if (this.isDown(method, id)) throw new FakeStripeConnectionError('Request timed out');
     };
@@ -82,7 +124,12 @@ export class StripePaymentsDouble {
     return {
       paymentIntents: {
         create: async (
-          params: { amount: number; currency: string; metadata: Record<string, string> },
+          params: {
+            amount: number;
+            currency: string;
+            metadata: Record<string, string>;
+            application_fee_amount?: number;
+          },
           options?: { stripeAccount?: string },
         ) => {
           requireAccount(options);
@@ -98,6 +145,7 @@ export class StripePaymentsDouble {
             status: 'requires_payment_method',
             metadata: { ...params.metadata },
             latest_charge: null,
+            application_fee_amount: params.application_fee_amount ?? null,
           });
           return { ...this.intent(id) };
         },
@@ -108,7 +156,7 @@ export class StripePaymentsDouble {
         ) => {
           requireAccount(options);
           answer('retrieve', id);
-          await this.beforeRetrieve();
+          await this.beforeRetrieve(id);
           const intent = this.intent(id);
           return {
             ...intent,
@@ -148,6 +196,66 @@ export class StripePaymentsDouble {
               ? { ...this.intent(charge.payment_intent) }
               : charge.payment_intent,
           };
+        },
+      },
+      disputes: {
+        retrieve: async (id: string, _params?: unknown, options?: { stripeAccount?: string }) => {
+          requireAccount(options);
+          return { ...this.disputes.get(id)! };
+        },
+        list: async (params: { payment_intent: string }, options?: { stripeAccount?: string }) => {
+          requireAccount(options);
+          const charge = this.chargeOf(params.payment_intent).id;
+          const data = [...this.disputes.values()].filter((d) => d['charge'] === charge);
+          return { data: data.map((d) => ({ ...d })), has_more: false };
+        },
+      },
+      refunds: {
+        list: async (params: { payment_intent: string }, options?: { stripeAccount?: string }) => {
+          requireAccount(options);
+          answer('listRefunds', params.payment_intent);
+          await this.beforeListRefunds();
+          // Newest first, as Stripe lists.
+          const data = this.refunds
+            .filter((r) => r.payment_intent === params.payment_intent)
+            .map((r) => ({ ...r }))
+            .reverse();
+          await this.afterListRefunds();
+          return { data, has_more: false };
+        },
+        create: async (
+          params: {
+            payment_intent: string;
+            refund_application_fee?: boolean;
+            metadata?: Record<string, string>;
+          },
+          options?: { stripeAccount?: string; idempotencyKey?: string },
+        ) => {
+          requireAccount(options);
+          answer('refund', params.payment_intent);
+          const key = options?.idempotencyKey;
+          this.refundRequests.push({ key, params: { ...params } });
+          const earlier = key ? this.idempotent.get(key) : undefined;
+          if (earlier === 'running') throw new FakeStripeIdempotencyError('Key in use');
+          if (earlier) return { ...earlier };
+          if (key) this.idempotent.set(key, 'running');
+          try {
+            await this.beforeRefund();
+            if (this.refuseRefund) {
+              throw new FakeStripeError(this.refuseRefund.code, this.refuseRefund.message);
+            }
+            const charge = this.chargeOf(params.payment_intent);
+            if (charge.disputed) throw new FakeStripeError('charge_disputed', 'Charge is disputed.');
+            if (params.refund_application_fee && !charge.application_fee_amount) {
+              throw new FakeStripeError('parameter_invalid', 'The charge has no application fee.');
+            }
+            const refund = this.makeRefund(params.payment_intent, undefined, this.refundStatus, params.metadata);
+            if (key) this.idempotent.set(key, refund);
+            if (this.loseRefundAnswer) throw new FakeStripeConnectionError('Request timed out');
+            return { ...refund };
+          } finally {
+            if (key && this.idempotent.get(key) === 'running') this.idempotent.delete(key);
+          }
         },
       },
     } as unknown as Stripe;
@@ -193,6 +301,8 @@ export class StripePaymentsDouble {
       amount: intent.amount,
       amount_refunded: 0,
       payment_intent: id,
+      disputed: false,
+      application_fee_amount: intent.application_fee_amount,
     });
     intent.status = 'succeeded';
     intent.amount_received = intent.amount;
@@ -220,16 +330,87 @@ export class StripePaymentsDouble {
     return this.event('payment_intent.succeeded', { object: { ...this.intent(id) } });
   }
 
-  /** Refunds the whole charge, or part of it, and returns the event Stripe would send. */
-  refundEvent(id: string, amount?: number): Stripe.Event {
-    const charge = this.charges.get(this.intent(id).latest_charge ?? '');
-    if (!charge) throw new Error(`Intent ${id} has no charge to refund`);
+  chargeOf(intentId: string): FakeCharge {
+    const charge = this.charges.get(this.intent(intentId).latest_charge ?? '');
+    if (!charge) throw new Error(`Intent ${intentId} has no charge`);
+    return charge;
+  }
+
+  private makeRefund(
+    intentId: string,
+    amount: number | undefined,
+    status: FakeRefund['status'],
+    metadata: Record<string, string> = {},
+  ): FakeRefund {
+    const charge = this.chargeOf(intentId);
     const before = charge.amount_refunded;
-    charge.amount_refunded = amount === undefined ? charge.amount : before + amount;
+    const cents = amount ?? charge.amount - before;
+    if (cents <= 0 || before + cents > charge.amount) {
+      throw new FakeStripeError('charge_already_refunded', 'Charge has already been refunded.');
+    }
+    charge.amount_refunded = before + cents;
+    const refund: FakeRefund = {
+      id: `re_${this.runSuffix}_${++this.sequence}`,
+      object: 'refund',
+      amount: cents,
+      charge: charge.id,
+      payment_intent: intentId,
+      status,
+      failure_reason: null,
+      metadata: { ...metadata },
+      created: this.sequence,
+      before,
+      after: charge.amount_refunded,
+    };
+    this.refunds.push(refund);
+    return refund;
+  }
+
+  /** Refunds from Stripe's own dashboard, whole or in part. Returns the event Stripe would send. */
+  refundEvent(id: string, amount?: number): Stripe.Event {
+    return this.chargeRefundedEvent(this.makeRefund(id, amount, 'succeeded').id);
+  }
+
+  refund(id: string): FakeRefund {
+    const refund = this.refunds.find((r) => r.id === id);
+    if (!refund) throw new Error(`No refund ${id}`);
+    return refund;
+  }
+
+  /** `charge.refunded` for one refund, as it stood when that refund was made. */
+  chargeRefundedEvent(refundId: string): Stripe.Event {
+    const refund = this.refund(refundId);
     return this.event('charge.refunded', {
-      object: { ...charge },
-      previous_attributes: { amount_refunded: before },
+      object: { ...this.charges.get(refund.charge)!, amount_refunded: refund.after },
+      previous_attributes: { amount_refunded: refund.before },
     });
+  }
+
+  /** The bank took the refund. */
+  settleRefund(refundId: string): Stripe.Event {
+    const refund = this.refund(refundId);
+    refund.status = 'succeeded';
+    return this.event('refund.updated', { object: { ...refund } });
+  }
+
+  /** The bank sent the refund back. Stripe can report this even after `succeeded`. */
+  failRefund(refundId: string, reason = 'expired_or_canceled_card'): Stripe.Event {
+    const refund = this.refund(refundId);
+    refund.status = 'failed';
+    refund.failure_reason = reason;
+    this.charges.get(refund.charge)!.amount_refunded -= refund.amount;
+    return this.event('refund.failed', { object: { ...refund } });
+  }
+
+  disputeEvent(intentId: string, type: 'created' | 'closed' = 'created', status = 'needs_response'): Stripe.Event {
+    const charge = this.chargeOf(intentId);
+    charge.disputed = true;
+    const dispute = {
+      id: `dp_${intentId}`, amount: charge.amount, charge: charge.id, reason: 'fraudulent', status,
+    };
+    // Stripe leaves `disputed` true on the charge whatever the outcome.
+    this.disputes.set(dispute.id, dispute);
+    return this.event(`charge.dispute.${type}`, { object: { ...dispute } });
   }
 
   /** Everything the association's account actually took, in cents. */

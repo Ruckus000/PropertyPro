@@ -75,6 +75,16 @@ vi.mock('@propertypro/db', () => ({
   userRoles: userRolesTable,
 }));
 
+// Covered against a real database in integration/surplus-refunds.
+vi.mock('@/lib/services/surplus-payment-service', () => ({
+  announceListedPayment: vi.fn(),
+  handleRefundOutcome: vi.fn(async () => ({ failed: false, behind: false, unrecorded: false })),
+  notifyDisputedRefund: vi.fn(),
+  recordSurplusPayment: vi.fn(),
+  settleSurplusPayment: vi.fn(),
+  syncRefundedPayment: vi.fn(),
+}));
+
 vi.mock('@propertypro/db/filters', () => ({
   and: andMock,
   asc: vi.fn((v: unknown) => v),

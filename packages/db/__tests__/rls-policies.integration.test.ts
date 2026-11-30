@@ -1193,6 +1193,13 @@ describeDb('P4-55 RLS policies (integration)', () => {
         'pp_unit_occupants_select',
         'pp_unit_occupants_update',
       ],
+      // surplus_payments (0107): manager tier on every command, as unit_occupants.
+      surplus_payments: [
+        'pp_surplus_payments_delete',
+        'pp_surplus_payments_insert',
+        'pp_surplus_payments_select',
+        'pp_surplus_payments_update',
+      ],
       // notice_consent (tenant_user_scoped, 0090): all four bespoke. INSERT/UPDATE
       // are owner-only (a manager cannot consent for an owner), SELECT adds the
       // manager tier, DELETE is privileged-only (append-only history).

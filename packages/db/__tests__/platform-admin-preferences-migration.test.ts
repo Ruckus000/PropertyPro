@@ -201,8 +201,9 @@ describe('migration 0073 — platform admin preferences and push subscriptions',
       // opposite of the intent, and would show up as a bump. 84 → 87 is
       // leases_v3_expand's three lease tenant tables, 87 → 88 is 0090's
       // notice_consent, 88 → 87 is 0091 dropping onboarding_wizard_state, and
-      // 87 → 84 is 0094 dropping three dead tables — not these two.
-      expect(RLS_EXPECTED_TENANT_TABLE_COUNT).toBe(84);
+      // 87 → 84 is 0094 dropping three dead tables, and 84 → 85 is 0107's
+      // surplus_payments — not these two.
+      expect(RLS_EXPECTED_TENANT_TABLE_COUNT).toBe(85);
     });
   });
 

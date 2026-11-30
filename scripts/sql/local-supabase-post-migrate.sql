@@ -102,7 +102,9 @@ BEGIN
     'lease_residents', 'lease_deposits', 'lease_renewal_offers',
     -- Revoked by migration 0090, which creates it: owners' notice-consent
     -- records (email, IP, user agent). Sequence below.
-    'notice_consent'
+    'notice_consent',
+    -- Revoked by migration 0107, which creates it: who paid what twice.
+    'surplus_payments'
   ]
   LOOP
     IF EXISTS (
@@ -165,7 +167,9 @@ BEGIN
     -- leases_v3_expand's three tables.
     'lease_residents_id_seq', 'lease_deposits_id_seq', 'lease_renewal_offers_id_seq',
     -- 0090's notice-consent table.
-    'notice_consent_id_seq'
+    'notice_consent_id_seq',
+    -- 0107's surplus-payments table.
+    'surplus_payments_id_seq'
   ]
   LOOP
     IF EXISTS (

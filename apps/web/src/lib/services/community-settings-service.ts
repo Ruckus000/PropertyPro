@@ -7,7 +7,7 @@
  * names, and two concurrent writers of different keys cannot erase each
  * other (a read-modify-write in JS could).
  */
-import { communities, createScopedClient } from '@propertypro/db';
+import { communities, createScopedClient, type ScopedClient } from '@propertypro/db';
 import { eq, sql } from '@propertypro/db/filters';
 import { readTenantsCanViewInspectionReports } from '@propertypro/shared';
 
@@ -62,6 +62,34 @@ export async function getPastDueRule(communityId: number): Promise<PastDueRule> 
 export async function setPastDueRule(communityId: number, rule: PastDueRule): Promise<PastDueRule> {
   const previous = await getPastDueRule(communityId);
   await mergeCommunitySettings(communityId, { pastDueMinCents: rule.minCents, pastDueMinDays: rule.minDays });
+  return previous;
+}
+
+const AUTO_REFUND_KEY = 'autoRefundDuplicatePayments';
+
+/**
+ * Whether a duplicate payment is refunded without anyone asking. Off unless the
+ * community's root manager turned it on. Takes a scoped client so the webhook
+ * can read it in the transaction that records the payment.
+ */
+export async function readAutoRefundDuplicates(scoped: ScopedClient, communityId: number): Promise<boolean> {
+  const rows = await scoped.selectFrom<{ communitySettings: Record<string, unknown> | null }>(
+    communities,
+    { communitySettings: communities.communitySettings },
+    eq(communities.id, communityId),
+  );
+  return rows[0]?.communitySettings?.[AUTO_REFUND_KEY] === true;
+}
+
+/** AUTHZ: caller MUST have verified the manager tier for `communityId`. */
+export async function getAutoRefundDuplicates(communityId: number): Promise<boolean> {
+  return readAutoRefundDuplicates(createScopedClient(communityId), communityId);
+}
+
+/** AUTHZ: caller MUST have verified the root manager of `communityId`. Returns the previous value for audit. */
+export async function setAutoRefundDuplicates(communityId: number, enabled: boolean): Promise<boolean> {
+  const previous = await getAutoRefundDuplicates(communityId);
+  await mergeCommunitySettings(communityId, { [AUTO_REFUND_KEY]: enabled });
   return previous;
 }
 
