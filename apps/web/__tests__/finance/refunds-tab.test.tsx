@@ -256,6 +256,75 @@ describe('refunding', () => {
     expect(sent.map((s) => s.body)).toEqual([{ communityId: 3, action: 'check' }]);
   });
 
+  describe('checks that overlap', () => {
+    const A: SurplusPaymentItem = { ...base, id: 1, unitLabel: 'Unit A', payerName: 'Ann', status: 'pending' };
+    const B: SurplusPaymentItem = { ...base, id: 2, unitLabel: 'Unit B', payerName: 'Ben', status: 'pending' };
+    const answers = new Map<string, (r: Response) => void>();
+
+    beforeEach(() => {
+      answers.clear();
+      payments = [A, B];
+      const serve = globalThis.fetch;
+      vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+        const id = /surplus\/(\d)\/refund/.exec(String(input))?.[1];
+        return id ? new Promise<Response>((resolve) => answers.set(id, resolve)) : serve(input, init);
+      });
+    });
+    const check = (name: string) => screen.findByRole('button', { name: new RegExp(`^Check with Stripe: refund to ${name}`) });
+    const answer = (id: string, item: SurplusPaymentItem) => {
+      payments = (payments as SurplusPaymentItem[]).map((p) => (p.id === item.id ? item : p));
+      answers.get(id)!(json(200, { data: item }));
+    };
+
+    it('each row keeps its own progress, answer and error', async () => {
+      const user = userEvent.setup();
+      show();
+      await user.click(await check('Unit A'));
+      await user.click(await check('Unit B'));
+      expect(await check('Unit A')).toHaveTextContent('Checking');
+      expect(await check('Unit B')).toHaveTextContent('Checking');
+      answers.get('1')!(json(503, { error: { code: 'X', message: "We couldn't reach Stripe." } }));
+      const rowA = (await screen.findByText(/from Unit A/)).closest('li')!;
+      expect(await within(rowA).findByRole('alert')).toHaveTextContent("couldn't reach Stripe");
+      expect(await check('Unit B')).toHaveTextContent('Checking');
+      answer('2', { ...B, status: 'refunded' });
+      await waitFor(() => expect(screen.getByTestId('refund-announcement')).toHaveTextContent(/Refunded.*Ben/));
+    });
+
+    it('a check answered while a question is open is said when it closes', async () => {
+      payments = [A, { ...B, status: 'open' }];
+      const user = userEvent.setup();
+      show();
+      await user.click(await check('Unit A'));
+      await user.click(await screen.findByRole('button', { name: /^Refund .* to Unit B/ }));
+      await screen.findByRole('alertdialog');
+      answer('1', { ...A, status: 'refunded' });
+      await waitFor(() => expect(screen.getAllByText('Refunded', { ignore: '[data-testid]' }).length).toBeGreaterThan(0));
+      await user.click(screen.getByRole('button', { name: 'Not now' }));
+      await waitFor(() => expect(screen.getByTestId('refund-announcement')).toHaveTextContent(/Refunded.*Ann/));
+    });
+
+    it('the focus is not lost when the checked button goes away', async () => {
+      const user = userEvent.setup();
+      show();
+      await user.click(await check('Unit A'));
+      answer('1', { ...A, status: 'refunded' });
+      await waitFor(() => expect(screen.queryByRole('button', { name: /refund to Unit A/ })).not.toBeInTheDocument());
+      expect(document.body).not.toHaveFocus();
+    });
+
+    it('and is left alone if the manager has moved on', async () => {
+      const user = userEvent.setup();
+      show();
+      await user.click(await check('Unit A'));
+      const other = await check('Unit B');
+      other.focus();
+      answer('1', { ...A, status: 'refunded' });
+      await waitFor(() => expect(screen.getByTestId('refund-announcement')).toHaveTextContent(/Ann/));
+      expect(other).toHaveFocus();
+    });
+  });
+
   it('a check that fails says so on its row', async () => {
     payments = [{ ...base, status: 'pending' }];
     onRefund = () => refusal(503, "We couldn't reach Stripe.");

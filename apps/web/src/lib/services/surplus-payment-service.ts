@@ -107,11 +107,14 @@ export async function recordSurplusPayment(
     stripeFeeCents: number | null;
     reason: SurplusReason;
   },
+  /** A refund of it just came back: a person decides what to do about that, never the rule. */
+  returned: boolean,
 ): Promise<void> {
   await tx.insert(surplusPayments, {
     ...input,
     // Decided here and never again, so turning the rule on cannot reach back.
-    autoRefund: input.reason === 'duplicate' && (await readAutoRefundDuplicates(tx, communityId)),
+    autoRefund:
+      !returned && input.reason === 'duplicate' && (await readAutoRefundDuplicates(tx, communityId)),
   });
 }
 
@@ -382,7 +385,7 @@ export async function handleRefundOutcome(
   communityId: number,
   payment: HeldPayment,
   refundId: string,
-): Promise<{ behind: boolean; unrecorded: boolean }> {
+): Promise<{ failed: boolean; behind: boolean; unrecorded: boolean }> {
   const refunds = await listRefunds(getStripeClient(), payment);
   const { row, behind, recorded } = await syncPayment(communityId, payment, refunds);
   const refund = refunds.find((candidate) => candidate.id === refundId);
@@ -401,16 +404,28 @@ export async function handleRefundOutcome(
           ? ' because the payment is being disputed with their bank'
           : ', so the payment is still held'
       }. ${
-        row ? 'You can see why, and try again, in Payments under Refunds.' : 'Check it in your Stripe dashboard.'
+        row === null
+          ? 'Check it in your Stripe dashboard.'
+          : row.status === 'failed'
+            ? 'You can see why, and try again, in Payments under Refunds.'
+            : 'It is listed in Payments under Refunds.'
       }`,
       sourceType: 'surplus_refund_failed',
       sourceId: refundId,
     });
   }
-  return {
-    behind: behind.has(refundId),
-    unrecorded: refund !== undefined && !isLive(refund) && !recorded,
-  };
+  const failed = refund !== undefined && !isLive(refund);
+  return { failed, behind: behind.has(refundId), unrecorded: failed && !recorded };
+}
+
+/**
+ * A refund event may have just put a payment on the list, or an earlier delivery
+ * of it may have and then failed to say so. The notice's own key stops a second
+ * one. A payment the rule looks after is announced by its success event alone.
+ */
+export async function announceListedPayment(communityId: number, paymentIntentId: string): Promise<void> {
+  const row = await findByIntent(createScopedClient(communityId), paymentIntentId);
+  if (row && !row.autoRefund) await settleSurplusPayment(communityId, paymentIntentId);
 }
 
 /** A dispute was opened. If that payment was refunded too, the resident may be paid twice. */

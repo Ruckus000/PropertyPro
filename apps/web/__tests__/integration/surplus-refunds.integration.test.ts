@@ -942,6 +942,95 @@ describeDb('refunding a surplus payment (db-backed integration)', () => {
     expect(await ledgerTotal()).toBe(-2 * AMOUNT);
   });
 
+  /** A payment answered while refunded in full, its charge paid again, and then its refund came back. */
+  async function returnedAfterPaidAgain() {
+    const id = await newCharge();
+    const open = () => finance.createPaymentIntentForLineItem(communityId, {
+      payableType: 'assessment_line_item',
+      payableId: id,
+      lineItemId: id,
+      actorUserId: users.owner,
+      allowedUnitId: unitId,
+    });
+    const first = (await open()).paymentIntentId;
+    stripe.settle(first);
+    await finance.processFinanceStripeEvent(stripe.refundEvent(first));
+    await succeed(first);
+    const again = (await open()).paymentIntentId;
+    stripe.settle(again);
+    await succeed(again);
+    return { first, again, failed: stripe.failRefund(stripe.refunds[0]!.id) };
+  }
+
+  it('rule on: a payment the bank just sent back is listed for a person, never refunded again by the rule', async () => {
+    await setRule(true);
+    const { first, failed } = await returnedAfterPaidAgain();
+    await finance.processFinanceStripeEvent(failed);
+    expect(await rowFor(first)).toMatchObject({ status: 'open', autoRefund: false });
+    expect(stripe.refundRequests).toEqual([]);
+  });
+
+  it.each([true, false])('recorded late, and the step after recording failed: the redelivery still tells the managers (rule on: %s)', async (on) => {
+    await setRule(on);
+    const { first, failed } = await returnedAfterPaidAgain();
+    let lists = 0;
+    stripe.isDown = (method) => method === 'listRefunds' && ++lists === 2;
+    await expect(finance.processFinanceStripeEvent(failed)).rejects.toThrow();
+    expect(await rowFor(first)).toMatchObject({ status: 'open' });
+    stripe.isDown = () => false;
+    await finance.processFinanceStripeEvent(failed);
+    const notices = await noticesFor('surplus_payment', first);
+    expect(notices).toHaveLength(2);
+    expect(notices[0]!.title).toBe('Duplicate payment: refund due');
+    expect(stripe.refundRequests).toEqual([]);
+  });
+
+  it('a payment flagged by a late charge.refunded is announced', async () => {
+    const { id, first } = await paidCharge('assessment_line_item', 0);
+    const part = stripe.refundEvent(first, 5_000);
+    const rest = stripe.refundEvent(first);
+    await finance.processFinanceStripeEvent(rest);
+    const again = await finance.createPaymentIntentForLineItem(communityId, {
+      payableType: 'assessment_line_item',
+      payableId: id,
+      lineItemId: id,
+      actorUserId: users.owner,
+      allowedUnitId: unitId,
+    });
+    stripe.settle(again.paymentIntentId);
+    await succeed(again.paymentIntentId);
+    const failed = stripe.failRefund(stripe.refunds[0]!.id);
+    await expect(finance.processFinanceStripeEvent(failed)).rejects.toThrow(/retry/i);
+    await finance.processFinanceStripeEvent(part);
+    expect(await rowFor(first)).toMatchObject({ status: 'open' });
+    expect(await noticesFor('surplus_payment', first)).toHaveLength(2);
+  });
+
+  it('the notice promises a reason only where the screen shows one', async () => {
+    const flagged = await returnedAfterPaidAgain();
+    await finance.processFinanceStripeEvent(flagged.failed);
+    const [dashboard] = await noticesFor('surplus_refund_failed', stripe.refunds[0]!.id);
+    expect(dashboard!.body).not.toMatch(/see why/);
+
+    const { row } = await duplicate();
+    await refundByManager(row.id);
+    const refund = stripe.refunds.at(-1)!;
+    await finance.processFinanceStripeEvent(stripe.chargeRefundedEvent(refund.id));
+    await finance.processFinanceStripeEvent(stripe.failRefund(refund.id));
+    const [ours] = await noticesFor('surplus_refund_failed', refund.id);
+    expect(ours!.body).toMatch(/see why/);
+  });
+
+  it('a part refund of a listed payment that fails does not promise a reason either', async () => {
+    const { second } = await duplicate();
+    await finance.processFinanceStripeEvent(stripe.refundEvent(second, 10_000));
+    await finance.processFinanceStripeEvent(stripe.failRefund(stripe.refunds[0]!.id));
+    expect((await rowFor(second)).status).toBe('open');
+    const [notice] = await noticesFor('surplus_refund_failed', stripe.refunds[0]!.id);
+    expect(notice!.body).toMatch(/in Payments under Refunds/);
+    expect(notice!.body).not.toMatch(/see why/);
+  });
+
   it('settling the charge again cancels the form opened for it meanwhile', async () => {
     const { id, first } = await paidCharge('assessment_line_item', 0);
     await finance.processFinanceStripeEvent(stripe.refundEvent(first));
@@ -1127,7 +1216,7 @@ describeDb('refunding a surplus payment (db-backed integration)', () => {
     expect(notice!.title).toBe('Duplicate payment: already refunded');
   });
 
-  it("a refund outcome whose metadata names another unit's charge changes nothing", async () => {
+  it.each(['the failure', 'a late charge.refunded'])("%s whose metadata names another unit's charge does not settle it", async (order) => {
     const { first } = await paidCharge('assessment_line_item', 0);
     await finance.processFinanceStripeEvent(stripe.refundEvent(first));
     const [otherUnit] = await scoped().insert(kit.dbModule.units, {
@@ -1148,7 +1237,16 @@ describeDb('refunding a surplus payment (db-backed integration)', () => {
     for (const key of Object.keys(intent.metadata)) {
       if (/^(payableId|lineItemId|assessmentLineItemId)$/.test(key)) intent.metadata[key] = String(otherId);
     }
-    await finance.processFinanceStripeEvent(stripe.failRefund(stripe.refunds[0]!.id));
+    if (order === 'the failure') {
+      await finance.processFinanceStripeEvent(stripe.failRefund(stripe.refunds[0]!.id));
+    } else {
+      // Refunded and failed again, and told in that order only now.
+      const failed = stripe.failRefund(stripe.refunds[0]!.id);
+      const refunded = stripe.refundEvent(first);
+      stripe.failRefund(stripe.refunds[1]!.id);
+      await finance.processFinanceStripeEvent(refunded);
+      await finance.processFinanceStripeEvent(failed);
+    }
     expect(await chargeStatus('assessment_line_item', otherId)).toBe('pending');
   });
 

@@ -125,7 +125,8 @@ const { captureMessageMock } = vi.hoisted(() => ({ captureMessageMock: vi.fn() }
 vi.mock('@sentry/nextjs', () => ({ captureMessage: captureMessageMock, captureException: vi.fn() }));
 // Covered against a real database in integration/surplus-refunds.
 vi.mock('@/lib/services/surplus-payment-service', () => ({
-  handleRefundOutcome: vi.fn(async () => ({ behind: false, unrecorded: false })),
+  announceListedPayment: vi.fn(),
+  handleRefundOutcome: vi.fn(async () => ({ failed: false, behind: false, unrecorded: false })),
   notifyDisputedRefund: vi.fn(),
   recordSurplusPayment: vi.fn(),
   settleSurplusPayment: vi.fn(),

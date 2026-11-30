@@ -53,6 +53,7 @@ import {
 } from '@/lib/finance/payment-intent-guard';
 import { hasOtherStandingPayment, lockPayable } from '@/lib/finance/payable-ledger';
 import {
+  announceListedPayment,
   handleRefundOutcome,
   notifyDisputedRefund,
   recordSurplusPayment,
@@ -2602,7 +2603,11 @@ async function hasPaymentEntry(tx: ScopedClient, paymentIntentId: string): Promi
   return rows.length > 0;
 }
 
-async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> {
+async function handlePaymentIntentSucceeded(
+  event: Stripe.Event,
+  /** Recorded only now, because a refund of it came back. */
+  { returned = false }: { returned?: boolean } = {},
+): Promise<void> {
   const stripe = getStripeClient();
   const requestOptions = connectRequestOptions(event);
   const stripePaymentIntent = event.data.object as Stripe.PaymentIntent;
@@ -2805,7 +2810,7 @@ async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> 
         amountCents: paymentAmount,
         stripeFeeCents: stripeFeeActualCents ?? null,
         reason: surplus,
-      });
+      }, returned);
     }
 
     if (payable.payableType === 'rent_obligation' && payable.leaseId) {
@@ -3110,7 +3115,8 @@ async function handleChargeRefunded(event: Stripe.Event): Promise<void> {
   });
 
   // On every delivery, so a failure here is retried without posting twice.
-  if (paymentIntent) {
+  // Only for a charge on the payment's own unit, as in `handleRefundChanged`.
+  if (paymentIntent && payable.unitId === unitId) {
     await syncRefundedPayment(communityId, {
       payableType,
       payableId,
@@ -3119,6 +3125,7 @@ async function handleChargeRefunded(event: Stripe.Event): Promise<void> {
       stripeAccountId: event.account ?? null,
       payerUserId,
     });
+    await announceListedPayment(communityId, paymentIntent.id);
   }
 }
 
@@ -3153,7 +3160,7 @@ async function handleRefundChanged(event: Stripe.Event): Promise<void> {
   const payable = await getPayableById(communityId, payableType, payableId);
   if (payable?.unitId !== unitId) return;
 
-  const { behind, unrecorded } = await handleRefundOutcome(
+  const { failed, behind, unrecorded } = await handleRefundOutcome(
     communityId,
     {
       payableType,
@@ -3168,12 +3175,16 @@ async function handleRefundChanged(event: Stripe.Event): Promise<void> {
   // Its success event was answered while nothing of it was held, and will not
   // come again. Now something is, so it is recorded as that event would have.
   if (unrecorded) {
-    await handlePaymentIntentSucceeded({
-      ...event,
-      type: 'payment_intent.succeeded',
-      data: { object: paymentIntent },
-    } as Stripe.PaymentIntentSucceededEvent);
+    await handlePaymentIntentSucceeded(
+      {
+        ...event,
+        type: 'payment_intent.succeeded',
+        data: { object: paymentIntent },
+      } as Stripe.PaymentIntentSucceededEvent,
+      { returned: true },
+    );
   }
+  if (failed) await announceListedPayment(communityId, paymentIntentId);
   if (behind && Date.now() / 1000 - event.created < REFUND_FAILED_RETRY_WINDOW_SECONDS) {
     throw new Error(`Refund ${refund.id} failed before it was posted to the ledger; retrying the event`);
   }
