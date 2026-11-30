@@ -1,8 +1,7 @@
 'use client';
 
-import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react';
+import { useRef, useState, type ComponentProps, type MouseEvent, type Ref } from 'react';
 import Link from 'next/link';
-import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import { Download } from 'lucide-react';
 import type { PaymentDialog as PaymentDialogComponent } from './payment-dialog';
@@ -12,6 +11,7 @@ import { AlertBanner } from '@/components/shared/alert-banner';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PropScene } from '@propertypro/ui';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Section, SectionFooter } from '@propertypro/ui/components/shared/section';
 import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
@@ -25,43 +25,28 @@ import {
 
 export type { PaymentPortalMode };
 
-// next/dynamic hands its `loading` element no props from the call site, so the
-// overlay reads the close handler from here.
-const ClosePaymentDialogContext = createContext<() => void>(() => {});
-
-function PaymentDialogOverlay({ children, onClose, closeLabel }: {
-  children: ReactNode;
-  onClose: () => void;
-  closeLabel: string;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-sm space-y-4 rounded-lg bg-surface-card p-6 text-base text-content shadow-lg">
-        {children}
-        <Button type="button" variant="outline" onClick={onClose}>
-          {closeLabel}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
+// Both render inside the Make Payment dialog, in place of the form.
 function PaymentDialogLoading() {
-  const onClose = useContext(ClosePaymentDialogContext);
   return (
-    <PaymentDialogOverlay onClose={onClose} closeLabel="Cancel">
+    <>
       <p role="status">Loading payment form…</p>
-    </PaymentDialogOverlay>
+      <DialogClose asChild>
+        <Button type="button" variant="outline" className="justify-self-start">Cancel</Button>
+      </DialogClose>
+    </>
   );
 }
 
-function PaymentDialogLoadFailed({ onClose }: { onClose: () => void }) {
+function PaymentDialogLoadFailed() {
   return (
-    <PaymentDialogOverlay onClose={onClose} closeLabel="Close">
+    <>
       <p role="alert">
         We couldn&apos;t load the payment form, so no payment was started. Refresh the page and try again.
       </p>
-    </PaymentDialogOverlay>
+      <DialogClose asChild>
+        <Button type="button" variant="outline" className="justify-self-start">Close</Button>
+      </DialogClose>
+    </>
   );
 }
 
@@ -273,6 +258,11 @@ export function PaymentPortal({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [payingLineItem, setPayingLineItem] = useState<UnitLineItem | null>(null);
+  // The dialog has no Radix trigger, so without this focus falls to <body> on close.
+  // Null once a payment went through: the refetch takes that row and its Pay Now away.
+  const openerRef = useRef<HTMLElement | null>(null);
+  const upcomingTabRef = useRef<HTMLButtonElement | null>(null);
+  const submittingRef = useRef(false);
   const [activeTab, setActiveTab] = useState<'upcoming' | 'history'>('upcoming');
   const hasMultipleUnits = actorUnits.length > 1;
   const canLoadData = mode === 'community' || !requiresExplicitUnitSelection;
@@ -284,6 +274,12 @@ export function PaymentPortal({
   });
 
   const { data: feePolicy } = usePaymentFeePolicy(communityId);
+
+  const openPayment = (item: UnitLineItem, event: MouseEvent<HTMLElement>) => {
+    openerRef.current = event.currentTarget;
+    submittingRef.current = false;
+    setPayingLineItem(item);
+  };
 
   const handleUnitChange = (nextUnitId: number) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -448,6 +444,7 @@ export function PaymentPortal({
         <div className="flex flex-col gap-2 border-b border-edge px-4 sm:flex-row sm:items-end sm:justify-between">
           <nav className="flex gap-4">
             <TabButton
+              ref={upcomingTabRef}
               label="Upcoming"
               count={outstandingCount}
               active={activeTab === 'upcoming'}
@@ -480,7 +477,7 @@ export function PaymentPortal({
         {activeTab === 'upcoming' && (
           <UpcomingAssessments
             items={unpaidItems}
-            onPay={setPayingLineItem}
+            onPay={openPayment}
             canPay={canPay}
             feePolicy={feePolicy}
             showUnitColumn={showUnitColumn}
@@ -492,22 +489,43 @@ export function PaymentPortal({
         )}
       </Section>
 
-      {/* At the document root: inside, the page's spacing rule leaves a strip of it
-          undimmed, and PageLayout's container box anchors `fixed` in older browsers. */}
-      {payingLineItem && createPortal(
-        <ClosePaymentDialogContext.Provider value={() => setPayingLineItem(null)}>
-          <PaymentDialog
-            communityId={communityId}
-            lineItem={payingLineItem}
-            unitId={unitId}
-            onClose={() => setPayingLineItem(null)}
-            onSuccess={() => {
-              setPayingLineItem(null);
-              refetch();
+      {/* One dialog around the form, its loading state and its failed download, so
+          swapping between them does not close a dialog and open another. */}
+      {payingLineItem && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !submittingRef.current) setPayingLineItem(null);
+          }}
+        >
+          <DialogContent
+            aria-describedby={undefined}
+            onInteractOutside={(event) => event.preventDefault()}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              const opener = openerRef.current;
+              (opener?.isConnected ? opener : upcomingTabRef.current)?.focus();
             }}
-          />
-        </ClosePaymentDialogContext.Provider>,
-        document.body,
+          >
+            <DialogHeader>
+              <DialogTitle>Make Payment</DialogTitle>
+            </DialogHeader>
+            <PaymentDialog
+              communityId={communityId}
+              lineItem={payingLineItem}
+              unitId={unitId}
+              onClose={() => setPayingLineItem(null)}
+              onSuccess={() => {
+                openerRef.current = null;
+                setPayingLineItem(null);
+                refetch();
+              }}
+              onSubmittingChange={(submitting) => {
+                submittingRef.current = submitting;
+              }}
+            />
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );
@@ -591,11 +609,13 @@ const TAB_ACTIVE = 'border-content font-semibold text-content';
 const TAB_IDLE = 'border-transparent text-content-tertiary hover:text-content';
 
 function TabButton({
+  ref,
   label,
   count,
   active,
   onClick,
 }: {
+  ref?: Ref<HTMLButtonElement>;
   label: string;
   count: number;
   active: boolean;
@@ -603,6 +623,7 @@ function TabButton({
 }) {
   return (
     <button
+      ref={ref}
       type="button"
       onClick={onClick}
       aria-current={active ? 'true' : undefined}
@@ -646,7 +667,7 @@ function UpcomingAssessments({
 }: {
   items: LineItem[];
   feePolicy?: PaymentFeePolicy;
-  onPay: (item: UnitLineItem) => void;
+  onPay: (item: UnitLineItem, event: MouseEvent<HTMLElement>) => void;
   canPay: boolean;
   showUnitColumn: boolean;
 }) {
@@ -715,7 +736,7 @@ function UpcomingAssessments({
                       size="sm"
                       onPointerEnter={preloadPaymentDialog}
                       onFocus={preloadPaymentDialog}
-                      onClick={() => onPay(item)}
+                      onClick={(event) => onPay(item, event)}
                     >
                       Pay Now
                     </Button>

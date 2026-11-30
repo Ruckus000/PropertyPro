@@ -15,6 +15,13 @@
   font-size: clamp(100%, 69.23% + 0.4808vw, 125%);
 }
 
+/* A modal Radix dialog sets pointer-events: none on <body>. Stripe adds its own
+   window (3D Secure, bank login) to <body>, inherits that and cannot be clicked.
+   The dialog's overlay still covers the page. Marker: components/finance/payment-dialog.tsx. */
+body:has([data-payment-form]) {
+  pointer-events: auto !important;
+}
+
 body {
   font-family: var(--font-sans, "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
   -webkit-font-smoothing: antialiased;

@@ -1111,9 +1111,7 @@ describe('PaymentPortal', () => {
 // The dialog's Stripe bundle loads on demand; a stub stands in for it here.
 vi.mock('../../src/components/finance/payment-dialog', () => ({
   PaymentDialog: ({ lineItem }: { lineItem: { id: number } }) => (
-    <div role="dialog" aria-label="Make Payment">
-      Make Payment {lineItem.id}
-    </div>
+    <p>Form for charge {lineItem.id}</p>
   ),
 }));
 
@@ -1168,6 +1166,7 @@ describe('PaymentPortal rows below md and the lazy dialog', () => {
   it('opens the payment dialog after the lazy chunk resolves', async () => {
     await renderPortal();
     await userEvent.click(screen.getAllByRole('button', { name: 'Pay Now' })[0]!);
-    expect(await screen.findByRole('dialog', { name: 'Make Payment' }, { timeout: 10000 })).toBeInTheDocument();
+    expect(await screen.findByText('Form for charge 1', {}, { timeout: 10000 })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Make Payment' })).toBeInTheDocument();
   });
 });
