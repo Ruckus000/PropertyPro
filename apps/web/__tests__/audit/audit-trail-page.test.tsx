@@ -238,11 +238,12 @@ describe('AuditTrailPage (the route, on the page kit)', () => {
     expect(box.parentElement?.className).toContain('border-edge-control');
   });
 
-  it('lets the Show choices wrap on a phone instead of scrolling out of sight', async () => {
+  it('keeps the Show choices on one sideways-scrolling row on a phone', async () => {
     renderPage();
     await screen.findByText('2025 Reserve Study.pdf');
     const group = screen.getByRole('radiogroup', { name: 'Show' });
-    expect(group.className).toContain('flex-wrap');
+    expect(group).toHaveClass('flex-nowrap', 'overflow-x-auto', 'md:overflow-visible');
+    expect(group).toHaveAttribute('data-fade');
     expect(within(group).getByRole('radio', { name: 'Notices' }).className).toContain('h-11');
   });
 

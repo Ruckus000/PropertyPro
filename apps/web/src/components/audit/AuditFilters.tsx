@@ -12,6 +12,7 @@
  */
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { CalendarDays, FileText, Loader2, Search, User, X } from 'lucide-react';
+import { ScrollRow } from '@propertypro/ui/components/shared/scroll-row';
 import { cn } from '@/lib/utils';
 import {
   Select,
@@ -203,11 +204,9 @@ interface AuditViewPickerProps {
 
 // Complete literals so Tailwind's scanner sees them.
 const GROUP_PILL = '-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0';
-// Wraps below md, where six choices do not fit one row; from md the toolbar holds them on one line.
-const GROUP_INK = 'flex flex-wrap items-center gap-1 md:flex-nowrap';
 const CHOICE_PILL =
   'inline-flex h-9 shrink-0 items-center rounded-full border px-4 text-sm transition-colors duration-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus';
-// ring-inset: the toolbar's sideways scroller would clip an outer ring.
+// ring-inset: the sideways scroller would clip an outer ring.
 const CHOICE_INK =
   'inline-flex h-11 shrink-0 items-center rounded-md px-3 text-sm font-medium transition-colors duration-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus md:h-8';
 
@@ -223,8 +222,9 @@ function choiceState(tone: 'pill' | 'ink', selected: boolean): string {
 }
 
 export function AuditViewPicker({ view, onView, tone = 'pill' }: AuditViewPickerProps) {
+  const Group = tone === 'ink' ? ScrollRow : 'div';
   return (
-    <div role="radiogroup" aria-label="Show" className={tone === 'ink' ? GROUP_INK : GROUP_PILL}>
+    <Group role="radiogroup" aria-label="Show" className={tone === 'ink' ? 'md:flex-nowrap' : GROUP_PILL}>
       {AUDIT_VIEWS.map((v) => {
         const selected = v === view;
         return (
@@ -240,7 +240,7 @@ export function AuditViewPicker({ view, onView, tone = 'pill' }: AuditViewPicker
           </button>
         );
       })}
-    </div>
+    </Group>
   );
 }
 

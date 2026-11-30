@@ -2,6 +2,7 @@
 
 import { cn } from "../../utils/cn";
 import { ShadcnBadge } from "../ui/badge";
+import { ScrollRow } from "./scroll-row";
 
 interface QuickFilterTab {
   label: string;
@@ -22,7 +23,8 @@ interface QuickFilterTabsProps {
 }
 
 // Complete literals so Tailwind's scanner (web and admin both compile this file) sees them.
-const ACTIVE_BRAND = 'bg-interactive text-content-inverse shadow-sm';
+// The focus ring is drawn inside the tab, so on the coral fill it is white.
+const ACTIVE_BRAND = 'bg-interactive text-content-inverse shadow-sm focus-visible:ring-white';
 // A quiet fill with ink text. The first version was a solid ink fill
 // (`bg-surface-inverse`), which the owner found too heavy on the pilot pages.
 // The fill alone is only about 1.15:1 against a card, so the selected tab is
@@ -37,11 +39,7 @@ export function QuickFilterTabs({
   tone = 'brand',
 }: QuickFilterTabsProps) {
   return (
-    // `flex-wrap`, not `overflow-x-auto`: a scroller would need a tab stop to
-    // satisfy WCAG 2.1.1, and wrapping needs nothing. Measured at 375px in the
-    // authenticated shell — five tabs are 529px in a 327px column, so 202px of
-    // filters sat off-screen with no scrollbar and no way to reach them.
-    <div className={cn('flex flex-wrap items-center gap-1', className)}>
+    <ScrollRow className={className}>
       {tabs.map((tab) => {
         const isActive = tab.value === active;
         return (
@@ -53,7 +51,8 @@ export function QuickFilterTabs({
             // colour alone. Five screens share this component.
             aria-pressed={isActive}
             className={cn(
-              'inline-flex h-11 md:h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors duration-quick',
+              // ring-inset: on a phone the row scrolls, and a scroller clips an outer ring.
+              'inline-flex h-11 md:h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors duration-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus',
               isActive
                 ? tone === 'ink'
                   ? ACTIVE_INK
@@ -76,6 +75,6 @@ export function QuickFilterTabs({
           </button>
         );
       })}
-    </div>
+    </ScrollRow>
   );
 }

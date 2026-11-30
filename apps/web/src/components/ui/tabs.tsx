@@ -25,8 +25,8 @@ const TabsList = React.forwardRef<
       // Wrapping rather than `overflow-x-auto`: a scroller needs its own tab
       // stop to satisfy WCAG 2.1.1, wrapping needs nothing, and at any width
       // where the tabs already fit `flex-wrap` is a no-op — so this cannot
-      // change a desktop layout. Same call as `QuickFilterTabs`, so the
-      // codebase has one answer to this rather than two.
+      // change a desktop layout. (Filters differ: `QuickFilterTabs` scrolls
+      // sideways on a phone, by owner decision 2026-11-30.)
       "inline-flex h-auto min-h-9 flex-wrap items-center justify-center rounded-lg bg-surface-muted p-1 text-content-secondary",
       className
     )}
