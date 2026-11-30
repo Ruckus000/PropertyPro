@@ -140,11 +140,9 @@ export function AssessmentManager({ communityId, communityType, userId, userRole
         <Section bare>
           <SectionHeader
             title="Assessments"
+            description="Create and manage community assessments and dues."
             action={<Button ref={createButtonRef} onClick={openCreate}>Create Assessment</Button>}
           />
-          {/* Below the header, not in it: SectionHeader does not wrap, so on a phone
-              the button squeezes its description into a narrow column. */}
-          <p className="pt-4 text-sm text-content-secondary">Create and manage community assessments and dues.</p>
           <div className="grid gap-3 pt-4">
             {assessments?.map((assessment) => (
               <AssessmentCard
@@ -210,18 +208,25 @@ function AssessmentCard({
   isSelected: boolean;
 }) {
   return (
+    // The title is the card's button, stretched over the whole card. Edit sits above it
+    // as its sibling: a button inside a button is hidden from screen readers.
     <div
-      onClick={onClick}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onClick(); }}
-      className={`w-full cursor-pointer rounded-md border bg-surface-card p-4 text-left transition-colors duration-quick hover:border-interactive ${
+      className={`relative w-full rounded-md border bg-surface-card p-4 text-left transition-colors duration-quick hover:border-interactive ${
         isSelected ? 'border-interactive ring-1 ring-interactive' : 'border-edge'
       }`}
     >
       <div className="flex items-start justify-between">
         <div>
-          <h3 className="text-sm font-semibold text-content">{assessment.title}</h3>
+          <h3 className="text-sm font-semibold text-content">
+            <button
+              type="button"
+              aria-pressed={isSelected}
+              onClick={onClick}
+              className="text-left after:absolute after:inset-0 after:content-['']"
+            >
+              {assessment.title}
+            </button>
+          </h3>
           {assessment.description && (
             <p className="mt-0.5 text-sm text-content-tertiary line-clamp-1">{assessment.description}</p>
           )}
@@ -242,8 +247,8 @@ function AssessmentCard({
         <Button
           variant="ghost"
           size="sm"
-          onClick={(e) => { e.stopPropagation(); onEdit(e); }}
-          className="ml-auto"
+          onClick={onEdit}
+          className="relative ml-auto"
         >
           Edit
         </Button>

@@ -102,7 +102,10 @@ function ReportCard({
               onValueChange={(v) => updateStatus.mutate({ id: report.id, status: v as StormDamageStatus })}
               disabled={updateStatus.isPending}
             >
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger
+                className="w-[180px]"
+                aria-label={`Status of ${STORM_DAMAGE_CATEGORY_LABELS[report.category]} — ${report.locationLabel}`}
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

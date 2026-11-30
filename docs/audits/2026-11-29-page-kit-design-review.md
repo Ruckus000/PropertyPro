@@ -9,6 +9,12 @@ re-saved an open draft every five seconds), and a violation that fails to load. 
 check-in now warns when the denied list could not be checked; it still lets the check-in
 through, which is a product decision left open.
 
+**Fixed in the shared-parts change (2026-11-30):** P1 4, 10, 11 and 13, and P1 14 except the
+shell's `role="list"` (batch 6); `SectionHeader` wrapping, `SectionError`'s icon and leading
+word, `StepStrip`'s ink mark, and the Board and Insurance place marks. Also found while
+scanning those pages and fixed: the unnamed ledger entry-type select, and the assessment
+card's Edit button nested inside the card's button.
+
 Scope: the pilot and batches 1–5 (Packages, Visitors, Emergency Alerts, Announcements,
 Notifications, Directory, Audit Trail, Violations, ARC, Community Board, Contracts,
 Leases, Move In/Out, Operations, both imports, Documents, E-Sign, Payments, Reserves,

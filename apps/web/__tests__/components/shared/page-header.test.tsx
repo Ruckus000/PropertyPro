@@ -113,7 +113,7 @@ describe('PageHeader', () => {
     );
     const h1 = screen.getByRole('heading', { level: 1, name: 'Packages' });
     const action = screen.getByRole('button', { name: 'Log a package' });
-    const titleRow = h1.parentElement!.parentElement!;
+    const titleRow = h1.closest('[data-page-header]')!.firstElementChild!;
     expect(titleRow).toContainElement(action);
     expect(titleRow).toHaveClass('sm:justify-between');
     // Filters are not in the title row, and the description sits after it.
@@ -128,5 +128,27 @@ describe('PageHeader', () => {
     expect(h1.nextElementSibling).toContainElement(screen.getByRole('button', { name: 'Upload Document' }));
     expect(header.children).toHaveLength(2);
     expect(header.children[1]).toHaveClass('sm:flex-row');
+  });
+
+  it('lets the status drop below the title instead of overlapping it, away from the place mark', () => {
+    render(
+      <PageLayout
+        template="detail"
+        header={
+          <PageHeader title="Violation #3" icon={<svg data-testid="mark" />} status={<span>Hearing scheduled</span>} />
+        }
+      >
+        x
+      </PageLayout>,
+    );
+    const h1 = screen.getByRole('heading', { level: 1 });
+    const group = h1.parentElement!;
+    // The title and its status share one box that wraps; the mark is outside it,
+    // so a wrapped title never leaves the mark alone on a line.
+    expect(group).toContainElement(screen.getByText('Hearing scheduled'));
+    expect(group).toHaveClass('flex-wrap', 'min-w-0');
+    expect(group).not.toContainElement(screen.getByTestId('mark'));
+    // One word longer than the row breaks rather than running out of it.
+    expect(h1).toHaveClass('break-words');
   });
 });

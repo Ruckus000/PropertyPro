@@ -45,7 +45,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { QuickFilterTabs } from '@/components/shared/quick-filter-tabs';
 import { Button } from '@/components/ui/button';
 import { useUrlView } from '@/hooks/use-url-view';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useComplianceChecklist } from '@/hooks/use-compliance-checklist';
 import { useDocumentCategories } from '@/hooks/use-document-categories';
 import {
@@ -439,82 +439,82 @@ export function DocumentLibrary({
   }, [communityId, documents, documentsLoaded, linkedDocumentId, pathname, router, searchParams]);
 
   return (
-    <PageLayout
-      template="list"
-      records="table"
-      header={
-        <PageHeader
-          title="Documents"
-          icon={<FileText />}
-          description="The files and records for this association, and who can see them."
-          actions={
-            <>
-              {setupIncomplete && setupDismissal.dismissed && !setupOpen && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setupDismissal.restore();
-                    setSetupOpen(true);
-                  }}
-                >
-                  Setup guide
-                </Button>
-              )}
-              {!hideChrome && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  aria-expanded={searchMode}
-                  onClick={() => setSearchMode(!searchMode)}
-                >
-                  {searchMode ? 'Hide Search' : 'Search'}
-                </Button>
-              )}
-              {canUpload && hasEsign && (
-                <Button asChild variant="outline">
-                  <Link href={`/esign?communityId=${communityId}`}>
-                    <PenTool aria-hidden="true" />
-                    E-Sign
-                  </Link>
-                </Button>
-              )}
-              {canUpload && (
-                <Button asChild variant="outline">
-                  <Link href={`/communities/${communityId}/documents/author/new`}>
-                    <FilePlus2 aria-hidden="true" />
-                    Author Document
-                  </Link>
-                </Button>
-              )}
-              {canUpload && !inSetup && !maybeEmpty && (
-                <Button
-                  type="button"
-                  // The one filled button on the page; while the panel is open
-                  // it becomes the way out, so it steps down to an outline.
-                  variant={showUpload ? 'outline' : 'default'}
-                  onClick={() => {
-                    if (showUpload) {
-                      setShowUpload(false);
-                      return;
-                    }
-                    openUploadPanel();
-                  }}
-                  aria-expanded={showUpload}
-                  // The aria-label is load-bearing: it keeps this control's
-                  // accessible name distinct from the "Upload Document" SUBMIT
-                  // button inside the panel, which the e2e matches exactly.
-                  aria-label={showUpload ? 'Close upload panel' : 'Open upload panel'}
-                >
-                  {showUpload ? 'Cancel' : 'Upload Document'}
-                </Button>
-              )}
-            </>
-          }
-        />
-      }
-      tabs={
-        !hideChrome ? (
-          <Tabs value={view} onValueChange={setView}>
+    <Tabs value={view} onValueChange={setView}>
+      <PageLayout
+        template="list"
+        records="table"
+        header={
+          <PageHeader
+            title="Documents"
+            icon={<FileText />}
+            description="The files and records for this association, and who can see them."
+            actions={
+              <>
+                {setupIncomplete && setupDismissal.dismissed && !setupOpen && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setupDismissal.restore();
+                      setSetupOpen(true);
+                    }}
+                  >
+                    Setup guide
+                  </Button>
+                )}
+                {!hideChrome && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    aria-expanded={searchMode}
+                    onClick={() => setSearchMode(!searchMode)}
+                  >
+                    {searchMode ? 'Hide Search' : 'Search'}
+                  </Button>
+                )}
+                {canUpload && hasEsign && (
+                  <Button asChild variant="outline">
+                    <Link href={`/esign?communityId=${communityId}`}>
+                      <PenTool aria-hidden="true" />
+                      E-Sign
+                    </Link>
+                  </Button>
+                )}
+                {canUpload && (
+                  <Button asChild variant="outline">
+                    <Link href={`/communities/${communityId}/documents/author/new`}>
+                      <FilePlus2 aria-hidden="true" />
+                      Author Document
+                    </Link>
+                  </Button>
+                )}
+                {canUpload && !inSetup && !maybeEmpty && (
+                  <Button
+                    type="button"
+                    // The one filled button on the page; while the panel is open
+                    // it becomes the way out, so it steps down to an outline.
+                    variant={showUpload ? 'outline' : 'default'}
+                    onClick={() => {
+                      if (showUpload) {
+                        setShowUpload(false);
+                        return;
+                      }
+                      openUploadPanel();
+                    }}
+                    aria-expanded={showUpload}
+                    // The aria-label is load-bearing: it keeps this control's
+                    // accessible name distinct from the "Upload Document" SUBMIT
+                    // button inside the panel, which the e2e matches exactly.
+                    aria-label={showUpload ? 'Close upload panel' : 'Open upload panel'}
+                  >
+                    {showUpload ? 'Cancel' : 'Upload Document'}
+                  </Button>
+                )}
+              </>
+            }
+          />
+        }
+        tabs={
+          !hideChrome ? (
             <TabsList aria-label="View" className={VIEW_TABS_LIST}>
               <TabsTrigger value="list" className={VIEW_TAB}>
                 List
@@ -528,328 +528,332 @@ export function DocumentLibrary({
                 </TabsTrigger>
               )}
             </TabsList>
-          </Tabs>
-        ) : undefined
-      }
-    >
-      <div className="flex flex-col gap-5">
-        {showUpload && canUpload && (
-          <Section className="p-6">
-            <DocumentUploadQueue
-              communityId={communityId}
-              initialCategoryId={uploadCategoryId}
-              existingDocuments={documents}
-              onChanged={handleUploadsChanged}
-              onComplete={() => setShowUpload(false)}
-              records={showStatutory ? checklistQuery.data : undefined}
-            />
-          </Section>
-        )}
-
-        {searchMode && (
-          <Section className="p-6">
-            <DocumentSearch communityId={communityId} initialQuery={initialSearchQuery} />
-          </Section>
-        )}
-
-        {linkedDocumentMissing && (
-          <AlertBanner
-            status="warning"
-            variant="subtle"
-            title="We couldn't open that document."
-            description="It may have been removed, or it isn't shared with you. Browse the library below, or ask your manager for a new link."
-            dismissible
-            onDismiss={() => setLinkedDocumentMissing(false)}
-          />
-        )}
-
-        {errorMessage && (
-          <AlertBanner
-            status="danger"
-            variant="subtle"
-            title="We couldn't load these documents."
-            description={errorMessage}
-            action={
-              <Button size="sm" onClick={() => void documentsQuery.refetch()}>
-                Try again
-              </Button>
-            }
-          />
-        )}
-
-        {canUpload && showStatutory && checklistQuery.isError && (
-          <AlertBanner
-            status="danger"
-            variant="subtle"
-            title="We couldn't load your record list."
-            description="The setup guide and the statutory columns need it. Your documents are not affected."
-            action={
-              <Button size="sm" onClick={() => void checklistQuery.refetch()}>
-                Try again
-              </Button>
-            }
-          />
-        )}
-
-        {showContinueBar && setupProgress && (
-          <ContinueSetupBar
-            done={setupProgress.done}
-            total={setupProgress.total}
-            countLabel={setupProgress.label}
-            next={setupProgress.next}
-            onContinue={() => setSetupOpen(true)}
-            onDismiss={setupDismissal.dismiss}
-          />
-        )}
-
-        {setupSupported && (inSetup || setupOpen) && (
-          <DocumentsSetup
-            communityId={communityId}
-            communityType={communityType}
-            checklist={checklistItems}
-            categories={categories}
-            documentCountByCategory={documentCountByCategory}
-            documentTitleById={documentTitleById}
-            onOpenUploadPanel={(categoryId) => {
-              setUploadCategoryId(categoryId);
-              setShowUpload(true);
-            }}
-            onChanged={invalidateDocuments}
-            onAnnounce={setAnnouncement}
-            {...(inSetup ? {} : { onClose: () => setSetupOpen(false) })}
-          />
-        )}
-
-        <p aria-live="polite" className="sr-only">
-          {announcement}
-        </p>
-
-        {showWaiting && <ResidentDocumentsWaiting communityId={communityId} communityType={communityType} />}
-
-        {!hideLibrary && (
-          <Section>
-            {showStatutory && (
-              <SectionToolbar
-                filters={
-                  <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                    <p className="text-sm text-content-secondary">
-                      <b className="font-semibold text-content">{facts.total}</b> statutory records
-                      {' · '}
-                      <b className="font-semibold text-content">{facts.covered}</b> covered
-                      {' · '}
-                      <b className="font-semibold text-content">{facts.publicCount}</b> on the public site
-                    </p>
-                    {/* Unlinked and Drafts are the uploader's to-do lists; a viewer who
-                        cannot upload keeps the statutory facts above but not these. */}
-                    {canUpload && (
-                      <QuickFilterTabs
-                        tone="ink"
-                        active={quickFilter}
-                        onChange={(value) => setQuickFilter(value as DocumentQuickFilter)}
-                        tabs={[
-                          { label: 'All records', value: 'all' },
-                          { label: 'Unlinked', value: 'unlinked', count: unlinkedCount },
-                          { label: 'Drafts', value: 'drafts', count: draftCount },
-                        ]}
-                      />
-                    )}
-                  </div>
-                }
+          ) : undefined
+        }
+      >
+        <div className="flex flex-col gap-5">
+          {showUpload && canUpload && (
+            <Section className="p-6">
+              <DocumentUploadQueue
+                communityId={communityId}
+                initialCategoryId={uploadCategoryId}
+                existingDocuments={documents}
+                onChanged={handleUploadsChanged}
+                onComplete={() => setShowUpload(false)}
+                records={showStatutory ? checklistQuery.data : undefined}
               />
-            )}
-            <SectionToolbar
-              filters={
-                <DocumentCategoryFilter
-                  communityId={communityId}
-                  selectedCategoryId={selectedCategoryId}
-                  onCategoryChange={setSelectedCategoryId}
-                />
+            </Section>
+          )}
+
+          {searchMode && (
+            <Section className="p-6">
+              <DocumentSearch communityId={communityId} initialQuery={initialSearchQuery} />
+            </Section>
+          )}
+
+          {linkedDocumentMissing && (
+            <AlertBanner
+              status="warning"
+              variant="subtle"
+              title="We couldn't open that document."
+              description="It may have been removed, or it isn't shared with you. Browse the library below, or ask your manager for a new link."
+              dismissible
+              onDismiss={() => setLinkedDocumentMissing(false)}
+            />
+          )}
+
+          {errorMessage && (
+            <AlertBanner
+              status="danger"
+              variant="subtle"
+              title="We couldn't load these documents."
+              description={errorMessage}
+              action={
+                <Button size="sm" onClick={() => void documentsQuery.refetch()}>
+                  Try again
+                </Button>
               }
             />
+          )}
 
-            {/* The preview column exists only while a document is open; until then
-                the list takes the full width rather than half a screen of blank pane. */}
-            <div
-              className={`grid min-h-[500px] ${selectedDocument ? 'xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]' : ''}`}
-            >
+          {canUpload && showStatutory && checklistQuery.isError && (
+            <AlertBanner
+              status="danger"
+              variant="subtle"
+              title="We couldn't load your record list."
+              description="The setup guide and the statutory columns need it. Your documents are not affected."
+              action={
+                <Button size="sm" onClick={() => void checklistQuery.refetch()}>
+                  Try again
+                </Button>
+              }
+            />
+          )}
+
+          {showContinueBar && setupProgress && (
+            <ContinueSetupBar
+              done={setupProgress.done}
+              total={setupProgress.total}
+              countLabel={setupProgress.label}
+              next={setupProgress.next}
+              onContinue={() => setSetupOpen(true)}
+              onDismiss={setupDismissal.dismiss}
+            />
+          )}
+
+          {setupSupported && (inSetup || setupOpen) && (
+            <DocumentsSetup
+              communityId={communityId}
+              communityType={communityType}
+              checklist={checklistItems}
+              categories={categories}
+              documentCountByCategory={documentCountByCategory}
+              documentTitleById={documentTitleById}
+              onOpenUploadPanel={(categoryId) => {
+                setUploadCategoryId(categoryId);
+                setShowUpload(true);
+              }}
+              onChanged={invalidateDocuments}
+              onAnnounce={setAnnouncement}
+              {...(inSetup ? {} : { onClose: () => setSetupOpen(false) })}
+            />
+          )}
+
+          <p aria-live="polite" className="sr-only">
+            {announcement}
+          </p>
+
+          {showWaiting && <ResidentDocumentsWaiting communityId={communityId} communityType={communityType} />}
+
+          {!hideLibrary && (
+            <Section>
+              {showStatutory && (
+                <SectionToolbar
+                  filters={
+                    <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                      <p className="text-sm text-content-secondary">
+                        <b className="font-semibold text-content">{facts.total}</b> statutory records
+                        {' · '}
+                        <b className="font-semibold text-content">{facts.covered}</b> covered
+                        {' · '}
+                        <b className="font-semibold text-content">{facts.publicCount}</b> on the public site
+                      </p>
+                      {/* Unlinked and Drafts are the uploader's to-do lists; a viewer who
+                          cannot upload keeps the statutory facts above but not these. */}
+                      {canUpload && (
+                        <QuickFilterTabs
+                          tone="ink"
+                          active={quickFilter}
+                          onChange={(value) => setQuickFilter(value as DocumentQuickFilter)}
+                          tabs={[
+                            { label: 'All records', value: 'all' },
+                            { label: 'Unlinked', value: 'unlinked', count: unlinkedCount },
+                            { label: 'Drafts', value: 'drafts', count: draftCount },
+                          ]}
+                        />
+                      )}
+                    </div>
+                  }
+                />
+              )}
+              <SectionToolbar
+                filters={
+                  <DocumentCategoryFilter
+                    communityId={communityId}
+                    selectedCategoryId={selectedCategoryId}
+                    onCategoryChange={setSelectedCategoryId}
+                  />
+                }
+              />
+
+              {/* The preview column exists only while a document is open; until then
+                  the list takes the full width rather than half a screen of blank pane. */}
               <div
-                className={`min-w-0 ${view === 'list' ? '' : 'p-6'} ${selectedDocument ? 'hidden xl:block xl:border-r xl:border-edge' : ''}`}
+                className={`grid min-h-[500px] ${selectedDocument ? 'xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]' : ''}`}
               >
-                {view === 'list' && (
-                  <DocumentsTable
-                    rows={rows}
-                    isLoading={documentsQuery.isLoading || maybeEmpty}
-                    selectedId={selectedDocument?.id ?? null}
-                    showStatutoryColumns={showStatutory}
-                  compact={selectedDocument !== null}
-                    categoryNameById={categoryNameById}
-                    onSelectDocument={setSelectedDocument}
-                    {...(documents.length === 0 && settled
-                      ? {
-                          // Empty with no setup guide to offer (e.g. the record list
-                          // failed to load): the plain section-size empty state.
-                          emptyMessage: '',
-                          emptyAction: (
-                            <EmptyState
-                              preset={canUpload ? 'no_documents' : 'no_documents_yet'}
-                              size="section"
-                              illustration={<DocumentsScene size="section" />}
-                              {...(canUpload
-                                ? { action: <Button onClick={openUploadPanel}>Upload Document</Button> }
-                                : {})}
-                            />
-                          ),
-                        }
-                      : filtersActive
+                <div
+                  className={`min-w-0 ${view === 'list' ? '' : 'p-6'} ${selectedDocument ? 'hidden xl:block xl:border-r xl:border-edge' : ''}`}
+                >
+                  {/* Only the selected panel mounts its view; the others stay as empty
+                      hidden panels, so every tab has something to point at. */}
+                  <TabsContent value="list" className="mt-0">
+                    <DocumentsTable
+                      rows={rows}
+                      isLoading={documentsQuery.isLoading || maybeEmpty}
+                      selectedId={selectedDocument?.id ?? null}
+                      showStatutoryColumns={showStatutory}
+                    compact={selectedDocument !== null}
+                      categoryNameById={categoryNameById}
+                      onSelectDocument={setSelectedDocument}
+                      {...(documents.length === 0 && settled
                         ? {
-                            emptyMessage:
-                              selectedCategoryId !== null
-                                ? `No documents in ${categoryNameById.get(selectedCategoryId) ?? 'this folder'} match these filters.`
-                                : 'No documents match these filters.',
+                            // Empty with no setup guide to offer (e.g. the record list
+                            // failed to load): the plain section-size empty state.
+                            emptyMessage: '',
                             emptyAction: (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  setSelectedCategoryId(null);
-                                  setQuickFilter('all');
-                                }}
-                              >
-                                Clear filters
-                              </Button>
+                              <EmptyState
+                                preset={canUpload ? 'no_documents' : 'no_documents_yet'}
+                                size="section"
+                                illustration={<DocumentsScene size="section" />}
+                                {...(canUpload
+                                  ? { action: <Button onClick={openUploadPanel}>Upload Document</Button> }
+                                  : {})}
+                              />
                             ),
                           }
-                        : {})}
-                  />
-                )}
+                        : filtersActive
+                          ? {
+                              emptyMessage:
+                                selectedCategoryId !== null
+                                  ? `No documents in ${categoryNameById.get(selectedCategoryId) ?? 'this folder'} match these filters.`
+                                  : 'No documents match these filters.',
+                              emptyAction: (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => {
+                                    setSelectedCategoryId(null);
+                                    setQuickFilter('all');
+                                  }}
+                                >
+                                  Clear filters
+                                </Button>
+                              ),
+                            }
+                          : {})}
+                    />
+                  </TabsContent>
 
-                {view === 'board' && (
-                  <DocumentsBoard
-                    columns={columns}
-                    selectedId={selectedDocument?.id ?? null}
+                  <TabsContent value="board" className="mt-0">
+                    <DocumentsBoard
+                      columns={columns}
+                      selectedId={selectedDocument?.id ?? null}
+                      canManage={canUpload}
+                      onSelectDocument={setSelectedDocument}
+                      onMove={(document, from, to) => {
+                        // Nothing commits on a drop: this opens the same review the
+                        // inspector's button does. Only the public/private transition
+                        // is draggable — deleting is destructive and keeps its own
+                        // explicit verb, and restoring is offered in the panel.
+                        if (from === 'deleted' || to === 'deleted') return;
+                        // Posting a draft asks its own questions in the inspector.
+                        if (from === 'draft' || to === 'draft') return;
+                        setSelectedDocument(document);
+                        setPublishTarget({ document, publishing: to === 'public' });
+                      }}
+                    />
+                  </TabsContent>
+
+                  {showStatutory && (
+                    <TabsContent value="timeline" className="mt-0">
+                      <DocumentsTimeline
+                        rows={timeline}
+                        year={now.getUTCFullYear()}
+                        currentMonth={now.getUTCMonth()}
+                        selectedId={selectedDocument?.id ?? null}
+                        onSelectDocument={(documentId) => {
+                          const found = documents.find((d) => d.id === documentId);
+                          if (found) setSelectedDocument(found);
+                        }}
+                      />
+                    </TabsContent>
+                  )}
+                </div>
+
+                <div ref={viewerRef} className={`min-w-0 p-6 ${selectedDocument ? '' : 'hidden'}`}>
+                  {selectedDocument && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDocument(null)}
+                      className="mb-3 inline-flex min-h-11 md:min-h-0 items-center gap-1 text-sm text-content-secondary hover:text-content xl:hidden"
+                    >
+                      Back to list
+                    </button>
+                  )}
+                  <DocumentInspector
+                    communityId={communityId}
+                    document={liveSelectedDocument}
+                    requirement={selectedRequirement}
+                    state={selectedState}
                     canManage={canUpload}
-                    onSelectDocument={setSelectedDocument}
-                    onMove={(document, from, to) => {
-                      // Nothing commits on a drop: this opens the same review the
-                      // inspector's button does. Only the public/private transition
-                      // is draggable — deleting is destructive and keeps its own
-                      // explicit verb, and restoring is offered in the panel.
-                      if (from === 'deleted' || to === 'deleted') return;
-                      // Posting a draft asks its own questions in the inspector.
-                      if (from === 'draft' || to === 'draft') return;
-                      setSelectedDocument(document);
-                      setPublishTarget({ document, publishing: to === 'public' });
-                    }}
-                  />
-                )}
-
-                {view === 'timeline' && (
-                  <DocumentsTimeline
-                    rows={timeline}
-                    year={now.getUTCFullYear()}
-                    currentMonth={now.getUTCMonth()}
-                    selectedId={selectedDocument?.id ?? null}
-                    onSelectDocument={(documentId) => {
-                      const found = documents.find((d) => d.id === documentId);
-                      if (found) setSelectedDocument(found);
-                    }}
-                  />
-                )}
-              </div>
-
-              <div ref={viewerRef} className={`min-w-0 p-6 ${selectedDocument ? '' : 'hidden'}`}>
-                {selectedDocument && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDocument(null)}
-                    className="mb-3 inline-flex min-h-11 md:min-h-0 items-center gap-1 text-sm text-content-secondary hover:text-content xl:hidden"
-                  >
-                    Back to list
-                  </button>
-                )}
-                <DocumentInspector
-                  communityId={communityId}
-                  document={liveSelectedDocument}
-                  requirement={selectedRequirement}
-                  state={selectedState}
-                  canManage={canUpload}
-                  showStatutory={showStatutory}
-                  isDeleted={selectedIsDeleted}
-                  onFileReplaced={handleFileReplaced}
-                  onRequestPublish={(document, publishing) =>
-                    setPublishTarget({ document, publishing })
-                  }
-                  onRestore={(document) => {
-                    restoreMutation.mutate(
-                      { id: document.id },
-                      {
-                        onSuccess: () => {
-                          setSelectedDocument(null);
-                          toast.success('Document restored.');
+                    showStatutory={showStatutory}
+                    isDeleted={selectedIsDeleted}
+                    onFileReplaced={handleFileReplaced}
+                    onRequestPublish={(document, publishing) =>
+                      setPublishTarget({ document, publishing })
+                    }
+                    onRestore={(document) => {
+                      restoreMutation.mutate(
+                        { id: document.id },
+                        {
+                          onSuccess: () => {
+                            setSelectedDocument(null);
+                            toast.success('Document restored.');
+                          },
+                          onError: (error) => {
+                            toast.error(
+                              failureMessage(
+                                error,
+                                "We couldn't restore this document. Please try again.",
+                              ),
+                            );
+                          },
                         },
-                        onError: (error) => {
-                          toast.error(
-                            failureMessage(
-                              error,
-                              "We couldn't restore this document. Please try again.",
-                            ),
-                          );
-                        },
-                      },
-                    );
-                  }}
-                  onDeleted={handleDeleted}
-                  onClose={() => setSelectedDocument(null)}
-                />
+                      );
+                    }}
+                    onDeleted={handleDeleted}
+                    onClose={() => setSelectedDocument(null)}
+                  />
+                </div>
               </div>
-            </div>
-          </Section>
-        )}
+            </Section>
+          )}
 
-        <PublishDocumentDialog
-          open={publishTarget !== null}
-          publishing={publishTarget?.publishing ?? true}
-          documentTitle={publishTarget?.document.title ?? ''}
-          categoryName={
-            publishTarget?.document.categoryId != null
-              ? categoryNameById.get(publishTarget.document.categoryId) ?? null
-              : null
-          }
-          requirementTitle={
-            publishTarget
-              ? checklist.find((c) => c.documentId === publishTarget.document.id)?.title ?? null
-              : null
-          }
-          isPending={publicAccessMutation.isPending}
-          errorMessage={
-            publicAccessMutation.error instanceof Error ? publicAccessMutation.error.message : null
-          }
-          onCancel={() => {
-            setPublishTarget(null);
-            publicAccessMutation.reset();
-          }}
-          onConfirm={(redactionAttested) => {
-            if (!publishTarget) return;
-            publicAccessMutation.mutate(
-              {
-                id: publishTarget.document.id,
-                publicAccess: publishTarget.publishing,
-                ...(redactionAttested === undefined ? {} : { redactionAttested }),
-              },
-              {
-                onSuccess: () => {
-                  toast.success(
-                    publishTarget.publishing
-                      ? 'Now on the public site.'
-                      : 'Removed from the public site.',
-                  );
-                  setPublishTarget(null);
+          <PublishDocumentDialog
+            open={publishTarget !== null}
+            publishing={publishTarget?.publishing ?? true}
+            documentTitle={publishTarget?.document.title ?? ''}
+            categoryName={
+              publishTarget?.document.categoryId != null
+                ? categoryNameById.get(publishTarget.document.categoryId) ?? null
+                : null
+            }
+            requirementTitle={
+              publishTarget
+                ? checklist.find((c) => c.documentId === publishTarget.document.id)?.title ?? null
+                : null
+            }
+            isPending={publicAccessMutation.isPending}
+            errorMessage={
+              publicAccessMutation.error instanceof Error ? publicAccessMutation.error.message : null
+            }
+            onCancel={() => {
+              setPublishTarget(null);
+              publicAccessMutation.reset();
+            }}
+            onConfirm={(redactionAttested) => {
+              if (!publishTarget) return;
+              publicAccessMutation.mutate(
+                {
+                  id: publishTarget.document.id,
+                  publicAccess: publishTarget.publishing,
+                  ...(redactionAttested === undefined ? {} : { redactionAttested }),
                 },
-              },
-            );
-          }}
-        />
-      </div>
-    </PageLayout>
+                {
+                  onSuccess: () => {
+                    toast.success(
+                      publishTarget.publishing
+                        ? 'Now on the public site.'
+                        : 'Removed from the public site.',
+                    );
+                    setPublishTarget(null);
+                  },
+                },
+              );
+            }}
+          />
+        </div>
+      </PageLayout>
+    </Tabs>
   );
 }

@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { axe } from 'vitest-axe';
 import { AssessmentManager } from '@/components/finance/assessment-manager';
 
 type Callbacks = { onSuccess?: () => void; onError?: (e: unknown) => void };
@@ -169,5 +170,43 @@ describe('focus when the opener does not survive', () => {
     h.assessments = [DUES];
     rerender(ui());
     expect(screen.getByRole('button', { name: 'Behind' })).toHaveFocus();
+  });
+});
+
+describe('an assessment card', () => {
+  it('holds two sibling buttons, not one inside the other', async () => {
+    const { container } = render(ui());
+    const card = screen.getByRole('button', { name: 'Monthly dues' });
+    expect(card).toHaveAttribute('aria-pressed', 'false');
+    expect(card).not.toContainElement(screen.getByRole('button', { name: 'Edit' }));
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('opens its line items from the keyboard', async () => {
+    render(ui());
+    screen.getByRole('button', { name: 'Monthly dues' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('heading', { name: /Monthly dues — Line Items/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Monthly dues' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('Enter on Edit opens the editor and nothing else', async () => {
+    render(ui());
+    screen.getByRole('button', { name: 'Edit' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(await screen.findByRole('dialog', { name: 'Edit Assessment' })).toBeInTheDocument();
+    expect(screen.queryByText(/Line Items/)).not.toBeInTheDocument();
+  });
+
+  it('is clickable anywhere, with Edit above the stretched button', () => {
+    render(ui());
+    expect(screen.getByRole('button', { name: 'Monthly dues' })).toHaveClass('after:absolute', 'after:inset-0');
+    expect(screen.getByRole('button', { name: 'Edit' })).toHaveClass('relative');
+  });
+
+  it('keeps the list description in the header, which wraps on a phone', () => {
+    render(ui());
+    const text = screen.getByText('Create and manage community assessments and dues.');
+    expect(text.parentElement).toBe(screen.getByRole('heading', { level: 2, name: 'Assessments' }).parentElement);
   });
 });

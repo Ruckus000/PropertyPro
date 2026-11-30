@@ -4,7 +4,7 @@
  * loading / error / empty states). The route does the auth, tenant exclusion
  * and feature gate before rendering this.
  */
-import { Shield } from 'lucide-react';
+import { Umbrella } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { PageHeader } from '@/components/shared/page-header';
 import { InsuranceSummarySection } from '@/components/insurance/insurance-summary-section';
@@ -27,7 +27,7 @@ export function InsuranceHubPage({ communityId, communityName, canManage, ownUni
       header={
         <PageHeader
           title="Insurance"
-          icon={<Shield />}
+          icon={<Umbrella />}
           description="Your association's master-policy summary and wind-mitigation reports. These are records for your reference — the insurer's policy and agent-issued documents control, and nothing here says whether coverage is adequate."
         />
       }

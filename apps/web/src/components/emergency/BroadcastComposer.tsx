@@ -104,6 +104,17 @@ interface Props {
   source?: BroadcastSource;
 }
 
+/**
+ * What a screen reader hears during the undo countdown. Four messages, not ten:
+ * one a second would talk over itself and over the Undo button.
+ */
+function countdownAnnouncement(seconds: number): string {
+  if (seconds <= 0) return 'Sending the alert.';
+  if (seconds <= 3) return '3 seconds left to undo.';
+  if (seconds <= 5) return '5 seconds left to undo.';
+  return 'This alert will be sent in 10 seconds. Press Undo to cancel it.';
+}
+
 type Step =
   | 'template'
   | 'compose'
@@ -168,6 +179,23 @@ export function BroadcastComposer({
   } | null>(null);
   const [undoCountdown, setUndoCountdown] = useState(10);
   const hasSentRef = useRef(false);
+
+  // Changing step unmounts the control that was pressed, and focus would fall to
+  // the page. Each step marks the one element focus goes to instead: its heading,
+  // Undo during the countdown, or the outcome. Nothing moves when the page opens.
+  const stepTarget = useRef<HTMLElement | null>(null);
+  const markStepTarget = useCallback((element: HTMLElement | null) => {
+    stepTarget.current = element;
+  }, []);
+  /** Undo worked: said aloud on the first step, where it leads, and only until they move on. */
+  const [undone, setUndone] = useState(false);
+  const focusedStep = useRef(step);
+  useEffect(() => {
+    if (focusedStep.current === step) return;
+    focusedStep.current = step;
+    stepTarget.current?.focus();
+    if (step !== 'template') setUndone(false);
+  }, [step]);
 
   const {
     data: templates,
@@ -369,6 +397,7 @@ export function BroadcastComposer({
     setStep('template');
     setBroadcastId(null);
     setRecipientInfo(null);
+    setUndone(true);
   }
 
   function handleUndo() {
@@ -424,7 +453,9 @@ export function BroadcastComposer({
       {/* Step 1: Template selection */}
       {step === 'template' && (
         <div className="space-y-4">
-          <h2 className="text-lg font-semibold text-content">Choose a Template</h2>
+          <h2 ref={markStepTarget} tabIndex={-1} className="text-lg font-semibold text-content">
+            Choose a Template
+          </h2>
           {templatesFailed && !templates ? (
             <AlertBanner
               status="warning"
@@ -447,7 +478,7 @@ export function BroadcastComposer({
                 className="rounded-md border border-edge bg-surface-card p-4 text-left hover:border-interactive hover:bg-interactive-subtle"
               >
                 <div className="text-sm font-medium text-content">{t.label}</div>
-                <div className="mt-1 text-xs text-content-tertiary">{t.severity}</div>
+                <div className="mt-1 text-xs text-content-secondary">{t.severity}</div>
               </button>
             ))}
           </div>
@@ -464,7 +495,9 @@ export function BroadcastComposer({
       {/* Step 2: Compose */}
       {step === 'compose' && (
         <div className="space-y-4">
-          <h2 className="text-lg font-semibold text-content">Compose Alert</h2>
+          <h2 ref={markStepTarget} tabIndex={-1} className="text-lg font-semibold text-content">
+            Compose Alert
+          </h2>
 
           <div>
             <label htmlFor="severity" className="block text-sm font-medium text-content-secondary">Severity</label>
@@ -542,7 +575,9 @@ export function BroadcastComposer({
       {/* Step 3: Recipients */}
       {step === 'recipients' && (
         <div className="space-y-4">
-          <h2 className="text-lg font-semibold text-content">Select Recipients</h2>
+          <h2 ref={markStepTarget} tabIndex={-1} className="text-lg font-semibold text-content">
+            Select Recipients
+          </h2>
 
           {audienceOptions.length > 1 ? (
             <div>
@@ -639,7 +674,9 @@ export function BroadcastComposer({
       {/* Step 4: Confirm */}
       {step === 'confirm' && recipientInfo && (
         <div className="space-y-4">
-          <h2 className="text-lg font-semibold text-content">Confirm & Send</h2>
+          <h2 ref={markStepTarget} tabIndex={-1} className="text-lg font-semibold text-content">
+            Confirm & Send
+          </h2>
 
           <div className="rounded-md border border-edge bg-surface-card p-4 space-y-2">
             <div className="flex justify-between text-sm">
@@ -813,7 +850,13 @@ export function BroadcastComposer({
           <p className="text-sm text-content-secondary">Sending in {undoCountdown} seconds...</p>
           <button
             type="button"
+            ref={markStepTarget}
             onClick={handleUndo}
+            // Focus lands here from Send: an Enter still held down from pressing it
+            // must not press this too.
+            onKeyDown={(e) => {
+              if (e.repeat && e.key === 'Enter') e.preventDefault();
+            }}
             className="rounded border-2 border-status-danger px-6 py-3 text-sm font-medium text-status-danger hover:bg-status-danger-bg"
           >
             UNDO - Cancel Broadcast
@@ -822,7 +865,7 @@ export function BroadcastComposer({
       )}
 
       {step === 'undoing' && (
-        <p role="status" className="text-center text-sm text-content-secondary">
+        <p ref={markStepTarget} tabIndex={-1} role="status" className="text-center text-sm text-content-secondary">
           Canceling the alert...
         </p>
       )}
@@ -830,7 +873,12 @@ export function BroadcastComposer({
       {/* The send was refused or went unanswered, and the alert is not sent */}
       {step === 'send-failed' && (
         <div className="space-y-4 text-center">
-          <div role="alert" className="text-sm font-medium text-status-danger">
+          <div
+            ref={markStepTarget}
+            tabIndex={-1}
+            role="alert"
+            className="text-sm font-medium text-status-danger"
+          >
             {sendProblem}
           </div>
           {alertHref && (
@@ -844,7 +892,13 @@ export function BroadcastComposer({
       {/* Step 6: Sent */}
       {step === 'sent' && broadcastId && (
         <div className="space-y-4 text-center">
-          <div className="text-lg font-semibold text-status-success">Emergency alert sent!</div>
+          <div
+            ref={markStepTarget}
+            tabIndex={-1}
+            className="text-lg font-semibold text-status-success"
+          >
+            Emergency alert sent!
+          </div>
           <p className="text-sm text-content-secondary">
             Delivery tracking is in progress. View the report for real-time updates.
           </p>
@@ -857,6 +911,16 @@ export function BroadcastComposer({
           </button>
         </div>
       )}
+
+      {/* Always mounted: a live region added together with its text is often not read.
+          Last, so it takes no part in the column's spacing. */}
+      <p data-countdown-live aria-live="assertive" aria-atomic="true" className="sr-only">
+        {step === 'sending'
+          ? countdownAnnouncement(undoCountdown)
+          : step === 'template' && undone
+            ? 'The alert was canceled.'
+            : ''}
+      </p>
     </div>
   );
 }

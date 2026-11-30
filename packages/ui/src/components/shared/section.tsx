@@ -3,6 +3,7 @@
  * footer, first-run block and error block. Presentational, server-safe.
  */
 import * as React from "react";
+import { XCircle } from "lucide-react";
 import { cn } from "../../utils/cn";
 
 export function Section({
@@ -28,12 +29,15 @@ export function SectionHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-edge-strong px-4 py-3">
-      <div className="min-w-0">
+    // The text box's floor (`basis-60`) is what makes the action wrap below a
+    // description on a phone; without it the description shrinks to a thin column
+    // instead. A title on its own needs no floor, so a short action stays beside it.
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-edge-strong px-4 py-3">
+      <div className={cn("min-w-0", description && "flex-1 basis-60")}>
         <h2 className="text-base font-semibold text-content">{title}</h2>
         {description ? <p className="text-sm text-content-secondary">{description}</p> : null}
       </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
+      {action ? <div className="min-w-0">{action}</div> : null}
     </div>
   );
 }
@@ -118,8 +122,13 @@ export function SectionFirstRun({
 
 export function SectionError({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div role="alert" className="flex items-center justify-between gap-3 px-4 py-4">
-      <p className="text-sm text-status-danger">{message}</p>
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-4">
+      <div className="flex min-w-0 flex-1 basis-60 items-start gap-2 text-status-danger">
+        <XCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        <p className="min-w-0 text-sm">
+          <strong className="font-semibold">Error:</strong> <span>{message}</span>
+        </p>
+      </div>
       {onRetry ? (
         <button
           type="button"

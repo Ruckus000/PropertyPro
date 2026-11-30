@@ -12,6 +12,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { axe } from 'vitest-axe';
 
 const routerReplace = vi.fn();
 let search = new URLSearchParams();
@@ -162,5 +163,21 @@ describe('AdminPaymentsTabs — one unit\'s ledger (Directory unit panel)', () =
     search = new URLSearchParams('tab=ledger&unitId=abc');
     renderTabs();
     expect((ledgerSpy.mock.calls[0]![0] as { unitId?: number }).unitId).toBeUndefined();
+  });
+});
+
+describe('AdminPaymentsTabs — every tab points at its panel', () => {
+  it.each(['overview', 'assessments', 'delinquency', 'ledger'])('on %s', async (tab) => {
+    search = new URLSearchParams(`tab=${tab}`);
+    const { container } = renderTabs();
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(4);
+    for (const each of tabs) {
+      expect(document.getElementById(each.getAttribute('aria-controls')!)).toHaveAttribute('role', 'tabpanel');
+    }
+    const panel = screen.getByRole('tabpanel');
+    expect(panel).toHaveAttribute('aria-labelledby', screen.getByRole('tab', { selected: true }).id);
+    expect(panel).not.toBeEmptyDOMElement();
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

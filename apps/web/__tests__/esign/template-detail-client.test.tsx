@@ -15,9 +15,17 @@ import type { ReactNode } from 'react';
 vi.mock('next/dynamic', () => ({
   __esModule: true,
   default: () => {
-    function MockPdfViewer({ pdfUrl, children }: { pdfUrl: string; children?: ReactNode }) {
+    function MockPdfViewer({
+      pdfUrl,
+      fitToWidth,
+      children,
+    }: {
+      pdfUrl: string;
+      fitToWidth?: boolean;
+      children?: ReactNode;
+    }) {
       return (
-        <div data-testid="pdf-viewer" data-pdf-url={pdfUrl}>
+        <div data-testid="pdf-viewer" data-pdf-url={pdfUrl} data-fit-to-width={String(Boolean(fitToWidth))}>
           {children}
         </div>
       );
@@ -127,6 +135,12 @@ describe('TemplateDetailClient', () => {
     expect(
       screen.getByText("We couldn't load the PDF preview. Please try again."),
     ).toBeDefined();
+  });
+
+  it('scales the page down to its frame on a phone, instead of letting it escape both sides', () => {
+    setPdf({ data: { pdfUrl: 'https://signed.example/proxy.pdf' } });
+    render(<TemplateDetailClient communityId={1} templateId={5} />);
+    expect(screen.getByTestId('pdf-viewer')).toHaveAttribute('data-fit-to-width', 'true');
   });
 
   it('renders the PdfViewer on success', () => {

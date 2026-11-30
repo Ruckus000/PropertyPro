@@ -9,6 +9,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { axe } from 'vitest-axe';
 import type { EsignRequest, EsignRequestSigner } from '@/lib/esign/submission-status';
 
 const routerReplace = vi.fn();
@@ -304,5 +305,25 @@ describe('the page frame', () => {
     renderShell();
     expect(screen.getByRole('heading', { level: 1, name: 'E-Sign' })).toBeDefined();
     expect(screen.getByRole('status', { name: 'Loading signature requests' })).toBeDefined();
+  });
+});
+
+describe('every tab points at its panel', () => {
+  it.each(['requests', 'waiting', 'templates'])('on %s', async (view) => {
+    search = new URLSearchParams(`communityId=3&view=${view}`);
+    const { container } = renderShell();
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(3);
+    for (const tab of tabs) {
+      expect(document.getElementById(tab.getAttribute('aria-controls')!)).toHaveAttribute('role', 'tabpanel');
+    }
+    // One panel showing, named by the selected tab; the others are hidden and empty.
+    const panel = screen.getByRole('tabpanel');
+    expect(panel).toHaveAttribute('aria-labelledby', screen.getByRole('tab', { selected: true }).id);
+    expect(panel).not.toBeEmptyDOMElement();
+    for (const other of container.querySelectorAll('[role="tabpanel"][hidden]')) {
+      expect(other).toBeEmptyDOMElement();
+    }
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

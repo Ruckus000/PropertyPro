@@ -231,7 +231,7 @@ export function ArcSubmissionForm({
           placeholder="Describe the work, the materials and colors, and who will carry it out."
           className="w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
         />
-        <p className="mt-1 text-xs text-content-disabled">
+        <p className="mt-1 text-xs text-content-secondary">
           The more specific you are, the less likely the committee has to come back
           with questions.
         </p>
@@ -243,7 +243,7 @@ export function ArcSubmissionForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="arc-start" className="mb-1 block text-sm font-medium text-content-secondary">
-            Estimated start <span className="text-content-disabled">(optional)</span>
+            Estimated start <span className="font-normal text-content-secondary">(optional)</span>
           </label>
           <input
             id="arc-start"
@@ -255,7 +255,7 @@ export function ArcSubmissionForm({
         </div>
         <div>
           <label htmlFor="arc-completion" className="mb-1 block text-sm font-medium text-content-secondary">
-            Estimated completion <span className="text-content-disabled">(optional)</span>
+            Estimated completion <span className="font-normal text-content-secondary">(optional)</span>
           </label>
           <input
             id="arc-completion"

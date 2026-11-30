@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { Shield } from 'lucide-react';
+import { Umbrella } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Section } from '@propertypro/ui/components/shared/section';
 import { AlertBanner } from '@/components/shared/alert-banner';
@@ -58,7 +58,7 @@ export function WindMitigationReportDetail({
       header={
         <PageHeader
           title={reportName}
-          icon={<Shield />}
+          icon={<Umbrella />}
           description="Wind-mitigation inspection report — a record for your reference. The insurer's policy and agent-issued documents control."
         />
       }

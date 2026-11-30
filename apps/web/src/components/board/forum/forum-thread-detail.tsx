@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2, MessagesSquare, Trash2 } from 'lucide-react';
+import { Loader2, Trash2, Vote } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Section, SectionError, SectionFirstRun, SectionHeader } from '@propertypro/ui/components/shared/section';
 import { AlertBanner } from '@/components/shared/alert-banner';
@@ -67,7 +67,7 @@ export function ForumThreadDetail({
   // there while the thread loads and when it cannot be shown.
   if (isLoading) {
     return (
-      <PageLayout template="detail" header={<PageHeader title="Forum thread" icon={<MessagesSquare />} />}>
+      <PageLayout template="detail" header={<PageHeader title="Forum thread" icon={<Vote />} />}>
         <Section>
           <div className="space-y-4 p-4" role="status" aria-label="Loading thread">
             <Skeleton className="h-10 w-1/3" />
@@ -81,7 +81,7 @@ export function ForumThreadDetail({
 
   if (error) {
     return (
-      <PageLayout template="detail" header={<PageHeader title="Forum thread" icon={<MessagesSquare />} />}>
+      <PageLayout template="detail" header={<PageHeader title="Forum thread" icon={<Vote />} />}>
         <Section>
           <SectionError
             message={`We couldn't load this thread. ${
@@ -95,7 +95,7 @@ export function ForumThreadDetail({
 
   if (!data) {
     return (
-      <PageLayout template="detail" header={<PageHeader title="Forum thread" icon={<MessagesSquare />} />}>
+      <PageLayout template="detail" header={<PageHeader title="Forum thread" icon={<Vote />} />}>
         <Section>
           <SectionFirstRun
             headingLevel={2}
@@ -116,7 +116,7 @@ export function ForumThreadDetail({
         header={
           <PageHeader
             title={thread.title}
-            icon={<MessagesSquare />}
+            icon={<Vote />}
             description={`Started by ${getName(thread.authorUserId)} · ${formatInCommunityTimezone(thread.createdAt, VIEWER_ZONE)}`}
             status={
               thread.isPinned || thread.isLocked ? (

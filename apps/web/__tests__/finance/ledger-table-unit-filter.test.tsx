@@ -19,3 +19,11 @@ describe('LedgerTable unit filter', () => {
     expect(onShowAllUnits).toHaveBeenCalled();
   });
 });
+
+describe('LedgerTable entry type', () => {
+  it('names the entry-type select', () => {
+    useLedgerMock.mockReturnValue({ data: [], isLoading: false });
+    render(<LedgerTable communityId={3} />);
+    expect(screen.getByRole('combobox', { name: 'Entry type' })).toBeInTheDocument();
+  });
+});

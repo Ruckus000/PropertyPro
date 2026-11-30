@@ -135,7 +135,7 @@ export function ArcDecisionForm({
           className="w-full rounded-md border border-edge-strong px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
           placeholder="Cite the rule or covenant this decision relies on."
         />
-        <p id="arc-review-notes-help" className="mt-1 text-xs text-content-disabled">
+        <p id="arc-review-notes-help" className="mt-1 text-xs text-content-secondary">
           Optional to approve. <strong>Required to deny</strong> — Florida HB 1203
           requires a denial to state the specific reason and identify the rule or
           covenant relied on. This text is sent to the resident.
@@ -156,7 +156,7 @@ export function ArcDecisionForm({
             aria-describedby="arc-rule-reference-help"
             placeholder="Declaration Art. VII §3"
           />
-          <p id="arc-rule-reference-help" className="mt-1 text-xs text-content-disabled">
+          <p id="arc-rule-reference-help" className="mt-1 text-xs text-content-secondary">
             <strong>Required to deny</strong> — for example &ldquo;Declaration Art. VII
             §3&rdquo; or &ldquo;Architectural Guidelines §2.4&rdquo;. Not sent with an approval.
           </p>

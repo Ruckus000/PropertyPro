@@ -80,6 +80,8 @@ const draftView = (id: number, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+/** The template list; tests that fill it empty it again. */
+let templates: unknown[] = [];
 /** How many recipients the next draft reports; tests that change it put 48 back. */
 let draftRecipients = 48;
 
@@ -87,7 +89,7 @@ const fetchMock = vi.fn(async (url: RequestInfo, init?: RequestInit) => {
   const path = String(url).split('?')[0]!;
   const method = init?.method ?? 'GET';
   calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : null });
-  if (path.endsWith('/templates')) return json(200, { data: [] });
+  if (path.endsWith('/templates')) return json(200, { data: templates });
   if (method === 'POST' && path === '/api/v1/emergency-broadcasts') {
     return json(200, {
       data: { broadcastId: nextDraftId++, recipientCount: draftRecipients, smsEligibleCount: 0, emailCount: draftRecipients },
@@ -801,5 +803,157 @@ describe('BroadcastComposer, recipient counts read as singular or plural', () =>
     expect(screen.getByText(later)).toBeVisible();
     fireEvent.change(screen.getByLabelText(/Send on/), { target: { value: BEFORE_DST.local } });
     expect(screen.getByText(later)).toBeVisible();
+  });
+});
+
+describe('BroadcastComposer, where the keyboard and the screen reader are', () => {
+  const heading = (name: string) => screen.getByRole('heading', { name });
+  const live = (container: HTMLElement) => container.querySelector('[data-countdown-live]')!;
+  /** A keyboard user presses the control they are on. */
+  const press = (name: string) => {
+    const button = screen.getByRole('button', { name });
+    button.focus();
+    fireEvent.click(button);
+  };
+
+  async function reachCountdown() {
+    const rendered = view();
+    await reachConfirm();
+    fireEvent.click(screen.getByRole('checkbox'));
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    press('Send Emergency Alert');
+    return rendered;
+  }
+  // One act per second: each second's timer is set by the render before it.
+  const tick = async (seconds: number) => {
+    for (let i = 0; i < seconds; i += 1) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+    }
+  };
+
+  it('leaves focus alone when the page opens', () => {
+    view();
+    expect(document.body).toHaveFocus();
+  });
+
+  it('moves focus to each step as it opens, forwards and back', async () => {
+    view();
+    press('Start from scratch');
+    expect(heading('Compose Alert')).toHaveFocus();
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Water off' } });
+    fireEvent.change(screen.getByLabelText('Email body'), { target: { value: 'Off 9 to noon.' } });
+    press('Back');
+    expect(heading('Choose a Template')).toHaveFocus();
+    press('Start from scratch');
+    press('Next: Recipients');
+    expect(heading('Select Recipients')).toHaveFocus();
+    press('Next: Confirm');
+    await waitFor(() => expect(heading('Confirm & Send')).toHaveFocus());
+  });
+
+  it('puts focus on Undo for the countdown, and keeps it there', async () => {
+    await reachCountdown();
+    const undo = screen.getByRole('button', { name: 'UNDO - Cancel Broadcast' });
+    expect(undo).toHaveFocus();
+    await tick(4);
+    expect(screen.getByText('Sending in 6 seconds...')).toBeVisible();
+    expect(undo).toHaveFocus();
+  });
+
+  it('a held Enter that opened the countdown does not press Undo', async () => {
+    await reachCountdown();
+    const undo = screen.getByRole('button', { name: 'UNDO - Cancel Broadcast' });
+    // fireEvent returns false when the default action (the button press) was stopped.
+    expect(fireEvent.keyDown(undo, { key: 'Enter', repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(undo, { key: 'Enter' })).toBe(true);
+    // Only Enter presses on a repeat; a held Tab still leaves the button.
+    expect(fireEvent.keyDown(undo, { key: 'Tab', repeat: true })).toBe(true);
+  });
+
+  it('counts down aloud at 10, 5 and 3 seconds, then at zero, in one region that was already there', async () => {
+    const { container } = view();
+    const region = live(container);
+    expect(region).toHaveAttribute('aria-live', 'assertive');
+    expect(region).toBeEmptyDOMElement();
+
+    await reachConfirm();
+    fireEvent.click(screen.getByRole('checkbox'));
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    // Never answers, so the countdown stays at zero.
+    onSend = () => new Promise<Response>(() => {});
+    press('Send Emergency Alert');
+
+    expect(live(container)).toBe(region);
+    const heard = [region.textContent];
+    for (let second = 0; second < 10; second += 1) {
+      await tick(1);
+      if (region.textContent !== heard.at(-1)) heard.push(region.textContent);
+    }
+    expect(heard).toEqual([
+      'This alert will be sent in 10 seconds. Press Undo to cancel it.',
+      '5 seconds left to undo.',
+      '3 seconds left to undo.',
+      'Sending the alert.',
+    ]);
+  });
+
+  it('follows an undo to the start, and says the alert was canceled', async () => {
+    const { container } = await reachCountdown();
+    press('UNDO - Cancel Broadcast');
+    expect(screen.getByText('Canceling the alert...')).toHaveFocus();
+    vi.useRealTimers();
+    await waitFor(() => expect(heading('Choose a Template')).toHaveFocus());
+    expect(live(container)).toHaveTextContent('The alert was canceled.');
+    // It says so once: it is gone by the next step, and does not come back with Back.
+    press('Start from scratch');
+    expect(live(container)).toBeEmptyDOMElement();
+    press('Back');
+    expect(heading('Choose a Template')).toHaveFocus();
+    expect(live(container)).toBeEmptyDOMElement();
+  });
+
+  it('moves focus to the outcome: sent', async () => {
+    await reachCountdown();
+    await tick(12);
+    expect(screen.getByText('Emergency alert sent!')).toHaveFocus();
+  });
+
+  it('moves focus to the outcome: not sent', async () => {
+    onSend = NETWORK_DOWN;
+    alertNow = NETWORK_DOWN;
+    await reachCountdown();
+    await tick(12);
+    expect(screen.getByRole('alert')).toHaveFocus();
+  });
+
+  it("keeps a template card's severity readable on its hover fill (tertiary text is not)", async () => {
+    templates = [{ key: 'water', label: 'Water', severity: 'urgent', title: 't', body: 'b', smsBody: 's' }];
+    try {
+      view();
+      expect(await screen.findByText('urgent')).toHaveClass('text-content-secondary');
+    } finally {
+      templates = [];
+    }
+  });
+
+  it('has no axe violations on any step up to and during the countdown', async () => {
+    const { container } = view();
+    expect(await axe(container)).toHaveNoViolations();
+    press('Start from scratch');
+    expect(await axe(container)).toHaveNoViolations();
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Water off' } });
+    fireEvent.change(screen.getByLabelText('Email body'), { target: { value: 'Off 9 to noon.' } });
+    press('Next: Recipients');
+    expect(await axe(container)).toHaveNoViolations();
+    press('Next: Confirm');
+    await screen.findByRole('heading', { name: 'Confirm & Send' });
+    fireEvent.click(screen.getByRole('checkbox'));
+    press('Send Emergency Alert');
+    expect(screen.getByRole('button', { name: 'UNDO - Cancel Broadcast' })).toBeVisible();
+    expect(await axe(container)).toHaveNoViolations();
   });
 });
