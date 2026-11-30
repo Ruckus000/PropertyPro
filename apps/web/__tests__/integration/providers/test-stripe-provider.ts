@@ -28,6 +28,11 @@ interface FakeCharge {
   payment_intent: string;
 }
 
+/** What stripe-node throws when it gets no answer in time. */
+class FakeStripeConnectionError extends Error {
+  readonly type = 'StripeConnectionError';
+}
+
 class FakeStripeError extends Error {
   readonly type = 'StripeInvalidRequestError';
   constructor(
@@ -48,8 +53,12 @@ export class StripePaymentsDouble {
   readonly intents = new Map<string, FakeIntent>();
   readonly charges = new Map<string, FakeCharge>();
   readonly calls: string[] = [];
+  /** Which calls get no answer: Stripe is slow, down or rate limiting. */
+  isDown: (method: 'create' | 'retrieve' | 'cancel', id?: string) => boolean = () => false;
   /** Awaited inside every `create`, so a test can hold two calls at the same point. */
   beforeCreate: () => Promise<void> = async () => {};
+  /** Awaited by every `retrieve` that answers. */
+  beforeRetrieve: () => Promise<void> = async () => {};
   /** Runs just before a `cancel` takes effect: the browser winning the race. */
   beforeCancel: (id: string) => void = () => {};
   private sequence = 0;
@@ -61,6 +70,10 @@ export class StripePaymentsDouble {
 
   /** What `getStripeClient()` returns. */
   get client(): Stripe {
+    const answer = (method: 'create' | 'retrieve' | 'cancel', id?: string) => {
+      this.calls.push(method);
+      if (this.isDown(method, id)) throw new FakeStripeConnectionError('Request timed out');
+    };
     const requireAccount = (options?: { stripeAccount?: string }) => {
       if (options?.stripeAccount !== this.account) {
         throw new FakeStripeError('resource_missing', 'No such payment_intent');
@@ -73,7 +86,7 @@ export class StripePaymentsDouble {
           options?: { stripeAccount?: string },
         ) => {
           requireAccount(options);
-          this.calls.push('create');
+          answer('create');
           await this.beforeCreate();
           const id = `pi_${this.runSuffix}_${++this.sequence}`;
           this.intents.set(id, {
@@ -94,7 +107,8 @@ export class StripePaymentsDouble {
           options?: { stripeAccount?: string },
         ) => {
           requireAccount(options);
-          this.calls.push('retrieve');
+          answer('retrieve', id);
+          await this.beforeRetrieve();
           const intent = this.intent(id);
           return {
             ...intent,
@@ -106,7 +120,7 @@ export class StripePaymentsDouble {
         },
         cancel: async (id: string, _params?: unknown, options?: { stripeAccount?: string }) => {
           requireAccount(options);
-          this.calls.push('cancel');
+          answer('cancel', id);
           this.beforeCancel(id);
           const intent = this.intent(id);
           if (!CANCELABLE.includes(intent.status)) {
@@ -206,12 +220,12 @@ export class StripePaymentsDouble {
     return this.event('payment_intent.succeeded', { object: { ...this.intent(id) } });
   }
 
-  /** Refunds the whole charge and returns the event Stripe would send. */
-  refundEvent(id: string): Stripe.Event {
+  /** Refunds the whole charge, or part of it, and returns the event Stripe would send. */
+  refundEvent(id: string, amount?: number): Stripe.Event {
     const charge = this.charges.get(this.intent(id).latest_charge ?? '');
     if (!charge) throw new Error(`Intent ${id} has no charge to refund`);
     const before = charge.amount_refunded;
-    charge.amount_refunded = charge.amount;
+    charge.amount_refunded = amount === undefined ? charge.amount : before + amount;
     return this.event('charge.refunded', {
       object: { ...charge },
       previous_attributes: { amount_refunded: before },
@@ -222,4 +236,20 @@ export class StripePaymentsDouble {
   get collectedCents(): number {
     return [...this.charges.values()].reduce((sum, c) => sum + c.amount - c.amount_refunded, 0);
   }
+}
+
+let installed: StripePaymentsDouble | null = null;
+
+/** Serve `getStripeClient()` from this double until `clearTestStripe`. */
+export function installTestStripe(double: StripePaymentsDouble): void {
+  installed = double;
+}
+
+export function clearTestStripe(): void {
+  installed = null;
+}
+
+/** Null when no double is installed, and the real `getStripeClient` should answer. */
+export function getTestStripeClient(): Stripe | null {
+  return installed?.client ?? null;
 }

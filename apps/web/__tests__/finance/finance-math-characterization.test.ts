@@ -1149,6 +1149,7 @@ describe('6. statements', () => {
       unitId: 88,
       amountCents: 160000,
       status: 'pending',
+      paymentIntentId: null,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
       updatedAt: new Date('2026-01-01T00:00:00.000Z'),
       ...overrides,

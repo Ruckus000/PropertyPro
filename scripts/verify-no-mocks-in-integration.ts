@@ -7,8 +7,8 @@
  * The sanctioned stand-ins live in ONE place: `setup-integration.ts`, backed by
  * `apps/web/__tests__/integration/providers/`. It supplies the session (the kit's
  * current actor, or `setSignedOut` for a 401), Supabase Auth admin, storage
- * presigning, and capture sinks for notifications, announcement fan-out and PDF
- * extraction. That file is not scanned (it is not a test file), so a test file
+ * presigning, an in-memory Stripe a test can install, and capture sinks for
+ * notifications, announcement fan-out and PDF extraction. That file is not scanned (it is not a test file), so a test file
  * that needs nothing else carries no mocking call of its own.
  *
  * Files on BOUNDARY_ALLOWLIST are exempt: each stubs an external network
@@ -72,8 +72,8 @@ const FORBIDDEN_PATTERNS: Array<{ regex: RegExp; label: string }> = [
  * the client is built straight from STRIPE_SECRET_KEY, and on Node the SDK
  * sends through its own NodeHttpClient, so a `fetch` stub cannot reach it.
  *
- * ponytail: Stripe is stubbed per file. Trigger: a second integration file
- * needs a Stripe stub -> move it into providers/ like test-pdf-double.
+ * A test of the payment path installs `providers/test-stripe-provider` instead
+ * of being listed here. The entry below stubs one sync function.
  */
 export const BOUNDARY_ALLOWLIST = new Map<string, string>([
   ['apps/web/__tests__/billing/billing-group-service.integration.test.ts',

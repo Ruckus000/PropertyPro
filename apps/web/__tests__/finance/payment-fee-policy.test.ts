@@ -2,6 +2,7 @@ import type Stripe from 'stripe';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
+  ledgerEntriesTable,
   createScopedClientMock,
   postLedgerEntryMock,
   getStripeClientMock,
@@ -20,6 +21,7 @@ const {
   eqMock,
   andMock,
 } = vi.hoisted(() => ({
+  ledgerEntriesTable: { id: Symbol('ledger_entries.id') },
   createScopedClientMock: vi.fn(),
   postLedgerEntryMock: vi.fn(),
   getStripeClientMock: vi.fn(),
@@ -64,6 +66,7 @@ vi.mock('@propertypro/db', () => ({
   createScopedClient: createScopedClientMock,
   financeStripeWebhookEvents: financeStripeWebhookEventsTable,
   getUnitLedgerBalance: vi.fn(),
+  ledgerEntries: ledgerEntriesTable,
   listLedgerEntries: vi.fn(),
   logAuditEvent: vi.fn(),
   postLedgerEntry: postLedgerEntryMock,
@@ -80,6 +83,9 @@ vi.mock('@propertypro/db/filters', () => ({
   gte: vi.fn((c: unknown, v: unknown) => ({ c, v })),
   inArray: vi.fn((c: unknown, v: unknown[]) => ({ c, v })),
   lte: vi.fn((c: unknown, v: unknown) => ({ c, v })),
+  isNull: vi.fn((column: unknown) => ({ column, isNull: true })),
+  notInArray: vi.fn((column: unknown, values: unknown[]) => ({ column, values })),
+  sql: vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values })),
 }));
 
 vi.mock('@/lib/services/stripe-service', () => ({
@@ -120,9 +126,18 @@ import {
   processFinanceStripeEvent,
 } from '../../src/lib/services/finance-service';
 
+/** A select is awaited directly, or locked first with `.for('update')`. */
+const selectFromWithLock = (...args: unknown[]) => {
+  // These cases have no earlier payment on the ledger.
+  const rows = (
+    args[0] === ledgerEntriesTable ? Promise.resolve([]) : selectFromMock(...args)
+  ) as Promise<unknown>;
+  return Object.assign(Promise.resolve(rows), { for: () => rows });
+};
+
 interface MockScopedClient {
   insert: typeof insertMock;
-  selectFrom: typeof selectFromMock;
+  selectFrom: typeof selectFromWithLock;
   update: typeof updateMock;
   logAudit: () => Promise<void>;
   transaction: <T>(fn: (tx: MockScopedClient) => Promise<T>) => Promise<T>;
@@ -131,7 +146,7 @@ interface MockScopedClient {
 function makeScopedClient(): MockScopedClient {
   return {
     insert: insertMock,
-    selectFrom: selectFromMock,
+    selectFrom: selectFromWithLock,
     update: updateMock,
     logAudit: async () => {},
     // The webhook writes through the transaction's client; run it inline.
@@ -872,7 +887,7 @@ describe('createPaymentIntentForLineItem metadata contract', () => {
       // DIRECT charge (F-15): created on the association's own account, so the
       // funds never transit PropertyPro's Stripe balance and a chargeback hits
       // the association rather than us.
-      { stripeAccount: 'acct_123' },
+      expect.objectContaining({ stripeAccount: 'acct_123' }),
     );
 
     // `transfer_data` is what made it a DESTINATION charge. Its absence is the
@@ -937,7 +952,7 @@ describe('createPaymentIntentForLineItem metadata contract', () => {
           payableSourceId: '77',
         }),
       }),
-      { stripeAccount: 'acct_123' },
+      expect.objectContaining({ stripeAccount: 'acct_123' }),
     );
     expect(updateMock).not.toHaveBeenCalledWith(
       assessmentLineItemsTable,

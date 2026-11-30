@@ -2,12 +2,13 @@
  * One charge, one payment.
  *
  * Every route by which a resident can pay the same charge twice online, run
- * against real Postgres and the in-memory Stripe in `stripe-payments-double`.
+ * against real Postgres and the in-memory Stripe in `providers/test-stripe-provider`.
  * The database is real because the interesting cases are races: two create
  * calls, or two success webhooks, meeting on one row.
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testInbox } from '@propertypro/email';
 import { and, eq } from '@propertypro/db/filters';
 import { MULTI_TENANT_COMMUNITIES } from '../fixtures/multi-tenant-communities';
 import {
@@ -21,17 +22,8 @@ import {
   teardownTestKit,
   trackUserForCleanup,
 } from './helpers/multi-tenant-test-kit';
-import { StripePaymentsDouble } from './helpers/stripe-payments-double';
-
-const { stripeRef } = vi.hoisted(() => ({ stripeRef: { client: null as unknown } }));
-
-vi.mock('@/lib/services/stripe-service', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/services/stripe-service')>()),
-  getStripeClient: () => {
-    if (!stripeRef.client) throw new Error('No Stripe double installed');
-    return stripeRef.client;
-  },
-}));
+import { setInAppNoticesFailing } from './providers/test-capture-sinks';
+import { StripePaymentsDouble, installTestStripe } from './providers/test-stripe-provider';
 
 requireDatabaseUrlInCI('Payment double-charge integration tests');
 const describeDb = getDescribeDb();
@@ -49,6 +41,7 @@ describeDb('one charge is paid once (db-backed integration)', () => {
   let leaseId: number;
   let ownerId: string;
   let coOwnerId: string;
+  let managerId: string;
   let account: string;
   let stripe: StripePaymentsDouble;
   let runNumber = 0;
@@ -65,7 +58,7 @@ describeDb('one charge is paid once (db-backed integration)', () => {
     communityId = requireCommunity(kit, 'communityA').id;
     account = `acct_double_${kit.runSuffix}`;
 
-    for (const name of ['owner', 'coowner'] as const) {
+    for (const name of ['owner', 'coowner', 'manager'] as const) {
       const id = randomUUID();
       await kit.db.insert(kit.dbModule.users).values({
         id,
@@ -75,11 +68,38 @@ describeDb('one charge is paid once (db-backed integration)', () => {
       });
       trackUserForCleanup(kit, id);
       if (name === 'owner') ownerId = id;
-      else coOwnerId = id;
+      else if (name === 'coowner') coOwnerId = id;
+      else managerId = id;
     }
 
+    await scoped().insert(kit.dbModule.userRoles, {
+      userId: managerId,
+      role: 'property_manager',
+      isUnitOwner: false,
+      displayTitle: 'Manager',
+      unitId: null,
+    });
+    await scoped().insert(kit.dbModule.userRoles, {
+      userId: ownerId,
+      role: 'resident',
+      isUnitOwner: true,
+      displayTitle: 'Owner',
+      unitId: null,
+    });
+
+    await scoped().insert(kit.dbModule.stripeConnectedAccounts, {
+      stripeAccountId: account,
+      onboardingComplete: true,
+      chargesEnabled: true,
+      payoutsEnabled: true,
+    });
+    finance = await import('../../src/lib/services/finance-service');
+  });
+
+  // A unit of its own per test, so no test reads another's charges.
+  beforeEach(async () => {
     const [unit] = await scoped().insert(kit.dbModule.units, {
-      unitNumber: `PAY-${kit.runSuffix}`,
+      unitNumber: `PAY-${++runNumber}-${kit.runSuffix}`,
       building: 'A',
       floor: 1,
       ownerUserId: ownerId,
@@ -95,22 +115,11 @@ describeDb('one charge is paid once (db-backed integration)', () => {
     });
     leaseId = readNumberField(lease!, 'id');
 
-    await scoped().insert(kit.dbModule.stripeConnectedAccounts, {
-      stripeAccountId: account,
-      onboardingComplete: true,
-      chargesEnabled: true,
-      payoutsEnabled: true,
-    });
-    finance = await import('../../src/lib/services/finance-service');
-  });
-
-  beforeEach(() => {
-    stripe = new StripePaymentsDouble(`${kit.runSuffix}_${++runNumber}`, account);
-    stripeRef.client = stripe.client;
+    stripe = new StripePaymentsDouble(`${kit.runSuffix}_${runNumber}`, account);
+    installTestStripe(stripe);
   });
 
   afterAll(async () => {
-    stripeRef.client = null;
     if (kit) await teardownTestKit(kit);
   });
 
@@ -180,6 +189,14 @@ describeDb('one charge is paid once (db-backed integration)', () => {
       (row) => row.metadata['payableType'] === type && row.metadata['payableId'] === id,
     );
   }
+
+  /** Who was told that this payment needs refunding. */
+  const noticesFor = (paymentIntentId: string) =>
+    scoped().selectFrom<{ userId: string; title: string; body: string | null; actionUrl: string }>(
+      kit.dbModule.notifications,
+      {},
+      eq(kit.dbModule.notifications.sourceId, paymentIntentId),
+    );
 
   const tryConfirm = (clientSecret: string) => {
     try {
@@ -266,6 +283,75 @@ describeDb('one charge is paid once (db-backed integration)', () => {
       expect(stripe.collectedCents).toBe(AMOUNT);
     });
 
+    it('two owners opening at the same instant: only one form can take money', async () => {
+      const id = await newCharge(type);
+      let waiting = 0;
+      let release = () => {};
+      const bothHere = new Promise<void>((resolve) => { release = resolve; });
+      stripe.beforeCreate = async () => {
+        waiting += 1;
+        if (waiting === 2) release();
+        if (waiting <= 2) await bothHere;
+      };
+      const [a, b] = await Promise.all([openForm(type, id, ownerId), openForm(type, id, coOwnerId)]);
+      tryConfirm(a.clientSecret);
+      tryConfirm(b.clientSecret);
+      expect(stripe.collectedCents).toBe(AMOUNT);
+    });
+
+    it('a charge paid while its form is being prepared: no form is handed out', async () => {
+      const id = await newCharge(type);
+      stripe.beforeCreate = async () => {
+        await scoped().update(tableFor(type), { status: 'paid' }, eq(tableFor(type).id, id));
+      };
+      await expect(openForm(type, id)).rejects.toMatchObject({ statusCode: 422 });
+      expect([...stripe.intents.values()].map((i) => i.status)).toEqual(['canceled']);
+    });
+
+    it('a charge paid while its open form is being reused: no form is handed out', async () => {
+      const id = await newCharge(type);
+      await openForm(type, id);
+      stripe.beforeRetrieve = async () => {
+        await scoped().update(tableFor(type), { status: 'paid' }, eq(tableFor(type).id, id));
+      };
+      await expect(openForm(type, id)).rejects.toMatchObject({ statusCode: 422 });
+    });
+
+    it('gives up with a 409 if the charge keeps changing underneath it', async () => {
+      const id = await newCharge(type);
+      let n = 0;
+      stripe.beforeCreate = async () => {
+        await scoped().update(
+          tableFor(type),
+          { paymentIntentId: `pi_elsewhere_${++n}` },
+          eq(tableFor(type).id, id),
+        );
+      };
+      await expect(openForm(type, id)).rejects.toMatchObject({ statusCode: 409 });
+      expect([...stripe.intents.values()].every((i) => i.status === 'canceled')).toBe(true);
+    });
+
+    it.each(['retrieve', 'cancel', 'create'] as const)(
+      'refuses, and hands out nothing, when Stripe does not answer a %s',
+      async (method) => {
+        const id = await newCharge(type);
+        const first = await openForm(type, id, ownerId);
+        stripe.isDown = (called) => called === method;
+        await expect(openForm(type, id, coOwnerId)).rejects.toMatchObject({
+          statusCode: 503,
+          code: 'PAYMENT_STATUS_UNAVAILABLE',
+        });
+        expect([...stripe.intents.keys()]).toEqual([first.paymentIntentId]);
+      },
+    );
+
+    it('control: the same payer reopening an unchanged charge gets the same form back', async () => {
+      const id = await newCharge(type);
+      const first = await openForm(type, id);
+      const again = await openForm(type, id);
+      expect(again).toEqual(first);
+    });
+
     it('control: a bank payment that failed can be tried again', async () => {
       const id = await newCharge(type);
       const first = await openForm(type, id);
@@ -332,6 +418,100 @@ describeDb('one charge is paid once (db-backed integration)', () => {
         expect(after['updatedAt']).toEqual(before['updatedAt']);
       });
 
+      it('tells the managers, once per payment, and nobody about the first payment', async () => {
+        const { first, second } = await twoSettledPayments();
+        await finance.processFinanceStripeEvent(stripe.succeededEvent(first));
+        const event = stripe.succeededEvent(second);
+        await finance.processFinanceStripeEvent(event);
+        await finance.processFinanceStripeEvent(event);
+
+        expect(await noticesFor(first)).toEqual([]);
+        const notices = await noticesFor(second);
+        expect(notices.map((n) => n.userId)).toEqual([managerId]);
+        expect(notices[0]!.title).toBe('Duplicate payment: refund due');
+        expect(notices[0]!.body).toContain('$250.00');
+      });
+
+      it('a notice lost after the payment was saved is sent by the redelivery', async () => {
+        const { first, second } = await twoSettledPayments();
+        await finance.processFinanceStripeEvent(stripe.succeededEvent(first));
+        const event = stripe.succeededEvent(second);
+        await finance.processFinanceStripeEvent(event);
+        await scoped().hardDelete(
+          kit.dbModule.notifications,
+          eq(kit.dbModule.notifications.sourceId, second),
+        );
+        await finance.processFinanceStripeEvent(event);
+
+        expect(await noticesFor(second)).toHaveLength(1);
+      });
+
+      it('a notice that could not be saved makes Stripe redeliver, and nothing is posted twice', async () => {
+        const { id, first, second } = await twoSettledPayments();
+        await finance.processFinanceStripeEvent(stripe.succeededEvent(first));
+        const event = stripe.succeededEvent(second);
+        setInAppNoticesFailing(true);
+        await expect(finance.processFinanceStripeEvent(event)).rejects.toThrow(/notice/i);
+        setInAppNoticesFailing(false);
+        await finance.processFinanceStripeEvent(event);
+
+        expect(await noticesFor(second)).toHaveLength(1);
+        const payments = (await ledgerFor(type, id)).filter((e) => e.entryType === 'payment');
+        expect(payments.map((e) => e.sourceId)).toEqual([first, second]);
+      });
+
+      it('each payment gets one receipt, however many events report it', async () => {
+        const { first, second } = await twoSettledPayments();
+        for (const intent of [first, first, second, second]) {
+          await finance.processFinanceStripeEvent(stripe.succeededEvent(intent));
+        }
+        // Receipts are sent after the handler returns.
+        const receipts = () =>
+          testInbox
+            .map((m) => m.react.props as { confirmationNumber: string; remainingBalance: string })
+            .filter((props) => [first, second].includes(props.confirmationNumber));
+        await vi.waitFor(() => expect(receipts().length).toBeGreaterThanOrEqual(2));
+        await new Promise((resolve) => { setTimeout(resolve, 100); });
+        expect(receipts().map((r) => r.confirmationNumber).sort()).toEqual([first, second].sort());
+        // No charge was posted here, so both payments leave the unit in credit.
+        expect(receipts().every((r) => r.remainingBalance.endsWith(' credit'))).toBe(true);
+      });
+
+      it('settling a charge cancels a different form still open for it', async () => {
+        const id = await newCharge(type);
+        const open = await openForm(type, id);
+        // Opened before this guard shipped, so the row does not know it.
+        const legacy = `pi_legacy_${stripe.account}_${runNumber}`;
+        stripe.intents.set(legacy, { ...stripe.intent(open.paymentIntentId), id: legacy });
+        stripe.settle(legacy);
+        await finance.processFinanceStripeEvent(stripe.succeededEvent(legacy));
+
+        expect((await chargeRow(type, id))['status']).toBe('paid');
+        expect(tryConfirm(open.clientSecret)).toBeNull();
+      });
+
+      it('one payment under two event ids at the same instant is posted once', async () => {
+        const { id, first, second } = await twoSettledPayments();
+        await finance.processFinanceStripeEvent(stripe.succeededEvent(first));
+        await Promise.all([
+          finance.processFinanceStripeEvent(stripe.succeededEvent(second)),
+          finance.processFinanceStripeEvent(stripe.succeededEvent(second)),
+        ]);
+        const payments = (await ledgerFor(type, id)).filter((e) => e.entryType === 'payment');
+        expect(payments.map((e) => e.sourceId)).toEqual([first, second]);
+      });
+
+      it('refunds of both at the same instant reopen the charge', async () => {
+        const { id, first, second } = await twoSettledPayments();
+        await finance.processFinanceStripeEvent(stripe.succeededEvent(first));
+        await finance.processFinanceStripeEvent(stripe.succeededEvent(second));
+        await Promise.all([
+          finance.processFinanceStripeEvent(stripe.refundEvent(first)),
+          finance.processFinanceStripeEvent(stripe.refundEvent(second)),
+        ]);
+        expect((await chargeRow(type, id))['status']).toBe('pending');
+      });
+
       it('two success webhooks at the same instant: exactly one is flagged', async () => {
         const { id, first, second } = await twoSettledPayments();
         await Promise.all([
@@ -358,6 +538,18 @@ describeDb('one charge is paid once (db-backed integration)', () => {
         const { id, first, second } = await twoSettledPayments();
         await finance.processFinanceStripeEvent(stripe.succeededEvent(first));
         await finance.processFinanceStripeEvent(stripe.succeededEvent(second));
+        await finance.processFinanceStripeEvent(stripe.refundEvent(first));
+
+        expect((await chargeRow(type, id))['status']).toBe('paid');
+      });
+
+      it('refunding the larger original in two parts keeps the charge paid by the other', async () => {
+        const { id, first, second } = await twoSettledPayments();
+        stripe.intent(first).amount = AMOUNT + 2_500;
+        stripe.settle(first);
+        await finance.processFinanceStripeEvent(stripe.succeededEvent(first));
+        await finance.processFinanceStripeEvent(stripe.succeededEvent(second));
+        await finance.processFinanceStripeEvent(stripe.refundEvent(first, AMOUNT + 1_000));
         await finance.processFinanceStripeEvent(stripe.refundEvent(first));
 
         expect((await chargeRow(type, id))['status']).toBe('paid');
@@ -402,7 +594,15 @@ describeDb('one charge is paid once (db-backed integration)', () => {
 
     expect((await chargeRow('assessment_line_item', id))['status']).toBe('waived');
     const [payment] = await ledgerFor('assessment_line_item', id);
-    expect(payment).toMatchObject({ amountCents: -AMOUNT, metadata: { refundDue: true } });
+    expect(payment).toMatchObject({
+      amountCents: -AMOUNT,
+      metadata: { refundDue: true, surplusReason: 'charge_cancelled' },
+    });
+    const notices = await noticesFor(paymentIntentId);
+    expect(notices.map((n) => n.title)).toEqual(['Payment for a cancelled charge: refund due']);
+
+    await finance.processFinanceStripeEvent(stripe.refundEvent(paymentIntentId));
+    expect((await chargeRow('assessment_line_item', id))['status']).toBe('waived');
   });
 
   it('a late fee added after the form was opened: the old, smaller form can no longer be paid', async () => {
@@ -426,12 +626,67 @@ describeDb('one charge is paid once (db-backed integration)', () => {
     const { clientSecret } = await openForm('assessment_line_item', id);
     stripe.confirmBank(clientSecret);
 
-    const statement = await finance.buildUnitStatement(communityId, unitId);
+    const statement = await finance.withPaymentProcessing(
+      communityId,
+      await finance.buildUnitStatement(communityId, unitId),
+    );
     const flag = (lineItemId: number) =>
       (statement.lineItems.find((li) => li.id === lineItemId && li.dueDate === '2026-01-15') as
         | { paymentProcessing?: boolean }
         | undefined)?.paymentProcessing;
     expect(flag(id)).toBe(true);
     expect(flag(other)).toBe(false);
+  });
+
+  it('when Stripe is down the statement still loads, with no row marked', async () => {
+    const id = await newCharge('assessment_line_item');
+    const { clientSecret } = await openForm('assessment_line_item', id);
+    stripe.confirmBank(clientSecret);
+    stripe.isDown = () => true;
+
+    const statement = await finance.withPaymentProcessing(
+      communityId,
+      await finance.buildUnitStatement(communityId, unitId),
+    );
+    expect(statement.summary.totalDueCents).toBe(AMOUNT);
+    expect(statement.lineItems.map((li) => li.paymentProcessing)).toEqual([false]);
+  });
+
+  it('one lookup that fails does not hide another payment that is clearing', async () => {
+    const unknown = await openForm(
+      'assessment_line_item',
+      await newCharge('assessment_line_item'),
+    );
+    const clearing = await openForm(
+      'assessment_line_item',
+      await newCharge('assessment_line_item'),
+    );
+    stripe.confirmBank(clearing.clientSecret);
+    stripe.isDown = (_method, id) => id === unknown.paymentIntentId;
+    // The failure comes back first, as it can against the real Stripe.
+    stripe.beforeRetrieve = () => new Promise((resolve) => { setTimeout(resolve, 20); });
+
+    const statement = await finance.withPaymentProcessing(
+      communityId,
+      await finance.buildUnitStatement(communityId, unitId),
+    );
+    expect(
+      Object.fromEntries(statement.lineItems.map((li) => [li.paymentIntentId, li.paymentProcessing])),
+    ).toEqual({ [unknown.paymentIntentId]: false, [clearing.paymentIntentId]: true });
+  });
+
+  it('a statement with no open payment asks Stripe nothing', async () => {
+    await newCharge('assessment_line_item');
+    const paid = await newCharge('assessment_line_item');
+    await scoped().update(
+      kit.dbModule.assessmentLineItems,
+      { status: 'paid', paymentIntentId: 'pi_done' },
+      eq(kit.dbModule.assessmentLineItems.id, paid),
+    );
+    await finance.withPaymentProcessing(
+      communityId,
+      await finance.buildUnitStatement(communityId, unitId),
+    );
+    expect(stripe.calls).toEqual([]);
   });
 });

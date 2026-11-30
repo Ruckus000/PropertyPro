@@ -129,6 +129,9 @@ vi.mock('@propertypro/db/filters', () => ({
   gte: gteMock,
   inArray: inArrayMock,
   lte: lteMock,
+  isNull: vi.fn((column: unknown) => ({ column, isNull: true })),
+  notInArray: vi.fn((column: unknown, values: unknown[]) => ({ column, values })),
+  sql: vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values })),
 }));
 
 vi.mock('@/lib/services/stripe-service', () => ({
@@ -146,11 +149,17 @@ import {
 } from '../../src/lib/services/finance-service';
 import { drizzleUniqueViolation } from '../helpers/pg-errors';
 
+/** A select is awaited directly, or locked first with `.for('update')`. */
+const selectFromWithLock = (...args: unknown[]) => {
+  const rows = selectFromMock(...args) as Promise<unknown>;
+  return Object.assign(Promise.resolve(rows), { for: () => rows });
+};
+
 interface MockScopedClient {
   /** True only for the client a `transaction` callback receives. */
   inTransaction: boolean;
   insert: typeof insertMock;
-  selectFrom: typeof selectFromMock;
+  selectFrom: typeof selectFromWithLock;
   update: typeof updateMock;
   logAudit: typeof logAuditMock;
   transaction: <T>(fn: (tx: MockScopedClient) => Promise<T>) => Promise<T>;
@@ -166,7 +175,7 @@ function makeScopedClient(inTransaction = false): MockScopedClient {
   return {
     inTransaction,
     insert: track('insert', insertMock),
-    selectFrom: selectFromMock,
+    selectFrom: selectFromWithLock,
     update: track('update', updateMock),
     logAudit: track('logAudit', logAuditMock),
     // Stands in for a real transaction: the callback gets its own client, and

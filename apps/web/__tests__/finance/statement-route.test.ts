@@ -14,6 +14,7 @@ const {
   requireFinanceReadPermissionMock,
   listActorUnitIdsForFinanceMock,
   buildUnitStatementMock,
+  withPaymentProcessingMock,
   buildCommunityStatementMock,
   resolveStatementDateRangeMock,
 } = vi.hoisted(() => ({
@@ -24,6 +25,7 @@ const {
   requireFinanceReadPermissionMock: vi.fn(),
   listActorUnitIdsForFinanceMock: vi.fn(),
   buildUnitStatementMock: vi.fn(),
+  withPaymentProcessingMock: vi.fn(),
   buildCommunityStatementMock: vi.fn(),
   resolveStatementDateRangeMock: vi.fn(),
 }));
@@ -54,6 +56,7 @@ vi.mock('@/lib/finance/common', () => ({
 vi.mock('@/lib/services/finance-service', () => ({
   listActorUnitIdsForFinance: listActorUnitIdsForFinanceMock,
   buildUnitStatement: buildUnitStatementMock,
+  withPaymentProcessing: withPaymentProcessingMock,
   buildCommunityStatement: buildCommunityStatementMock,
   resolveStatementDateRange: resolveStatementDateRangeMock,
 }));
@@ -95,6 +98,10 @@ describe('GET /api/v1/payments/statement', () => {
       endDate: new Date('2026-01-31'),
     });
     buildUnitStatementMock.mockResolvedValue({ rows: [] });
+    withPaymentProcessingMock.mockImplementation(async (_communityId: number, statement: unknown) => ({
+      ...(statement as object),
+      marked: true,
+    }));
     buildCommunityStatementMock.mockResolvedValue({ rows: [], totalCents: 0 });
   });
 
@@ -106,6 +113,9 @@ describe('GET /api/v1/payments/statement', () => {
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.data.mode).toBe('unit');
+    // The owner is served the statement with clearing payments marked.
+    expect(json.data.statement).toEqual({ rows: [], marked: true });
+    expect(withPaymentProcessingMock).toHaveBeenCalledWith(10, { rows: [] });
     expect(buildUnitStatementMock).toHaveBeenCalledWith(10, 42, expect.any(Date), expect.any(Date));
   });
 

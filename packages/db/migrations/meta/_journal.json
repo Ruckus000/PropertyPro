@@ -722,6 +722,13 @@
       "when": 1795567027895,
       "tag": "0105_revoke_data_api_audit_log",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1796007452170,
+      "tag": "0106_rent_obligation_payment_intent",
+      "breakpoints": true
     }
   ]
 }

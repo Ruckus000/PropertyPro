@@ -44,3 +44,14 @@ export function clearCapturedNotifications(): void {
 export function clearCapturedAnnouncementDeliveries(): void {
   announcementSink.length = 0;
 }
+
+let inAppNoticesFailing = false;
+
+/** Make `createNotificationsForEvent` report a database failure, as it does when its insert throws. */
+export function setInAppNoticesFailing(failing: boolean): void {
+  inAppNoticesFailing = failing;
+}
+
+export function areInAppNoticesFailing(): boolean {
+  return inAppNoticesFailing;
+}
