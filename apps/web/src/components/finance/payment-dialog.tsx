@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef, type RefObject } from 'react';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { type PaymentFeePolicy, calculateConvenienceFee } from '@propertypro/shared';
@@ -24,6 +24,8 @@ interface PaymentDialogProps {
   unitId?: number;
   onClose: () => void;
   onSuccess: () => void;
+  /** True while Stripe is confirming; the dialog must not close then. */
+  onSubmittingChange: (submitting: boolean) => void;
 }
 
 /* ─────── Helpers ─────── */
@@ -64,9 +66,61 @@ function formatCents(cents: number): string {
   }).format(cents / 100);
 }
 
+/**
+ * Lets Stripe's own frames work with the focus trap of the dialog around `ref`.
+ *
+ * 1. Stripe opens 3D Secure and bank login in a frame it adds to <body>, outside
+ *    the dialog, and the trap would pull focus back out of it. Focus moving into a
+ *    frame outside the dialog is hidden from the trap (window capture runs before
+ *    the trap's listeners on `document`).
+ * 2. From the last control, Tab wraps to the card frame. Firefox ignores
+ *    `iframe.focus()` during a keydown, so if focus did not move, try again after it.
+ *
+ * Clicks into those frames are the other half: see `body:has([data-payment-form])`
+ * in globals.css.
+ */
+function useStripeFrameFocus(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const dialog = ref.current?.closest<HTMLElement>('[role="dialog"]');
+    if (!dialog) return;
+    const isOutsideFrame = (node: EventTarget | null) =>
+      node instanceof HTMLIFrameElement && !dialog.contains(node);
+    const hideFromTrap = (event: FocusEvent) => {
+      const landing = event.type === 'focusin' ? event.target : event.relatedTarget;
+      if (isOutsideFrame(landing)) event.stopImmediatePropagation();
+    };
+    const retryWrap = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || event.shiftKey || !event.defaultPrevented) return;
+      const from = document.activeElement;
+      if (!dialog.contains(from)) return;
+      setTimeout(() => {
+        if (document.activeElement === from) dialog.querySelector('iframe')?.focus();
+      });
+    };
+    window.addEventListener('focusin', hideFromTrap, true);
+    window.addEventListener('focusout', hideFromTrap, true);
+    document.addEventListener('keydown', retryWrap);
+    return () => {
+      window.removeEventListener('focusin', hideFromTrap, true);
+      window.removeEventListener('focusout', hideFromTrap, true);
+      document.removeEventListener('keydown', retryWrap);
+    };
+  }, [ref]);
+}
+
 /* ─────── Main Dialog ─────── */
 
-export function PaymentDialog({ communityId, lineItem, unitId, onClose, onSuccess }: PaymentDialogProps) {
+/** What goes inside the Make Payment dialog; payment-portal.tsx owns the dialog itself. */
+export function PaymentDialog({
+  communityId,
+  lineItem,
+  unitId,
+  onClose,
+  onSuccess,
+  onSubmittingChange,
+}: PaymentDialogProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  useStripeFrameFocus(rootRef);
   const totalCents = lineItem.amountCents + lineItem.lateFeeCents;
 
   const intentMutation = useCreatePaymentIntent(communityId, lineItem.id, unitId);
@@ -84,115 +138,98 @@ export function PaymentDialog({ communityId, lineItem, unitId, onClose, onSucces
   const feePolicy = intentMutation.data?.feePolicy;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-lg rounded-xl bg-surface-card shadow-2xl">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-edge px-6 py-4">
-          <h2 className="text-lg font-semibold text-content">Make Payment</h2>
-          <button
-            onClick={onClose}
-            className="rounded-md p-1 text-content-disabled hover:bg-surface-muted hover:text-content-secondary"
-          >
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+    <div ref={rootRef} data-payment-form>
+      {/* Line Item Summary */}
+      <div className="mb-4 rounded-md bg-surface-page p-4">
+        <div className="flex justify-between text-sm">
+          <span className="text-content-secondary">Assessment Due</span>
+          <span className="text-content">{formatDateOnly(lineItem.dueDate)}</span>
         </div>
-
-        {/* Body */}
-        <div className="px-6 py-4">
-          {/* Line Item Summary */}
-          <div className="mb-4 rounded-md bg-surface-page p-4">
-            <div className="flex justify-between text-sm">
-              <span className="text-content-secondary">Assessment Due</span>
-              <span className="text-content">{formatDateOnly(lineItem.dueDate)}</span>
-            </div>
-            <div className="mt-1 flex justify-between text-sm">
-              <span className="text-content-secondary">Amount</span>
-              <span className="text-content">{formatCents(lineItem.amountCents)}</span>
-            </div>
-            {lineItem.lateFeeCents > 0 && (
-              <div className="mt-1 flex justify-between text-sm">
-                <span className="text-status-danger">Late Fee</span>
-                <span className="text-status-danger">{formatCents(lineItem.lateFeeCents)}</span>
-              </div>
-            )}
-            <div className="mt-2 flex justify-between border-t border-edge pt-2 text-sm font-semibold">
-              <span className="text-content">Subtotal</span>
-              <span className="text-content">{formatCents(totalCents)}</span>
-            </div>
+        <div className="mt-1 flex justify-between text-sm">
+          <span className="text-content-secondary">Amount</span>
+          <span className="text-content">{formatCents(lineItem.amountCents)}</span>
+        </div>
+        {lineItem.lateFeeCents > 0 && (
+          <div className="mt-1 flex justify-between text-sm">
+            <span className="text-status-danger">Late Fee</span>
+            <span className="text-status-danger">{formatCents(lineItem.lateFeeCents)}</span>
           </div>
-
-          {/* Fee Estimate — only shown for owner_pays before method selection */}
-          {feePolicy === 'owner_pays' && (
-            <div className="mb-4 rounded-md border border-edge-subtle bg-interactive-subtle p-3">
-              <p className="text-xs font-medium text-interactive">Convenience Fee</p>
-              <div className="mt-1 flex gap-4 text-xs text-content-link">
-                <span>Card: ~{formatCents(calculateConvenienceFee(totalCents, 'card'))}</span>
-                <span>ACH: ~{formatCents(calculateConvenienceFee(totalCents, 'us_bank_account'))}</span>
-              </div>
-              <p className="mt-1 text-xs text-content-link">
-                A convenience fee applies for online payments. To avoid this fee,
-                mail a check to your association.
-              </p>
-            </div>
-          )}
-
-          {/* Stripe Payment Element */}
-          {intentMutation.isPending && (
-            <div className="space-y-3 py-4">
-              <Skeleton className="h-10 w-full" />
-              <div className="flex gap-3">
-                <Skeleton className="h-10 w-1/2" />
-                <Skeleton className="h-10 w-1/2" />
-              </div>
-            </div>
-          )}
-
-          {intentMutation.isError && (
-            <div className="rounded-md border border-status-danger-border bg-status-danger-bg p-4">
-              <p className="text-sm text-status-danger">
-                {intentMutation.error instanceof Error
-                  ? intentMutation.error.message
-                  : 'Failed to prepare payment'}
-              </p>
-              <button
-                onClick={() => intentMutation.mutate()}
-                className="mt-2 text-sm font-medium text-status-danger underline hover:text-status-danger"
-              >
-                Try Again
-              </button>
-            </div>
-          )}
-
-          {intentMutation.data && (
-            <Elements
-              stripe={getStripePromise(intentMutation.data.stripeAccountId)}
-              options={{
-                clientSecret: intentMutation.data.clientSecret,
-                appearance: {
-                  theme: 'stripe',
-                  variables: {
-                    // Stripe Elements render inside a cross-origin iframe, so
-                    // CSS custom properties from the host document are not
-                    // resolvable there — the SDK requires a static color.
-                    colorPrimary: '#4f46e5', // design-tokens:exempt — Stripe Elements appearance API requires a static color; the iframe can't resolve host-page CSS vars
-                  },
-                },
-              }}
-            >
-              <CheckoutForm
-                communityId={communityId}
-                paymentIntentId={intentMutation.data.paymentIntentId}
-                feePolicy={intentMutation.data.feePolicy}
-                baseAmountCents={totalCents}
-                onSuccess={onSuccess}
-                onClose={onClose}
-              />
-            </Elements>
-          )}
+        )}
+        <div className="mt-2 flex justify-between border-t border-edge pt-2 text-sm font-semibold">
+          <span className="text-content">Subtotal</span>
+          <span className="text-content">{formatCents(totalCents)}</span>
         </div>
       </div>
+
+      {/* Fee Estimate — only shown for owner_pays before method selection */}
+      {feePolicy === 'owner_pays' && (
+        <div className="mb-4 rounded-md border border-edge-subtle bg-interactive-subtle p-3">
+          <p className="text-xs font-medium text-interactive">Convenience Fee</p>
+          <div className="mt-1 flex gap-4 text-xs text-content-link">
+            <span>Card: ~{formatCents(calculateConvenienceFee(totalCents, 'card'))}</span>
+            <span>ACH: ~{formatCents(calculateConvenienceFee(totalCents, 'us_bank_account'))}</span>
+          </div>
+          <p className="mt-1 text-xs text-content-link">
+            A convenience fee applies for online payments. To avoid this fee,
+            mail a check to your association.
+          </p>
+        </div>
+      )}
+
+      {/* Stripe Payment Element */}
+      {intentMutation.isPending && (
+        <div className="space-y-3 py-4">
+          <Skeleton className="h-10 w-full" />
+          <div className="flex gap-3">
+            <Skeleton className="h-10 w-1/2" />
+            <Skeleton className="h-10 w-1/2" />
+          </div>
+        </div>
+      )}
+
+      {intentMutation.isError && (
+        <div className="rounded-md border border-status-danger-border bg-status-danger-bg p-4">
+          <p role="alert" className="text-sm text-status-danger">
+            {intentMutation.error instanceof Error
+              ? intentMutation.error.message
+              : 'Failed to prepare payment'}
+          </p>
+          <button
+            onClick={() => intentMutation.mutate()}
+            className="mt-2 text-sm font-medium text-status-danger underline hover:text-status-danger"
+          >
+            Try Again
+          </button>
+        </div>
+      )}
+
+      {intentMutation.data && (
+        <Elements
+          stripe={getStripePromise(intentMutation.data.stripeAccountId)}
+          options={{
+            clientSecret: intentMutation.data.clientSecret,
+            appearance: {
+              theme: 'stripe',
+              variables: {
+                // Stripe Elements render inside a cross-origin iframe, so
+                // CSS custom properties from the host document are not
+                // resolvable there — the SDK requires a static color.
+                colorPrimary: '#4f46e5', // design-tokens:exempt — Stripe Elements appearance API requires a static color; the iframe can't resolve host-page CSS vars
+              },
+            },
+          }}
+        >
+          <CheckoutForm
+            communityId={communityId}
+            paymentIntentId={intentMutation.data.paymentIntentId}
+            feePolicy={intentMutation.data.feePolicy}
+            baseAmountCents={totalCents}
+            onSuccess={onSuccess}
+            onClose={onClose}
+            onSubmittingChange={onSubmittingChange}
+          />
+        </Elements>
+      )}
     </div>
   );
 }
@@ -206,6 +243,7 @@ interface CheckoutFormProps {
   baseAmountCents: number;
   onSuccess: () => void;
   onClose: () => void;
+  onSubmittingChange: (submitting: boolean) => void;
 }
 
 function CheckoutForm({
@@ -215,6 +253,7 @@ function CheckoutForm({
   baseAmountCents,
   onSuccess,
   onClose,
+  onSubmittingChange,
 }: CheckoutFormProps) {
   const stripe = useStripe();
   const elements = useElements();
@@ -258,28 +297,39 @@ function CheckoutForm({
       e.preventDefault();
       if (!stripe || !elements) return;
 
+      // ponytail: if Stripe never settles this, only a reload closes the dialog; a timeout
+      // could not tell a slow 3D Secure from a dead one. Trigger: a report of a stuck form.
       setSubmitting(true);
+      onSubmittingChange(true);
       setError(null);
 
-      const { error: submitError } = await stripe.confirmPayment({
-        elements,
-        confirmParams: {
-          // The success page reads the PI from this community's connected
-          // account and checks the viewer's membership in it (Stripe appends
-          // `payment_intent` to this URL).
-          return_url: `${window.location.origin}/payments/success?communityId=${communityId}`,
-        },
-        redirect: 'if_required',
-      });
+      let submitError: { message?: string } | undefined;
+      try {
+        ({ error: submitError } = await stripe.confirmPayment({
+          elements,
+          confirmParams: {
+            // The success page reads the PI from this community's connected
+            // account and checks the viewer's membership in it (Stripe appends
+            // `payment_intent` to this URL).
+            return_url: `${window.location.origin}/payments/success?communityId=${communityId}`,
+          },
+          redirect: 'if_required',
+        }));
+      } catch {
+        // The dialog cannot be closed while submitting, so a throw must end it too. It
+        // says nothing about the charge: the payment may have gone through.
+        submitError = { message: "We couldn't confirm this payment. Check your payment history before trying again." };
+      }
 
       if (submitError) {
         setError(submitError.message ?? 'Payment failed');
         setSubmitting(false);
+        onSubmittingChange(false);
       } else {
         onSuccess();
       }
     },
-    [stripe, elements, onSuccess, communityId],
+    [stripe, elements, onSuccess, onSubmittingChange, communityId],
   );
 
   const displayFee = confirmedFee ?? (feePolicy === 'owner_pays'
@@ -310,8 +360,14 @@ function CheckoutForm({
         </div>
       )}
 
+      {submitting && (
+        <p role="status" className="mt-3 text-sm text-content-secondary">
+          Processing your payment. Please keep this window open.
+        </p>
+      )}
+
       {error && (
-        <p className="mt-3 text-sm text-status-danger">{error}</p>
+        <p role="alert" className="mt-3 text-sm text-status-danger">{error}</p>
       )}
 
       {updateMutation.isError && (
@@ -331,7 +387,8 @@ function CheckoutForm({
         <button
           type="button"
           onClick={onClose}
-          className="flex-1 rounded-md border border-edge-strong bg-surface-card px-4 py-2.5 text-sm font-medium text-content-secondary hover:bg-surface-hover"
+          disabled={submitting}
+          className="flex-1 rounded-md border border-edge-strong bg-surface-card px-4 py-2.5 text-sm font-medium text-content-secondary hover:bg-surface-hover disabled:opacity-50"
         >
           Cancel
         </button>

@@ -25,7 +25,8 @@ vi.mock('@/hooks/use-payment-portal', () => ({
   usePaymentFeePolicy: () => ({ data: 'association_absorbs' }),
 }));
 const Stub = ({ onClose }: { onClose: () => void }) => (
-  <div role="dialog" aria-label="Make Payment">
+  <div>
+    <p>Stub form</p>
     <button onClick={onClose}>Cancel payment</button>
   </div>
 );
@@ -51,26 +52,59 @@ describe('payment form loading', () => {
 
     const loading = await screen.findByRole('status');
     expect(loading).toHaveTextContent('Loading payment form…');
+    const dialog = screen.getByRole('dialog', { name: 'Make Payment' });
+    expect(dialog).toContainElement(loading);
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
     // At the document root, not inside the page's spacing and container boxes.
-    expect(loading.closest('.fixed')?.parentElement).toBe(document.body);
+    expect(dialog.parentElement).toBe(document.body);
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByText('Loading payment form…')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Pay Now' })).toHaveFocus());
 
     arrive({ PaymentDialog: Stub });
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('says so and keeps the page when the form cannot be downloaded', async () => {
+  it('closes on Escape while the form is still loading', async () => {
+    h.load.mockReturnValue(new Promise(() => {}));
+    await userEvent.click(await openPortal());
+    await screen.findByRole('status');
+    expect(screen.getByRole('dialog', { name: 'Make Payment' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Pay Now' })).toHaveFocus());
+  });
+
+  it('stays one dialog, with focus inside, when the form arrives', async () => {
+    let arrive!: (m: Record<string, unknown>) => void;
+    h.load.mockReturnValue(new Promise((resolve) => { arrive = resolve; }));
+    // A bare click, for the reason given below: the hover's import would win a race here too.
+    fireEvent.click(await openPortal());
+    await screen.findByRole('status');
+    const dialog = screen.getByRole('dialog', { name: 'Make Payment' });
+    screen.getByRole('button', { name: 'Cancel' }).focus();
+
+    arrive({ PaymentDialog: Stub });
+    expect(await screen.findByText('Stub form')).toBeInTheDocument();
+    expect(screen.getAllByRole('dialog')).toEqual([dialog]);
+    await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+  });
+
+  it.each([
+    ['its Close button', async () => userEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!)],
+    ['Escape', async () => userEvent.keyboard('{Escape}')],
+  ])('says so when the form cannot be downloaded, and closes with %s', async (_how, close) => {
     h.load.mockRejectedValue(new Error('ChunkLoadError'));
     // A bare click: userEvent hovers first, and vitest hands the second of two
     // concurrent imports of a rejecting mock the REAL module.
     fireEvent.click(await openPortal());
 
     expect(await screen.findByRole('alert')).toHaveTextContent("couldn't load the payment form, so no payment was started");
-    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('dialog', { name: 'Make Payment' })).toContainElement(screen.getByRole('alert'));
+    await close();
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
-    expect(screen.getByRole('button', { name: 'Pay Now' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Pay Now' })).toHaveFocus());
   });
 
   it('a failed preload is not an unhandled rejection', async () => {

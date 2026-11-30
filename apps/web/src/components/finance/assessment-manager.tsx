@@ -1,13 +1,13 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import type { CommunityType } from '@propertypro/shared';
 import { Section, SectionHeader } from '@propertypro/ui/components/shared/section';
 import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   useAssessmentLineItems,
@@ -78,6 +78,34 @@ export function AssessmentManager({ communityId, communityType, userId, userRole
 
   const { data: assessments, isLoading, isError } = useAssessments(communityId);
 
+  // The dialogs have no Radix trigger, so without these focus falls to <body> on close.
+  const openerRef = useRef<HTMLElement | null>(null);
+  const createButtonRef = useRef<HTMLButtonElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  const returnFocus = () => {
+    const opener = openerRef.current;
+    const target = opener?.isConnected ? opener : createButtonRef.current ?? rootRef.current;
+    target?.focus();
+  };
+
+  // The list refetches after a dialog closes, and can take the opener (the first-run
+  // button, a deleted assessment's Edit) and the focus on it away.
+  useEffect(() => {
+    if (!openerRef.current || openerRef.current.isConnected) return;
+    if (document.activeElement === document.body) returnFocus();
+    openerRef.current = null;
+  }, [assessments]);
+
+  const openCreate = (event: MouseEvent<HTMLElement>) => {
+    openerRef.current = event.currentTarget;
+    setShowCreate(true);
+  };
+  const openEdit = (assessment: Assessment, event: MouseEvent<HTMLElement>) => {
+    openerRef.current = event.currentTarget;
+    setEditingAssessment(assessment);
+  };
+
   if (isLoading) {
     return (
       <Section>
@@ -100,19 +128,19 @@ export function AssessmentManager({ communityId, communityType, userId, userRole
   const isEmpty = assessments?.length === 0;
 
   return (
-    <div className="space-y-5">
+    <div ref={rootRef} tabIndex={-1} className="space-y-5">
       {/* The header with its one primary is hidden while empty, when the first-run hero owns the action (spec D19). */}
       {isEmpty ? (
         <AssessmentsFirstRun
           communityId={communityId}
           communityType={communityType}
-          onCreate={() => setShowCreate(true)}
+          onCreate={openCreate}
         />
       ) : (
         <Section bare>
           <SectionHeader
             title="Assessments"
-            action={<Button onClick={() => setShowCreate(true)}>Create Assessment</Button>}
+            action={<Button ref={createButtonRef} onClick={openCreate}>Create Assessment</Button>}
           />
           {/* Below the header, not in it: SectionHeader does not wrap, so on a phone
               the button squeezes its description into a narrow column. */}
@@ -123,7 +151,7 @@ export function AssessmentManager({ communityId, communityType, userId, userRole
                 key={assessment.id}
                 assessment={assessment}
                 onClick={() => setSelectedAssessment(assessment)}
-                onEdit={() => setEditingAssessment(assessment)}
+                onEdit={(event) => openEdit(assessment, event)}
                 isSelected={selectedAssessment?.id === assessment.id}
               />
             ))}
@@ -141,19 +169,18 @@ export function AssessmentManager({ communityId, communityType, userId, userRole
         />
       )}
 
-      {/* Both dialogs mount at the document root, for the reason payment-portal.tsx gives. */}
-      {showCreate && createPortal(
+      {showCreate && (
         <CreateAssessmentDialog
           communityId={communityId}
           onClose={() => setShowCreate(false)}
           onCreated={() => {
             setShowCreate(false);
           }}
-        />,
-        document.body,
+          returnFocus={returnFocus}
+        />
       )}
 
-      {editingAssessment && createPortal(
+      {editingAssessment && (
         <EditAssessmentDialog
           communityId={communityId}
           assessment={editingAssessment}
@@ -162,8 +189,8 @@ export function AssessmentManager({ communityId, communityType, userId, userRole
             setEditingAssessment(null);
             setSelectedAssessment(null);
           }}
-        />,
-        document.body,
+          returnFocus={returnFocus}
+        />
       )}
     </div>
   );
@@ -179,7 +206,7 @@ function AssessmentCard({
 }: {
   assessment: Assessment;
   onClick: () => void;
-  onEdit: () => void;
+  onEdit: (event: MouseEvent<HTMLElement>) => void;
   isSelected: boolean;
 }) {
   return (
@@ -215,7 +242,7 @@ function AssessmentCard({
         <Button
           variant="ghost"
           size="sm"
-          onClick={(e) => { e.stopPropagation(); onEdit(); }}
+          onClick={(e) => { e.stopPropagation(); onEdit(e); }}
           className="ml-auto"
         >
           Edit
@@ -357,17 +384,56 @@ function LineItemStatus({ status }: { status: string }) {
   );
 }
 
+/* ─────── Dialog frame ─────── */
+
+function AssessmentDialogFrame({
+  title,
+  isSaving,
+  onClose,
+  returnFocus,
+  children,
+}: {
+  title: string;
+  isSaving: boolean;
+  onClose: () => void;
+  returnFocus: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent
+        aria-describedby={undefined}
+        onInteractOutside={(event) => event.preventDefault()}
+        // A stray Escape would close the form before the save's error can show in it.
+        onEscapeKeyDown={(event) => { if (isSaving) event.preventDefault(); }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocus();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /* ─────── Create Assessment Dialog ─────── */
 
 function CreateAssessmentDialog({
   communityId,
   onClose,
   onCreated,
+  returnFocus,
 }: {
   communityId: number;
   onClose: () => void;
   onCreated: () => void;
+  returnFocus: () => void;
 }) {
+  const fieldId = useId();
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -418,127 +484,125 @@ function CreateAssessmentDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-lg rounded-xl bg-surface-card shadow-2xl">
-        <div className="flex items-center justify-between border-b border-edge px-6 py-4">
-          <h2 className="text-lg font-semibold text-content">Create Assessment</h2>
-          <button
-            onClick={onClose}
-            className="rounded-md p-1 text-content-disabled hover:bg-surface-muted hover:text-content-secondary"
-          >
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+    <AssessmentDialogFrame
+      title="Create Assessment"
+      isSaving={mutation.isPending}
+      onClose={onClose}
+      returnFocus={returnFocus}
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label htmlFor={`${fieldId}-title`} className="block text-sm font-medium text-content-secondary">Title</label>
+          <input
+            id={`${fieldId}-title`}
+            type="text"
+            value={formData.title}
+            onChange={(e) => updateField('title', e.target.value)}
+            placeholder="Monthly Maintenance Assessment"
+            className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+          />
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 px-6 py-4">
+        <div>
+          <label htmlFor={`${fieldId}-description`} className="block text-sm font-medium text-content-secondary">Description (optional)</label>
+          <textarea
+            id={`${fieldId}-description`}
+            value={formData.description}
+            onChange={(e) => updateField('description', e.target.value)}
+            rows={2}
+            className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-content-secondary">Title</label>
+            <label htmlFor={`${fieldId}-amount`} className="block text-sm font-medium text-content-secondary">Amount ($)</label>
             <input
-              type="text"
-              value={formData.title}
-              onChange={(e) => updateField('title', e.target.value)}
-              placeholder="Monthly Maintenance Assessment"
+              id={`${fieldId}-amount`}
+              type="number"
+              step="0.01"
+              min="0.01"
+              value={formData.amountDollars}
+              onChange={(e) => updateField('amountDollars', e.target.value)}
+              placeholder="350.00"
               className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
             />
           </div>
-
           <div>
-            <label className="block text-sm font-medium text-content-secondary">Description (optional)</label>
-            <textarea
-              value={formData.description}
-              onChange={(e) => updateField('description', e.target.value)}
-              rows={2}
+            <label htmlFor={`${fieldId}-frequency`} className="block text-sm font-medium text-content-secondary">Frequency</label>
+            <select
+              id={`${fieldId}-frequency`}
+              value={formData.frequency}
+              onChange={(e) => updateField('frequency', e.target.value)}
+              className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+            >
+              <option value="monthly">Monthly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="annual">Annual</option>
+              <option value="one_time">One-Time</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-4">
+          <div>
+            <label htmlFor={`${fieldId}-due-day`} className="block text-sm font-medium text-content-secondary">Due Day</label>
+            <input
+              id={`${fieldId}-due-day`}
+              type="number"
+              min="1"
+              max="31"
+              value={formData.dueDay}
+              onChange={(e) => updateField('dueDay', e.target.value)}
               className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
             />
           </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-content-secondary">Amount ($)</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0.01"
-                value={formData.amountDollars}
-                onChange={(e) => updateField('amountDollars', e.target.value)}
-                placeholder="350.00"
-                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-content-secondary">Frequency</label>
-              <select
-                value={formData.frequency}
-                onChange={(e) => updateField('frequency', e.target.value)}
-                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
-              >
-                <option value="monthly">Monthly</option>
-                <option value="quarterly">Quarterly</option>
-                <option value="annual">Annual</option>
-                <option value="one_time">One-Time</option>
-              </select>
-            </div>
+          <div>
+            <label htmlFor={`${fieldId}-late-fee`} className="block text-sm font-medium text-content-secondary">Late Fee ($)</label>
+            <input
+              id={`${fieldId}-late-fee`}
+              type="number"
+              step="0.01"
+              min="0"
+              value={formData.lateFeeDollars}
+              onChange={(e) => updateField('lateFeeDollars', e.target.value)}
+              placeholder="25.00"
+              className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+            />
           </div>
-
-          <div className="grid grid-cols-3 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-content-secondary">Due Day</label>
-              <input
-                type="number"
-                min="1"
-                max="31"
-                value={formData.dueDay}
-                onChange={(e) => updateField('dueDay', e.target.value)}
-                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-content-secondary">Late Fee ($)</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={formData.lateFeeDollars}
-                onChange={(e) => updateField('lateFeeDollars', e.target.value)}
-                placeholder="25.00"
-                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-content-secondary">Grace Days</label>
-              <input
-                type="number"
-                min="0"
-                value={formData.lateFeeDaysGrace}
-                onChange={(e) => updateField('lateFeeDaysGrace', e.target.value)}
-                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
-              />
-            </div>
+          <div>
+            <label htmlFor={`${fieldId}-grace-days`} className="block text-sm font-medium text-content-secondary">Grace Days</label>
+            <input
+              id={`${fieldId}-grace-days`}
+              type="number"
+              min="0"
+              value={formData.lateFeeDaysGrace}
+              onChange={(e) => updateField('lateFeeDaysGrace', e.target.value)}
+              className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+            />
           </div>
+        </div>
 
-          {error && <p className="text-sm text-status-danger">{error}</p>}
+        {error && <p role="alert" className="text-sm text-status-danger">{error}</p>}
 
-          <div className="flex gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 rounded-md border border-edge-strong bg-surface-card px-4 py-2.5 text-sm font-medium text-content-secondary hover:bg-surface-hover"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={mutation.isPending}
-              className="flex-1 rounded-md bg-interactive px-4 py-2.5 text-sm font-medium text-content-inverse hover:bg-interactive-hover disabled:opacity-50"
-            >
-              {mutation.isPending ? 'Creating...' : 'Create Assessment'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="flex gap-3 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 rounded-md border border-edge-strong bg-surface-card px-4 py-2.5 text-sm font-medium text-content-secondary hover:bg-surface-hover"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={mutation.isPending}
+            className="flex-1 rounded-md bg-interactive px-4 py-2.5 text-sm font-medium text-content-inverse hover:bg-interactive-hover disabled:opacity-50"
+          >
+            {mutation.isPending ? 'Creating...' : 'Create Assessment'}
+          </button>
+        </div>
+      </form>
+    </AssessmentDialogFrame>
   );
 }
 
@@ -549,12 +613,15 @@ function EditAssessmentDialog({
   assessment,
   onClose,
   onUpdated,
+  returnFocus,
 }: {
   communityId: number;
   assessment: Assessment;
   onClose: () => void;
   onUpdated: () => void;
+  returnFocus: () => void;
 }) {
+  const fieldId = useId();
   const [formData, setFormData] = useState({
     title: assessment.title,
     description: assessment.description ?? '',
@@ -610,176 +677,174 @@ function EditAssessmentDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-lg rounded-xl bg-surface-card shadow-2xl">
-        <div className="flex items-center justify-between border-b border-edge px-6 py-4">
-          <h2 className="text-lg font-semibold text-content">Edit Assessment</h2>
-          <button
-            onClick={onClose}
-            className="rounded-md p-1 text-content-disabled hover:bg-surface-muted hover:text-content-secondary"
-          >
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+    <AssessmentDialogFrame
+      title="Edit Assessment"
+      isSaving={updateMutation.isPending || deleteMutation.isPending}
+      onClose={onClose}
+      returnFocus={returnFocus}
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label htmlFor={`${fieldId}-title`} className="block text-sm font-medium text-content-secondary">Title</label>
+          <input
+            id={`${fieldId}-title`}
+            type="text"
+            value={formData.title}
+            onChange={(e) => updateField('title', e.target.value)}
+            className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+          />
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 px-6 py-4">
+        <div>
+          <label htmlFor={`${fieldId}-description`} className="block text-sm font-medium text-content-secondary">Description (optional)</label>
+          <textarea
+            id={`${fieldId}-description`}
+            value={formData.description}
+            onChange={(e) => updateField('description', e.target.value)}
+            rows={2}
+            className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-content-secondary">Title</label>
+            <label htmlFor={`${fieldId}-amount`} className="block text-sm font-medium text-content-secondary">Amount ($)</label>
             <input
-              type="text"
-              value={formData.title}
-              onChange={(e) => updateField('title', e.target.value)}
+              id={`${fieldId}-amount`}
+              type="number"
+              step="0.01"
+              min="0.01"
+              value={formData.amountDollars}
+              onChange={(e) => updateField('amountDollars', e.target.value)}
               className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
             />
           </div>
-
           <div>
-            <label className="block text-sm font-medium text-content-secondary">Description (optional)</label>
-            <textarea
-              value={formData.description}
-              onChange={(e) => updateField('description', e.target.value)}
-              rows={2}
+            <label htmlFor={`${fieldId}-frequency`} className="block text-sm font-medium text-content-secondary">Frequency</label>
+            <select
+              id={`${fieldId}-frequency`}
+              value={formData.frequency}
+              onChange={(e) => updateField('frequency', e.target.value)}
+              className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+            >
+              <option value="monthly">Monthly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="annual">Annual</option>
+              <option value="one_time">One-Time</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-4">
+          <div>
+            <label htmlFor={`${fieldId}-due-day`} className="block text-sm font-medium text-content-secondary">Due Day</label>
+            <input
+              id={`${fieldId}-due-day`}
+              type="number"
+              min="1"
+              max="31"
+              value={formData.dueDay}
+              onChange={(e) => updateField('dueDay', e.target.value)}
               className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
             />
           </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-content-secondary">Amount ($)</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0.01"
-                value={formData.amountDollars}
-                onChange={(e) => updateField('amountDollars', e.target.value)}
-                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-content-secondary">Frequency</label>
-              <select
-                value={formData.frequency}
-                onChange={(e) => updateField('frequency', e.target.value)}
-                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
-              >
-                <option value="monthly">Monthly</option>
-                <option value="quarterly">Quarterly</option>
-                <option value="annual">Annual</option>
-                <option value="one_time">One-Time</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-content-secondary">Due Day</label>
-              <input
-                type="number"
-                min="1"
-                max="31"
-                value={formData.dueDay}
-                onChange={(e) => updateField('dueDay', e.target.value)}
-                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-content-secondary">Late Fee ($)</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={formData.lateFeeDollars}
-                onChange={(e) => updateField('lateFeeDollars', e.target.value)}
-                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-content-secondary">Grace Days</label>
-              <input
-                type="number"
-                min="0"
-                value={formData.lateFeeDaysGrace}
-                onChange={(e) => updateField('lateFeeDaysGrace', e.target.value)}
-                className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
-              />
-            </div>
-          </div>
-
-          <label className="flex items-center gap-2">
+          <div>
+            <label htmlFor={`${fieldId}-late-fee`} className="block text-sm font-medium text-content-secondary">Late Fee ($)</label>
             <input
-              type="checkbox"
-              checked={formData.isActive}
-              onChange={(e) => updateField('isActive', e.target.checked)}
-              className="h-4 w-4 rounded border-edge-strong text-interactive focus-visible:ring-focus"
+              id={`${fieldId}-late-fee`}
+              type="number"
+              step="0.01"
+              min="0"
+              value={formData.lateFeeDollars}
+              onChange={(e) => updateField('lateFeeDollars', e.target.value)}
+              className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
             />
-            <span className="text-sm text-content-secondary">Active</span>
-          </label>
+          </div>
+          <div>
+            <label htmlFor={`${fieldId}-grace-days`} className="block text-sm font-medium text-content-secondary">Grace Days</label>
+            <input
+              id={`${fieldId}-grace-days`}
+              type="number"
+              min="0"
+              value={formData.lateFeeDaysGrace}
+              onChange={(e) => updateField('lateFeeDaysGrace', e.target.value)}
+              className="mt-1 w-full rounded-md border border-edge-control px-3 py-2 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+            />
+          </div>
+        </div>
 
-          {error && <p className="text-sm text-status-danger">{error}</p>}
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={formData.isActive}
+            onChange={(e) => updateField('isActive', e.target.checked)}
+            className="h-4 w-4 rounded border-edge-strong text-interactive focus-visible:ring-focus"
+          />
+          <span className="text-sm text-content-secondary">Active</span>
+        </label>
 
-          {confirmDelete && (
-            <p role="alert" className="text-sm text-status-danger">
-              Delete this assessment? Its unpaid charges will be cancelled and taken off each
-              unit&apos;s balance. Charges already paid stay paid and are not refunded.
-            </p>
-          )}
+        {error && <p role="alert" className="text-sm text-status-danger">{error}</p>}
 
-          <div className="flex items-center gap-3 pt-2">
-            {confirmDelete ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    deleteMutation.mutate(undefined, {
-                      onSuccess: () => onUpdated(),
-                      onError: (err) => {
-                        setError(err instanceof Error ? err.message : 'Failed to delete');
-                      },
-                    });
-                  }}
-                  disabled={deleteMutation.isPending}
-                  className="rounded-md bg-status-danger px-3 py-1.5 text-xs font-medium text-content-inverse hover:opacity-90 disabled:opacity-50"
-                >
-                  {deleteMutation.isPending ? 'Deleting...' : 'Confirm Delete'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(false)}
-                  className="text-xs text-content-tertiary hover:text-content-secondary"
-                >
-                  Cancel
-                </button>
-              </>
-            ) : (
+        {confirmDelete && (
+          <p role="alert" className="text-sm text-status-danger">
+            Delete this assessment? Its unpaid charges will be cancelled and taken off each
+            unit&apos;s balance. Charges already paid stay paid and are not refunded.
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-center gap-3 pt-2">
+          {confirmDelete ? (
+            <>
               <button
                 type="button"
-                onClick={() => setConfirmDelete(true)}
-                className="rounded-md border border-status-danger-border px-3 py-1.5 text-xs font-medium text-status-danger hover:bg-status-danger-bg"
+                onClick={() => {
+                  deleteMutation.mutate(undefined, {
+                    onSuccess: () => onUpdated(),
+                    onError: (err) => {
+                      setError(err instanceof Error ? err.message : 'Failed to delete');
+                    },
+                  });
+                }}
+                disabled={deleteMutation.isPending}
+                className="rounded-md bg-status-danger px-3 py-1.5 text-xs font-medium text-content-inverse hover:opacity-90 disabled:opacity-50"
               >
-                Delete
+                {deleteMutation.isPending ? 'Deleting...' : 'Confirm Delete'}
               </button>
-            )}
-            <div className="ml-auto flex gap-3">
               <button
                 type="button"
-                onClick={onClose}
-                className="rounded-md border border-edge-strong bg-surface-card px-4 py-2.5 text-sm font-medium text-content-secondary hover:bg-surface-hover"
+                onClick={() => setConfirmDelete(false)}
+                className="text-xs text-content-tertiary hover:text-content-secondary"
               >
                 Cancel
               </button>
-              <button
-                type="submit"
-                disabled={updateMutation.isPending}
-                className="rounded-md bg-interactive px-4 py-2.5 text-sm font-medium text-content-inverse hover:bg-interactive-hover disabled:opacity-50"
-              >
-                {updateMutation.isPending ? 'Saving...' : 'Save Changes'}
-              </button>
-            </div>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="rounded-md border border-status-danger-border px-3 py-1.5 text-xs font-medium text-status-danger hover:bg-status-danger-bg"
+            >
+              Delete
+            </button>
+          )}
+          <div className="ml-auto flex gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-md border border-edge-strong bg-surface-card px-4 py-2.5 text-sm font-medium text-content-secondary hover:bg-surface-hover"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={updateMutation.isPending}
+              className="rounded-md bg-interactive px-4 py-2.5 text-sm font-medium text-content-inverse hover:bg-interactive-hover disabled:opacity-50"
+            >
+              {updateMutation.isPending ? 'Saving...' : 'Save Changes'}
+            </button>
           </div>
-        </form>
-      </div>
-    </div>
+        </div>
+      </form>
+    </AssessmentDialogFrame>
   );
 }

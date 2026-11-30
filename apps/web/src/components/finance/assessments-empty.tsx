@@ -12,6 +12,7 @@
  */
 
 import type { CommunityType } from '@propertypro/shared';
+import type { MouseEvent } from 'react';
 import { PropScene } from '@propertypro/ui';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -32,7 +33,7 @@ export function AssessmentsFirstRun({
 }: {
   communityId: number;
   communityType: CommunityType;
-  onCreate: () => void;
+  onCreate: (event: MouseEvent<HTMLElement>) => void;
 }) {
   // Apartments have no owner role, so every resident is a tenant, and tenants
   // have no `finances: read` (rbac-matrix.ts): only managers ever see these.
