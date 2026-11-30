@@ -5,7 +5,7 @@
  * Focuses on: money display accuracy, loading/error states, and empty state.
  */
 import { describe, expect, it, vi, beforeEach, type Mock } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PropsWithChildren } from 'react';
@@ -1168,5 +1168,58 @@ describe('PaymentPortal rows below md and the lazy dialog', () => {
     await userEvent.click(screen.getAllByRole('button', { name: 'Pay Now' })[0]!);
     expect(await screen.findByText('Form for charge 1', {}, { timeout: 10000 })).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Make Payment' })).toBeInTheDocument();
+  });
+
+  describe('a charge whose payment is clearing', () => {
+    const outstanding = (id: number, status: string, paymentProcessing?: boolean) => ({
+      id, assessmentId: id, unitId: 301, amountCents: 35000, lateFeeCents: 0, status, dueDate: `2026-0${id}-01`,
+      paidAt: null, paymentIntentId: `pi_${id}`, ...(paymentProcessing === undefined ? {} : { paymentProcessing }),
+    });
+
+    async function renderRows(lineItems: unknown[], paymentsEnabled = true) {
+      mockBothFetches({ unitId: 301, balanceCents: 0, ledgerEntries: [], lineItems }, { mode: 'unit' });
+      const PaymentPortal = await importPaymentPortal();
+      const { Wrapper } = createWrapper();
+      render(
+        <Wrapper>
+          <PaymentPortal communityId={42} userRole="owner" paymentsEnabled={paymentsEnabled} />
+        </Wrapper>,
+      );
+      await screen.findByRole('columnheader', { name: 'Due date' });
+      return (dueDate: string) => within(screen.getByText(dueDate).closest('tr') as HTMLElement);
+    }
+
+    it('says "Payment processing" instead of Pay Now, on that row only', async () => {
+      const row = await renderRows([
+        outstanding(1, 'overdue', true),
+        outstanding(2, 'overdue', false),
+        outstanding(3, 'pending'),
+      ]);
+
+      expect(row('2026-01-01').getByText('Payment processing')).toBeInTheDocument();
+      expect(row('2026-01-01').queryByRole('button')).toBeNull();
+      for (const other of ['2026-02-01', '2026-03-01']) {
+        expect(row(other).getByRole('button', { name: 'Pay Now' })).toBeInTheDocument();
+        expect(row(other).queryByText('Payment processing')).toBeNull();
+      }
+    });
+
+    it('keeps the charge\'s own status: it is owed until the payment clears', async () => {
+      const row = await renderRows([outstanding(1, 'overdue', true)]);
+      expect(row('2026-01-01').getByText('Payment processing')).toBeInTheDocument();
+      // Once in the Status column, once in the phone sub-line.
+      expect(row('2026-01-01').getAllByText('Overdue')).toHaveLength(2);
+    });
+
+    it('says so when online payments have since been switched off, and still offers no Pay Now', async () => {
+      const row = await renderRows([outstanding(1, 'pending', true), outstanding(2, 'pending', false)], false);
+      expect(row('2026-01-01').getByText('Payment processing')).toBeInTheDocument();
+      expect(row('2026-02-01').queryByText('Payment processing')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Pay Now' })).toBeNull();
+      // One cell per heading on every row, or the columns slide.
+      const headings = screen.getAllByRole('columnheader').length;
+      expect(row('2026-01-01').getAllByRole('cell')).toHaveLength(headings);
+      expect(row('2026-02-01').getAllByRole('cell')).toHaveLength(headings);
+    });
   });
 });

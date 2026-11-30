@@ -78,6 +78,8 @@ interface UnitLineItem {
   paidAt: string | null;
   paymentIntentId: string | null;
   lateFeeCents: number;
+  /** A payment for this charge is clearing at Stripe. Unit statements only. */
+  paymentProcessing?: boolean;
 }
 
 interface CommunityLineItem extends UnitLineItem {
@@ -690,6 +692,10 @@ function UpcomingAssessments({
     );
   }
 
+  // A clearing payment shows even after online payments are switched off, so
+  // nobody is sent to pay by check for a charge their bank is already paying.
+  const showActionColumn = canPay || items.some((item) => item.paymentProcessing);
+
   return (
     <>
       <table className="w-full divide-y divide-edge">
@@ -701,7 +707,7 @@ function UpcomingAssessments({
             <th className={`${TH_RIGHT} hidden md:table-cell`}>Amount</th>
             <th className={`${TH_RIGHT} hidden md:table-cell`}>Late fee</th>
             <th className={TH_RIGHT}>Total</th>
-            {canPay && <th className={TH_RIGHT}>Action</th>}
+            {showActionColumn && <th className={TH_RIGHT}>Action</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-edge-subtle">
@@ -728,18 +734,22 @@ function UpcomingAssessments({
                   {item.lateFeeCents > 0 ? formatCents(item.lateFeeCents) : '-'}
                 </td>
                 <td className={`${TD_RIGHT} whitespace-nowrap font-medium`}>{formatCents(totalCents)}</td>
-                {canPay && (
+                {showActionColumn && (
                   <td className="px-3 py-2 text-right align-top">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onPointerEnter={preloadPaymentDialog}
-                      onFocus={preloadPaymentDialog}
-                      onClick={(event) => onPay(item, event)}
-                    >
-                      Pay Now
-                    </Button>
+                    {item.paymentProcessing ? (
+                      <StatusGlyph kind="in-progress" label="Payment processing" className="text-left" />
+                    ) : canPay && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onPointerEnter={preloadPaymentDialog}
+                        onFocus={preloadPaymentDialog}
+                        onClick={(event) => onPay(item, event)}
+                      >
+                        Pay Now
+                      </Button>
+                    )}
                   </td>
                 )}
               </tr>

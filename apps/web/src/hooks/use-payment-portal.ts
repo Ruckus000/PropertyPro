@@ -26,6 +26,8 @@ interface UnitLineItem {
   paidAt: string | null;
   paymentIntentId: string | null;
   lateFeeCents: number;
+  /** A payment for this charge is clearing at Stripe. Unit statements only. */
+  paymentProcessing?: boolean;
 }
 
 interface CommunityLineItem extends UnitLineItem {
