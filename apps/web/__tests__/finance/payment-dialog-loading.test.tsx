@@ -31,6 +31,11 @@ const Stub = ({ onClose }: { onClose: () => void }) => (
   </div>
 );
 
+// Open it with `fireEvent.click`, never `userEvent.click`. userEvent hovers and focuses
+// first, which preloads the form, so the click's import is a second one in flight, and
+// vitest hands the second of two concurrent imports of a mock that has not resolved, or
+// that rejects, the REAL module. It arrives late on a slow machine and throws
+// "No QueryClient set".
 async function openPortal() {
   const { PaymentPortal } = await import('@/components/finance/payment-portal');
   render(<PaymentPortal communityId={1} userRole="owner" paymentsEnabled />);
@@ -48,7 +53,7 @@ describe('payment form loading', () => {
   it('can be cancelled while the form is still loading, and does not open later', async () => {
     let arrive!: (m: Record<string, unknown>) => void;
     h.load.mockReturnValue(new Promise((resolve) => { arrive = resolve; }));
-    await userEvent.click(await openPortal());
+    fireEvent.click(await openPortal());
 
     const loading = await screen.findByRole('status');
     expect(loading).toHaveTextContent('Loading payment form…');
@@ -68,7 +73,7 @@ describe('payment form loading', () => {
 
   it('closes on Escape while the form is still loading', async () => {
     h.load.mockReturnValue(new Promise(() => {}));
-    await userEvent.click(await openPortal());
+    fireEvent.click(await openPortal());
     await screen.findByRole('status');
     expect(screen.getByRole('dialog', { name: 'Make Payment' })).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
@@ -79,7 +84,6 @@ describe('payment form loading', () => {
   it('stays one dialog, with focus inside, when the form arrives', async () => {
     let arrive!: (m: Record<string, unknown>) => void;
     h.load.mockReturnValue(new Promise((resolve) => { arrive = resolve; }));
-    // A bare click, for the reason given below: the hover's import would win a race here too.
     fireEvent.click(await openPortal());
     await screen.findByRole('status');
     const dialog = screen.getByRole('dialog', { name: 'Make Payment' });
@@ -96,8 +100,6 @@ describe('payment form loading', () => {
     ['Escape', async () => userEvent.keyboard('{Escape}')],
   ])('says so when the form cannot be downloaded, and closes with %s', async (_how, close) => {
     h.load.mockRejectedValue(new Error('ChunkLoadError'));
-    // A bare click: userEvent hovers first, and vitest hands the second of two
-    // concurrent imports of a rejecting mock the REAL module.
     fireEvent.click(await openPortal());
 
     expect(await screen.findByRole('alert')).toHaveTextContent("couldn't load the payment form, so no payment was started");
