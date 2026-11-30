@@ -18,11 +18,11 @@ import { DocumentLinkPicker } from '@/components/documents/author/document-link-
 import { RedactionAttestationField } from '@/components/documents/redaction-attestation-field';
 import {
   useDocumentDraft,
+  isRefusal,
   useAutosave,
   useUploadDraftImage,
   usePublishDocumentDraft,
   useDeleteDocumentDraft,
-  useSaveDocumentDraft,
   type DocumentLinkPickerResult,
 } from '@/hooks/use-document-draft';
 
@@ -51,7 +51,6 @@ export function AuthorEditorClient({
   const router = useRouter();
   const draftQuery = useDocumentDraft(communityId, draftId);
   const autosave = useAutosave(communityId, draftId, 5000);
-  const saveImmediate = useSaveDocumentDraft(communityId, draftId);
   const uploadImage = useUploadDraftImage(communityId, draftId);
   const publish = usePublishDocumentDraft(communityId, draftId);
   const remove = useDeleteDocumentDraft(communityId, draftId);
@@ -62,7 +61,6 @@ export function AuthorEditorClient({
   const [redactionAttested, setRedactionAttested] = React.useState(false);
   const [letterheadHeader, setLetterheadHeader] = React.useState(true);
   const [letterheadFooter, setLetterheadFooter] = React.useState(true);
-  const [savedAt, setSavedAt] = React.useState<Date | null>(null);
   const [pickResolver, setPickResolver] = React.useState<
     ((result: DocumentLinkPickerResult | null) => void) | null
   >(null);
@@ -100,24 +98,27 @@ export function AuthorEditorClient({
     autosave.schedule({ bodyHtml: html });
   };
 
-  // Reflect successful saves in the "Saved · HH:MM" pill.
-  React.useEffect(() => {
-    if (saveImmediate.isSuccess) setSavedAt(new Date());
-  }, [saveImmediate.isSuccess]);
   React.useEffect(() => {
     // Hook into autosave's mutation result by polling on isSaving transitions.
     // Sonner toast on errors keeps the user informed.
     if (autosave.error) {
-      toast.error('Autosave failed — please try again.');
+      // One toast however many attempts fail: autosave keeps retrying.
+      toast.error(
+        isRefusal(autosave.error)
+          ? `Your changes are not saved. ${autosave.error.message}`
+          : "We couldn't save your changes. We'll keep trying.",
+        { id: 'draft-autosave' },
+      );
     }
   }, [autosave.error]);
 
+  const { schedule } = autosave;
   const persistOptions = React.useCallback(() => {
-    autosave.schedule({
+    schedule({
       coverSheetEnabled: coverSheet,
       letterheadOptions: { header: letterheadHeader, footer: letterheadFooter },
     });
-  }, [autosave, coverSheet, letterheadHeader, letterheadFooter]);
+  }, [schedule, coverSheet, letterheadHeader, letterheadFooter]);
 
   React.useEffect(() => {
     if (!hydratedRef.current) return;
@@ -205,11 +206,15 @@ export function AuthorEditorClient({
   }
   if (!draftQuery.data) return null;
 
-  const savedLabel = savedAt
-    ? `Saved · ${formatTimeShort(savedAt)}`
-    : autosave.isSaving
+  // The last attempt decides: a save that failed after an earlier one succeeded
+  // must not keep reading "Saved".
+  const savedLabel = autosave.isSaving
     ? 'Saving…'
-    : 'Not saved yet';
+    : autosave.error
+      ? 'Not saved'
+      : autosave.savedAt
+        ? `Saved · ${formatTimeShort(autosave.savedAt)}`
+        : 'Not saved yet';
 
   return (
     <PageLayout

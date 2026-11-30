@@ -16,8 +16,10 @@ import {
   fillTemplatePlaceholders,
 } from '@/lib/constants/emergency-templates';
 import type { CommunityType } from '@propertypro/shared';
+import { failureMessage } from '@/lib/api/failure-message';
 import { ApiRequestError } from '@/lib/api/request-json';
 import { utcDateToWallClockValue, wallClockValueToUtcIso } from '@/lib/utils/zoned-datetime';
+import { AlertBanner } from '@/components/shared/alert-banner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -167,7 +169,11 @@ export function BroadcastComposer({
   const [undoCountdown, setUndoCountdown] = useState(10);
   const hasSentRef = useRef(false);
 
-  const { data: templates } = useEmergencyTemplates(communityId);
+  const {
+    data: templates,
+    isError: templatesFailed,
+    refetch: refetchTemplates,
+  } = useEmergencyTemplates(communityId);
   const createMutation = useCreateBroadcast();
   // Scheduling converts the draft made at "Next: Confirm"; it creates nothing new.
   const scheduleMutation = useScheduleBroadcast();
@@ -251,16 +257,22 @@ export function BroadcastComposer({
   }
 
   async function handleCreateDraft() {
-    const result = await createMutation.mutateAsync({
-      communityId,
-      title,
-      body,
-      smsBody: smsBody || undefined,
-      severity,
-      templateKey,
-      targetAudience,
-      channels,
-    });
+    let result: Awaited<ReturnType<typeof createMutation.mutateAsync>>;
+    try {
+      result = await createMutation.mutateAsync({
+        communityId,
+        title,
+        body,
+        smsBody: smsBody || undefined,
+        severity,
+        templateKey,
+        targetAudience,
+        channels,
+      });
+    } catch {
+      // Shown on this step, from createMutation.error. Nothing was sent.
+      return;
+    }
 
     // A new draft: nothing agreed to or attempted on the previous one carries over.
     setConfirmed(false);
@@ -413,6 +425,19 @@ export function BroadcastComposer({
       {step === 'template' && (
         <div className="space-y-4">
           <h2 className="text-lg font-semibold text-content">Choose a Template</h2>
+          {templatesFailed && !templates ? (
+            <AlertBanner
+              status="warning"
+              variant="subtle"
+              title="Templates didn't load"
+              description="You can still write the alert from scratch."
+              action={
+                <Button type="button" variant="outline" onClick={() => void refetchTemplates()}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : null}
           <div className="grid grid-cols-2 gap-3">
             {templates?.map((t) => (
               <button
@@ -579,6 +604,18 @@ export function BroadcastComposer({
             </label>
           </div>
 
+          {createMutation.error && (
+            <AlertBanner
+              status="danger"
+              variant="subtle"
+              title="We couldn't prepare this alert. Nothing has been sent."
+              description={failureMessage(
+                createMutation.error,
+                'Check your connection and try again.',
+              )}
+            />
+          )}
+
           <div className="flex justify-between">
             <button
               type="button"
@@ -729,11 +766,6 @@ export function BroadcastComposer({
             </div>
           )}
 
-          {createMutation.error && (
-            <div className="rounded border border-status-danger-border bg-status-danger-bg p-2 text-sm text-status-danger">
-              {createMutation.error.message}
-            </div>
-          )}
           {sendMode === 'later' && scheduleProblem && (
             <div
               role="alert"

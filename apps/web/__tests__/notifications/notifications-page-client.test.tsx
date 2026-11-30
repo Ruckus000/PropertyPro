@@ -3,7 +3,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'vitest-axe';
 
-const { useNotificationsMock, useMarkReadMock, mutate, refetch, push } = vi.hoisted(() => ({
+const { toastError, useNotificationsMock, useMarkReadMock, mutate, refetch, push } = vi.hoisted(() => ({
+  toastError: vi.fn(),
   useNotificationsMock: vi.fn(),
   useMarkReadMock: vi.fn(),
   mutate: vi.fn(),
@@ -19,6 +20,8 @@ vi.mock('@/hooks/use-notifications', () => ({
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
 }));
+
+vi.mock('sonner', () => ({ toast: { error: toastError } }));
 
 import { NotificationsPageClient } from '@/components/notifications/notifications-page-client';
 import type { NotificationFilters, NotificationItem } from '@/hooks/use-notifications';
@@ -147,6 +150,31 @@ describe('NotificationsPageClient', () => {
     expect(screen.getByText('New activity will appear here as it happens.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Documents' })).toBeInTheDocument();
     expect(screen.queryByText(/^Showing/)).toBeNull();
+  });
+
+  it.each([
+    ['a category', 'Documents', 'button'],
+    ['unread only', /unread only/i, 'checkbox'],
+  ])('does not claim the reader is caught up when only %s is empty', async (_label, name, role) => {
+    const user = userEvent.setup();
+    useNotificationsMock.mockReturnValue(result({ data: page([]) }));
+    render(<NotificationsPageClient communityId={4} />);
+    await user.click(screen.getByRole(role as 'button', { name }));
+
+    expect(screen.queryByText("You're all caught up")).toBeNull();
+    expect(screen.getByText('No notifications match this filter.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(lastFilters().category).toBeUndefined();
+    expect(screen.getByText("You're all caught up")).toBeVisible();
+  });
+
+  it('says so when marking all read fails', async () => {
+    const user = userEvent.setup();
+    render(<NotificationsPageClient communityId={4} />);
+    await user.click(screen.getByRole('button', { name: 'Mark all read' }));
+    const options = mutate.mock.calls[0]![1] as { onError: () => void };
+    options.onError();
+    expect(toastError).toHaveBeenCalledWith(expect.stringContaining("couldn't mark these as read"));
   });
 
   it('shows an alert with a retry on error', async () => {

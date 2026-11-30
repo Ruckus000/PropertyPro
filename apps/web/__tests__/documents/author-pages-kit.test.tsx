@@ -25,9 +25,9 @@ vi.mock('@/components/documents/author/document-link-picker', () => ({
   DocumentLinkPicker: () => null,
 }));
 vi.mock('@/hooks/use-document-draft', () => ({
+  isRefusal: () => false,
   useDocumentDraft: () => draftState,
   useAutosave: () => ({ schedule: vi.fn(), flush: flushMock, isSaving: false, error: null }),
-  useSaveDocumentDraft: () => ({ isSuccess: false }),
   useUploadDraftImage: () => ({ mutateAsync: vi.fn() }),
   usePublishDocumentDraft: () => ({ mutateAsync: publishMock, isPending: publishState.isPending }),
   useDeleteDocumentDraft: () => ({ mutateAsync: vi.fn() }),

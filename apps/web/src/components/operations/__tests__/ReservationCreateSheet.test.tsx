@@ -83,12 +83,12 @@ describe('<ReservationCreateSheet>', () => {
     const { unmount } = render(wrap(
       <ReservationCreateSheet open={true} onClose={vi.fn()} communityId={42} communityTimezone="America/New_York" />,
     ));
-    expect(screen.queryByLabelText(/unit id/i)).toBeNull();
+    expect(screen.queryByLabelText(/^unit/i)).toBeNull();
     unmount();
     render(wrap(
       <ReservationCreateSheet open={true} onClose={vi.fn()} communityId={42} communityTimezone="America/New_York" isAdmin />,
     ));
-    expect(screen.getByLabelText(/unit id/i)).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /^unit/i })).toBeInTheDocument();
   });
 
   it('shows a calm empty state instead of a form when nothing can be booked', () => {

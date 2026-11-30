@@ -24,9 +24,11 @@ const FILES: Record<string, number> = {
   'leases/roster/dialogs/form-kit.tsx': 1,
   'maintenance/StatusUpdateForm.tsx': 1,
   'maintenance/SubmitForm.tsx': 6,
-  'operations/ReservationCreateSheet.tsx': 6,
-  'operations/WorkOrderCreateSheet.tsx': 8,
+  // The unit field on both sheets is ViolationUnitPicker's select, counted below.
+  'operations/ReservationCreateSheet.tsx': 5,
+  'operations/WorkOrderCreateSheet.tsx': 7,
   'shared/checklist-stepper.tsx': 1,
+  'violations/ViolationUnitPicker.tsx': 1,
 };
 
 /** A resting (unprefixed) border colour on the semantic edge family. */

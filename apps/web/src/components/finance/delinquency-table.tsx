@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import type { ColumnDef } from '@/components/shared/data-table-types';
-import { Section, SectionFirstRun } from '@propertypro/ui/components/shared/section';
+import { Section, SectionError, SectionFirstRun } from '@propertypro/ui/components/shared/section';
 import { Badge } from '@/components/ui/badge';
 import { DataTable } from '@/components/shared/data-table';
 import {
@@ -28,7 +28,7 @@ interface DelinquencyTableProps {
 }
 
 export function DelinquencyTable({ communityId }: DelinquencyTableProps) {
-  const { data: rawUnits, isLoading } = useDelinquency(communityId);
+  const { data: rawUnits, isLoading, isError, refetch } = useDelinquency(communityId);
   const waiveMutation = useWaiveLateFees(communityId);
   const [confirmUnitId, setConfirmUnitId] = useState<number | null>(null);
   const [errorUnitId, setErrorUnitId] = useState<number | null>(null);
@@ -170,6 +170,19 @@ export function DelinquencyTable({ communityId }: DelinquencyTableProps) {
     ],
     [confirmUnitId, errorUnitId, waiveMutation],
   );
+
+  // Ahead of the empty state: a failed read also leaves `units` empty, and "all
+  // units are current" is a claim only a successful read can support.
+  if (isError && units.length === 0) {
+    return (
+      <Section>
+        <SectionError
+          message="We couldn't load delinquent units, so this is not a sign that every unit is current. Please try again."
+          onRetry={() => void refetch()}
+        />
+      </Section>
+    );
+  }
 
   if (!isLoading && units.length === 0) {
     return (

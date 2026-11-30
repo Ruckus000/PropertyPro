@@ -2,6 +2,10 @@
 
 import { useState, type FormEvent } from 'react';
 import { SlideOverPanel } from '@/components/shared/slide-over-panel';
+import {
+  useViolationUnitOptions,
+  ViolationUnitPicker,
+} from '@/components/violations/ViolationUnitPicker';
 import { useCreateWorkOrder, useVendors } from '@/hooks/use-operations';
 
 interface WorkOrderCreateSheetProps {
@@ -16,7 +20,7 @@ export function WorkOrderCreateSheet({ open, onClose, communityId }: WorkOrderCr
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('medium');
-  const [unitId, setUnitId] = useState('');
+  const [unitId, setUnitId] = useState<number | ''>('');
   const [vendorId, setVendorId] = useState('');
   const [slaResponseHours, setSlaResponseHours] = useState('');
   const [slaCompletionHours, setSlaCompletionHours] = useState('');
@@ -24,6 +28,7 @@ export function WorkOrderCreateSheet({ open, onClose, communityId }: WorkOrderCr
   const [error, setError] = useState<string | null>(null);
 
   const vendorsQuery = useVendors(communityId);
+  const unitOptions = useViolationUnitOptions(open ? communityId : 0);
   const createMutation = useCreateWorkOrder(communityId);
 
   async function handleSubmit(e: FormEvent) {
@@ -38,7 +43,7 @@ export function WorkOrderCreateSheet({ open, onClose, communityId }: WorkOrderCr
         title: title.trim(),
         description: description.trim() || null,
         priority,
-        unitId: unitId ? Number(unitId) : null,
+        unitId: unitId === '' ? null : unitId,
         vendorId: vendorId ? Number(vendorId) : null,
         slaResponseHours: slaResponseHours ? Number(slaResponseHours) : null,
         slaCompletionHours: slaCompletionHours ? Number(slaCompletionHours) : null,
@@ -110,17 +115,14 @@ export function WorkOrderCreateSheet({ open, onClose, communityId }: WorkOrderCr
           </div>
         </div>
         <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="wo-unit" className="block text-sm font-medium text-content-secondary">Unit ID</label>
-            <input
-              id="wo-unit"
-              type="number"
-              min={1}
-              value={unitId}
-              onChange={(e) => setUnitId(e.target.value)}
-              className="mt-1 block w-full rounded-md border border-edge-control px-3 py-2 text-sm"
-            />
-          </div>
+          <ViolationUnitPicker
+            id="wo-unit"
+            label="Unit"
+            optional
+            options={unitOptions}
+            value={unitId}
+            onChange={setUnitId}
+          />
           <div>
             <label htmlFor="wo-sla-response" className="block text-sm font-medium text-content-secondary">SLA Response (hrs)</label>
             <input

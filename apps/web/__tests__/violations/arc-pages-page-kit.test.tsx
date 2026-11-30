@@ -114,8 +114,28 @@ describe('reviewer queue', () => {
     render(<ArcSubmissionsTab communityId={42} />);
 
     fireEvent.click(screen.getByRole('button', { name: /^Denied/ }));
-    expect(screen.getByText('No ARC submissions found.')).toBeVisible();
+    expect(screen.getByText('No ARC submissions match this filter.')).toBeVisible();
     expect(screen.getByRole('button', { name: /^Denied/ })).toHaveAttribute('aria-pressed', 'true');
+    // The counts describe the queue, so a request is still waiting under "Submitted".
+    expect(screen.getByRole('button', { name: /^Submitted/ })).toHaveTextContent('Submitted1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(screen.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('shows no counts, rather than zeros, while the whole queue is unknown', () => {
+    let queueKnown = true;
+    useArcSubmissionsMock.mockImplementation((_id: number, filter?: { status: string }) => ({
+      data: filter || queueKnown ? [makeSubmission()] : undefined,
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    }));
+    render(<ArcSubmissionsTab communityId={42} />);
+    queueKnown = false;
+    fireEvent.click(screen.getByRole('button', { name: /^Under Review/ }));
+
+    expect(screen.getByRole('button', { name: /^Submitted/ })).toHaveTextContent(/^Submitted$/);
   });
 
   it('shows a first-run block, without filters, when the queue is empty', () => {
