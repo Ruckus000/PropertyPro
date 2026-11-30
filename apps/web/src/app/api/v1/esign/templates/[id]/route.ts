@@ -15,6 +15,8 @@ import {
   getTemplate,
   updateTemplate,
 } from '@/lib/services/esign-service';
+import { assertCommunityOwnedStoragePath } from '@/lib/services/storage-validators';
+import { assertFieldsOnPages, inspectStoredPdf } from '@/lib/services/esign/send-checks';
 import {
   esignTemplateDeleteContract,
   esignTemplateGetContract,
@@ -45,6 +47,24 @@ export const PATCH = withErrorHandler(
     await requireEsignWritePermission(membership);
     await requirePlanFeature(communityId, 'hasEsign');
 
+    if (body.sourceDocumentPath) {
+      assertCommunityOwnedStoragePath(body.sourceDocumentPath, communityId, 'esign-templates');
+    }
+
+    // Whatever the saved template will be made of must still fit together: the
+    // layout against the file it will sit on, whether either one is new.
+    if (body.sourceDocumentPath || body.fieldsSchema) {
+      const existing = await getTemplate(communityId, params.id);
+      const path = body.sourceDocumentPath ?? existing.sourceDocumentPath;
+      const schema = body.fieldsSchema ?? existing.fieldsSchema;
+      if (path) {
+        const { pageCount } = await inspectStoredPdf('documents', path, {
+          deleteIfNotPdf: path === body.sourceDocumentPath,
+        });
+        if (schema) assertFieldsOnPages(schema, pageCount);
+      }
+    }
+
     const requestId = req.headers.get('x-request-id');
     return updateTemplate(
       communityId,
@@ -52,8 +72,11 @@ export const PATCH = withErrorHandler(
       params.id,
       {
         name: body.name,
-        description: body.description ?? undefined,
+        description: body.description,
+        templateType: body.templateType,
+        sourceDocumentPath: body.sourceDocumentPath,
         fieldsSchema: body.fieldsSchema,
+        status: body.status,
       },
       requestId,
     );

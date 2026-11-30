@@ -10,7 +10,7 @@
  * because neither set is large enough to stop for.
  */
 
-import { Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import {
   ESIGN_TEMPLATE_TYPES,
   type EsignSigningOrder,
@@ -41,11 +41,29 @@ const inputClass =
 
 const labelClass = 'mb-1 block text-sm font-medium text-content';
 
+const iconButtonClass =
+  'inline-flex size-11 items-center justify-center rounded-md text-content-secondary transition-colors ' +
+  'hover:text-content disabled:opacity-40 disabled:hover:text-content-secondary md:size-8 ' +
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive';
+
+/** What the author calls a row, for the buttons that act on it. */
+function recipientName(r: BuilderRecipient, index: number, isTemplate: boolean): string {
+  const name = isTemplate ? r.role.trim() : r.name.trim() || r.email.trim();
+  return name || `recipient ${index + 1}`;
+}
+
 export interface StepRecipientsProps {
   state: BuilderState;
   onChange: (next: BuilderState) => void;
   onAdd: () => void;
   onRemove: (recipientId: string) => void;
+  onMove: (recipientId: string, direction: 'up' | 'down') => void;
+  /**
+   * A role is how a template's fields find a person, so it is shown when the
+   * roles came from a template and when building one. A one-off send has no use
+   * for the word: the person's name is what the author knows them by.
+   */
+  showRole: boolean;
   onUpdate: (recipientId: string, patch: Partial<Omit<BuilderRecipient, 'id'>>) => void;
 }
 
@@ -54,6 +72,8 @@ export function StepRecipients({
   onChange,
   onAdd,
   onRemove,
+  onMove,
+  showRole,
   onUpdate,
 }: StepRecipientsProps) {
   const isTemplate = state.mode === 'template';
@@ -146,21 +166,45 @@ export function StepRecipients({
                   }}
                 />
                 <span className="text-sm font-medium text-content">
-                  {isTemplate ? `Role ${index + 1}` : `Recipient ${index + 1}`}
+                  {isTemplate
+                    ? recipient.role.trim() || `Role ${index + 1}`
+                    : recipient.name.trim() || `Recipient ${index + 1}`}
                 </span>
-                {state.recipients.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => onRemove(recipient.id)}
-                    className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-content-secondary transition-colors hover:text-status-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive"
-                  >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                    Remove
-                  </button>
-                )}
+                <div className="ml-auto flex items-center gap-1">
+                  {state.recipients.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onMove(recipient.id, 'up')}
+                        disabled={index === 0}
+                        aria-label={`Move ${recipientName(recipient, index, isTemplate)} up`}
+                        className={iconButtonClass}
+                      >
+                        <ChevronUp className="size-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onMove(recipient.id, 'down')}
+                        disabled={index === state.recipients.length - 1}
+                        aria-label={`Move ${recipientName(recipient, index, isTemplate)} down`}
+                        className={iconButtonClass}
+                      >
+                        <ChevronDown className="size-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onRemove(recipient.id)}
+                        aria-label={`Remove ${recipientName(recipient, index, isTemplate)}`}
+                        className={`${iconButtonClass} hover:text-status-danger`}
+                      >
+                        <Trash2 className="size-4" aria-hidden="true" />
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
 
-              <div className={cn('grid gap-3', isTemplate ? '' : 'sm:grid-cols-3')}>
+              <div className={cn('grid gap-3', isTemplate ? '' : showRole ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}>
                 {!isTemplate && (
                   <>
                     <div>
@@ -191,18 +235,20 @@ export function StepRecipients({
                   </>
                 )}
 
-                <div>
-                  <label className={labelClass} htmlFor={`recipient-role-${recipient.id}`}>
-                    Role <span className="text-status-danger">*</span>
-                  </label>
-                  <input
-                    id={`recipient-role-${recipient.id}`}
-                    className={inputClass}
-                    value={recipient.role}
-                    placeholder="owner"
-                    onChange={(e) => onUpdate(recipient.id, { role: e.target.value })}
-                  />
-                </div>
+                {showRole && (
+                  <div>
+                    <label className={labelClass} htmlFor={`recipient-role-${recipient.id}`}>
+                      Role <span className="text-status-danger">*</span>
+                    </label>
+                    <input
+                      id={`recipient-role-${recipient.id}`}
+                      className={inputClass}
+                      value={recipient.role}
+                      placeholder="owner"
+                      onChange={(e) => onUpdate(recipient.id, { role: e.target.value })}
+                    />
+                  </div>
+                )}
               </div>
             </li>
           ))}

@@ -247,6 +247,7 @@ const ACTION_PHRASES: Record<AuditAction, PhraseSpec> = {
   esign_submission_created: { verb: 'sent a document for signature', object: 'none', trailing: (e) => signerCount(e) },
   esign_submission_completed: { verb: 'received every signature on a signature request', object: 'none' },
   esign_submission_cancelled: { verb: 'canceled a signature request', object: 'none' },
+  esign_submission_finalize_retried: { verb: 'retried finalizing a signature request', object: 'none' },
   esign_reminder_sent: { verb: 'sent a signing reminder', object: 'none' },
   esign_document_verified: { verb: 'checked a signed document', object: 'none' },
   esign_consent_revoked: { verb: 'withdrew consent to sign electronically', object: 'none' },

@@ -19,7 +19,16 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Archive, Copy, FileSignature, Loader2, MoreHorizontal, PenLine, Send } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  Copy,
+  FileSignature,
+  Loader2,
+  MoreHorizontal,
+  PenLine,
+  Send,
+} from 'lucide-react';
 import type { EsignFieldsSchema } from '@propertypro/shared';
 import dynamic from 'next/dynamic';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
@@ -35,6 +44,16 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -49,6 +68,7 @@ import {
   useEsignTemplate,
   useArchiveEsignTemplate,
   useCloneEsignTemplate,
+  useRestoreEsignTemplate,
 } from '@/hooks/use-esign-templates';
 import { useEsignTemplatePdfUrl } from '@/hooks/use-esign-template-pdf';
 import { FieldOverlay } from '@/components/esign/field-overlay';
@@ -140,6 +160,8 @@ export function TemplateDetailClient({
   } = useEsignTemplate(communityId, templateId);
   const archiveMutation = useArchiveEsignTemplate(communityId);
   const cloneMutation = useCloneEsignTemplate(communityId);
+  const restoreMutation = useRestoreEsignTemplate(communityId);
+  const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
 
   const [currentPage, setCurrentPage] = useState(0);
   const [pageDimensions, setPageDimensions] = useState<PageDimension[]>([]);
@@ -187,8 +209,10 @@ export function TemplateDetailClient({
   };
 
   // Send is withheld from a template with no stored PDF: `createSubmission`
-  // refuses it, so the link would only move the failure later.
-  const canSend = template ? templateHasSourceDocument(template) : false;
+  // refuses it, so the link would only move the failure later. An archived
+  // template is read-only until it is restored, and the API refuses both.
+  const isArchived = template?.status === 'archived';
+  const canSend = template ? templateHasSourceDocument(template) && !isArchived : false;
 
   // -----------------------------------------------------------------------
   // Handlers
@@ -201,7 +225,7 @@ export function TemplateDetailClient({
   );
 
   const handleArchive = useCallback(async () => {
-    if (!confirm('Are you sure you want to archive this template?')) return;
+    setArchiveDialogOpen(false);
     try {
       await archiveMutation.mutateAsync(templateId);
     } catch (archiveError) {
@@ -212,6 +236,17 @@ export function TemplateDetailClient({
     }
     router.push(templateListHref(communityId));
   }, [archiveMutation, templateId, communityId, router]);
+
+  const handleRestore = useCallback(async () => {
+    try {
+      await restoreMutation.mutateAsync(templateId);
+      toast.success('Template restored.');
+    } catch (restoreError) {
+      toast.error(
+        failureMessage(restoreError, "We couldn't restore this template. Please try again."),
+      );
+    }
+  }, [restoreMutation, templateId]);
 
   const handleClone = useCallback(async () => {
     if (!cloneName.trim()) return;
@@ -285,6 +320,16 @@ export function TemplateDetailClient({
                     </Link>
                   </Button>
                 )}
+                {isArchived && (
+                  <Button
+                    type="button"
+                    onClick={() => void handleRestore()}
+                    disabled={restoreMutation.isPending}
+                  >
+                    <ArchiveRestore aria-hidden="true" />
+                    Restore
+                  </Button>
+                )}
                 {canSend && (
                   <Button asChild variant="outline">
                     <Link href={`/esign/templates/${templateId}/edit?communityId=${communityId}`}>
@@ -324,14 +369,24 @@ export function TemplateDetailClient({
                       <Copy className="mr-2 size-4" aria-hidden="true" />
                       Clone
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                      disabled={archiveMutation.isPending}
-                      onSelect={() => void handleArchive()}
-                      className="text-status-danger focus:text-status-danger"
-                    >
-                      <Archive className="mr-2 size-4" aria-hidden="true" />
-                      Archive
-                    </DropdownMenuItem>
+                    {isArchived ? (
+                      <DropdownMenuItem
+                        disabled={restoreMutation.isPending}
+                        onSelect={() => void handleRestore()}
+                      >
+                        <ArchiveRestore className="mr-2 size-4" aria-hidden="true" />
+                        Restore
+                      </DropdownMenuItem>
+                    ) : (
+                      <DropdownMenuItem
+                        disabled={archiveMutation.isPending}
+                        onSelect={() => setArchiveDialogOpen(true)}
+                        className="text-status-danger focus:text-status-danger"
+                      >
+                        <Archive className="mr-2 size-4" aria-hidden="true" />
+                        Archive
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
@@ -430,6 +485,22 @@ export function TemplateDetailClient({
           )}
         </div>
       </PageLayout>
+
+      <AlertDialog open={archiveDialogOpen} onOpenChange={setArchiveDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Archive this template?</AlertDialogTitle>
+            <AlertDialogDescription>
+              It will move to the end of your templates and can no longer be sent or edited until
+              you restore it. Requests already sent are not affected.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Go back</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void handleArchive()}>Archive</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Dialog open={showCloneDialog} onOpenChange={setShowCloneDialog}>
         <DialogContent

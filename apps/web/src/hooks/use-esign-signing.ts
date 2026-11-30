@@ -8,7 +8,7 @@ import type {
   EsignTemplateRecord,
   SubmitSignatureResult,
 } from '@/lib/services/esign-service';
-import { requestJson } from '@/lib/api/request-json';
+import { ApiRequestError, requestJson } from '@/lib/api/request-json';
 
 export interface SigningContext {
   signer: Pick<
@@ -31,6 +31,14 @@ export interface SigningContext {
   isWaiting: boolean;
   waitingFor: string | null;
   pdfUrl: string | null;
+  community: { name: string; timeZone: string };
+  sender: { name: string } | null;
+  documentName: string;
+}
+
+/** True when the server refused a second signature from a signer who already signed. */
+export function isAlreadySignedError(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.code === 'ESIGN_ALREADY_SIGNED';
 }
 
 export function useSigningContext(submissionExternalId: string, slug: string) {
@@ -42,6 +50,11 @@ export function useSigningContext(submissionExternalId: string, slug: string) {
       ),
     enabled: !!submissionExternalId && !!slug,
     retry: false,
+    // The signer is filling in the page; a background refetch (focus, a
+    // reconnect) would hand them a new presigned PDF link and reload the
+    // document under their cursor. Refetching is always an explicit act.
+    staleTime: Infinity,
+    refetchOnReconnect: false,
   });
 }
 

@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { useDocuments } from '@/hooks/use-documents';
 import { useImportEsignLibraryDocument } from '@/hooks/use-esign-templates';
 import type { BuilderDocument } from '@/lib/esign/builder-state';
+import { checkPdfBytes } from '@/lib/esign/pdf-check';
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
@@ -71,12 +72,23 @@ export function StepDocument({ communityId, document, onPick, onClear }: StepDoc
 
       // Read the bytes now so the document is on screen for the rest of the
       // flow. PDF.js renders from bytes, which keeps blob: URLs out of the CSP.
-      const buffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(await file.arrayBuffer());
+
+      // A protected or damaged PDF can be placed on and sent, then fails after
+      // people have signed. Say so here, while choosing another is one click.
+      try {
+        await checkPdfBytes(bytes);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'We could not read this PDF.');
+        e.target.value = '';
+        return;
+      }
+
       onPick(
         {
           sourceDocumentPath: null,
           name: file.name,
-          pdfData: new Uint8Array(buffer),
+          pdfData: bytes,
           pdfUrl: null,
         },
         file,
@@ -99,7 +111,7 @@ export function StepDocument({ communityId, document, onPick, onClear }: StepDoc
             sourceDocumentPath: result.sourceDocumentPath,
             name: result.name,
             pdfData: null,
-            pdfUrl: null,
+            pdfUrl: result.pdfUrl,
           },
           null,
         );

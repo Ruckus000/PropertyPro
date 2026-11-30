@@ -5,10 +5,12 @@
  *
  * GET: parseCommunityIdFromQuery after auth (finance reconciliation helper).
  * PATCH/DELETE: parseCommunityIdFromBody / parseCommunityIdFromQuery + plan gate.
- *
- * `fieldsSchema` duplicated here (not imported from service) per drain #123.
+ * PATCH also replaces the PDF and type, clears a description with `null`, and
+ * restores an archived template with `status: 'active'`.
  */
 import { defineRoute, z } from '@propertypro/api-contract';
+import { ESIGN_TEMPLATE_TYPES } from '@propertypro/shared';
+import { esignFieldsSchemaShape } from '@/lib/esign/fields-schema';
 
 const paramsSchema = z.object({
   id: z.coerce.number().int().positive(),
@@ -18,30 +20,16 @@ const communityQuerySchema = z.object({
   communityId: z.coerce.number().int().positive(),
 });
 
-const fieldsSchemaBody = z.object({
-  version: z.literal(1),
-  fields: z.array(
-    z.object({
-      id: z.string(),
-      type: z.enum(['signature', 'initials', 'date', 'text', 'checkbox']),
-      signerRole: z.string(),
-      page: z.number().int().min(0),
-      x: z.number().min(0).max(100),
-      y: z.number().min(0).max(100),
-      width: z.number().gt(0).max(100),
-      height: z.number().gt(0).max(100),
-      required: z.boolean(),
-      label: z.string().optional(),
-    }),
-  ),
-  signerRoles: z.array(z.string().min(1)),
-});
-
 const updateTemplateBodySchema = z.object({
   communityId: z.number().int().positive(),
   name: z.string().trim().min(1).max(200).optional(),
   description: z.string().trim().max(2000).nullable().optional(),
-  fieldsSchema: fieldsSchemaBody.optional(),
+  templateType: z.enum(ESIGN_TEMPLATE_TYPES).optional(),
+  /** A replacement PDF, already uploaded through the presigned route. */
+  sourceDocumentPath: z.string().trim().min(1).optional(),
+  fieldsSchema: esignFieldsSchemaShape.optional(),
+  /** `active` restores an archived template. */
+  status: z.literal('active').optional(),
 });
 
 export const esignTemplateGetContract = defineRoute({

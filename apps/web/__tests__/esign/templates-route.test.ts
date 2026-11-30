@@ -51,12 +51,18 @@ vi.mock('@/lib/services/esign-service', () => ({
   listTemplates: listTemplatesMock,
 }));
 
-// The path-ownership + PDF magic-byte validators have their own unit suite
-// (storage-validators.test.ts); here we stub them so the POST route test
+// The path-ownership validator has its own unit suite
+// (storage-validators.test.ts); here we stub it so the POST route test
 // stays focused on auth/envelope wiring and doesn't need real storage / db.
 vi.mock('@/lib/services/storage-validators', () => ({
   assertCommunityOwnedStoragePath: vi.fn(),
-  assertPdfMagicBytes: vi.fn().mockResolvedValue(undefined),
+}));
+
+// The PDF file checks have their own suite (esign-send-checks.test.ts); the route
+// tests stay on auth and wiring, so the file read is stubbed.
+vi.mock('@/lib/services/esign/send-checks', () => ({
+  inspectStoredPdf: vi.fn().mockResolvedValue({ pageCount: 10 }),
+  assertFieldsOnPages: vi.fn(),
 }));
 
 vi.mock('@/lib/middleware/plan-guard', () => ({
@@ -83,10 +89,8 @@ vi.mock('@/lib/api/errors', () => ({
 }));
 
 import { GET, POST } from '../../src/app/api/v1/esign/templates/route';
-import {
-  assertCommunityOwnedStoragePath,
-  assertPdfMagicBytes,
-} from '@/lib/services/storage-validators';
+import { assertCommunityOwnedStoragePath } from '@/lib/services/storage-validators';
+import { inspectStoredPdf } from '@/lib/services/esign/send-checks';
 
 const COMMUNITY_ID = 99;
 
@@ -174,16 +178,44 @@ describe('POST /api/v1/esign/templates', () => {
 
     expect(response.status).toBe(200);
     expect(json).toEqual({ data: created });
-    // Cross-tenant path + PDF magic-byte validation must run before the write.
+    // Cross-tenant path validation and the PDF check must run before the write.
     expect(assertCommunityOwnedStoragePath).toHaveBeenCalledWith(
       `communities/${COMMUNITY_ID}/esign-templates/template.pdf`,
       COMMUNITY_ID,
       'esign-templates',
     );
-    expect(assertPdfMagicBytes).toHaveBeenCalledWith(
+    // One read confirms the upload is a PDF (deleting it if not) and finishable.
+    expect(inspectStoredPdf).toHaveBeenCalledWith(
       'documents',
       `communities/${COMMUNITY_ID}/esign-templates/template.pdf`,
+      { deleteIfNotPdf: true },
     );
     expect(createTemplateMock).toHaveBeenCalled();
+  });
+
+  it('refuses a file that cannot be signed, and a field past its last page, before saving', async () => {
+    const { assertFieldsOnPages } = await import('@/lib/services/esign/send-checks');
+    const post = () =>
+      POST(
+        new NextRequest('http://localhost:3000/api/v1/esign/templates', {
+          method: 'POST',
+          body: JSON.stringify(validBody),
+        }),
+      );
+
+    vi.mocked(inspectStoredPdf).mockRejectedValueOnce(new Error('This PDF is password-protected'));
+    await expect(post()).rejects.toThrow(/password-protected/);
+
+    vi.mocked(inspectStoredPdf).mockResolvedValueOnce({ pageCount: 2 });
+    createTemplateMock.mockResolvedValueOnce({ id: 1 });
+    await post();
+    expect(assertFieldsOnPages).toHaveBeenCalledWith(validBody.fieldsSchema, 2);
+
+    createTemplateMock.mockClear();
+    vi.mocked(assertFieldsOnPages).mockImplementationOnce(() => {
+      throw new Error('A field is placed on page 3');
+    });
+    await expect(post()).rejects.toThrow(/page 3/);
+    expect(createTemplateMock).not.toHaveBeenCalled();
   });
 });

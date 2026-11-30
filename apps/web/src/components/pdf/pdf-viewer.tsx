@@ -79,6 +79,10 @@ export function PdfViewer({
     Awaited<ReturnType<PDFDocumentProxy['getPage']>>['render']
   > | null>(null);
   const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
+  // Held in a ref so a parent that passes a new function on every render does
+  // not reload the document (which unmounts anything the parent put on top).
+  const onDocumentLoadRef = useRef(onDocumentLoad);
+  onDocumentLoadRef.current = onDocumentLoad;
 
   const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -141,7 +145,7 @@ export function PdfViewer({
         dimensions.push({ width: viewport.width, height: viewport.height });
       }
 
-      onDocumentLoad({ totalPages: pdf.numPages, pageDimensions: dimensions });
+      onDocumentLoadRef.current({ totalPages: pdf.numPages, pageDimensions: dimensions });
       setLoading(false);
     } catch (err) {
       const nextError = createPdfViewerUiError(err, 'document_load');
@@ -153,7 +157,7 @@ export function PdfViewer({
       setError(nextError);
       setLoading(false);
     }
-  }, [pdfUrl, pdfData, onDocumentLoad]);
+  }, [pdfUrl, pdfData]);
 
   useEffect(() => {
     void loadDocument();

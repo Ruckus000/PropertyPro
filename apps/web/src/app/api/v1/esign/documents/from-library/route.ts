@@ -6,7 +6,12 @@
  */
 import crypto from 'node:crypto';
 import { runRoute } from '@propertypro/api-contract';
-import { getDocumentWithAccessCheck, logAuditEvent } from '@propertypro/db';
+import {
+  createPresignedDownloadUrl,
+  deleteStorageObject,
+  getDocumentWithAccessCheck,
+  logAuditEvent,
+} from '@propertypro/db';
 import { withErrorHandler } from '@/lib/api/error-handler';
 import { requireAuthenticatedUserId } from '@/lib/api/auth';
 import { requireCommunityMembership } from '@/lib/api/community-membership';
@@ -16,7 +21,7 @@ import { requireEsignWritePermission } from '@/lib/esign/esign-route-helpers';
 import { requirePlanFeature } from '@/lib/middleware/plan-guard';
 import { assertNotDemoGrace } from '@/lib/middleware/demo-grace-guard';
 import { copyStorageObject } from '@/lib/site-assets/copy-object';
-import { assertPdfMagicBytes } from '@/lib/services/storage-validators';
+import { inspectStoredPdf } from '@/lib/services/esign/send-checks';
 import { sanitizeFilename } from '@/lib/utils/sanitize-filename';
 import { esignDocumentFromLibraryContract } from './contract';
 
@@ -71,9 +76,20 @@ export const POST = withErrorHandler(
 
     // The library accepts more than PDFs, and everything downstream — field
     // placement, flattening, the signed output — assumes one. Check the copy
-    // rather than a stored MIME type; the helper deletes the object it just
-    // rejected, so a non-PDF import leaves nothing behind.
-    await assertPdfMagicBytes('documents', sourceDocumentPath);
+    // rather than a stored MIME type: one read confirms it is a PDF and that
+    // the signing flow can finish it (a protected or damaged one can be copied
+    // but never signed). A copy that fails either is deleted, so a rejected
+    // import leaves nothing behind.
+    try {
+      await inspectStoredPdf('documents', sourceDocumentPath, { deleteIfNotPdf: true });
+    } catch (err) {
+      await deleteStorageObject('documents', sourceDocumentPath).catch(() => undefined);
+      throw err;
+    }
+
+    // The step that picked this document shows it straight away, so it needs a
+    // way to fetch the copy that does not wait on a template existing.
+    const pdfUrl = await createPresignedDownloadUrl('documents', sourceDocumentPath);
 
     await logAuditEvent({
       userId: actorUserId,
@@ -88,6 +104,9 @@ export const POST = withErrorHandler(
       },
     });
 
-    return { sourceDocumentPath, name: fileName };
+    // The library lists documents by title, so that is the name the author
+    // recognises; the file name is only a fallback.
+    const title = typeof document['title'] === 'string' ? document['title'].trim() : '';
+    return { sourceDocumentPath, name: title || fileName, pdfUrl };
   }),
 );

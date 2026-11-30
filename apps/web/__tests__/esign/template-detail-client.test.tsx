@@ -8,7 +8,8 @@
  * and that Retry calls the hook's `refetch`.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
 // next/dynamic → resolve the importer eagerly so PdfViewer renders inline.
@@ -45,7 +46,9 @@ vi.mock('@/components/esign/field-overlay', () => ({
 const useEsignTemplateMock = vi.fn();
 const useArchiveMock = vi.fn();
 const useCloneMock = vi.fn();
+const useRestoreMock = vi.fn();
 vi.mock('@/hooks/use-esign-templates', () => ({
+  useRestoreEsignTemplate: (...a: unknown[]) => useRestoreMock(...a),
   useEsignTemplate: (...a: unknown[]) => useEsignTemplateMock(...a),
   useArchiveEsignTemplate: (...a: unknown[]) => useArchiveMock(...a),
   useCloneEsignTemplate: (...a: unknown[]) => useCloneMock(...a),
@@ -88,7 +91,9 @@ describe('TemplateDetailClient', () => {
     useEsignTemplateMock.mockReset();
     useArchiveMock.mockReset();
     useCloneMock.mockReset();
+    useRestoreMock.mockReset();
     usePdfMock.mockReset();
+    useRestoreMock.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     useArchiveMock.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     useCloneMock.mockReturnValue({
       mutateAsync: vi.fn(),
@@ -303,5 +308,68 @@ describe('TemplateDetailClient', () => {
     expect(
       screen.getByText('Invalid template ID or missing community context.'),
     ).toBeDefined();
+  });
+});
+
+describe('TemplateDetailClient — archived templates', () => {
+  beforeEach(() => {
+    useEsignTemplateMock.mockReset();
+    useArchiveMock.mockReset();
+    useCloneMock.mockReset();
+    useRestoreMock.mockReset();
+    usePdfMock.mockReset();
+    useCloneMock.mockReturnValue({ mutateAsync: vi.fn(), isPending: false, error: null });
+    useRestoreMock.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}), isPending: false });
+    useArchiveMock.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}), isPending: false });
+    setPdf({ data: { pdfUrl: 'https://signed.example/proxy.pdf' } });
+  });
+
+  it('offers no Send and no Edit on an archived template, but a way back', () => {
+    useEsignTemplateMock.mockReturnValue({
+      data: baseTemplate({ status: 'archived' }),
+      isLoading: false,
+      error: null,
+    });
+    render(<TemplateDetailClient communityId={1} templateId={5} />);
+
+    expect(screen.queryByRole('link', { name: /Send for Signing/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Edit Fields/i })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeDefined();
+  });
+
+  it('restores an archived template', async () => {
+    const mutateAsync = vi.fn().mockResolvedValue({});
+    useRestoreMock.mockReturnValue({ mutateAsync, isPending: false });
+    useEsignTemplateMock.mockReturnValue({
+      data: baseTemplate({ status: 'archived' }),
+      isLoading: false,
+      error: null,
+    });
+    render(<TemplateDetailClient communityId={1} templateId={5} />);
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Restore' }));
+
+    expect(mutateAsync).toHaveBeenCalledWith(5);
+  });
+
+  it('asks in a dialog before archiving, and archives only when told to', async () => {
+    const mutateAsync = vi.fn().mockResolvedValue({});
+    useArchiveMock.mockReturnValue({ mutateAsync, isPending: false });
+    useEsignTemplateMock.mockReturnValue({ data: baseTemplate(), isLoading: false, error: null });
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    render(<TemplateDetailClient communityId={1} templateId={5} />);
+    const user = userEvent.setup();
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' });
+    await user.click(screen.getByRole('menuitem', { name: 'Archive' }));
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('Archive this template?')).toBeDefined();
+    expect(mutateAsync).not.toHaveBeenCalled();
+    // The browser's own confirm box is gone.
+    expect(confirmSpy).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Archive' }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith(5));
   });
 });

@@ -101,6 +101,7 @@ export const DEFAULT_FIELD_SIZE: Record<EsignFieldType, { w: number; h: number }
   signature: { w: 20, h: 5 },
   initials: { w: 10, h: 5 },
   date: { w: 15, h: 4 },
+  date_entry: { w: 15, h: 4 },
   text: { w: 25, h: 4 },
   checkbox: { w: 4, h: 4 },
 };
@@ -111,12 +112,26 @@ function newId(): string {
   return crypto.randomUUID();
 }
 
-function defaultRoleFor(index: number): string {
-  return index === 0 ? 'owner' : `signer_${index + 1}`;
+/**
+ * The first recipient is the owner; every later one gets the lowest `signer_N`
+ * nobody holds. Counting by position would hand out `signer_2` twice after a
+ * recipient is removed and another added.
+ */
+function defaultRoleFor(taken: readonly string[]): string {
+  const used = new Set(taken.map((r) => r.trim().toLowerCase()));
+  if (used.size === 0) return 'owner';
+  let n = 2;
+  while (used.has(`signer_${n}`)) n += 1;
+  return `signer_${n}`;
 }
 
-function blankRecipient(index: number): BuilderRecipient {
-  return { id: newId(), name: '', email: '', role: defaultRoleFor(index) };
+function blankRecipient(existing: readonly BuilderRecipient[]): BuilderRecipient {
+  return {
+    id: newId(),
+    name: '',
+    email: '',
+    role: defaultRoleFor(existing.map((r) => r.role)),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -128,7 +143,7 @@ export function createBuilderState(mode: BuilderMode): BuilderState {
     mode,
     step: 1,
     document: null,
-    recipients: [blankRecipient(0)],
+    recipients: [blankRecipient([])],
     fields: [],
     templateName: '',
     templateType: 'custom',
@@ -151,7 +166,7 @@ export function addRecipient(state: BuilderState): BuilderState {
   }
   return {
     ...state,
-    recipients: [...state.recipients, blankRecipient(state.recipients.length)],
+    recipients: [...state.recipients, blankRecipient(state.recipients)],
   };
 }
 
@@ -166,6 +181,21 @@ export function updateRecipient(
       r.id === recipientId ? { ...r, ...patch } : r,
     ),
   };
+}
+
+/** Order is the signing order in a sequential send, so it is the author's to set. */
+export function moveRecipient(
+  state: BuilderState,
+  recipientId: string,
+  direction: 'up' | 'down',
+): BuilderState {
+  const from = state.recipients.findIndex((r) => r.id === recipientId);
+  const to = direction === 'up' ? from - 1 : from + 1;
+  if (from < 0 || to < 0 || to >= state.recipients.length) return state;
+  const next = [...state.recipients];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved as BuilderRecipient);
+  return { ...state, recipients: next };
 }
 
 /** Removing a recipient removes their fields; the last one cannot be removed. */
@@ -193,6 +223,8 @@ export function recipientsWithoutFields(state: BuilderState): BuilderRecipient[]
 // ---------------------------------------------------------------------------
 
 export interface PlaceFieldInput {
+  /** Lets the caller select the field it just placed. */
+  id?: string;
   recipientId: string;
   type: EsignFieldType;
   page: number;
@@ -210,7 +242,7 @@ export interface PlaceFieldInput {
 export function addField(state: BuilderState, input: PlaceFieldInput): BuilderState {
   const size = DEFAULT_FIELD_SIZE[input.type];
   const field: BuilderField = {
-    id: newId(),
+    id: input.id ?? newId(),
     recipientId: input.recipientId,
     type: input.type,
     page: input.page,
@@ -218,9 +250,19 @@ export function addField(state: BuilderState, input: PlaceFieldInput): BuilderSt
     y: Math.max(0, Math.min(100 - size.h, input.y - size.h / 2)),
     width: size.w,
     height: size.h,
-    required: true,
+    // A checkbox is usually one of several choices, so none is compulsory until
+    // the author says so; everything else is something the signer must supply.
+    required: input.type !== 'checkbox',
   };
   return { ...state, fields: [...state.fields, field] };
+}
+
+/**
+ * The document behind the fields has changed, so where they were no longer
+ * means anything. Which pages exist, and what is on them, is the file's.
+ */
+export function clearFields(state: BuilderState): BuilderState {
+  return state.fields.length === 0 ? state : { ...state, fields: [] };
 }
 
 // ---------------------------------------------------------------------------
@@ -277,8 +319,30 @@ function recipientIsComplete(state: BuilderState, r: BuilderRecipient): boolean 
   return r.name.trim().length > 0 && EMAIL.test(r.email.trim()) && r.role.trim().length > 0;
 }
 
-function recipientsAreValid(state: BuilderState): boolean {
+function recipientsAreComplete(state: BuilderState): boolean {
   return state.recipients.length > 0 && state.recipients.every((r) => recipientIsComplete(state, r));
+}
+
+/** The first role two recipients share, ignoring case and spaces; null when all differ. */
+export function duplicateRole(state: BuilderState): string | null {
+  const seen = new Set<string>();
+  for (const r of state.recipients) {
+    const key = r.role.trim().toLowerCase();
+    if (!key) continue;
+    if (seen.has(key)) return r.role.trim();
+    seen.add(key);
+  }
+  return null;
+}
+
+function recipientsAreValid(state: BuilderState): boolean {
+  return recipientsAreComplete(state) && duplicateRole(state) === null;
+}
+
+/** What the author calls this recipient: their name when sending, their role in a template. */
+export function recipientLabel(state: BuilderState, r: BuilderRecipient, index: number): string {
+  const label = state.mode === 'template' ? r.role.trim() : r.name.trim() || r.email.trim() || r.role.trim();
+  return label || `Recipient ${index + 1}`;
 }
 
 function fieldsAreValid(state: BuilderState): boolean {
@@ -304,10 +368,15 @@ export function gateReason(state: BuilderState): string | null {
     return 'Choose a document to continue.';
   }
 
-  if (!recipientsAreValid(state)) {
+  if (!recipientsAreComplete(state)) {
     return state.mode === 'template'
       ? 'Give every signer a role name.'
       : 'Every recipient needs a name and an email address.';
+  }
+
+  const dup = duplicateRole(state);
+  if (dup) {
+    return `Two recipients have the role "${dup}". Give each a different role.`;
   }
 
   if (state.fields.length === 0) {
@@ -316,10 +385,9 @@ export function gateReason(state: BuilderState): string | null {
 
   const unfielded = recipientsWithoutFields(state);
   if (unfielded.length > 0) {
-    const label = (r: BuilderRecipient, i: number) =>
-      (state.mode === 'template' ? r.role : r.name.trim() || r.email.trim() || r.role) ||
-      `Recipient ${i + 1}`;
-    const names = unfielded.map(label).join(', ');
+    const names = unfielded
+      .map((r) => recipientLabel(state, r, state.recipients.indexOf(r)))
+      .join(', ');
     return `${names} ${unfielded.length === 1 ? 'has' : 'have'} no field to fill in.`;
   }
 
@@ -383,4 +451,88 @@ export function toSigners(state: BuilderState): Array<{
 export function toExpiresAt(state: BuilderState, now: Date = new Date()): string | undefined {
   if (state.expiryDays <= 0) return undefined;
   return new Date(now.getTime() + state.expiryDays * 24 * 60 * 60 * 1000).toISOString();
+}
+
+// ---------------------------------------------------------------------------
+// Editing one field
+// ---------------------------------------------------------------------------
+
+export const MIN_FIELD_PERCENT = 1;
+
+/**
+ * Applies an edit to one field and keeps it on the page: a wider field moves
+ * left rather than running off the edge, which `validateFieldsSchema` would
+ * otherwise refuse at save time.
+ */
+export function applyFieldPatch(
+  field: EsignFieldDefinition,
+  patch: Partial<
+    Pick<EsignFieldDefinition, 'signerRole' | 'required' | 'label' | 'width' | 'height' | 'x' | 'y' | 'type'>
+  >,
+): EsignFieldDefinition {
+  const next = { ...field, ...patch };
+  // The server stamps the date signed, so it can never be left out.
+  if (next.type === 'date') next.required = true;
+  next.width = Math.max(MIN_FIELD_PERCENT, Math.min(100, next.width));
+  next.height = Math.max(MIN_FIELD_PERCENT, Math.min(100, next.height));
+  next.x = Math.max(0, Math.min(100 - next.width, next.x));
+  next.y = Math.max(0, Math.min(100 - next.height, next.y));
+  if (next.label !== undefined && next.label.trim() === '') {
+    const { label: _label, ...rest } = next;
+    return rest;
+  }
+  return next;
+}
+
+// ---------------------------------------------------------------------------
+// Comparing
+// ---------------------------------------------------------------------------
+
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .filter(([, v]) => v !== undefined)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([k, v]) => [k, canonical(v)]),
+    );
+  }
+  return value;
+}
+
+/**
+ * Two layouts are the same when they say the same thing, whatever order their
+ * keys, roles or fields were written in. The database returns JSON with its own
+ * key order, so comparing text would call an untouched template changed.
+ */
+export function fieldsSchemasEqual(a: EsignFieldsSchema, b: EsignFieldsSchema): boolean {
+  const norm = (s: EsignFieldsSchema) =>
+    canonical({
+      ...s,
+      signerRoles: [...s.signerRoles].sort(),
+      fields: [...s.fields].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)),
+    });
+  return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+}
+
+/** What the author has put in, without the ids that are made up fresh each time. */
+export function builderSnapshot(state: BuilderState): string {
+  return JSON.stringify(
+    canonical({
+      document: state.document
+        ? { path: state.document.sourceDocumentPath, name: state.document.name }
+        : null,
+      recipients: state.recipients.map(({ name, email, role }) => ({ name, email, role })),
+      fields: state.fields,
+      templateName: state.templateName,
+      templateType: state.templateType,
+      templateDescription: state.templateDescription,
+      signingOrder: state.signingOrder,
+      expiryDays: state.expiryDays,
+      sendEmail: state.sendEmail,
+      messageSubject: state.messageSubject,
+      messageBody: state.messageBody,
+    }),
+  );
 }

@@ -13,6 +13,9 @@ import { findBlockingPriorSigner } from '@/lib/esign/submission-status';
 import { createAdminTypedClient } from '@propertypro/db/supabase/admin';
 import { type EsignFieldDefinition, type EsignFieldsSchema, type EsignSubmissionStatus } from '@propertypro/shared';
 import { BadRequestError } from '@/lib/api/errors';
+import { formatSigningDate, parseIsoDate } from './dates';
+import { cleanSignerText } from './text';
+import { ESIGN_IMAGE_MAX_CHARS, ESIGN_PNG_DATA_URL_PREFIX } from './image-limits';
 import {
   type EsignSignerRecord,
   type EsignSubmissionRecord,
@@ -35,9 +38,30 @@ export function generateSigningSlug(): string {
   return crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '');
 }
 
+/** Most fields one document may carry: every one is laid out and drawn at signing time. */
+const ESIGN_MAX_FIELDS = 500;
+
+/** A `processing` claim older than this is a worker that died, so it can be retaken or cancelled. */
+export const STALE_PROCESSING_MS = 2 * 60_000;
+
 export function validateFieldsSchema(schema: EsignFieldsSchema): void {
   if (schema.version !== 1) {
     throw new BadRequestError('Unsupported fields schema version');
+  }
+  if (schema.fields.length > ESIGN_MAX_FIELDS) {
+    throw new BadRequestError(`A document can have at most ${ESIGN_MAX_FIELDS} fields. Remove some and try again.`);
+  }
+  // A signed value is filed under its field's id. An id that is empty, repeated
+  // or `__proto__` would file one signer's mark under another field's name.
+  const seenIds = new Set<string>();
+  for (const field of schema.fields) {
+    if (typeof field.id !== 'string' || field.id.trim().length === 0 || field.id === '__proto__') {
+      throw new BadRequestError('Every field needs its own id. Reload the editor and try again.');
+    }
+    if (seenIds.has(field.id)) {
+      throw new BadRequestError('Two fields share the same id. Reload the editor and try again.');
+    }
+    seenIds.add(field.id);
   }
   for (const field of schema.fields) {
     if (field.x < 0 || field.x > 100 || field.y < 0 || field.y > 100) {
@@ -187,17 +211,39 @@ export function formatReminderExpiresAt(
   }).format(new Date(expiresAt));
 }
 
-function fieldValueIsPresent(
-  field: Pick<EsignFieldDefinition, 'type'>,
-  value: string,
-): boolean {
-  if (field.type === 'checkbox') {
-    return value === 'true' || value === 'checked';
-  }
+const FIELD_TYPE_NAMES: Record<string, string> = {
+  signature: 'Signature',
+  initials: 'Initials',
+  date: 'Date',
+  date_entry: 'Date',
+  text: 'Text field',
+  checkbox: 'Checkbox',
+};
 
-  return value.trim().length > 0;
+/** What a signer calls this field: its label, or its kind and page. Never its id. */
+export function describeField(field: Pick<EsignFieldDefinition, 'type' | 'label' | 'page'>): string {
+  const label = field.label?.trim();
+  if (label) return label;
+  return `${FIELD_TYPE_NAMES[field.type] ?? 'Field'} on page ${field.page + 1}`;
 }
 
+const ESIGN_MAX_TEXT_LENGTH = 1000;
+/** All the text one signer may submit at once; laying it out costs time in proportion. */
+const ESIGN_MAX_TOTAL_TEXT = 10_000;
+
+export interface SignedValueOptions {
+  /** The moment of signing, which every `date` field is stamped with. */
+  now?: Date;
+  /** The community's time zone, which decides what calendar day "today" is. */
+  timeZone?: string;
+}
+
+/**
+ * Check what a signer submitted against the layout they were sent, and return
+ * what to store: empty optional values dropped, `date` fields stamped by the
+ * server with the signing date (a client-sent date is ignored), text tidied.
+ * Every message names the field by its label, never by its id.
+ */
 export function validateSignedValuesForSigner(
   signer: Pick<EsignSignerRecord, 'role'>,
   /**
@@ -207,7 +253,8 @@ export function validateSignedValuesForSigner(
    */
   fieldsSchema: EsignFieldsSchema | null,
   signedValues: SubmitSignatureInput['signedValues'],
-): void {
+  options: SignedValueOptions = {},
+): SubmitSignatureInput['signedValues'] {
   if (!fieldsSchema) {
     throw new BadRequestError('Template has no field definitions');
   }
@@ -220,45 +267,98 @@ export function validateSignedValuesForSigner(
     throw new BadRequestError('No fields are assigned to this signer');
   }
 
-  const signedEntries = Object.values(signedValues);
-  if (signedEntries.length === 0) {
-    throw new BadRequestError('At least one signed field value is required');
-  }
-
+  const now = options.now ?? new Date();
   const signerFieldsById = new Map(signerFields.map((field) => [field.id, field]));
+  if (signerFieldsById.size !== signerFields.length) {
+    throw new BadRequestError(
+      'This document is set up incorrectly, so it cannot be signed. Ask the sender to send it again.',
+    );
+  }
+  // Keyed with a Map and written out at the end, so no field id can be read as
+  // an object key with a special meaning.
+  const accepted = new Map<string, SubmitSignatureInput['signedValues'][string]>();
   const seenFieldIds = new Set<string>();
+  let totalText = 0;
 
-  for (const entry of signedEntries) {
+  for (const entry of Object.values(signedValues)) {
     const field = signerFieldsById.get(entry.fieldId);
 
     if (!field) {
       throw new BadRequestError(
-        `Field "${entry.fieldId}" is not available for signer role "${signer.role}"`,
+        'Part of what you submitted does not belong to this document. Reload the page and try again.',
       );
     }
 
     if (seenFieldIds.has(entry.fieldId)) {
-      throw new BadRequestError(`Field "${entry.fieldId}" was submitted more than once`);
+      throw new BadRequestError(
+        `"${describeField(field)}" was submitted more than once. Reload the page and try again.`,
+      );
     }
+    seenFieldIds.add(entry.fieldId);
 
     if (entry.type !== field.type) {
       throw new BadRequestError(
-        `Field "${entry.fieldId}" must use type "${field.type}"`,
+        `"${describeField(field)}" was not filled in the way this document expects. Reload the page and try again.`,
       );
     }
 
-    if (!fieldValueIsPresent(field, entry.value)) {
-      throw new BadRequestError(`Field "${entry.fieldId}" requires a value`);
+    // The server stamps every date-signed field below, whatever the client sent.
+    if (field.type === 'date') continue;
+
+    const label = describeField(field);
+    let value = typeof entry.value === 'string' ? entry.value : '';
+
+    if (field.type === 'signature' || field.type === 'initials') {
+      if (value.length === 0) continue;
+      if (!value.startsWith(ESIGN_PNG_DATA_URL_PREFIX) || value.length > ESIGN_IMAGE_MAX_CHARS) {
+        throw new BadRequestError(
+          `Your ${field.type === 'initials' ? 'initials' : 'signature'} for "${label}" could not be used. Draw it again and try again.`,
+        );
+      }
+    } else if (field.type === 'checkbox') {
+      if (value !== 'true' && value !== 'checked') continue;
+    } else if (field.type === 'date_entry') {
+      value = value.trim();
+      if (value.length === 0) continue;
+      if (!parseIsoDate(value)) {
+        throw new BadRequestError(`"${label}" needs a real date. Pick one from the calendar.`);
+      }
+    } else {
+      value = cleanSignerText(value);
+      if (value.length === 0) continue;
+      if (value.length > ESIGN_MAX_TEXT_LENGTH) {
+        throw new BadRequestError(
+          `"${label}" is too long. Use ${ESIGN_MAX_TEXT_LENGTH} characters or fewer.`,
+        );
+      }
+      totalText += value.length;
+      if (totalText > ESIGN_MAX_TOTAL_TEXT) {
+        throw new BadRequestError(
+          `There is too much text. Keep all your text fields to ${ESIGN_MAX_TOTAL_TEXT.toLocaleString('en-US')} characters together.`,
+        );
+      }
     }
 
-    seenFieldIds.add(entry.fieldId);
+    accepted.set(field.id, { fieldId: field.id, type: field.type, value, signedAt: entry.signedAt });
   }
 
   for (const field of signerFields) {
-    if (field.required && !seenFieldIds.has(field.id)) {
-      throw new BadRequestError(`Field "${field.id}" is required`);
+    if (field.type !== 'date') continue;
+    accepted.set(field.id, {
+      fieldId: field.id,
+      type: 'date',
+      value: formatSigningDate(now, options.timeZone ?? 'UTC'),
+      signedAt: now.toISOString(),
+    });
+  }
+
+  for (const field of signerFields) {
+    if (field.required && !accepted.has(field.id)) {
+      throw new BadRequestError(`"${describeField(field)}" is required.`);
     }
   }
+
+  return Object.fromEntries(accepted);
 }
 
 /** Map a snake_case Supabase row to camelCase for our interfaces. */

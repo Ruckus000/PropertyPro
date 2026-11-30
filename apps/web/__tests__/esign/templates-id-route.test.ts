@@ -54,6 +54,17 @@ vi.mock('@/lib/middleware/demo-grace-guard', () => ({
   assertNotDemoGrace: assertNotDemoGraceMock,
 }));
 
+vi.mock('@/lib/services/storage-validators', () => ({
+  assertCommunityOwnedStoragePath: vi.fn(),
+}));
+
+// The PDF file checks have their own suite (esign-send-checks.test.ts); the route
+// tests stay on auth and wiring, so the file read is stubbed.
+vi.mock('@/lib/services/esign/send-checks', () => ({
+  inspectStoredPdf: vi.fn().mockResolvedValue({ pageCount: 10 }),
+  assertFieldsOnPages: vi.fn(),
+}));
+
 vi.mock('@/lib/middleware/plan-guard', () => ({
   requirePlanFeature: requirePlanFeatureMock,
 }));
@@ -76,7 +87,13 @@ const MEMBERSHIP = {
   communityType: 'condo_718' as const,
 };
 
-const TEMPLATE = { id: 7, name: 'Lease', status: 'active' };
+const TEMPLATE = {
+  id: 7,
+  name: 'Lease',
+  status: 'active',
+  sourceDocumentPath: 'communities/42/esign-templates/lease.pdf',
+  fieldsSchema: { version: 1, signerRoles: ['owner'], fields: [] },
+};
 
 function routeCtx(id: string) {
   return { params: Promise.resolve({ id }) };
@@ -156,6 +173,58 @@ describe('/api/v1/esign/templates/[id]', () => {
         { name: 'Updated', description: undefined, fieldsSchema: undefined },
         'req-xyz',
       );
+    });
+
+    const patch = (body: Record<string, unknown>) =>
+      PATCH(
+        new NextRequest('http://localhost:3000/api/v1/esign/templates/7', {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ communityId: 42, ...body }),
+        }),
+        routeCtx('7'),
+      );
+
+    it('restores an archived template with status active and nothing else', async () => {
+      const res = await patch({ status: 'active' });
+
+      expect(res.status).toBe(200);
+      expect(updateTemplateMock).toHaveBeenCalledWith(
+        42,
+        'user-staff',
+        7,
+        expect.objectContaining({ status: 'active', name: undefined }),
+        null,
+      );
+    });
+
+    it('passes a cleared description through as null rather than dropping it', async () => {
+      await patch({ description: null });
+      expect(updateTemplateMock.mock.calls[0]![3]).toMatchObject({ description: null });
+    });
+
+    it('checks a replaced file and the layout against it before saving', async () => {
+      const { inspectStoredPdf, assertFieldsOnPages } = await import(
+        '@/lib/services/esign/send-checks'
+      );
+      vi.mocked(inspectStoredPdf).mockResolvedValueOnce({ pageCount: 3 });
+
+      await patch({
+        sourceDocumentPath: 'communities/42/esign-templates/new.pdf',
+        templateType: 'proxy',
+      });
+
+      expect(inspectStoredPdf).toHaveBeenCalledWith(
+        'documents',
+        'communities/42/esign-templates/new.pdf',
+        { deleteIfNotPdf: true },
+      );
+      // No new layout was sent, so the saved one is what must still fit.
+      expect(assertFieldsOnPages).toHaveBeenCalledWith(TEMPLATE.fieldsSchema, 3);
+      expect(updateTemplateMock.mock.calls[0]![3]).toMatchObject({
+        sourceDocumentPath: 'communities/42/esign-templates/new.pdf',
+        templateType: 'proxy',
+      });
     });
 
     it('returns 403 when esign write denied', async () => {

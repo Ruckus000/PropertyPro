@@ -15,6 +15,8 @@ const {
   esignSignersTable,
   esignEventsTable,
   esignConsentTable,
+  communitiesTable,
+  usersTable,
   flattenSignedPdfMock,
   computeDocumentHashMock,
   uploadSignedDocumentMock,
@@ -61,6 +63,8 @@ const {
     userId: Symbol('consent.userId'),
     revokedAt: Symbol('consent.revokedAt'),
   },
+  communitiesTable: { id: Symbol('communities.id'), name: Symbol('communities.name') },
+  usersTable: { id: Symbol('users.id'), fullName: Symbol('users.fullName') },
   flattenSignedPdfMock: vi.fn(),
   computeDocumentHashMock: vi.fn(),
   uploadSignedDocumentMock: vi.fn(),
@@ -82,6 +86,8 @@ vi.mock('@propertypro/db', () => ({
   esignSigners: esignSignersTable,
   esignEvents: esignEventsTable,
   esignConsent: esignConsentTable,
+  communities: communitiesTable,
+  users: usersTable,
   logAuditEvent: logAuditEventMock,
 }));
 
@@ -105,6 +111,8 @@ vi.mock('../../src/lib/services/esign-pdf-service', () => ({
   flattenSignedPdf: flattenSignedPdfMock,
   computeDocumentHash: computeDocumentHashMock,
   uploadSignedDocument: uploadSignedDocumentMock,
+  canEmbedPng: vi.fn(async () => true),
+  findUnsupportedCharacters: vi.fn(async () => []),
 }));
 
 vi.mock('@propertypro/email', () => ({
@@ -193,8 +201,51 @@ function twoRoleFieldsSchema(): EsignFieldsSchema {
  */
 type ScopedRow = Record<string, unknown>;
 
+
+/**
+ * The client a transaction callback receives: its own object, not the scoped
+ * client, whose methods forward to the scoped mock at call time. A test still
+ * reads every write off the mock, and `txWrites` lists the ones that went
+ * through the transaction, so a write that should have committed with its
+ * siblings but used the scoped client is visible.
+ */
+function transactionClientFor(scoped: object): object {
+  const target = scoped as Record<string, unknown>;
+  const writes: Array<{ method: string; table: unknown }> = [];
+  target.txWrites = writes;
+  const tx: Record<string, unknown> = {};
+  for (const method of ['update', 'insert', 'selectFrom']) {
+    tx[method] = (...args: unknown[]) => {
+      writes.push({ method, table: args[0] });
+      return (target[method] as (...a: unknown[]) => unknown)(...args);
+    };
+  }
+  return tx;
+}
+
+/** What went through the transaction's own client, as `method table` pairs. */
+function txWritesOf(scoped: object): Array<{ method: string; table: unknown }> {
+  return (scoped as { txWrites?: Array<{ method: string; table: unknown }> }).txWrites ?? [];
+}
+
+/** Give a hand-built scoped mock a `transaction` that runs its callback against a client of its own. */
+function withTransaction<T extends object>(scoped: T): T {
+  const target = scoped as Record<string, unknown>;
+  target.transaction ??= async (fn: (tx: unknown) => Promise<unknown>) =>
+    fn(transactionClientFor(scoped));
+  return scoped;
+}
+
+/** A 1x1 PNG, the smallest value the server accepts as a signature image. */
+const TINY_PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
 function makeScopedMock(overrides: Record<string, unknown> = {}) {
-  return {
+  // The transaction callback gets a client of its own that forwards to this
+  // mock, so a test asserts on `update`/`insert` calls whether or not the code
+  // opened a transaction, and `txWritesOf` says which went through one.
+  const self: { current: unknown } = { current: null };
+  const scoped = {
     insert: vi.fn(async (..._args: unknown[]): Promise<ScopedRow[]> => [
       { id: 1, communityId: 1, ...overrides },
     ]),
@@ -204,8 +255,11 @@ function makeScopedMock(overrides: Record<string, unknown> = {}) {
     update: vi.fn(async (..._args: unknown[]): Promise<ScopedRow[]> => [
       { id: 1, communityId: 1, ...overrides },
     ]),
+    transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(transactionClientFor(self.current as object))),
     ...overrides,
   };
+  self.current = scoped;
+  return scoped;
 }
 
 function makeAdminTemplateRow(overrides: Record<string, unknown> = {}) {
@@ -343,6 +397,7 @@ function makeUnscopedSignerContextMock(config: {
   submissionRow?: Record<string, unknown> | null;
   templateRow?: Record<string, unknown> | null;
   priorSignerRows?: Record<string, unknown>[];
+  communityRow?: Record<string, unknown>;
 }) {
   function thenable(rows: unknown[]) {
     const promise = Promise.resolve(rows);
@@ -379,6 +434,14 @@ function makeUnscopedSignerContextMock(config: {
             if (table === esignTemplatesTable) {
               return thenable(templateCamel ? [templateCamel] : []);
             }
+            if (table === communitiesTable) {
+              return thenable([
+                { name: 'Sunset Condos', timezone: 'America/New_York', deletedAt: null, ...config.communityRow },
+              ]);
+            }
+            if (table === usersTable) {
+              return thenable([{ fullName: 'Pat Manager' }]);
+            }
             // esignSignersTable — distinguish single-signer lookup vs prior-signers
             if (isPriorSignersQuery) {
               return thenable(priorSignersCamel);
@@ -397,6 +460,7 @@ function makeAdminClientMock(config: {
   templateRow?: Record<string, unknown> | null;
   allSignerRows?: Record<string, unknown>[];
   priorSignerRows?: Record<string, unknown>[];
+  communityRow?: Record<string, unknown>;
   consentRows?: Record<string, unknown>[];
   updateResult?: Record<string, unknown>[];
   guardUpdateResult?: Record<string, unknown>[];
@@ -410,6 +474,7 @@ function makeAdminClientMock(config: {
       submissionRow: config.submissionRow,
       templateRow: config.templateRow,
       priorSignerRows: config.priorSignerRows,
+      communityRow: config.communityRow,
     }),
   );
   let fromCallCount = 0;
@@ -595,7 +660,7 @@ describe('E-Sign Full Lifecycle', () => {
         }),
         update: vi.fn(async () => []),
       };
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       const result = await createSubmission(1, 'admin-1', {
         templateId: 1,
@@ -617,7 +682,7 @@ describe('E-Sign Full Lifecycle', () => {
   describe('Happy Path: Sequential Signing', () => {
     it('marks second signer as waiting when first has not signed', async () => {
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       const admin = makeAdminClientMock({
         signerRow: {
@@ -799,7 +864,7 @@ describe('E-Sign Full Lifecycle', () => {
 
       // declineSigning now uses scoped client for mutations
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       const result = await declineSigning('slug-decline', 'I disagree with the terms');
 
@@ -868,7 +933,7 @@ describe('E-Sign Full Lifecycle', () => {
         if (callCount === 2) return [{ id: 10, communityId: 1 }]; // signers
         return []; // events
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       await cancelSubmission(1, 'user-1', 1);
 
@@ -1016,7 +1081,7 @@ describe('E-Sign Full Lifecycle', () => {
       createAdminClientMock.mockReturnValue(admin);
 
       const scoped = makeScopedMock();
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       await expect(
         submitSignature(
@@ -1026,7 +1091,7 @@ describe('E-Sign Full Lifecycle', () => {
               bad: {
                 fieldId: 'unknown-field',
                 type: 'signature',
-                value: 'sig-data',
+                value: TINY_PNG,
                 signedAt: '2026-01-01T00:00:00Z',
               },
             },
@@ -1036,7 +1101,7 @@ describe('E-Sign Full Lifecycle', () => {
           'TestAgent/1.0',
           'sub-ext',
         ),
-      ).rejects.toThrow('Field "unknown-field" is not available for signer role "signer"');
+      ).rejects.toThrow('does not belong to this document');
 
       expect(scoped.update).not.toHaveBeenCalled();
     });
@@ -1074,8 +1139,9 @@ describe('E-Sign Full Lifecycle', () => {
       const scoped = {
         update: vi.fn(async (_table: unknown, data: Record<string, unknown>) => {
           updateCallCount++;
-          if (updateCallCount === 1) return [{ id: 1 }];
-          if (updateCallCount === 2) return [{ id: 10, templateId: 1 }];
+          if (updateCallCount === 1) return [{ id: 10 }]; // the submission lock
+          if (updateCallCount === 2) return [{ id: 1 }]; // the signer
+          if (updateCallCount === 3) return [{ id: 10, templateId: 1 }]; // the finalization claim
           return [{ id: 10, ...data }];
         }),
         insert: vi.fn(async (table: unknown, data: Record<string, unknown>) => {
@@ -1094,7 +1160,7 @@ describe('E-Sign Full Lifecycle', () => {
                 f1: {
                   fieldId: 'sig-1',
                   type: 'signature',
-                  value: 'sig-data',
+                  value: TINY_PNG,
                   signedAt: '2026-01-01T00:00:00Z',
                 },
               },
@@ -1112,7 +1178,7 @@ describe('E-Sign Full Lifecycle', () => {
           return [];
         }),
       };
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       const result = await submitSignature(
         'slug-finalize-fail',
@@ -1121,7 +1187,7 @@ describe('E-Sign Full Lifecycle', () => {
             f1: {
               fieldId: 'sig-1',
               type: 'signature',
-              value: 'sig-data',
+              value: TINY_PNG,
               signedAt: '2026-01-01T00:00:00Z',
             },
           },
@@ -1132,7 +1198,9 @@ describe('E-Sign Full Lifecycle', () => {
         'sub-ext',
       );
 
-      expect(result.success).toBe(false);
+      // The signature is saved, so the signer is not told it failed.
+      expect(result.success).toBe(true);
+      expect(result.message).toContain('Your signature is saved');
       expect(result.submissionStatus).toBe('processing_failed');
       expect(
         scopedInsertCalls.some(
@@ -1141,6 +1209,8 @@ describe('E-Sign Full Lifecycle', () => {
             call.data.eventType === 'submission_processing_failed',
         ),
       ).toBe(true);
+      // The failure and its event are written through the transaction's own client.
+      expect(txWritesOf(scoped)).toContainEqual({ method: 'insert', table: esignEventsTable });
     });
   });
 
@@ -1165,7 +1235,7 @@ describe('E-Sign Full Lifecycle', () => {
         });
         scoped.update = vi.fn(async () => [{ id: 1 }]);
         scoped.insert = vi.fn(async () => [{ id: 1 }]);
-        createScopedClientMock.mockReturnValue(scoped);
+        createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
         await sendReminder(1, 'user-1', 10, 1);
         expect(scoped.update).toHaveBeenCalled();
@@ -1181,7 +1251,7 @@ describe('E-Sign Full Lifecycle', () => {
         signer: makeReminderSigner({ reminderCount: 3 }),
         signers: [makeReminderSigner({ reminderCount: 3 })],
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       await expect(sendReminder(1, 'user-1', 10, 1)).rejects.toThrow(
         'Maximum of 3 reminders reached',
@@ -1241,12 +1311,12 @@ describe('E-Sign Full Lifecycle', () => {
           return [];
         }),
       };
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       await submitSignature(
         'slug-internal',
         {
-          signedValues: { f1: { fieldId: 'sig-1', type: 'signature', value: 'sig-data', signedAt: '2026-01-01T00:00:00Z' } },
+          signedValues: { f1: { fieldId: 'sig-1', type: 'signature', value: TINY_PNG, signedAt: '2026-01-01T00:00:00Z' } },
           consentGiven: true,
         },
         '127.0.0.1',
@@ -1305,12 +1375,12 @@ describe('E-Sign Full Lifecycle', () => {
           return [{ id: 1, communityId: 1, status: 'completed', submissionId: 10 }];
         }),
       };
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       await submitSignature(
         'slug-external',
         {
-          signedValues: { f1: { fieldId: 'sig-1', type: 'signature', value: 'sig-data', signedAt: '2026-01-01T00:00:00Z' } },
+          signedValues: { f1: { fieldId: 'sig-1', type: 'signature', value: TINY_PNG, signedAt: '2026-01-01T00:00:00Z' } },
           consentGiven: true,
         },
         '127.0.0.1',
@@ -1339,7 +1409,7 @@ describe('E-Sign Full Lifecycle', () => {
       // AND filter on (signers.id = signerId AND signers.submissionId = submissionId)
       // returns empty since the signer belongs to a different submission
       scoped.selectFrom = vi.fn(async () => []);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       await expect(sendReminder(1, 'user-1', 999, 1)).rejects.toThrow('Signer not found');
     });
@@ -1396,7 +1466,7 @@ describe('E-Sign Full Lifecycle', () => {
         sourceDocumentPath: 'doc.pdf',
         templateType: 'custom',
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       const created = await createTemplate(1, 'user-1', {
         name: 'Original',
@@ -1409,7 +1479,7 @@ describe('E-Sign Full Lifecycle', () => {
       // Update
       vi.clearAllMocks();
       logAuditEventMock.mockResolvedValue(undefined);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       const updated = await updateTemplate(1, 'user-1', 1, { name: 'Updated' });
       expect(updated).toBeDefined();
@@ -1420,7 +1490,7 @@ describe('E-Sign Full Lifecycle', () => {
       // Clone
       vi.clearAllMocks();
       logAuditEventMock.mockResolvedValue(undefined);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       const cloned = await cloneTemplate(1, 'user-1', 1, 'Cloned Copy');
       expect(cloned).toBeDefined();
@@ -1434,7 +1504,7 @@ describe('E-Sign Full Lifecycle', () => {
       // Archive
       vi.clearAllMocks();
       logAuditEventMock.mockResolvedValue(undefined);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       await archiveTemplate(1, 'user-1', 1);
       expect(scoped.update).toHaveBeenCalledWith(
@@ -1452,7 +1522,7 @@ describe('E-Sign Full Lifecycle', () => {
       scoped.selectFrom = vi.fn(async () => [
         { id: 1, communityId: 1, status: 'active' },
       ]);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       const result = await listTemplates(1, { status: 'active' });
       expect(result).toHaveLength(1);
@@ -1469,7 +1539,7 @@ describe('E-Sign Full Lifecycle', () => {
       // Step 1: No active consent
       const scoped = makeScopedMock();
       scoped.selectFrom = vi.fn(async () => []);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       const noConsent = await getConsentStatus(1, 'user-1');
       expect(noConsent.hasActiveConsent).toBe(false);
@@ -1479,7 +1549,7 @@ describe('E-Sign Full Lifecycle', () => {
       logAuditEventMock.mockResolvedValue(undefined);
       const givenDate = new Date('2026-01-15');
       scoped.selectFrom = vi.fn(async () => [{ id: 1, givenAt: givenDate }]);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       const hasConsent = await getConsentStatus(1, 'user-1');
       expect(hasConsent.hasActiveConsent).toBe(true);
@@ -1489,7 +1559,7 @@ describe('E-Sign Full Lifecycle', () => {
       vi.clearAllMocks();
       logAuditEventMock.mockResolvedValue(undefined);
       scoped.update = vi.fn(async () => [{ id: 1 }]);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       await revokeConsent(1, 'user-1');
       expect(logAuditEventMock).toHaveBeenCalledWith(
@@ -1499,7 +1569,7 @@ describe('E-Sign Full Lifecycle', () => {
       // Step 4: After revocation, no active consent
       vi.clearAllMocks();
       scoped.selectFrom = vi.fn(async () => []);
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       const afterRevoke = await getConsentStatus(1, 'user-1');
       expect(afterRevoke.hasActiveConsent).toBe(false);
@@ -1536,7 +1606,7 @@ describe('E-Sign Full Lifecycle', () => {
         inserted.push(values as Record<string, unknown>);
         return [{ id: 10, communityId: 1, externalId: 'sub-ext' }];
       });
-      createScopedClientMock.mockReturnValue(scoped);
+      createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       await createSubmission(1, 'user-1', {
         templateId: 3,
@@ -1711,7 +1781,7 @@ describe('E-Sign: send with no template', () => {
 
   it('stores the request’s own schema and PDF, with no template id', async () => {
     const scoped = makeInsertCapturingScoped();
-    createScopedClientMock.mockReturnValue(scoped);
+    createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
     const result = await createSubmission(1, 'admin-1', {
       document: ONE_OFF_DOC,
@@ -1758,12 +1828,15 @@ describe('E-Sign: send with no template', () => {
 
   it('names the document in the invitation email, there being no template name', async () => {
     const scoped = makeInsertCapturingScoped();
-    createScopedClientMock.mockReturnValue(scoped);
+    createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
 
     await createSubmission(1, 'admin-1', {
       document: ONE_OFF_DOC,
-      signers: [{ email: 'a@test.com', name: 'Alice', role: 'signer', sortOrder: 0 }],
+      signers: [
+        { email: 'a@test.com', name: 'Alice', role: 'signer', sortOrder: 0 },
+        { email: 'b@test.com', name: 'Bob', role: 'witness', sortOrder: 1 },
+      ],
       signingOrder: 'parallel',
       sendEmail: true,
     });
@@ -1793,7 +1866,7 @@ describe('E-Sign: send with no template — field layout validation', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    createScopedClientMock.mockReturnValue(scoped);
+    createScopedClientMock.mockReturnValue(withTransaction(scoped));
   });
 
   function sendWithFields(fields: EsignFieldDefinition[], signerRoles = ['owner']) {

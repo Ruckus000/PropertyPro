@@ -25,11 +25,26 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, FileSignature, Loader2, Save, Send } from 'lucide-react';
-import type { EsignFieldDefinition, EsignFieldsSchema } from '@propertypro/shared';
+import { toast } from 'sonner';
+import type {
+  EsignFieldDefinition,
+  EsignFieldsSchema,
+  EsignTemplateType,
+} from '@propertypro/shared';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Section } from '@propertypro/ui/components/shared/section';
 import { Button } from '@/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 import { TemplateFieldEditor } from '@/components/esign/template-field-editor';
 import { ESIGN_FIELD_COLORS } from '@/components/esign/esign-field-colors';
@@ -44,10 +59,16 @@ import { useCreateEsignSubmission } from '@/hooks/use-esign-submissions';
 import {
   addField,
   addRecipient,
+  builderSnapshot,
   canReachStep,
+  clearFields,
   createBuilderState,
+  fieldsForRecipient,
+  fieldsSchemasEqual,
   fromEditorFields,
   gateReason,
+  moveRecipient,
+  recipientLabel,
   removeRecipient,
   toEditorFields,
   toExpiresAt,
@@ -113,6 +134,18 @@ export function EsignBuilderNoCommunity() {
   );
 }
 
+interface PendingConfirm {
+  title: string;
+  description: string;
+  actionLabel: string;
+  onConfirm: () => void;
+}
+
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
 export function EsignBuilder({
   communityId,
   mode,
@@ -125,7 +158,13 @@ export function EsignBuilder({
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
   const seeded = useRef(false);
+  // What the builder looked like before the author touched it: blank, or as
+  // seeded. Anything different from it is work that leaving would lose.
+  const baseline = useRef<string | null>(null);
+  if (baseline.current === null) baseline.current = builderSnapshot(state);
+  const committed = useRef(false);
 
   const presignUpload = usePresignEsignTemplateUpload();
   const createTemplate = useCreateEsignTemplate(communityId);
@@ -154,7 +193,7 @@ export function EsignBuilder({
 
     seeded.current = true;
 
-    setState((prev) => {
+    const seedState = (prev: BuilderState): BuilderState => {
       const roles = schema.signerRoles.length > 0 ? schema.signerRoles : ['owner'];
       const recipients: BuilderRecipient[] = roles.map((role) => ({
         id: crypto.randomUUID(),
@@ -181,6 +220,7 @@ export function EsignBuilder({
           ...(f.label === undefined ? {} : { label: f.label }),
         })),
         templateName: seedTemplate.name,
+        templateType: (seedTemplate.templateType as EsignTemplateType | null) ?? 'custom',
         templateDescription: seedTemplate.description ?? '',
         document: {
           sourceDocumentPath: seedTemplate.sourceDocumentPath,
@@ -189,6 +229,12 @@ export function EsignBuilder({
           pdfUrl: null,
         },
       };
+    };
+
+    setState((prev) => {
+      const next = seedState(prev);
+      baseline.current = builderSnapshot(next);
+      return next;
     });
   }, [seedingFrom, seedTemplate, isEdit]);
 
@@ -196,9 +242,13 @@ export function EsignBuilder({
   useEffect(() => {
     if (!seedPdf?.pdfUrl) return;
     setState((prev) =>
-      prev.document ? { ...prev, document: { ...prev.document, pdfUrl: seedPdf.pdfUrl } } : prev,
+      // Only the template's own file: a document the user has since swapped in
+      // must not be overwritten by the link that was fetched for the old one.
+      prev.document && prev.document.sourceDocumentPath === seedTemplate?.sourceDocumentPath
+        ? { ...prev, document: { ...prev.document, pdfUrl: seedPdf.pdfUrl } }
+        : prev,
     );
-  }, [seedPdf?.pdfUrl]);
+  }, [seedPdf?.pdfUrl, seedTemplate?.sourceDocumentPath]);
 
   // -------------------------------------------------------------------------
   // Navigation
@@ -227,18 +277,25 @@ export function EsignBuilder({
   const recipientIds = useMemo(() => state.recipients.map((r) => r.id), [state.recipients]);
   const recipientLabels = useMemo(() => {
     const map: Record<string, string> = {};
-    for (const r of state.recipients) {
-      map[r.id] = state.mode === 'template' ? r.role : r.name.trim() || r.role;
-    }
+    state.recipients.forEach((r, i) => {
+      map[r.id] = recipientLabel(state, r, i);
+    });
     return map;
-  }, [state.recipients, state.mode]);
+  }, [state]);
 
   const editorFields = useMemo(() => toEditorFields(state), [state]);
   const handleEditorFields = useCallback((next: EsignFieldDefinition[]) => {
     setState((prev) => fromEditorFields(prev, next));
   }, []);
   const handlePlaceField = useCallback(
-    (input: { recipientId: string; type: EsignFieldDefinition['type']; page: number; x: number; y: number }) => {
+    (input: {
+      id: string;
+      recipientId: string;
+      type: EsignFieldDefinition['type'];
+      page: number;
+      x: number;
+      y: number;
+    }) => {
       setState((prev) => addField(prev, input));
     },
     [],
@@ -283,13 +340,21 @@ export function EsignBuilder({
       const sourceDocumentPath = await resolveSourcePath();
 
       if (state.mode === 'template') {
+        const description = state.templateDescription.trim();
         if (isEdit && templateId) {
           await updateTemplate.mutateAsync({
             templateId,
             name: state.templateName.trim(),
-            description: state.templateDescription.trim() || undefined,
+            templateType: state.templateType,
+            // null clears it; leaving it out would keep the old one.
+            description: description || null,
+            // Only a replaced file changes the path; the same one is left alone.
+            ...(sourceDocumentPath !== seedTemplate?.sourceDocumentPath
+              ? { sourceDocumentPath }
+              : {}),
             fieldsSchema,
           });
+          committed.current = true;
           router.push(`/esign/templates/${templateId}?communityId=${communityId}`);
           return;
         }
@@ -299,23 +364,25 @@ export function EsignBuilder({
           templateType: state.templateType,
           sourceDocumentPath,
           fieldsSchema,
-          description: state.templateDescription.trim() || undefined,
+          description: description || undefined,
         });
+        committed.current = true;
         router.push(`/esign/templates/${created.id}?communityId=${communityId}`);
         return;
       }
 
-      // A send seeded from a template keeps its link only while the layout is
-      // untouched. Once the author has changed it, the request carries its own
-      // schema — which is what the template would no longer describe.
+      // A send seeded from a template keeps its link only while the document
+      // and layout are both as the template has them. Once either changes, the
+      // request carries its own, which the template would no longer describe.
       const seededSchema = seedTemplate?.fieldsSchema as EsignFieldsSchema | undefined;
-      const layoutUnchanged =
+      const unchanged =
         Boolean(templateId) &&
         Boolean(seededSchema) &&
-        JSON.stringify(seededSchema) === JSON.stringify(fieldsSchema);
+        sourceDocumentPath === seedTemplate?.sourceDocumentPath &&
+        fieldsSchemasEqual(seededSchema as EsignFieldsSchema, fieldsSchema);
 
-      await createSubmission.mutateAsync({
-        ...(layoutUnchanged && templateId
+      const created = await createSubmission.mutateAsync({
+        ...(unchanged && templateId
           ? { templateId }
           : {
               document: {
@@ -332,7 +399,13 @@ export function EsignBuilder({
         ...(state.messageBody.trim() ? { messageBody: state.messageBody.trim() } : {}),
       });
 
-      router.push(`/esign?communityId=${communityId}`);
+      committed.current = true;
+      toast.success(
+        state.sendEmail
+          ? `Sent to ${joinNames(state.recipients.map((r, i) => recipientLabel(state, r, i)))}`
+          : 'Created. Copy the links to share it.',
+      );
+      router.push(`/esign/submissions/${created.submission.id}?communityId=${communityId}`);
     } catch (err) {
       setError(
         err instanceof Error
@@ -354,6 +427,65 @@ export function EsignBuilder({
     router,
     communityId,
   ]);
+
+  // -------------------------------------------------------------------------
+  // Leaving with work in hand
+  // -------------------------------------------------------------------------
+
+  const hasWork = useMemo(() => builderSnapshot(state) !== baseline.current, [state]);
+
+  useEffect(() => {
+    if (!hasWork) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      if (committed.current) return;
+      e.preventDefault();
+      // Some browsers still need a value here to show their own prompt.
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [hasWork]);
+
+  // Recipients and the document are the two things that take fields with them.
+  const requestRemoveRecipient = useCallback(
+    (id: string) => {
+      const index = state.recipients.findIndex((r) => r.id === id);
+      const recipient = state.recipients[index];
+      if (!recipient) return;
+      const count = fieldsForRecipient(state, id).length;
+      if (count === 0) {
+        setState((prev) => removeRecipient(prev, id));
+        return;
+      }
+      const who = recipientLabel(state, recipient, index);
+      setConfirm({
+        title: `Remove ${who}?`,
+        description: `${count} field${count === 1 ? '' : 's'} placed for ${who} will be removed too.`,
+        actionLabel: 'Remove',
+        onConfirm: () => setState((prev) => removeRecipient(prev, id)),
+      });
+    },
+    [state],
+  );
+
+  const requestChangeDocument = useCallback(() => {
+    const clear = () => {
+      setPendingFile(null);
+      // The fields were placed on the old file's pages, so they go with it.
+      setState((prev) => ({ ...clearFields(prev), document: null }));
+    };
+    const count = state.fields.length;
+    if (count === 0) {
+      clear();
+      return;
+    }
+    setConfirm({
+      title: 'Change the document?',
+      description: `The ${count} field${count === 1 ? '' : 's'} you placed will be removed, because they were placed on the current document.`,
+      actionLabel: 'Change document',
+      onConfirm: clear,
+    });
+  }, [state.fields.length]);
 
   // -------------------------------------------------------------------------
   // Render
@@ -392,7 +524,26 @@ export function EsignBuilder({
           icon={<FileSignature />}
           actions={
             <Button asChild variant="outline">
-              <Link href={cancelHref}>Cancel</Link>
+              <Link
+                href={cancelHref}
+                onClick={(e) => {
+                  if (!hasWork) return;
+                  e.preventDefault();
+                  setConfirm({
+                    title: 'Leave without saving?',
+                    description: isTemplate
+                      ? 'What you have entered here will be lost.'
+                      : 'The request has not been sent, and what you have entered here will be lost.',
+                    actionLabel: 'Leave',
+                    onConfirm: () => {
+                      committed.current = true;
+                      router.push(cancelHref);
+                    },
+                  });
+                }}
+              >
+                Cancel
+              </Link>
             </Button>
           }
         />
@@ -425,10 +576,7 @@ export function EsignBuilder({
                   setPendingFile(file);
                   setState((prev) => ({ ...prev, document: doc }));
                 }}
-                onClear={() => {
-                  setPendingFile(null);
-                  setState((prev) => ({ ...prev, document: null }));
-                }}
+                onClear={requestChangeDocument}
               />
             )}
 
@@ -437,7 +585,9 @@ export function EsignBuilder({
                 state={state}
                 onChange={setState}
                 onAdd={() => setState((prev) => addRecipient(prev))}
-                onRemove={(id) => setState((prev) => removeRecipient(prev, id))}
+                onRemove={requestRemoveRecipient}
+                onMove={(id, direction) => setState((prev) => moveRecipient(prev, id, direction))}
+                showRole={isTemplate || Boolean(templateId)}
                 onUpdate={(id, patch) => setState((prev) => updateRecipient(prev, id, patch))}
               />
             )}
@@ -497,6 +647,26 @@ export function EsignBuilder({
             )}
           </div>
         </div>
+
+        <AlertDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{confirm?.title}</AlertDialogTitle>
+              <AlertDialogDescription>{confirm?.description}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Go back</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  confirm?.onConfirm();
+                  setConfirm(null);
+                }}
+              >
+                {confirm?.actionLabel}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </Section>
     </PageLayout>
   );

@@ -14,11 +14,11 @@
  * destination that would have rewritten in-flight requests.
  *
  * Route: /esign/templates/[id]/edit?communityId=X
- * Auth: community member with esign write access.
+ * Auth: admin roles only.
  */
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
-import { getFeaturesForCommunity } from '@propertypro/shared';
+import { getFeaturesForCommunity, isAdminRole } from '@propertypro/shared';
 import { resolvePageCommunityContext } from '@/lib/tenant/resolve-community-context';
 import { toUrlSearchParams } from '@/lib/tenant/community-resolution';
 import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/lib/request/page-auth-context';
@@ -55,6 +55,10 @@ export default async function EditEsignTemplatePage({ params, searchParams }: Pa
   const typeFeatures = getFeaturesForCommunity(membership.communityType);
   if (!typeFeatures.hasEsign) {
     redirect('/dashboard?reason=feature-not-available');
+  }
+
+  if (!isAdminRole(membership.role)) {
+    redirect('/dashboard?reason=insufficient-permissions');
   }
 
   return (

@@ -7,6 +7,7 @@ import { NextRequest } from 'next/server';
 
 const {
   getSignerContextMock,
+  signerContextCanActMock,
   submitSignatureMock,
   declineSigningMock,
   cancelSubmissionMock,
@@ -23,6 +24,7 @@ const {
   getTemplateMock,
 } = vi.hoisted(() => ({
   getSignerContextMock: vi.fn(),
+  signerContextCanActMock: vi.fn(),
   submitSignatureMock: vi.fn(),
   declineSigningMock: vi.fn(),
   cancelSubmissionMock: vi.fn(),
@@ -42,6 +44,7 @@ const {
 // Mock the esign service
 vi.mock('@/lib/services/esign-service', () => ({
   getSignerContext: getSignerContextMock,
+  signerContextCanAct: signerContextCanActMock,
   submitSignature: submitSignatureMock,
   declineSigning: declineSigningMock,
   cancelSubmission: cancelSubmissionMock,
@@ -177,6 +180,7 @@ const defaultMembership = {
 describe('E-Sign Routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    signerContextCanActMock.mockReturnValue(true);
     requireAuthenticatedUserIdMock.mockResolvedValue('user-1');
     requireCommunityMembershipMock.mockResolvedValue(defaultMembership);
     parseCommunityIdFromQueryMock.mockReturnValue(1);
@@ -232,7 +236,9 @@ describe('E-Sign Routes', () => {
 
       // Should contain the presigned URL, not the raw path
       expect(json.data.pdfUrl).toBe(presignedUrl);
-      expect(getSignerContextMock).toHaveBeenCalledWith('test-slug', 'sub-ext');
+      expect(getSignerContextMock).toHaveBeenCalledWith('test-slug', 'sub-ext', {
+        markOpened: { ipAddress: 'unknown', userAgent: 'unknown' },
+      });
       expect(createPresignedDownloadUrlMock).toHaveBeenCalledWith(
         'documents',
         'communities/1/esign/template.pdf',
@@ -319,6 +325,65 @@ describe('E-Sign Routes', () => {
       expect(json.data.fields.every((f: { signerRole: string }) => f.signerRole === 'signer')).toBe(true);
     });
 
+    it('adds the community, sender and document name to the response', async () => {
+      getSignerContextMock.mockResolvedValue({
+        signer: { id: 1, externalId: 'ext-1', email: 'a@test.com', name: 'Alice', role: 'signer', status: 'opened' },
+        submission: { externalId: 'sub-ext', messageSubject: 'Proxy form', messageBody: null, expiresAt: null },
+        template: null,
+        sourceDocumentPath: null,
+        fieldsSchema: { version: 1, signerRoles: ['signer'], fields: [] },
+        isWaiting: false,
+        waitingFor: null,
+        community: { name: 'Sunset Condos', timeZone: 'America/New_York' },
+        sender: { name: 'Pat Manager' },
+        documentName: 'Proxy form',
+      });
+
+      const response = await signingGET(
+        makeRequest('/api/v1/esign/sign/sub-ext/test-slug'),
+        makeRouteParams({ submissionExternalId: 'sub-ext', slug: 'test-slug' }),
+      );
+      const json = await response.json();
+
+      expect(json.data.community).toEqual({ name: 'Sunset Condos', timeZone: 'America/New_York' });
+      expect(json.data.sender).toEqual({ name: 'Pat Manager' });
+      expect(json.data.documentName).toBe('Proxy form');
+    });
+
+    it('serves no document and no fields to a signer who can no longer act', async () => {
+      signerContextCanActMock.mockReturnValue(false);
+      createPresignedDownloadUrlMock.mockResolvedValue('https://supabase.storage/signed-url');
+      const schema = {
+        version: 1,
+        signerRoles: ['signer'],
+        fields: [
+          { id: 'f1', type: 'signature', signerRole: 'signer', page: 0, x: 10, y: 20, width: 30, height: 5, required: true },
+        ],
+      };
+      getSignerContextMock.mockResolvedValue({
+        signer: { id: 1, externalId: 'ext-1', email: 'a@test.com', name: 'Alice', role: 'signer', status: 'completed' },
+        submission: { externalId: 'sub-ext', messageSubject: null, messageBody: null, expiresAt: null },
+        template: null,
+        sourceDocumentPath: 'communities/1/esign/template.pdf',
+        fieldsSchema: schema,
+        isWaiting: false,
+        waitingFor: null,
+        community: { name: 'Sunset Condos', timeZone: 'America/New_York' },
+        sender: null,
+        documentName: 'Document for signature',
+      });
+
+      const response = await signingGET(
+        makeRequest('/api/v1/esign/sign/sub-ext/test-slug'),
+        makeRouteParams({ submissionExternalId: 'sub-ext', slug: 'test-slug' }),
+      );
+      const json = await response.json();
+
+      expect(json.data.pdfUrl).toBeNull();
+      expect(json.data.fields).toEqual([]);
+      expect(createPresignedDownloadUrlMock).not.toHaveBeenCalled();
+    });
+
     it('rejects an empty slug param', async () => {
       const req = makeRequest('/api/v1/esign/sign/sub-ext/');
       const context = makeRouteParams({ submissionExternalId: 'sub-ext', slug: '' });
@@ -372,7 +437,8 @@ describe('E-Sign Routes', () => {
       );
     });
 
-    it('rejects an empty signedValues payload', async () => {
+    it('accepts an empty signedValues payload, which an all-optional layout submits', async () => {
+      submitSignatureMock.mockResolvedValue({ success: true });
       const body = {
         signedValues: {},
         consentGiven: true,
@@ -385,8 +451,57 @@ describe('E-Sign Routes', () => {
       });
       const context = makeRouteParams({ submissionExternalId: 'sub-ext', slug: 'test-slug' });
 
+      const response = await signingPOST(req, context);
+      expect((await response.json()).data.success).toBe(true);
+      expect(submitSignatureMock).toHaveBeenCalledWith(
+        'test-slug',
+        { signedValues: {}, consentGiven: true },
+        'unknown',
+        'unknown',
+        'sub-ext',
+      );
+    });
+
+    it('rejects a signature value over the size limit', async () => {
+      const body = {
+        signedValues: {
+          f1: {
+            fieldId: 'f1',
+            type: 'signature',
+            value: `data:image/png;base64,${'A'.repeat(400_001)}`,
+            signedAt: '2026-01-01T00:00:00Z',
+          },
+        },
+        consentGiven: true,
+      };
+      const req = makeRequest('/api/v1/esign/sign/sub-ext/test-slug', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        headers: { 'content-type': 'application/json' },
+      });
+      const context = makeRouteParams({ submissionExternalId: 'sub-ext', slug: 'test-slug' });
+
       await expect(signingPOST(req, context)).rejects.toThrow();
       expect(submitSignatureMock).not.toHaveBeenCalled();
+    });
+
+    it('accepts a date_entry value', async () => {
+      submitSignatureMock.mockResolvedValue({ success: true });
+      const body = {
+        signedValues: {
+          d1: { fieldId: 'd1', type: 'date_entry', value: '2026-11-30', signedAt: '2026-01-01T00:00:00Z' },
+        },
+        consentGiven: true,
+      };
+      const req = makeRequest('/api/v1/esign/sign/sub-ext/test-slug', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        headers: { 'content-type': 'application/json' },
+      });
+      const context = makeRouteParams({ submissionExternalId: 'sub-ext', slug: 'test-slug' });
+
+      await signingPOST(req, context);
+      expect(submitSignatureMock).toHaveBeenCalled();
     });
 
     it('rejects payload missing consentGiven', async () => {
@@ -468,6 +583,7 @@ describe('E-Sign Routes', () => {
         'test-slug',
         'I do not agree with the terms',
         'sub-ext',
+        { ipAddress: 'unknown', userAgent: 'unknown' },
       );
       expect(submitSignatureMock).not.toHaveBeenCalled();
     });

@@ -68,7 +68,10 @@ export function useUpdateEsignTemplate(communityId: number) {
     mutationFn: async (payload: {
       templateId: number;
       name?: string;
-      description?: string;
+      /** Null clears it. */
+      description?: string | null;
+      templateType?: string;
+      sourceDocumentPath?: string;
       fieldsSchema?: unknown;
     }) => {
       const { templateId, ...data } = payload;
@@ -93,6 +96,21 @@ export function useArchiveEsignTemplate(communityId: number) {
     mutationFn: async (templateId: number) =>
       requestJson<{ success: boolean }>(`/api/v1/esign/templates/${templateId}?communityId=${communityId}`, {
         method: 'DELETE',
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ESIGN_TEMPLATE_KEYS.all });
+    },
+  });
+}
+
+export function useRestoreEsignTemplate(communityId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (templateId: number) =>
+      requestJson<EsignTemplateRecord>(`/api/v1/esign/templates/${templateId}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ communityId, status: 'active' }),
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ESIGN_TEMPLATE_KEYS.all });
@@ -167,6 +185,8 @@ export interface ImportLibraryDocumentInput {
 export interface ImportLibraryDocumentResult {
   sourceDocumentPath: string;
   name: string;
+  /** A link to the copy, so the builder can show it before anything is saved. */
+  pdfUrl: string;
 }
 
 /**

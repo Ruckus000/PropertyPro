@@ -24,39 +24,16 @@
  * `permission` metadata is illustrative; effective gates are esign helpers.
  */
 import { defineRoute, z } from '@propertypro/api-contract';
+import { ESIGN_TEMPLATE_TYPES } from '@propertypro/shared';
+import { esignFieldsSchemaShape } from '@/lib/esign/fields-schema';
 
 const createTemplateBodySchema = z.object({
   communityId: z.number().int().positive(),
   name: z.string().trim().min(1).max(200),
   description: z.string().trim().max(2000).optional(),
-  templateType: z.enum([
-    'proxy',
-    'consent',
-    'lease_addendum',
-    'maintenance_auth',
-    'violation_ack',
-    'assessment_agreement',
-    'custom',
-  ]),
+  templateType: z.enum(ESIGN_TEMPLATE_TYPES),
   sourceDocumentPath: z.string().trim().min(1),
-  fieldsSchema: z.object({
-    version: z.literal(1),
-    fields: z.array(
-      z.object({
-        id: z.string(),
-        type: z.enum(['signature', 'initials', 'date', 'text', 'checkbox']),
-        signerRole: z.string(),
-        page: z.number().int().min(0),
-        x: z.number().min(0).max(100),
-        y: z.number().min(0).max(100),
-        width: z.number().gt(0).max(100),
-        height: z.number().gt(0).max(100),
-        required: z.boolean(),
-        label: z.string().optional(),
-      }),
-    ),
-    signerRoles: z.array(z.string().min(1)),
-  }),
+  fieldsSchema: esignFieldsSchemaShape,
 });
 
 export const esignTemplatesListContract = defineRoute({

@@ -676,12 +676,17 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   if (
     routeCategory === 'auth' ||
     routeCategory === 'public' ||
-    routeCategory === 'esign-sign'
+    routeCategory === 'esign-sign' ||
+    routeCategory === 'esign-sign-read'
   ) {
     const rateLimitResult = await checkRateLimit(request, null);
     if (rateLimitResult && !rateLimitResult.allowed) {
+      // The signing path carries the link's credential, so only the category
+      // is logged for those routes.
       console.warn(
-        `[rate-limit] 429 for ${routeCategory} route ${pathname} from IP (key omitted)`,
+        routeCategory === 'esign-sign' || routeCategory === 'esign-sign-read'
+          ? `[rate-limit] 429 for ${routeCategory} route from IP (key omitted)`
+          : `[rate-limit] 429 for ${routeCategory} route ${pathname} from IP (key omitted)`,
       );
       return finaliseResponse(
         response as unknown as NextResponse,
@@ -1036,8 +1041,11 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     ) {
       const rateLimitResult = await checkRateLimit(request, user?.id ?? null);
       if (rateLimitResult && !rateLimitResult.allowed) {
+        // Token-authenticated routes carry their credential in the path.
         console.warn(
-          `[rate-limit] 429 for ${routeCategory} route ${pathname} (user: ${user?.id ?? 'anonymous'})`,
+          isTokenAuthRoute
+            ? `[rate-limit] 429 for ${routeCategory} token route (user: ${user?.id ?? 'anonymous'})`
+            : `[rate-limit] 429 for ${routeCategory} route ${pathname} (user: ${user?.id ?? 'anonymous'})`,
         );
         return finaliseResponse(
           response as unknown as NextResponse,

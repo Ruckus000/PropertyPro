@@ -11,11 +11,13 @@ import {
   PenTool,
   Type,
   Calendar,
+  CalendarDays,
   TextCursorInput,
   CheckSquare,
   MousePointerClick,
 } from 'lucide-react';
 import { ESIGN_FIELD_TYPES, type EsignFieldType } from '@propertypro/shared';
+import { FIELD_LABELS } from '@/components/esign/field-overlay';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -33,6 +35,11 @@ export interface FieldPaletteProps {
   onRoleChange: (role: string) => void;
   activeFieldType: EsignFieldType | null;
   onFieldTypeSelect: (type: EsignFieldType | null) => void;
+  /**
+   * A type chosen with the keyboard has no pointer to say where, so it is
+   * placed at the middle of the current page instead of waiting for a click.
+   */
+  onFieldTypeKeyboardPlace?: (type: EsignFieldType) => void;
   fieldCounts: Record<string, number>;
   signerRoleColors: Record<string, string>;
 }
@@ -45,11 +52,12 @@ const FIELD_TYPE_CONFIG: Record<
   EsignFieldType,
   { icon: typeof PenTool; label: string }
 > = {
-  signature: { icon: PenTool, label: 'Signature' },
-  initials: { icon: Type, label: 'Initials' },
-  date: { icon: Calendar, label: 'Date' },
-  text: { icon: TextCursorInput, label: 'Text' },
-  checkbox: { icon: CheckSquare, label: 'Checkbox' },
+  signature: { icon: PenTool, label: FIELD_LABELS.signature },
+  initials: { icon: Type, label: FIELD_LABELS.initials },
+  date: { icon: Calendar, label: FIELD_LABELS.date },
+  date_entry: { icon: CalendarDays, label: FIELD_LABELS.date_entry },
+  text: { icon: TextCursorInput, label: FIELD_LABELS.text },
+  checkbox: { icon: CheckSquare, label: FIELD_LABELS.checkbox },
 };
 
 // ---------------------------------------------------------------------------
@@ -63,6 +71,7 @@ export function FieldPalette({
   onRoleChange,
   activeFieldType,
   onFieldTypeSelect,
+  onFieldTypeKeyboardPlace,
   fieldCounts,
   signerRoleColors,
 }: FieldPaletteProps) {
@@ -84,7 +93,8 @@ export function FieldPalette({
                 key={role}
                 type="button"
                 onClick={() => onRoleChange(role)}
-                className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                aria-pressed={isActive}
+                className={`flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors md:min-h-0 ${
                   isActive
                     ? 'bg-surface-subtle text-content'
                     : 'text-content-secondary hover:bg-surface-subtle hover:text-content'
@@ -126,10 +136,17 @@ export function FieldPalette({
               <button
                 key={fieldType}
                 type="button"
-                onClick={() =>
-                  onFieldTypeSelect(isActive ? null : fieldType)
-                }
-                className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                onClick={(e) => {
+                  // Enter or Space gives a click with no pointer (detail 0): there is
+                  // nowhere to aim, so place it. A mouse or touch click arms the type.
+                  if (e.detail === 0 && onFieldTypeKeyboardPlace) {
+                    onFieldTypeKeyboardPlace(fieldType);
+                    return;
+                  }
+                  onFieldTypeSelect(isActive ? null : fieldType);
+                }}
+                aria-pressed={isActive}
+                className={`flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors md:min-h-0 ${
                   isActive
                     ? 'bg-interactive text-white'
                     : 'text-content-secondary hover:bg-surface-subtle hover:text-content'
@@ -147,7 +164,7 @@ export function FieldPalette({
       {activeFieldType && (
         <>
           <div className="border-t border-edge-subtle" />
-          <div className="flex items-start gap-2 rounded-md bg-status-info-bg p-3 text-xs text-status-info">
+          <div className="flex items-start gap-2 rounded-md bg-status-info-bg p-3 text-sm text-status-info">
             <MousePointerClick className="mt-0.5 size-4 shrink-0" />
             <span>
               Click on the document to place a{' '}

@@ -21,7 +21,9 @@ const {
   getDocumentWithAccessCheckMock,
   logAuditEventMock,
   copyStorageObjectMock,
-  assertPdfMagicBytesMock,
+  createPresignedDownloadUrlMock,
+  deleteStorageObjectMock,
+  inspectStoredPdfMock,
 } = vi.hoisted(() => ({
   requireAuthenticatedUserIdMock: vi.fn(),
   requireCommunityMembershipMock: vi.fn(),
@@ -32,7 +34,9 @@ const {
   getDocumentWithAccessCheckMock: vi.fn(),
   logAuditEventMock: vi.fn(),
   copyStorageObjectMock: vi.fn(),
-  assertPdfMagicBytesMock: vi.fn(),
+  createPresignedDownloadUrlMock: vi.fn(),
+  deleteStorageObjectMock: vi.fn(),
+  inspectStoredPdfMock: vi.fn(),
 }));
 
 vi.mock('@/lib/api/auth', () => ({
@@ -56,12 +60,14 @@ vi.mock('@/lib/middleware/demo-grace-guard', () => ({
 vi.mock('@propertypro/db', () => ({
   getDocumentWithAccessCheck: getDocumentWithAccessCheckMock,
   logAuditEvent: logAuditEventMock,
+  createPresignedDownloadUrl: createPresignedDownloadUrlMock,
+  deleteStorageObject: deleteStorageObjectMock,
+}));
+vi.mock('@/lib/services/esign/send-checks', () => ({
+  inspectStoredPdf: inspectStoredPdfMock,
 }));
 vi.mock('@/lib/site-assets/copy-object', () => ({
   copyStorageObject: copyStorageObjectMock,
-}));
-vi.mock('@/lib/services/storage-validators', () => ({
-  assertPdfMagicBytes: assertPdfMagicBytesMock,
 }));
 
 import { ValidationError } from '../../src/lib/api/errors';
@@ -81,7 +87,8 @@ const membership = {
 
 const libraryDocument = {
   id: DOCUMENT_ID,
-  fileName: 'Limited Proxy 2026.pdf',
+  title: 'Limited Proxy 2026',
+  fileName: '2026-limited-proxy.pdf',
   filePath: `communities/${COMMUNITY_ID}/documents/2026/limited-proxy.pdf`,
 };
 
@@ -107,7 +114,9 @@ beforeEach(() => {
   assertNotDemoGraceMock.mockResolvedValue(undefined);
   getDocumentWithAccessCheckMock.mockResolvedValue(libraryDocument);
   copyStorageObjectMock.mockResolvedValue(1024);
-  assertPdfMagicBytesMock.mockResolvedValue(undefined);
+  inspectStoredPdfMock.mockResolvedValue({ pageCount: 2 });
+  createPresignedDownloadUrlMock.mockResolvedValue('https://signed.example/copy.pdf');
+  deleteStorageObjectMock.mockResolvedValue(undefined);
   logAuditEventMock.mockResolvedValue(undefined);
 });
 
@@ -127,7 +136,36 @@ describe('POST /api/v1/esign/documents/from-library', () => {
       new RegExp(`^communities/${COMMUNITY_ID}/esign-templates/[0-9a-f-]{36}-`),
     );
     expect(json.data.sourceDocumentPath).toBe(to);
-    expect(json.data.name).toBe('Limited Proxy 2026.pdf');
+    // The picker shows the library title, so that is the name the author recognises.
+    expect(json.data.name).toBe('Limited Proxy 2026');
+    // The builder shows the copy at once, before any template exists to presign.
+    expect(json.data.pdfUrl).toBe('https://signed.example/copy.pdf');
+    expect(createPresignedDownloadUrlMock).toHaveBeenCalledWith('documents', to);
+  });
+
+  it('falls back to the file name when the document has no title', async () => {
+    getDocumentWithAccessCheckMock.mockResolvedValueOnce({ ...libraryDocument, title: '  ' });
+
+    const json = await (await post(BODY)).json();
+
+    expect(json.data.name).toBe('2026-limited-proxy.pdf');
+  });
+
+  it('refuses a protected PDF at the first step and leaves no copy behind', async () => {
+    inspectStoredPdfMock.mockRejectedValueOnce(
+      new ValidationError('This PDF is password-protected or restricted, so it cannot be signed.'),
+    );
+
+    const response = await post(BODY);
+    const json = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(json.error.message).toContain('password-protected');
+    expect(deleteStorageObjectMock).toHaveBeenCalledWith(
+      'documents',
+      copyStorageObjectMock.mock.calls[0]![2],
+    );
+    expect(logAuditEventMock).not.toHaveBeenCalled();
   });
 
   it('refuses a document the caller cannot already open', async () => {
@@ -160,16 +198,18 @@ describe('POST /api/v1/esign/documents/from-library', () => {
 
   it('rejects a library file that is not a PDF, checking the copy itself', async () => {
     // The library holds more than PDFs. Everything downstream assumes one, and
-    // the validator deletes the object it rejects.
-    assertPdfMagicBytesMock.mockRejectedValueOnce(
+    // the single read of the copy deletes the object it rejects.
+    inspectStoredPdfMock.mockRejectedValueOnce(
       new ValidationError('Uploaded file is not a valid PDF.'),
     );
 
     const response = await post(BODY);
 
     expect(response.status).toBe(400);
-    const checkedPath = assertPdfMagicBytesMock.mock.calls[0]![1];
+    const [, checkedPath, options] = inspectStoredPdfMock.mock.calls[0]!;
     expect(checkedPath).toBe(copyStorageObjectMock.mock.calls[0]![2]);
+    expect(options).toEqual({ deleteIfNotPdf: true });
+    expect(inspectStoredPdfMock).toHaveBeenCalledTimes(1);
     expect(logAuditEventMock).not.toHaveBeenCalled();
   });
 

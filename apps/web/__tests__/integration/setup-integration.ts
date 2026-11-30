@@ -19,7 +19,9 @@ import {
   createPresignedUploadUrlDouble,
   deleteStorageObjectDouble,
   clearCapturedStorageOps,
+  downloadStorageObjectDouble,
   listStorageObjectsDouble,
+  uploadStorageObjectDouble,
 } from './providers/test-storage-provider';
 import { clearTestStripe, getTestStripeClient } from './providers/test-stripe-provider';
 import {
@@ -134,6 +136,11 @@ vi.mock('@propertypro/db/supabase/admin', async (importOriginal) => {
             data: { signedUrl: await createPresignedDownloadUrlDouble(bucket, path) },
             error: null,
           }),
+          // Reads what a test put in the in-memory bucket; a path nobody put
+          // anything at fails like storage does (see the provider).
+          download: async (path: string) => downloadStorageObjectDouble(bucket, path),
+          upload: async (path: string, body: Uint8Array, options?: Record<string, unknown>) =>
+            uploadStorageObjectDouble(bucket, path, body, options),
           // Always empty; a test can hook one call (see the provider).
           list: async (prefix: string) => listStorageObjectsDouble(bucket, prefix),
           remove: async (paths: string[]) => {

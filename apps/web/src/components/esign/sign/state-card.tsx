@@ -1,0 +1,72 @@
+'use client';
+
+import { useEffect, useRef, type ReactNode } from 'react';
+
+/** The page frame: one main landmark. A state change is announced by StateCard taking focus. */
+export function SigningShell({
+  children,
+  header,
+  footer,
+}: {
+  children: ReactNode;
+  header?: ReactNode;
+  footer?: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-screen flex-col bg-surface-page">
+      {header}
+      <main id="main-content" className="flex flex-1 flex-col">{children}</main>
+      {footer}
+    </div>
+  );
+}
+
+/** A full-page message. Takes focus on mount so a screen reader hears the change. */
+export function StateCard({
+  icon,
+  title,
+  description,
+  detail,
+  action,
+}: {
+  icon: ReactNode;
+  title: string;
+  description: string;
+  detail?: string;
+  action?: ReactNode;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, [title]);
+
+  return (
+    <div className="flex flex-1 items-center justify-center p-8">
+      <div className="max-w-md text-center">
+        <div className="mb-4 flex justify-center">{icon}</div>
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="mb-2 text-xl font-semibold text-content outline-none"
+        >
+          {title}
+        </h1>
+        <p className="text-sm text-content-secondary">{description}</p>
+        {detail && <p className="mt-2 text-sm text-content-secondary">{detail}</p>}
+        {action && <div className="mt-4 flex justify-center">{action}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function LoadingSkeleton() {
+  return (
+    <div className="flex flex-1 flex-col" aria-busy="true">
+      <div className="h-12 animate-pulse bg-surface-muted" />
+      <div className="h-8 animate-pulse bg-surface-muted" />
+      <div className="mx-auto w-full max-w-4xl flex-1 px-4 py-6">
+        <div className="h-96 animate-pulse rounded-md bg-surface-muted" />
+      </div>
+    </div>
+  );
+}

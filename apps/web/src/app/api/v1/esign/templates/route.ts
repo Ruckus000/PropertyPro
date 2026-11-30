@@ -17,9 +17,9 @@ import {
   createTemplate,
   listTemplates,
 } from '@/lib/services/esign-service';
+import { assertFieldsOnPages, inspectStoredPdf } from '@/lib/services/esign/send-checks';
 import {
   assertCommunityOwnedStoragePath,
-  assertPdfMagicBytes,
 } from '@/lib/services/storage-validators';
 import type { EsignTemplateStatus, EsignTemplateType } from '@propertypro/shared';
 import {
@@ -103,12 +103,16 @@ export const POST = withErrorHandler(
       'esign-templates',
     );
 
-    // Verify the actual uploaded bytes are a PDF. The presign route trusts
-    // the client-asserted MIME type; without this server-side magic-byte
-    // check, a writer can presign as application/pdf and upload arbitrary
-    // bytes which the e-sign flow would sign and serve as a PDF. On invalid
-    // content the helper deletes the offending object before throwing.
-    await assertPdfMagicBytes('documents', body.sourceDocumentPath);
+    // Read the uploaded file once: it must really be a PDF (the presign route
+    // trusts the client-asserted MIME type, so a writer could upload anything;
+    // an object that is not one is deleted), and the signing flow must be able
+    // to finish it (not password-protected or damaged). Refusing now, while the
+    // manager is still looking at it, beats refusing after someone has signed.
+    // Fields must also sit on pages the file has.
+    const { pageCount } = await inspectStoredPdf('documents', body.sourceDocumentPath, {
+      deleteIfNotPdf: true,
+    });
+    assertFieldsOnPages(body.fieldsSchema, pageCount);
 
     const requestId = req.headers.get('x-request-id');
     return createTemplate(

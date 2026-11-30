@@ -18,7 +18,7 @@
  *   esign/submissions.ts — Submission lifecycle (incl. getSubmission / cancelSubmission / sendReminder, which sat below the my-pending banner in the monolith)
  *   esign/my-pending.ts — My-pending: user-scoped pending signers (dashboard widget / non-admin view)
  *   esign/signing.ts — Signing flow (token-authenticated)
- *   esign/completion.ts — Completion logic (internal — not re-exported by the barrel)
+ *   esign/completion.ts — Completion logic (only `finalizeSubmission` is re-exported)
  *   esign/consent.ts — Consent management
  */
 export type {
@@ -61,9 +61,11 @@ export {
 } from './esign/my-pending';
 export {
   getSignerContext,
+  signerContextCanAct,
   submitSignature,
   declineSigning,
 } from './esign/signing';
+export { finalizeSubmission } from './esign/completion';
 export {
   getConsentStatus,
   revokeConsent,

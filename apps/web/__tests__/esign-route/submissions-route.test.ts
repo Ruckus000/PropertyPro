@@ -18,10 +18,10 @@ const {
   assertNotDemoGraceMock,
   requirePlanFeatureMock,
   assertCommunityOwnedStoragePathMock,
-  assertPdfMagicBytesMock,
+  getTemplateMock,
 } = vi.hoisted(() => ({
   assertCommunityOwnedStoragePathMock: vi.fn(),
-  assertPdfMagicBytesMock: vi.fn(),
+  getTemplateMock: vi.fn(),
   listSubmissionsMock: vi.fn(),
   createSubmissionMock: vi.fn(),
   requireAuthenticatedUserIdMock: vi.fn(),
@@ -56,8 +56,16 @@ vi.mock('@/lib/esign/esign-route-helpers', () => ({
 }));
 
 vi.mock('@/lib/services/esign-service', () => ({
+  getTemplate: getTemplateMock,
   createSubmission: createSubmissionMock,
   listSubmissionsWithSigners: listSubmissionsMock,
+}));
+
+// The PDF file checks have their own suite (esign-send-checks.test.ts); the route
+// tests stay on auth and wiring, so the file read is stubbed.
+vi.mock('@/lib/services/esign/send-checks', () => ({
+  inspectStoredPdf: vi.fn().mockResolvedValue({ pageCount: 10 }),
+  assertFieldsOnPages: vi.fn(),
 }));
 
 vi.mock('@/lib/middleware/plan-guard', () => ({
@@ -71,13 +79,13 @@ vi.mock('@/lib/middleware/demo-grace-guard', () => ({
 
 vi.mock('@/lib/services/storage-validators', () => ({
   assertCommunityOwnedStoragePath: assertCommunityOwnedStoragePathMock,
-  assertPdfMagicBytes: assertPdfMagicBytesMock,
 }));
 
 vi.mock('@propertypro/db/unsafe', () => ({
   createUnscopedClient: vi.fn(() => ({})),
 }));
 
+import { assertFieldsOnPages, inspectStoredPdf } from '@/lib/services/esign/send-checks';
 import { ValidationError } from '../../src/lib/api/errors';
 import { GET, POST } from '../../src/app/api/v1/esign/submissions/route';
 
@@ -86,6 +94,12 @@ function makeRequest(url: string) {
 }
 
 const COMMUNITY_ID = 99;
+
+const TEMPLATE = {
+  id: 3,
+  sourceDocumentPath: 'communities/1/esign-templates/t.pdf',
+  fieldsSchema: { version: 1, signerRoles: [], fields: [] },
+};
 
 const membership = {
   userId: 'user-staff',
@@ -107,7 +121,7 @@ beforeEach(() => {
   assertNotDemoGraceMock.mockResolvedValue(undefined);
   requirePlanFeatureMock.mockResolvedValue(undefined);
   assertCommunityOwnedStoragePathMock.mockReturnValue(undefined);
-  assertPdfMagicBytesMock.mockResolvedValue(undefined);
+  getTemplateMock.mockResolvedValue(TEMPLATE);
 });
 
 describe('GET /api/v1/esign/submissions', () => {
@@ -202,6 +216,7 @@ describe('POST /api/v1/esign/submissions', () => {
       'user-staff',
       expect.objectContaining({ templateId: 3, signingOrder: 'parallel' }),
       'req-1',
+      { template: TEMPLATE },
     );
   });
 
@@ -288,6 +303,7 @@ describe('POST /api/v1/esign/submissions — send with no template', () => {
         document: ONE_OFF_BODY.document,
       }),
       'req-9',
+      { template: null },
     );
   });
 
@@ -307,8 +323,8 @@ describe('POST /api/v1/esign/submissions — send with no template', () => {
     );
   });
 
-  it('rejects bytes that are not a PDF before creating anything', async () => {
-    assertPdfMagicBytesMock.mockRejectedValueOnce(
+  it('rejects bytes that are not a PDF before creating anything, deleting the upload', async () => {
+    vi.mocked(inspectStoredPdf).mockRejectedValueOnce(
       new ValidationError('Uploaded file is not a valid PDF.'),
     );
 
@@ -316,17 +332,62 @@ describe('POST /api/v1/esign/submissions — send with no template', () => {
 
     expect(response.status).toBe(400);
     expect(createSubmissionMock).not.toHaveBeenCalled();
-    expect(assertPdfMagicBytesMock).toHaveBeenCalledWith(
+    expect(inspectStoredPdf).toHaveBeenCalledWith(
       'documents',
       ONE_OFF_BODY.document.sourceDocumentPath,
+      { deleteIfNotPdf: true },
     );
+  });
+
+  it('refuses a file that cannot be signed, before creating anything', async () => {
+    vi.mocked(inspectStoredPdf).mockRejectedValueOnce(
+      new ValidationError('This PDF is password-protected or restricted, so it cannot be signed.'),
+    );
+
+    const response = await postJson(ONE_OFF_BODY);
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.message).toContain('password-protected');
+    expect(createSubmissionMock).not.toHaveBeenCalled();
+  });
+
+  it('checks every field against the number of pages the file has', async () => {
+    vi.mocked(inspectStoredPdf).mockResolvedValueOnce({ pageCount: 4 });
+
+    await postJson(ONE_OFF_BODY);
+
+    expect(inspectStoredPdf).toHaveBeenCalledWith('documents', ONE_OFF_BODY.document.sourceDocumentPath, {
+      deleteIfNotPdf: true,
+    });
+    expect(assertFieldsOnPages).toHaveBeenCalledWith(ONE_OFF_BODY.document.fieldsSchema, 4);
+  });
+
+  it('refuses a field past the last page, before creating anything', async () => {
+    vi.mocked(assertFieldsOnPages).mockImplementationOnce(() => {
+      throw new ValidationError('A field is placed on page 5, but this document has 1 page.');
+    });
+
+    const response = await postJson(ONE_OFF_BODY);
+
+    expect(response.status).toBe(400);
+    expect(createSubmissionMock).not.toHaveBeenCalled();
   });
 
   it('leaves the upload gates alone when the request names a template', async () => {
     await postJson(CREATE_BODY);
 
     expect(assertCommunityOwnedStoragePathMock).not.toHaveBeenCalled();
-    expect(assertPdfMagicBytesMock).not.toHaveBeenCalled();
+    // The stored file is checked, but never deleted: it belongs to the template.
+    expect(inspectStoredPdf).toHaveBeenCalledWith('documents', TEMPLATE.sourceDocumentPath, {
+      deleteIfNotPdf: false,
+    });
+  });
+
+  it('reads the template once and hands that same row to the service', async () => {
+    await postJson(CREATE_BODY);
+
+    expect(getTemplateMock).toHaveBeenCalledTimes(1);
+    expect(createSubmissionMock.mock.calls[0]![4]).toEqual({ template: TEMPLATE });
   });
 
   it('refuses a request that names both a template and a document', async () => {

@@ -125,7 +125,7 @@ test.describe('E-Sign send flow (CAM)', () => {
   // here so that if it fails again it fails AT an assertion, with a name.
   test.setTimeout(240_000);
 
-  test('CAM sends Violation Acknowledgment; public signer completes via Type signature', async ({
+  test('CAM sends Violation Acknowledgment; public signer types, draws and completes', async ({
     page,
   }, testInfo) => {
     const { communityId } = await loginAs(page, 'cam', {
@@ -216,17 +216,11 @@ test.describe('E-Sign send flow (CAM)', () => {
     expect(externalId).toBeTruthy();
     expect(slug).toBeTruthy();
 
-    await expect(page.getByRole('heading', { name: /^E-Sign$/i })).toBeVisible({
-      timeout: 30_000,
-    });
-
     // Settle the client-side navigation Send-for-Signing kicked off BEFORE
     // navigating away. `page.goto` issued while another navigation is in flight
     // aborts it, which is the observed
-    // `page.goto: net::ERR_ABORTED; maybe frame was detached?`. The heading
-    // above is not sufficient on its own: it is server markup and can be
-    // visible while the route transition is still resolving.
-    await page.waitForURL((url) => !url.pathname.includes('/submissions/new'), {
+    // `page.goto: net::ERR_ABORTED; maybe frame was detached?`.
+    await page.waitForURL((url) => url.pathname.endsWith(`/submissions/${submissionId}`), {
       timeout: 30_000,
     });
 
@@ -240,66 +234,62 @@ test.describe('E-Sign send flow (CAM)', () => {
     // compiled ~20 other routes — it is first-compile latency, not missing
     // content. Neighbouring assertions in this file already allow 30-60s for the
     // same reason. The assertion itself is unchanged.
-    await expect(page.getByText(/Signing as:/i)).toBeVisible({ timeout: 30_000 });
+    await expect(
+      page.getByRole('heading', { level: 1, name: /asked you to sign/i }),
+    ).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(/tenant\.one@sunset\.local/i)).toBeVisible({
       timeout: 30_000,
     });
     await expectPdfPreviewCanvas(page);
     await expect(page.getByText('PDF Document Preview')).toHaveCount(0);
 
-    await page.getByPlaceholder('Owner Name').fill('Tenant One');
-    await page.getByPlaceholder('Unit Number').fill('101');
+    // Real keystrokes, not `fill`: `fill` sets the value in one event and cannot
+    // see a field that loses focus after the first character.
+    const ownerName = page.getByRole('textbox', { name: /Owner Name/i });
+    await ownerName.click();
+    await page.keyboard.type('Tenant Łukasz One');
+    await expect(ownerName).toHaveValue('Tenant Łukasz One');
+    const unitNumber = page.getByRole('textbox', { name: /Unit Number/i });
+    await unitNumber.click();
+    await page.keyboard.type('101');
+    await expect(unitNumber).toHaveValue('101');
 
-    // Every control below is a field overlay or a Radix surface on a page this
-    // run has just navigated to, so each one is in the swallowed-click window
-    // that `clickWhenHydrated` exists to close. A bare click here dispatches
-    // into unhydrated markup and is lost, and no timeout downstream can
-    // recover it — the click already happened.
-    await clickWhenHydrated(page.locator('[title="Correction Deadline"]'));
-    await clickWhenHydrated(page.locator('[title="Date"]'));
+    await page.getByLabel(/Correction Deadline/i).fill('2027-01-15');
 
+    // The overlays below are on a page this run has just navigated to, so each
+    // one is in the swallowed-click window that `clickWhenHydrated` closes: a
+    // click into unhydrated markup is lost, and no timeout can recover it.
+    await clickWhenHydrated(page.getByRole('button', { name: /^Date/i }).first());
     await clickWhenHydrated(
-      page.getByRole('button', { name: /I acknowledge receipt of this violation notice/i }),
+      page.getByRole('checkbox', { name: /I acknowledge receipt of this violation notice/i }),
     );
     await clickWhenHydrated(
-      page.getByRole('button', { name: /I agree to take corrective action/i }),
+      page.getByRole('checkbox', { name: /I agree to take corrective action/i }),
     );
 
-    // `Owner Signature` is the last control that needs the guard. Everything
-    // after it lives INSIDE the signature dialog, which only exists because a
-    // client-side interaction opened it — so it cannot be unhydrated server
-    // markup, and the guard buys nothing there.
-    //
-    // It also actively breaks: `waitForHydrated` probes the MATCHED node for an
-    // `onClick` prop, and a Radix `Tabs.Trigger` activates on mousedown/focus
-    // rather than click, so it carries none. Guarding the Type tab timed out
-    // after 30s on all three attempts with the helper's own message — "React
-    // never attached an onClick handler" — which was true and not the problem.
-    //
-    // The rule this settles: guard the FIRST click on a freshly-loaded,
-    // server-rendered page. Once one click has landed, hydration is proven, and
-    // further guards only add ways to fail.
+    // Draw is the tab the dialog opens on, so it is the one exercised: a real
+    // stroke on the real canvas. `Owner Signature` is the last control that
+    // needs the hydration guard; everything after it lives inside the dialog,
+    // which only exists because a client-side interaction opened it.
     await clickWhenHydrated(page.getByRole('button', { name: /Owner Signature/i }));
-    await page.getByRole('tab', { name: 'Type' }).click();
-    await page.getByPlaceholder(/Type your full name/i).fill('Tenant One');
+    const canvas = page.getByRole('dialog').locator('canvas');
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.move(box.x + 40, box.y + box.height / 2);
+    await page.mouse.down();
+    for (let i = 1; i <= 20; i++) {
+      await page.mouse.move(box.x + 40 + i * 8, box.y + box.height / 2 + Math.sin(i) * 20);
+    }
+    await page.mouse.up();
     await page.getByRole('button', { name: 'Confirm' }).click();
 
-    // The consent checkbox only mounts once the signature is confirmed, so it
-    // is genuinely absent for a moment. Waiting for it separates "not there
-    // yet" from "not there at all" — the observed failure was `element(s) not
-    // found`, which is what an unwaited `.check()` reports for both.
-    const consent = page.getByRole('checkbox');
-    await expect(consent).toBeVisible({ timeout: 30_000 });
-    await consent.check();
-    // Bare click, same reasoning: six controls on this page have already
-    // responded, so hydration is not in question — and Finish may well be a
-    // form submit button, whose handler is `onSubmit` on the form rather than
-    // `onClick` on the button. The guard cannot see that and would time out.
+    await page.getByRole('checkbox', { name: /I agree to sign this document/i }).check();
+    // Bare click: every control above has already responded, so hydration is
+    // not in question.
     await page.getByRole('button', { name: 'Finish' }).click();
 
     // Finish posts and then re-renders; the default 5s budget was being spent
     // on the round trip.
-    await expect(page.getByRole('heading', { name: /Signing complete/i })).toBeVisible({
+    await expect(page.getByRole('heading', { name: /^You signed/i })).toBeVisible({
       timeout: 30_000,
     });
 

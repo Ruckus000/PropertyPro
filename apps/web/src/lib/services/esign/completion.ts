@@ -1,10 +1,9 @@
 /**
  * E-sign service — Completion logic (internal — not re-exported by the barrel).
  *
- * Moved verbatim from `esign-service.ts` (SVC-08). Unlike the other esign/
- * modules, the `esign-service` barrel does NOT re-export anything from this
- * file: it is consumed only by sibling e-sign modules — `esign/signing.ts` (`checkAndCompleteSubmission`) —
- * via a relative import. Code outside `lib/services/esign/` should not import it.
+ * `finalizeSubmission` is re-exported by the `esign-service` barrel for the
+ * manager's retry route; `checkAndCompleteSubmission` is for `esign/signing.ts`
+ * only and stays internal.
  */
 import {
   createScopedClient,
@@ -12,14 +11,18 @@ import {
   esignSigners,
   esignSubmissions,
   esignTemplates,
+  logAuditEvent,
 } from '@propertypro/db';
-import { and, eq } from '@propertypro/db/filters';
+import crypto from 'node:crypto';
+import { and, eq, lt, or } from '@propertypro/db/filters';
 import { type EsignFieldsSchema, type EsignSubmissionStatus } from '@propertypro/shared';
 import { flattenSignedPdf, computeDocumentHash, uploadSignedDocument } from '../esign-pdf-service';
+import { NotFoundError, UnprocessableEntityError } from '@/lib/api/errors';
 import { type EsignTemplateRecord } from './types';
+import { STALE_PROCESSING_MS } from './helpers';
 
 // ---------------------------------------------------------------------------
-// Completion logic (internal)
+// Completion logic
 // ---------------------------------------------------------------------------
 
 interface SubmissionCompletionResult {
@@ -30,6 +33,13 @@ interface SubmissionCompletionResult {
   message?: string;
 }
 
+type ScopedClient = ReturnType<typeof createScopedClient>;
+type Row = Record<string, unknown>;
+
+/**
+ * Called after each signature. Finalizes only when every signer has signed, and
+ * only for the one caller that wins the claim.
+ */
 export async function checkAndCompleteSubmission(
   communityId: number,
   submissionId: number,
@@ -46,9 +56,7 @@ export async function checkAndCompleteSubmission(
     return { status: 'pending' };
   }
 
-  const allCompleted = signerRows.every(
-    (s) => (s as Record<string, unknown>).status === 'completed',
-  );
+  const allCompleted = signerRows.every((s) => (s as Row).status === 'completed');
   if (!allCompleted) {
     return { status: 'pending' };
   }
@@ -60,33 +68,120 @@ export async function checkAndCompleteSubmission(
     and(eq(esignSubmissions.id, submissionId), eq(esignSubmissions.status, 'pending')),
   );
 
-  const sub = guardRows[0] as Record<string, unknown> | undefined;
-  if (!sub) {
-    const currentRows = await scoped.selectFrom(
-      esignSubmissions,
-      {},
-      eq(esignSubmissions.id, submissionId),
-    );
-    const currentStatus = (currentRows[0] as Record<string, unknown> | undefined)
-      ?.status;
-
-    if (
-      currentStatus === 'processing' ||
-      currentStatus === 'completed' ||
-      currentStatus === 'processing_failed'
-    ) {
-      return {
-        status: currentStatus,
-      } as SubmissionCompletionResult;
+  const claimed = guardRows[0] as Row | undefined;
+  if (!claimed) {
+    const current = await currentStatus(scoped, submissionId);
+    if (current === 'processing' || current === 'completed' || current === 'processing_failed') {
+      return { status: current };
     }
-
     return { status: 'pending' };
   }
 
-  // Flatten against what the request was SENT with. This used to re-read the
-  // template live, minutes to days after the signer saw the fields, so a
-  // template edited in between produced a signed PDF whose boxes did not match
-  // the document anyone actually signed.
+  return runFinalization(scoped, communityId, submissionId, claimed, signerRows as Row[]);
+}
+
+/**
+ * Re-run finalization for a request that signing left unfinished: one that
+ * failed, one whose worker died mid-way (`processing` for over two minutes), or
+ * one where the last signature was saved and the process stopped before
+ * finalizing. Claims the request atomically, so two managers clicking at once
+ * finalize it once; the loser is told why it did not run.
+ */
+export async function finalizeSubmission(
+  communityId: number,
+  submissionId: number,
+  actor: { userId: string; requestId?: string | null },
+): Promise<{ status: EsignSubmissionStatus }> {
+  const scoped = createScopedClient(communityId);
+
+  const submissionRows = await scoped.selectFrom(
+    esignSubmissions,
+    {},
+    eq(esignSubmissions.id, submissionId),
+  );
+  if (submissionRows.length === 0) {
+    throw new NotFoundError('Signing request not found');
+  }
+
+  const signerRows = (await scoped.selectFrom(
+    esignSigners,
+    {},
+    eq(esignSigners.submissionId, submissionId),
+  )) as Row[];
+  const everyoneSigned =
+    signerRows.length > 0 && signerRows.every((signer) => signer.status === 'completed');
+
+  const claimedRows = await scoped.update(
+    esignSubmissions,
+    { status: 'processing', updatedAt: new Date() },
+    and(
+      eq(esignSubmissions.id, submissionId),
+      or(
+        eq(esignSubmissions.status, 'processing_failed'),
+        and(
+          eq(esignSubmissions.status, 'processing'),
+          lt(esignSubmissions.updatedAt, new Date(Date.now() - STALE_PROCESSING_MS)),
+        ),
+        // Only a request whose signers all signed may be pushed from pending.
+        everyoneSigned ? eq(esignSubmissions.status, 'pending') : undefined,
+      ),
+    ),
+  );
+
+  const claimed = claimedRows[0] as Row | undefined;
+  if (!claimed) {
+    const current = await currentStatus(scoped, submissionId);
+    throw new UnprocessableEntityError(notFinalizableMessage(current));
+  }
+
+  await logAuditEvent({
+    userId: actor.userId,
+    action: 'esign_submission_finalize_retried',
+    resourceType: 'esign_submission',
+    resourceId: String(submissionId),
+    communityId,
+    metadata: { requestId: actor.requestId ?? null },
+  });
+
+  const result = await runFinalization(scoped, communityId, submissionId, claimed, signerRows);
+  return { status: result.status };
+}
+
+function notFinalizableMessage(status: string | undefined): string {
+  switch (status) {
+    case 'completed':
+      return 'This request is already complete.';
+    case 'processing':
+      return 'This request is being finalized right now. Check again in a couple of minutes.';
+    case 'pending':
+      return 'This request cannot be finalized until every signer has signed.';
+    case 'cancelled':
+    case 'declined':
+    case 'expired':
+      return 'This request is closed, so it cannot be finalized.';
+    default:
+      return 'This request cannot be finalized right now.';
+  }
+}
+
+async function currentStatus(
+  scoped: ScopedClient,
+  submissionId: number,
+): Promise<string | undefined> {
+  const rows = await scoped.selectFrom(esignSubmissions, {}, eq(esignSubmissions.id, submissionId));
+  return (rows[0] as Row | undefined)?.status as string | undefined;
+}
+
+async function runFinalization(
+  scoped: ScopedClient,
+  communityId: number,
+  submissionId: number,
+  sub: Row,
+  signerRows: Row[],
+): Promise<SubmissionCompletionResult> {
+  // Flatten against what the request was SENT with, not the template as it
+  // stands now: a template edited after sending would otherwise produce a
+  // signed PDF whose boxes do not match the document anyone signed.
   const templateId = sub.templateId as number | null;
   const tplRows =
     templateId != null
@@ -100,86 +195,87 @@ export async function checkAndCompleteSubmission(
     (sub.sourceDocumentPath as string | null) ?? tpl?.sourceDocumentPath ?? null;
   const documentName = (sub.messageSubject as string | null) ?? tpl?.name ?? 'document';
 
-  if (!finalSchema || !finalSourcePath || finalSourcePath.trim().length === 0) {
-    const message =
-      'The signed document could not be finalized because the source PDF is unavailable.';
+  // Only the attempt that still holds the `processing` claim may write a
+  // result; a stale one that lost the claim must not overwrite the winner.
+  const holdsClaim = and(
+    eq(esignSubmissions.id, submissionId),
+    eq(esignSubmissions.status, 'processing'),
+  );
 
-    await scoped.update(
-      esignSubmissions,
-      { status: 'processing_failed', updatedAt: new Date() },
-      eq(esignSubmissions.id, submissionId),
-    );
-
-    await scoped.insert(esignEvents, {
-      communityId,
-      submissionId,
-      eventType: 'submission_processing_failed',
-      eventData: { message },
+  const fail = async (message: string, error?: string): Promise<SubmissionCompletionResult> => {
+    await scoped.transaction(async (tx) => {
+      const changed = await tx.update(
+        esignSubmissions,
+        { status: 'processing_failed', updatedAt: new Date() },
+        holdsClaim,
+      );
+      if (changed.length === 0) return;
+      await tx.insert(esignEvents, {
+        communityId,
+        submissionId,
+        eventType: 'submission_processing_failed',
+        eventData: error ? { message, error } : { message },
+      });
     });
-
     return { status: 'processing_failed', message };
+  };
+
+  if (!finalSchema || !finalSourcePath || finalSourcePath.trim().length === 0) {
+    return fail('The signed document could not be finalized because the source PDF is unavailable.');
   }
 
   try {
-    const signers = signerRows.map((r) => {
-      const row = r as Record<string, unknown>;
-      return {
-        role: row.role as string,
-        signed_values: row.signedValues as Record<string, { fieldId: string; type: string; value: string; signedAt: string }> | null,
-      };
-    });
+    const signers = signerRows.map((row) => ({
+      role: row.role as string,
+      signed_values: row.signedValues as Record<string, { fieldId: string; type: string; value: string; signedAt: string }> | null,
+    }));
 
     const pdfBytes = await flattenSignedPdf(finalSourcePath, signers, finalSchema);
 
     const hash = computeDocumentHash(pdfBytes);
     const safeName = documentName.replace(/[^a-zA-Z0-9-_]/g, '_');
-    const storagePath = await uploadSignedDocument(communityId, submissionId, pdfBytes, `${safeName}_signed.pdf`);
-
-    await scoped.update(
-      esignSubmissions,
-      {
-        status: 'completed',
-        completedAt: new Date(),
-        documentHash: hash,
-        signedDocumentPath: storagePath,
-        updatedAt: new Date(),
-      },
-      eq(esignSubmissions.id, submissionId),
-    );
-
-    await scoped.insert(esignEvents, {
+    // A fresh name per attempt: a stale attempt that loses the claim must not
+    // overwrite the bytes the winner's document hash was computed from.
+    // ponytail: a losing attempt leaves its PDF in storage unreferenced.
+    // Trigger: storage shows more than one signed PDF per request in volume.
+    const attempt = crypto.randomUUID().slice(0, 8);
+    const storagePath = await uploadSignedDocument(
       communityId,
       submissionId,
-      eventType: 'submission_completed',
-      eventData: { documentHash: hash, signerCount: signerRows.length },
+      pdfBytes,
+      `${safeName}_signed_${attempt}.pdf`,
+    );
+
+    const completed = await scoped.transaction(async (tx) => {
+      const changed = await tx.update(
+        esignSubmissions,
+        {
+          status: 'completed',
+          completedAt: new Date(),
+          documentHash: hash,
+          signedDocumentPath: storagePath,
+          updatedAt: new Date(),
+        },
+        holdsClaim,
+      );
+      if (changed.length === 0) return false;
+      await tx.insert(esignEvents, {
+        communityId,
+        submissionId,
+        eventType: 'submission_completed',
+        eventData: { documentHash: hash, signerCount: signerRows.length },
+      });
+      return true;
     });
 
+    if (!completed) {
+      const current = await currentStatus(scoped, submissionId);
+      return { status: current === 'completed' ? 'completed' : 'processing' };
+    }
     return { status: 'completed' };
   } catch (error) {
-    console.error('[esign-service] failed to finalize submission', {
-      submissionId,
-      error: error instanceof Error ? error.message : String(error),
-    });
-
-    const message =
-      'The signature was captured, but we could not finalize the signed document.';
-
-    await scoped.update(
-      esignSubmissions,
-      { status: 'processing_failed', updatedAt: new Date() },
-      eq(esignSubmissions.id, submissionId),
-    );
-
-    await scoped.insert(esignEvents, {
-      communityId,
-      submissionId,
-      eventType: 'submission_processing_failed',
-      eventData: {
-        message,
-        error: error instanceof Error ? error.message : String(error),
-      },
-    });
-
-    return { status: 'processing_failed', message };
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error('[esign-service] failed to finalize submission', { submissionId, error: detail });
+    return fail('The signature was captured, but we could not finalize the signed document.', detail);
   }
 }

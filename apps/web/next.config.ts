@@ -47,6 +47,10 @@ const nextConfig: NextConfig = {
   // put the files where the code never looks, and a version wildcard would
   // also ship any stale copy left in a local store.
   outputFileTracingIncludes: {
+    // The e-sign flattener reads this font with fs at runtime, which the file
+    // tracer cannot see. Every route that can finalize a signed PDF needs it.
+    "/api/v1/esign/sign/[submissionExternalId]/[slug]": ["./assets/fonts/*"],
+    "/api/v1/esign/submissions/[id]/finalize": ["./assets/fonts/*"],
     "/api/v1/documents/drafts/[id]/publish": [
       path.relative(
         __dirname,
