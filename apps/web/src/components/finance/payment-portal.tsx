@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react';
 import Link from 'next/link';
+import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import { Download } from 'lucide-react';
 import type { PaymentDialog as PaymentDialogComponent } from './payment-dialog';
@@ -491,8 +492,9 @@ export function PaymentPortal({
         )}
       </Section>
 
-      {/* Payment Dialog */}
-      {payingLineItem && (
+      {/* At the document root: inside, the page's spacing rule leaves a strip of it
+          undimmed, and PageLayout's container box anchors `fixed` in older browsers. */}
+      {payingLineItem && createPortal(
         <ClosePaymentDialogContext.Provider value={() => setPayingLineItem(null)}>
           <PaymentDialog
             communityId={communityId}
@@ -504,7 +506,8 @@ export function PaymentPortal({
               refetch();
             }}
           />
-        </ClosePaymentDialogContext.Provider>
+        </ClosePaymentDialogContext.Provider>,
+        document.body,
       )}
     </div>
   );

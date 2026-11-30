@@ -49,7 +49,10 @@ describe('payment form loading', () => {
     h.load.mockReturnValue(new Promise((resolve) => { arrive = resolve; }));
     await userEvent.click(await openPortal());
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Loading payment form…');
+    const loading = await screen.findByRole('status');
+    expect(loading).toHaveTextContent('Loading payment form…');
+    // At the document root, not inside the page's spacing and container boxes.
+    expect(loading.closest('.fixed')?.parentElement).toBe(document.body);
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByText('Loading payment form…')).not.toBeInTheDocument();
 
