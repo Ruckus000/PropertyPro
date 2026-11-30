@@ -91,12 +91,12 @@ describe('FinanceKpiRow — Collected This Month', () => {
   it('sums payments whose paidAt falls in the current month, late fees included', () => {
     useRecentPaymentsMock.mockReturnValue(
       loaded([
-        { id: 1, unitId: 1, amountCents: 48500, lateFeeCents: 2500, dueDate: '2026-09-01', paidAt: '2026-09-03T14:00:00.000Z' },
-        { id: 2, unitId: 2, amountCents: 48500, lateFeeCents: 0, dueDate: '2026-09-01', paidAt: '2026-09-20T09:30:00.000Z' },
+        { payableType: 'assessment_line_item', payableId: 1, unitId: 1, amountCents: 48500, lateFeeCents: 2500, dueDate: '2026-09-01', paidAt: '2026-09-03T14:00:00.000Z' },
+        { payableType: 'assessment_line_item', payableId: 2, unitId: 2, amountCents: 48500, lateFeeCents: 0, dueDate: '2026-09-01', paidAt: '2026-09-20T09:30:00.000Z' },
         // Last month — excluded.
-        { id: 3, unitId: 3, amountCents: 48500, lateFeeCents: 0, dueDate: '2026-08-01', paidAt: '2026-08-28T09:30:00.000Z' },
+        { payableType: 'assessment_line_item', payableId: 3, unitId: 3, amountCents: 48500, lateFeeCents: 0, dueDate: '2026-08-01', paidAt: '2026-08-28T09:30:00.000Z' },
         // Paid but undated — cannot be placed in a month, excluded.
-        { id: 4, unitId: 4, amountCents: 48500, lateFeeCents: 0, dueDate: '2026-09-01', paidAt: null },
+        { payableType: 'assessment_line_item', payableId: 4, unitId: 4, amountCents: 48500, lateFeeCents: 0, dueDate: '2026-09-01', paidAt: null },
       ]),
     );
 

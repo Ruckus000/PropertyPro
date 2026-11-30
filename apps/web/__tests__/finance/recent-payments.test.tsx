@@ -13,6 +13,7 @@ vi.mock('@/hooks/use-finance', () => ({
   useRecentPayments: (...args: unknown[]) => useRecentPaymentsMock(...args),
 }));
 
+import type { PaymentHistoryItem } from '@/hooks/use-finance';
 import { RecentPayments } from '@/components/finance/recent-payments';
 
 beforeEach(() => {
@@ -44,8 +45,8 @@ describe('RecentPayments', () => {
   it('lists paid rows with amount, late fee, and a dash where a value is absent', () => {
     useRecentPaymentsMock.mockReturnValue({
       data: [
-        { id: 1, unitId: 12, amountCents: 48500, lateFeeCents: 2500, dueDate: '2026-09-01', paidAt: '2026-09-03T14:00:00.000Z' },
-        { id: 2, unitId: 7, amountCents: 48500, lateFeeCents: 0, dueDate: '2026-09-01', paidAt: null },
+        { payableType: 'assessment_line_item', payableId: 1, unitId: 12, amountCents: 48500, lateFeeCents: 2500, dueDate: '2026-09-01', paidAt: '2026-09-03T14:00:00.000Z' },
+        { payableType: 'assessment_line_item', payableId: 2, unitId: 7, amountCents: 48500, lateFeeCents: 0, dueDate: '2026-09-01', paidAt: null },
       ],
       isLoading: false,
     });
@@ -64,7 +65,7 @@ describe('RecentPayments', () => {
   it('names each unit by the label the history read attaches, not its database id', () => {
     useRecentPaymentsMock.mockReturnValue({
       data: [
-        { id: 1, unitId: 2, unitLabel: 'Unit 1B', amountCents: 48500, lateFeeCents: 0, dueDate: '2026-09-01', paidAt: null },
+        { payableType: 'assessment_line_item', payableId: 1, unitId: 2, unitLabel: 'Unit 1B', amountCents: 48500, lateFeeCents: 0, dueDate: '2026-09-01', paidAt: null },
       ],
       isLoading: false,
     });
@@ -73,5 +74,23 @@ describe('RecentPayments', () => {
 
     expect(screen.getByText('Unit 1B')).toBeInTheDocument();
     expect(screen.queryByText('Unit #2')).not.toBeInTheDocument();
+  });
+
+  it('keys rows on payable type and id, so an assessment and a rent payment can share an id', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    useRecentPaymentsMock.mockReturnValue({
+      // The shape the history API sends: no `id` at all.
+      data: [
+        { payableType: 'assessment_line_item', payableId: 5, unitId: 1, amountCents: 100, lateFeeCents: 0, dueDate: '2026-09-01', paidAt: null },
+        { payableType: 'rent_obligation', payableId: 5, unitId: 2, amountCents: 200, lateFeeCents: 0, dueDate: '2026-09-01', paidAt: null },
+      ] satisfies PaymentHistoryItem[],
+      isLoading: false,
+    });
+
+    render(<RecentPayments communityId={3} />);
+
+    expect(screen.getByText('Unit #1')).toBeInTheDocument();
+    expect(errors.mock.calls.map((c) => String(c[0])).filter((m) => /key/i.test(m))).toEqual([]);
+    errors.mockRestore();
   });
 });

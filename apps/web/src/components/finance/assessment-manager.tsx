@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import type { CommunityType } from '@propertypro/shared';
 import { Section, SectionHeader } from '@propertypro/ui/components/shared/section';
@@ -111,9 +112,11 @@ export function AssessmentManager({ communityId, communityType, userId, userRole
         <Section bare>
           <SectionHeader
             title="Assessments"
-            description="Create and manage community assessments and dues."
             action={<Button onClick={() => setShowCreate(true)}>Create Assessment</Button>}
           />
+          {/* Below the header, not in it: SectionHeader does not wrap, so on a phone
+              the button squeezes its description into a narrow column. */}
+          <p className="pt-4 text-sm text-content-secondary">Create and manage community assessments and dues.</p>
           <div className="grid gap-3 pt-4">
             {assessments?.map((assessment) => (
               <AssessmentCard
@@ -138,19 +141,19 @@ export function AssessmentManager({ communityId, communityType, userId, userRole
         />
       )}
 
-      {/* Create Dialog */}
-      {showCreate && (
+      {/* Both dialogs mount at the document root, for the reason payment-portal.tsx gives. */}
+      {showCreate && createPortal(
         <CreateAssessmentDialog
           communityId={communityId}
           onClose={() => setShowCreate(false)}
           onCreated={() => {
             setShowCreate(false);
           }}
-        />
+        />,
+        document.body,
       )}
 
-      {/* Edit Dialog */}
-      {editingAssessment && (
+      {editingAssessment && createPortal(
         <EditAssessmentDialog
           communityId={communityId}
           assessment={editingAssessment}
@@ -159,7 +162,8 @@ export function AssessmentManager({ communityId, communityType, userId, userRole
             setEditingAssessment(null);
             setSelectedAssessment(null);
           }}
-        />
+        />,
+        document.body,
       )}
     </div>
   );
@@ -303,7 +307,7 @@ function LineItemsPanel({
               <tr>
                 <th className="px-3 py-2 text-left text-sm font-medium text-content-secondary">Unit</th>
                 <th className="px-3 py-2 text-left text-sm font-medium text-content-secondary">Due date</th>
-                <th className="px-3 py-2 text-left text-sm font-medium text-content-secondary">Status</th>
+                <th className="hidden px-3 py-2 text-left text-sm font-medium text-content-secondary md:table-cell">Status</th>
                 <th className="px-3 py-2 text-right text-sm font-medium text-content-secondary">Amount</th>
                 <th className="hidden px-3 py-2 text-right text-sm font-medium text-content-secondary md:table-cell">Late fee</th>
               </tr>
@@ -311,17 +315,19 @@ function LineItemsPanel({
             <tbody className="divide-y divide-edge-subtle">
               {lineItems?.map((li) => (
                 <tr key={li.id} className="hover:bg-surface-hover">
-                  <td className="px-3 py-2 text-sm text-content">
+                  <td className="whitespace-nowrap px-3 py-2 align-top text-sm text-content">
                     {li.unitLabel ?? `Unit #${li.unitId}`}
                   </td>
-                  <td className="px-3 py-2 text-sm text-content-secondary">{formatDateOnly(li.dueDate)}</td>
-                  <td className="px-3 py-2">
-                    <StatusGlyph
-                      kind={STATUS_GLYPH[li.status] ?? 'not-started'}
-                      label={li.status.charAt(0).toUpperCase() + li.status.slice(1)}
-                    />
+                  <td className="px-3 py-2 align-top text-sm text-content-secondary">
+                    <span className="whitespace-nowrap">{formatDateOnly(li.dueDate)}</span>
+                    <span className="mt-1 block md:hidden">
+                      <LineItemStatus status={li.status} />
+                    </span>
                   </td>
-                  <td className="px-3 py-2 text-right text-sm text-content">
+                  <td className="hidden px-3 py-2 align-top md:table-cell">
+                    <LineItemStatus status={li.status} />
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right align-top text-sm text-content">
                     {formatCents(li.amountCents)}
                     {li.lateFeeCents > 0 && (
                       <span className="block text-xs text-content-tertiary md:hidden">
@@ -329,7 +335,7 @@ function LineItemsPanel({
                       </span>
                     )}
                   </td>
-                  <td className="hidden whitespace-nowrap px-3 py-2 text-right text-sm text-content-tertiary md:table-cell">
+                  <td className="hidden whitespace-nowrap px-3 py-2 text-right align-top text-sm text-content-tertiary md:table-cell">
                     {li.lateFeeCents > 0 ? formatCents(li.lateFeeCents) : '-'}
                   </td>
                 </tr>
@@ -339,6 +345,15 @@ function LineItemsPanel({
         )}
       </div>
     </Section>
+  );
+}
+
+function LineItemStatus({ status }: { status: string }) {
+  return (
+    <StatusGlyph
+      kind={STATUS_GLYPH[status] ?? 'not-started'}
+      label={status.charAt(0).toUpperCase() + status.slice(1)}
+    />
   );
 }
 

@@ -251,6 +251,8 @@ describe('AssessmentManager', () => {
     await waitFor(() => {
       expect(screen.getByText(/Amount/i)).toBeInTheDocument();
     });
+    // At the document root, not inside the page's spacing and container boxes.
+    expect(screen.getByText(/Amount/i).closest('.fixed')?.parentElement).toBe(document.body);
   });
 
   it('displays all frequency types correctly', async () => {
@@ -278,6 +280,14 @@ describe('AssessmentManager', () => {
     }, { timeout: 10000 });
   });
 
+  // Twice in the DOM, once on screen: under the due date below md, its own column from md.
+  function expectStatus(row: HTMLTableRowElement, word: string) {
+    const [sub, column, ...rest] = within(row).getAllByText(word);
+    expect(sub!.closest('.md\\:hidden')?.closest('td')).toBe(row.cells[1]);
+    expect(column!.closest('td')).toHaveClass('hidden', 'md:table-cell');
+    expect(rest).toEqual([]);
+  }
+
   it('shows each line item status as a word, a billed charge with nothing paid as Pending', async () => {
     mockAssessmentsSuccess([makeAssessment({ id: 1, title: 'Monthly Maintenance' })]);
     const item = { assessmentId: 1, amountCents: 35000, dueDate: '2026-09-01', lateFeeCents: 0, paidAt: null };
@@ -301,10 +311,10 @@ describe('AssessmentManager', () => {
     );
     fireEvent.click(await screen.findByText('Monthly Maintenance', {}, { timeout: 10000 }));
 
-    const rowOf = async (unit: string) => (await screen.findByText(unit, {}, { timeout: 10000 })).closest('tr') as HTMLElement;
-    expect(within(await rowOf('Unit 1B')).getByText('Pending')).toBeInTheDocument();
-    expect(within(await rowOf('Unit 2A')).getByText('Overdue')).toBeInTheDocument();
-    expect(within(await rowOf('Unit 3C')).getByText('Paid')).toBeInTheDocument();
+    const rowOf = async (unit: string) => (await screen.findByText(unit, {}, { timeout: 10000 })).closest('tr') as HTMLTableRowElement;
+    expectStatus(await rowOf('Unit 1B'), 'Pending');
+    expectStatus(await rowOf('Unit 2A'), 'Overdue');
+    expectStatus(await rowOf('Unit 3C'), 'Paid');
   });
 
   it('names each line item\'s unit by its number, not its database id', async () => {
