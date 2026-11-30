@@ -50,7 +50,11 @@ export async function fetchDeniedMatches(
   if (name?.trim()) params.set('name', name.trim());
   if (plate?.trim()) params.set('plate', plate.trim());
 
-  return requestJson<DeniedMatchItem[]>(`/api/v1/visitors/denied/match?${params.toString()}`);
+  const matches = await requestJson<unknown>(`/api/v1/visitors/denied/match?${params.toString()}`);
+  // Anything but a list is an answer nobody can read, never "no match": a caller counts
+  // the matches, and `{}` would count as none.
+  if (!Array.isArray(matches)) throw new Error('The denied list could not be read.');
+  return matches as DeniedMatchItem[];
 }
 
 export const DENIED_VISITOR_KEYS = {

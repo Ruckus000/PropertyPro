@@ -422,14 +422,14 @@ export const PATCH = withErrorHandler(
     // ── Cancelling a lease that never started (E1) ─────────────────────────
     if (fields.status === 'cancelled') {
       if ((existing['startDate'] as string) <= today) {
-        throw new ValidationError('Only a lease that has not started yet can be cancelled. End it instead.');
+        throw new ValidationError('Only a lease that has not started yet can be canceled. End it instead.');
       }
       if (!fields.cancelledReason) {
         throw new ValidationError('cancelledReason is required to cancel a lease');
       }
       await ensureNoUnpaidObligations(communityId, id, 'cancel this lease');
     } else if (fields.cancelledReason !== undefined) {
-      throw new ValidationError('cancelledReason is only allowed when cancelling a lease');
+      throw new ValidationError('cancelledReason is only allowed when canceling a lease');
     }
 
     // ── Scheduling or clearing a move-out ──────────────────────────────────
@@ -454,7 +454,7 @@ export const PATCH = withErrorHandler(
             (existing['endDate'] == null || l.startDate <= (existing['endDate'] as string)),
         );
         if (blocking) {
-          throw new ConflictError('Cancel the upcoming lease on this unit before cancelling the move-out.', {
+          throw new ConflictError('Cancel the upcoming lease on this unit before canceling the move-out.', {
             upcomingLeaseId: blocking.id,
           });
         }
@@ -462,7 +462,7 @@ export const PATCH = withErrorHandler(
         // hold two leases at once if the move-out were cleared first.
         const transferTarget = await getTransferTargetOfLease(communityId, id);
         if (transferTarget) {
-          throw new ConflictError('Cancel the new lease this resident is transferring to before cancelling the move-out.', {
+          throw new ConflictError('Cancel the new lease this resident is transferring to before canceling the move-out.', {
             upcomingLeaseId: transferTarget.id,
           });
         }

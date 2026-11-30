@@ -24,5 +24,5 @@ export const ESIGN_STATUS_CONFIG = {
   completed: { label: 'Completed', variant: 'success' },
   declined: { label: 'Declined', variant: 'danger' },
   expired: { label: 'Expired', variant: 'neutral' },
-  cancelled: { label: 'Cancelled', variant: 'neutral' },
+  cancelled: { label: 'Canceled', variant: 'neutral' },
 } as const satisfies Record<string, { label: string; variant: V }>;

@@ -64,7 +64,7 @@ export function CancelLeaseDialog(props: RosterDialogProps) {
   const hasDeposit = !!deposit && Number(deposit.amount) > 0;
   const errors: Errors = {
     reason: reason ? null : 'Choose a reason. It is saved with the lease record.',
-    other: reason === 'Other' && !other.trim() ? 'Describe why the lease was cancelled.' : null,
+    other: reason === 'Other' && !other.trim() ? 'Describe why the lease was canceled.' : null,
   };
   const pending = actions.updateLease.isPending || actions.deleteLease.isPending;
 
@@ -82,7 +82,7 @@ export function CancelLeaseDialog(props: RosterDialogProps) {
           status: 'cancelled',
           cancelledReason: reason === 'Other' ? `Other: ${other.trim()}` : (reason as string),
         });
-        onDone(`Upcoming lease for ${unit} cancelled. It is kept in Lease history.`);
+        onDone(`Upcoming lease for ${unit} canceled. It is kept in Lease history.`);
       }
     } catch (err) {
       setServerError(describeError(err));
@@ -103,7 +103,7 @@ export function CancelLeaseDialog(props: RosterDialogProps) {
       <ServerErrorBanner error={serverError} />
       <RadioGroupField<CancelReason>
         name="cl-reason"
-        legend="Why is it cancelled?"
+        legend="Why is it canceled?"
         options={CANCEL_REASONS.map((r) => ({ value: r, label: r }))}
         value={reason}
         onChange={setReason}
@@ -124,7 +124,7 @@ export function CancelLeaseDialog(props: RosterDialogProps) {
       <Note tone={mistake ? 'warning' : 'neutral'}>
         {mistake
           ? 'The lease record is deleted. Use this only if the lease was never signed and no deposit was collected.'
-          : `The lease is kept in Lease history as Cancelled. ${unit} becomes available to lease again.`}
+          : `The lease is kept in Lease history as Canceled. ${unit} becomes available to lease again.`}
       </Note>
     </RosterDialogFrame>
   );

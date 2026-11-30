@@ -1043,7 +1043,7 @@ describe("AccountRecoveredEmail", () => {
     const stopped = await renderText(
       <AccountRecoveredEmail branding={brandingMinimal} recipientName="Marisol" wasDeactivated={false} />,
     );
-    expect(stopped).toContain("Account deletion cancelled");
+    expect(stopped).toContain("Account deletion canceled");
     expect(stopped).not.toContain("Account restored");
 
     const restored = await renderText(

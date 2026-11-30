@@ -85,7 +85,7 @@ describe('esignStatusGlyph', () => {
     }
     expect(esignStatusGlyph('pending')).toEqual({ kind: 'in-progress', label: 'Pending' });
     expect(esignStatusGlyph('completed')).toEqual({ kind: 'done', label: 'Completed' });
-    expect(esignStatusGlyph('cancelled')).toEqual({ kind: 'not-started', label: 'Cancelled' });
+    expect(esignStatusGlyph('cancelled')).toEqual({ kind: 'not-started', label: 'Canceled' });
     expect(esignStatusGlyph('expired')).toEqual({ kind: 'overdue', label: 'Expired' });
     expect(esignStatusGlyph('processing_failed')).toEqual({
       kind: 'attention',
@@ -134,19 +134,19 @@ describe('describeRequestExpiry', () => {
 describe('the requests table', () => {
   it('shows no countdown on a cancelled or completed row', () => {
     renderRows([
-      request({ id: 1, messageSubject: 'Cancelled one', effectiveStatus: 'cancelled' }),
+      request({ id: 1, messageSubject: 'Canceled one', effectiveStatus: 'cancelled' }),
       request({ id: 2, messageSubject: 'Done one', effectiveStatus: 'completed' }),
     ]);
     expect(screen.queryByText(/days left/)).toBeNull();
     // The filter pills carry the same words, so read the table itself.
     const table = within(screen.getByRole('region', { name: 'Signature requests' }));
-    expect(table.getByText('Cancelled')).toBeDefined();
+    expect(table.getByText('Canceled')).toBeDefined();
     expect(table.getByText('Completed')).toBeDefined();
   });
 
   it('paints the status word as a glyph label, not an uppercase badge', () => {
     renderRows([request({ effectiveStatus: 'cancelled' })]);
-    const word = within(screen.getByRole('region', { name: 'Signature requests' })).getByText('Cancelled');
+    const word = within(screen.getByRole('region', { name: 'Signature requests' })).getByText('Canceled');
     expect(word.closest('[class*="uppercase"]')).toBeNull();
   });
 

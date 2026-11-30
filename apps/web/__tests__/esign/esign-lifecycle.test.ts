@@ -909,7 +909,7 @@ describe('E-Sign Full Lifecycle', () => {
       expect(context.submission.effectiveStatus).toBe('cancelled');
       expect(createScopedClientMock).not.toHaveBeenCalled();
       await expect(declineSigning('slug-cancel')).rejects.toThrow(
-        'This signing request has been cancelled',
+        'This signing request has been canceled',
       );
     });
   });

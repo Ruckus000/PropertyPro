@@ -295,9 +295,19 @@ Full reference: `/DESIGN.md`. The two files must agree: a change to one updates 
 - List rows carry no Edit or Delete (those live on the record's page). A table keeps
   about five columns. Both are owner decisions. Pin a wide table's action column
   (`meta.pinEnd`) so an action is never off screen.
-- **Undecided, so follow the page you are on and do not settle them in a page change:**
-  record titles as coral links or ink; phone filters wrapping or scrolling sideways;
-  "Canceled" or "Cancelled".
+- **Decided by the owner on 2026-11-30.**
+  - A record title that opens its record is ink, medium weight, underlined on hover and
+    keyboard focus. Not coral. Use `RECORD_TITLE_LINK` (`record-row.tsx`); a title that
+    is the row's only Edit control (Amenities) is an action, so it stays coral.
+  - Filters too long for a phone stay on one row and scroll sideways, with a faded edge
+    that shows there is more, every one reachable by keyboard. From `md` they wrap. Page
+    tabs still wrap.
+  - People see "Canceled", never "Cancelled". Stored statuses and code names do not
+    change, and neither do the published legal pages. A word built at runtime from a
+    stored value goes through `shownSpelling` (`lib/utils/shown-spelling.ts`).
+  - Gate check-in pauses when the denied list cannot be checked, and staff choose "Try
+    Again" or "Check In Anyway". It never checks in first and warns after, and
+    a button answers only for the visitor it was drawn for.
 - The guards see the frame, not what is inside it. Photograph the page with real rows
   at 1440, 1280, 768 and 375 before calling it moved.
 - `pnpm guard:page-template` checks every signed-in page: it has a `PageLayout`,

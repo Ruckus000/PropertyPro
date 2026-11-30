@@ -16,7 +16,7 @@ import { recipientCountText } from './count-noun';
 import Link from 'next/link';
 import { Siren } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
-import { RecordList, RecordRow } from '@propertypro/ui/components/shared/record-row';
+import { RECORD_TITLE_LINK, RecordList, RecordRow } from '@propertypro/ui/components/shared/record-row';
 import {
   Section,
   SectionFirstRun,
@@ -112,7 +112,7 @@ function EmergencyRow({
       title={
         <Link
           href={`/emergency/${b.id}?communityId=${communityId}`}
-          className="inline-flex min-h-11 max-w-full items-center text-content-link hover:underline md:min-h-0"
+          className={RECORD_TITLE_LINK}
         >
           <span className="truncate">{b.title}</span>
         </Link>

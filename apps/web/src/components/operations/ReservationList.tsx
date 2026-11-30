@@ -64,7 +64,7 @@ export function ReservationList({
     <>
       {error && (
         <div className="border-b border-edge p-3">
-          <AlertBanner status="danger" title="Reservation not cancelled" description={error} />
+          <AlertBanner status="danger" title="Reservation not canceled" description={error} />
         </div>
       )}
       <RecordList aria-label="Reservations">

@@ -205,7 +205,7 @@ function assertSignerContextCanAct(
     throw new UnprocessableEntityError('You have declined to sign this document');
   }
   if (submission.effectiveStatus === 'cancelled') {
-    throw new UnprocessableEntityError('This signing request has been cancelled');
+    throw new UnprocessableEntityError('This signing request has been canceled');
   }
   if (submission.effectiveStatus === 'expired') {
     throw new UnprocessableEntityError('This signing request has expired');

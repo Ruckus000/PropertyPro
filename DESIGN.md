@@ -275,6 +275,8 @@ Inside a `PageLayout`, a record's status is a `StatusGlyph` with its word. On pa
 - Tables use the shared `DataTable` in a `Section`; dimensions are in Component Dimensions above. About five columns; dropped data goes under the name or onto the record's page
 - A wide table's action column is pinned (`meta.pinEnd`), so an action is never off screen
 - List rows carry no Edit or Delete. Those live on the record's page
+- A record title that opens its record is ink, medium weight, underlined on hover and keyboard focus (`RECORD_TITLE_LINK`, owner decision 2026-11-30)
+- Filters too long for a phone stay on one row and scroll sideways with a faded edge, every one reachable by keyboard; from `md` they wrap (owner decision 2026-11-30)
 - CSV export for any tabular data visible to admins
 
 ### UX Writing
@@ -282,7 +284,7 @@ Inside a `PageLayout`, a record's status is a `StatusGlyph` with its word. On pa
 - **Empty state titles:** Encouraging and action-oriented ("Let's get you compliant", not "No data found")
 - **Error messages:** What happened + what to do ("We couldn't load this data. Please try again.")
 - **Button labels:** Verb-first ("Upload Document", "Add Owners", "Export Report")
-- **Status labels:** One word per state across the app. `StatusBadge` takes it from `STATUS_CONFIG`; `StatusGlyph` takes it from the feature's status map (see Status Communication)
+- **Status labels:** One word per state across the app. `StatusBadge` takes it from `STATUS_CONFIG`; `StatusGlyph` takes it from the feature's status map (see Status Communication). People see "Canceled", never "Cancelled" (owner decision 2026-11-30); stored values do not change
 
 ---
 

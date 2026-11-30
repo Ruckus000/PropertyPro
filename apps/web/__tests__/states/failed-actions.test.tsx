@@ -4,7 +4,7 @@
  * Real hooks; only `fetch` is stubbed.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -20,6 +20,7 @@ import { PackageLogForm } from '@/components/packages/PackageLogForm';
 import { PackagePickupDialog } from '@/components/packages/PackagePickupDialog';
 import { DeniedVisitorForm } from '@/components/visitors/DeniedVisitorForm';
 import { DeniedVisitorsTab } from '@/components/visitors/DeniedVisitorsTab';
+import { DeniedMatchWarning } from '@/components/visitors/DeniedMatchWarning';
 import { useVisitorStaffActions } from '@/components/visitors/use-visitor-staff-actions';
 import { ChecklistDetailView } from '@/components/move-checklists/ChecklistDetailView';
 import { BroadcastComposer } from '@/components/emergency/BroadcastComposer';
@@ -31,7 +32,7 @@ import type { VisitorListItem } from '@/hooks/use-visitors';
 type Call = { url: string; method: string; body: Record<string, unknown> | null };
 let calls: Call[];
 /** First match wins. Anything unmatched is an empty success. */
-let routes: Array<{ match: (c: Call) => boolean; status: number; body: unknown }>;
+let routes: Array<{ match: (c: Call) => boolean; status: number; body: unknown; wait?: Promise<void> }>;
 
 const refusal = (message: string) => ({ error: { code: 'CONFLICT', message } });
 
@@ -52,6 +53,7 @@ beforeEach(() => {
     };
     calls.push(call);
     const route = routes.find((r) => r.match(call));
+    await route?.wait;
     return new Response(JSON.stringify(route?.body ?? { data: [] }), {
       status: route?.status ?? 200,
       headers: { 'content-type': 'application/json' },
@@ -158,30 +160,300 @@ describe('denied list', () => {
 
 describe('gate actions', () => {
   const visitor = { id: 3, visitorName: 'Lee', vehiclePlate: null } as VisitorListItem;
+  const second = { id: 4, visitorName: 'Sam', vehiclePlate: null } as VisitorListItem;
   function Gate() {
     const { actions, dialogs } = useVisitorStaffActions(42);
     return (
       <>
         <button type="button" onClick={() => void actions.onCheckIn(visitor)}>in</button>
+        <button type="button" onClick={() => void actions.onCheckIn(second)}>in too</button>
         <button type="button" onClick={() => actions.onRevoke(visitor)}>revoke</button>
         {dialogs}
       </>
     );
   }
 
-  it('warns when the denied list could not be checked', async () => {
+  const checkIns = () => calls.filter((c) => c.method !== 'GET').length;
+  const paused = () => screen.findByRole('dialog', { name: 'Denied list not checked' });
+
+  it('pauses instead of checking in when the denied list could not be checked', async () => {
     on('GET', '/visitors/denied/match', 500, refusal('boom'));
     mount(<Gate />);
     fireEvent.click(screen.getByText('in'));
-    await waitFor(() => expect(toastMock.warning).toHaveBeenCalledTimes(1));
-    expect(toastMock.warning.mock.calls[0]![0]).toContain('Lee');
+    expect(await paused()).toHaveTextContent("couldn't check Lee against the denied list, so they aren't checked in yet");
+    expect(checkIns()).toBe(0);
   });
 
-  it('control: no warning when the check ran and matched nobody', async () => {
+  it.each([
+    ['an object', { data: {} }],
+    ['null', { data: null }],
+    ['a number', { data: 0 }],
+    ['no data at all', {}],
+  ])('pauses when the answer is %s instead of a list', async (_what, body) => {
+    on('GET', '/visitors/denied/match', 200, body);
     mount(<Gate />);
     fireEvent.click(screen.getByText('in'));
-    await waitFor(() => expect(calls.some((c) => c.method !== 'GET')).toBe(true));
-    expect(toastMock.warning).not.toHaveBeenCalled();
+    await paused();
+    expect(checkIns()).toBe(0);
+  });
+
+  it('cancelling leaves the visitor out', async () => {
+    const user = userEvent.setup();
+    on('GET', '/visitors/denied/match', 500, refusal('boom'));
+    mount(<Gate />);
+    await user.click(screen.getByText('in'));
+    await paused();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(checkIns()).toBe(0);
+    await waitFor(() => expect(screen.getByText('in')).toHaveFocus());
+  });
+
+  it('"Check In Anyway" checks in once, and only then', async () => {
+    const user = userEvent.setup();
+    on('GET', '/visitors/denied/match', 500, refusal('boom'));
+    mount(<Gate />);
+    await user.click(screen.getByText('in'));
+    await paused();
+    await user.click(screen.getByRole('button', { name: 'Check In Anyway' }));
+    await waitFor(() => expect(checkIns()).toBe(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('a retry that works and matches nobody checks in', async () => {
+    const user = userEvent.setup();
+    let asked = 0;
+    routes.push({ match: (c) => c.url.includes('/visitors/denied/match') && ++asked === 1, status: 500, body: refusal('boom') });
+    mount(<Gate />);
+    await user.click(screen.getByText('in'));
+    await paused();
+    await user.click(screen.getByRole('button', { name: 'Try Again' }));
+    await waitFor(() => expect(checkIns()).toBe(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('a retry that finds a match shows the match and does not check in', async () => {
+    const user = userEvent.setup();
+    let asked = 0;
+    routes.push({ match: (c) => c.url.includes('/visitors/denied/match') && ++asked === 1, status: 500, body: refusal('boom') });
+    on('GET', '/visitors/denied/match', 200, {
+      data: [{ id: 9, fullName: 'Lee Banned', reason: 'Trespass', vehiclePlate: null, isActive: true }],
+    });
+    mount(<Gate />);
+    await user.click(screen.getByText('in'));
+    await paused();
+    await user.click(screen.getByRole('button', { name: 'Try Again' }));
+    expect(await screen.findByRole('dialog', { name: 'Denied-list match found' })).toHaveTextContent('Lee Banned');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    // "Try Again" is gone, so focus must be put somewhere, and the change said aloud.
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent('Denied-list match found. Lee matched');
+    expect(checkIns()).toBe(0);
+  });
+
+  it('a retry that fails again says so and stays paused', async () => {
+    const user = userEvent.setup();
+    on('GET', '/visitors/denied/match', 500, refusal('boom'));
+    mount(<Gate />);
+    await user.click(screen.getByText('in'));
+    await paused();
+    await user.click(screen.getByRole('button', { name: 'Try Again' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("still couldn't check the denied list");
+    expect(checkIns()).toBe(0);
+    expect(screen.getByRole('button', { name: 'Try Again' })).toBeEnabled();
+  });
+
+  it('cancelling while a retry is running does not check in when it answers', async () => {
+    const user = userEvent.setup();
+    let asked = 0;
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    routes.push({ match: (c) => c.url.includes('/visitors/denied/match') && ++asked === 1, status: 500, body: refusal('boom') });
+    routes.push({ match: (c) => c.url.includes('/visitors/denied/match'), status: 200, body: { data: [] }, wait: held });
+    mount(<Gate />);
+    await user.click(screen.getByText('in'));
+    await paused();
+    await user.click(screen.getByRole('button', { name: 'Try Again' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    answer();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(checkIns()).toBe(0);
+  });
+
+  it('two visitors whose checks both fail are asked about one after the other', async () => {
+    const user = userEvent.setup();
+    on('GET', '/visitors/denied/match', 500, refusal('boom'));
+    mount(<Gate />);
+    fireEvent.click(screen.getByText('in'));
+    fireEvent.click(screen.getByText('in too'));
+    expect(await paused()).toHaveTextContent('Lee');
+    await waitFor(() => expect(calls.filter((c) => c.url.includes('denied/match'))).toHaveLength(2));
+    await new Promise((r) => setTimeout(r, 20));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('Sam'));
+    await user.click(screen.getByRole('button', { name: 'Check In Anyway' }));
+    await waitFor(() => expect(checkIns()).toBe(1));
+    expect(calls.find((c) => c.method !== 'GET')!.url).toContain('/4/');
+  });
+
+  it.each([
+    ['clears them', 200, { data: [] }],
+    ['finds a match', 200, { data: [{ id: 9, fullName: 'Lee Banned', reason: 'x', vehiclePlate: null, isActive: true }] }],
+    ['fails', 500, refusal('boom')],
+  ])("a cancelled visitor's late retry that %s does not touch the next visitor's question", async (_what, status, body) => {
+    const user = userEvent.setup();
+    let asked = 0;
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    routes.push({ match: (c) => c.url.includes('/visitors/denied/match') && ++asked <= 2, status: 500, body: refusal('boom') });
+    routes.push({ match: (c) => c.url.includes('/visitors/denied/match'), status, body, wait: held });
+    mount(<Gate />);
+    fireEvent.click(screen.getByText('in'));
+    fireEvent.click(screen.getByText('in too'));
+    expect(await paused()).toHaveTextContent('Lee');
+    await waitFor(() => expect(asked).toBe(2));
+    await new Promise((r) => setTimeout(r, 20));
+    await user.click(screen.getByRole('button', { name: 'Try Again' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('Sam'));
+    answer();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(checkIns()).toBe(0);
+    expect(screen.getByRole('dialog', { name: 'Denied list not checked' })).toHaveTextContent('check Sam against');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('pressing Check In twice asks and checks in once', async () => {
+    mount(<Gate />);
+    fireEvent.click(screen.getByText('in'));
+    fireEvent.click(screen.getByText('in'));
+    await waitFor(() => expect(checkIns()).toBe(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls.filter((c) => c.url.includes('denied/match'))).toHaveLength(1);
+    expect(checkIns()).toBe(1);
+  });
+
+  it('pressing "Check In Anyway" twice checks in once, and Escape waits for the answer', async () => {
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    on('GET', '/visitors/denied/match', 500, refusal('boom'));
+    routes.push({ match: (c) => c.method !== 'GET', status: 200, body: { data: {} }, wait: held });
+    mount(<Gate />);
+    fireEvent.click(screen.getByText('in'));
+    await paused();
+    const anyway = screen.getByRole('button', { name: 'Check In Anyway' });
+    fireEvent.click(anyway);
+    fireEvent.click(anyway);
+    expect(anyway).toHaveTextContent('Checking In…');
+    await waitFor(() => expect(checkIns()).toBe(1));
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    answer();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(checkIns()).toBe(1);
+  });
+
+  it('after "Check In Anyway", the next visitor is asked about with focus on Cancel', async () => {
+    const user = userEvent.setup();
+    on('GET', '/visitors/denied/match', 500, refusal('boom'));
+    mount(<Gate />);
+    fireEvent.click(screen.getByText('in'));
+    fireEvent.click(screen.getByText('in too'));
+    expect(await paused()).toHaveTextContent('Lee');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    await waitFor(() => expect(calls.filter((c) => c.url.includes('denied/match'))).toHaveLength(2));
+    await new Promise((r) => setTimeout(r, 20));
+    screen.getByRole('button', { name: 'Check In Anyway' }).focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('Sam'));
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent('Denied list not checked');
+    expect(screen.getByRole('status')).toHaveTextContent('Sam');
+    // The second click of a double-click that started on Lee's question.
+    fireEvent.click(screen.getByRole('button', { name: 'Check In Anyway' }), { detail: 2 });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(checkIns()).toBe(1);
+  });
+
+  it('a question that arrives while the dialog is closing moves focus off "Check In Anyway"', () => {
+    // Radix keeps the dialog mounted while it animates out; jsdom has no animations, so
+    // give it one that differs between the two states.
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const style = real(el, pseudo);
+      return new Proxy(style, {
+        get: (t, k) => {
+          if (k === 'animationName') return (el as HTMLElement).dataset?.state === 'closed' ? 'out' : 'in';
+          const value = Reflect.get(t, k);
+          return typeof value === 'function' ? value.bind(t) : value;
+        },
+      });
+    });
+    const ask = (v: VisitorListItem) => ({ visitor: v, matches: null, opener: null });
+    const ui = (open: boolean, question: ReturnType<typeof ask>) => (
+      <DeniedMatchWarning open={open} question={question} retryState="idle" checkingIn={false}
+        onOpenChange={() => {}} onRetry={() => {}} onConfirm={() => {}} onCloseAutoFocus={(e) => e.preventDefault()} />
+    );
+    const first = ask(visitor);
+    const { rerender } = render(ui(true, first));
+    const anyway = screen.getByRole('button', { name: 'Check In Anyway' });
+    anyway.focus();
+    rerender(ui(false, first));
+    expect(anyway).toBeInTheDocument(); // still mounted: closing
+    rerender(ui(true, ask(second)));
+    expect(screen.getByRole('button', { name: 'Check In Anyway' })).toBe(anyway);
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent('Sam');
+    vi.mocked(window.getComputedStyle).mockRestore();
+  });
+
+  it('pauses when the denied list does not answer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      routes.push({ match: (c) => c.url.includes('/visitors/denied/match'), status: 200, body: { data: [] }, wait: new Promise(() => {}) });
+      mount(<Gate />);
+      fireEvent.click(screen.getByText('in'));
+      await act(async () => { await vi.advanceTimersByTimeAsync(9_000); });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+      expect(screen.getByRole('dialog', { name: 'Denied list not checked' })).toBeInTheDocument();
+      expect(checkIns()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a press that lands before the next question is drawn does not answer it', async () => {
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    on('GET', '/visitors/denied/match', 500, refusal('boom'));
+    routes.push({ match: (c) => c.method !== 'GET', status: 200, body: { data: {} }, wait: held });
+    mount(<Gate />);
+    fireEvent.click(screen.getByText('in'));
+    fireEvent.click(screen.getByText('in too'));
+    expect(await paused()).toHaveTextContent('Lee');
+    await waitFor(() => expect(calls.filter((c) => c.url.includes('denied/match'))).toHaveLength(2));
+    await new Promise((r) => setTimeout(r, 20));
+    const anyway = screen.getByRole('button', { name: 'Check In Anyway' });
+    fireEvent.click(anyway);
+    await waitFor(() => expect(checkIns()).toBe(1));
+    // A held Enter: the button is pressed again at every step until Sam is on screen.
+    answer();
+    const dialog = screen.getByRole('dialog');
+    for (let i = 0; i < 4000 && !dialog.textContent!.includes('Sam'); i++) {
+      anyway.click();
+      await (i % 40 === 39 ? new Promise((r) => setTimeout(r, 0)) : Promise.resolve());
+    }
+    expect(dialog).toHaveTextContent('Sam');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(checkIns()).toBe(1);
+  });
+
+  it('control: no pause when the check ran and matched nobody', async () => {
+    mount(<Gate />);
+    fireEvent.click(screen.getByText('in'));
+    await waitFor(() => expect(checkIns()).toBe(1));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('a refused revoke says why and keeps the reason', async () => {

@@ -57,8 +57,8 @@ export const POST = withAdminErrorHandler(async (request: NextRequest, { params 
           code: 'TARGET_DELETED',
           message:
             result.request.requestType === 'community'
-              ? 'This community is already deleted through another request, so cancelling this one would not keep it open. Recover the deleted request instead.'
-              : 'This account is already deleted through another request, so cancelling this one would not keep it open. Recover the deleted request instead.',
+              ? 'This community is already deleted through another request, so canceling this one would not keep it open. Recover the deleted request instead.'
+              : 'This account is already deleted through another request, so canceling this one would not keep it open. Recover the deleted request instead.',
         },
       },
       { status: 409 },

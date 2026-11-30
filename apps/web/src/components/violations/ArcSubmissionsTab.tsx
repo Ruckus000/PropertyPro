@@ -8,7 +8,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { ClipboardCheck } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
-import { RecordList, RecordRow } from '@propertypro/ui/components/shared/record-row';
+import { RECORD_TITLE_LINK, RecordList, RecordRow } from '@propertypro/ui/components/shared/record-row';
 import {
   Section,
   SectionError,
@@ -47,10 +47,6 @@ const STATUS_TABS = [
   { label: 'Approved', value: 'approved' },
   { label: 'Denied', value: 'denied' },
 ];
-
-// A title that opens a panel is a button: 44px tall below 768px.
-const TITLE_BUTTON =
-  'inline-flex min-h-11 max-w-full items-center rounded-sm text-left font-medium text-content hover:underline md:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2';
 
 export function ArcSubmissionsTab({ communityId }: ArcSubmissionsTabProps) {
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -169,7 +165,7 @@ export function ArcSubmissionsTab({ communityId }: ArcSubmissionsTabProps) {
                       openerRef.current = e.currentTarget;
                       setSelectedSubmission(submission);
                     }}
-                    className={TITLE_BUTTON}
+                    className={RECORD_TITLE_LINK}
                   >
                     <span className="truncate">{submission.title}</span>
                   </button>

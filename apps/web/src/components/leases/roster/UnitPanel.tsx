@@ -348,7 +348,7 @@ export function UnitPanel({
                   </div>
                   <div className="text-xs text-content-secondary">
                     {l.status === 'cancelled'
-                      ? `Cancelled · was to start ${fmt(l.startDate)}${l.cancelledReason ? ` · ${l.cancelledReason}` : ''}`
+                      ? `Canceled · was to start ${fmt(l.startDate)}${l.cancelledReason ? ` · ${l.cancelledReason}` : ''}`
                       : `${fmt(l.startDate)} – ${fmt(l.moveOutOn ?? l.endDate)} · ${money(l.rentAmount)}`}
                   </div>
                 </li>

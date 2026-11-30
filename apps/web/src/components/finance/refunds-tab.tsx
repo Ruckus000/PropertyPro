@@ -124,7 +124,7 @@ function outcomeSentence(payment: SurplusPaymentItem): string {
 /** "Paid a charge due Jan 15, 2026 that was already paid." */
 const story = (payment: SurplusPaymentItem) =>
   `Paid a charge${payment.dueDate ? ` due ${formatDateOnly(payment.dueDate)}` : ''} that ${
-    payment.reason === 'duplicate' ? 'was already paid' : 'had been cancelled'
+    payment.reason === 'duplicate' ? 'was already paid' : 'had been canceled'
   }.`;
 
 function PaymentRow({
@@ -260,7 +260,7 @@ function PaymentsToRefund({ communityId, timeZone }: { communityId: number; time
     body = isError ? null : (
       <SectionFirstRun
         title="No payments to refund"
-        description="If a resident pays a charge twice, or pays one that was cancelled, it appears here and you are notified."
+        description="If a resident pays a charge twice, or pays one that was canceled, it appears here and you are notified."
       />
     );
   } else {
@@ -308,7 +308,7 @@ function PaymentsToRefund({ communityId, timeZone }: { communityId: number; time
       <div ref={heading} tabIndex={-1}>
         <SectionHeader
           title="Payments to refund"
-          description="Money received for a charge that was already paid or had been cancelled."
+          description="Money received for a charge that was already paid or had been canceled."
         />
       </div>
       {payments === undefined ? null : loadError}
@@ -412,7 +412,7 @@ function AutomaticRefunds({ communityId, canChange }: { communityId: number; can
             {on
               ? 'On. When a charge that is already paid is paid again, the second payment is returned in full and you are told.'
               : 'Off. Each duplicate waits here for a manager.'}{' '}
-            Payments for cancelled charges always wait for a manager.
+            Payments for canceled charges always wait for a manager.
             {canChange ? '' : ' Only the root manager can change this.'}
           </p>
         </div>

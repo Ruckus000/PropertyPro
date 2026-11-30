@@ -47,7 +47,7 @@ export function StatusLead({ status }: { status: { kind: StatusGlyphKind } }) {
  * stretched over the row (which is `relative`) and carries the focus ring.
  */
 export const ROW_OPEN_BUTTON_CLASS =
-  'inline-block max-w-full truncate text-left align-top after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-focus';
+  'inline-block max-w-full truncate text-left align-top underline-offset-4 hover:underline focus-visible:underline after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-focus';
 
 interface OperationsRowProps {
   /** A `StatusLead`, or null. Hidden from assistive tech: the meta line says the word. */

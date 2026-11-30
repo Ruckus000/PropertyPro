@@ -792,7 +792,7 @@ function EditAssessmentDialog({
 
         {confirmDelete && (
           <p role="alert" className="text-sm text-status-danger">
-            Delete this assessment? Its unpaid charges will be cancelled and taken off each
+            Delete this assessment? Its unpaid charges will be canceled and taken off each
             unit&apos;s balance. Charges already paid stay paid and are not refunded.
           </p>
         )}

@@ -729,7 +729,7 @@ export async function deleteAssessmentForCommunity(
       await postLedgerEntry(tx, {
         entryType: 'adjustment',
         amountCents: -owedCents,
-        description: `Charge cancelled: assessment "${existing.title}" was deleted (line item #${lineItem.id})`,
+        description: `Charge canceled: assessment "${existing.title}" was deleted (line item #${lineItem.id})`,
         sourceType: 'assessment',
         sourceId: String(lineItem.id),
         unitId: lineItem.unitId,
@@ -2778,7 +2778,7 @@ async function handlePaymentIntentSucceeded(
         surplus === 'duplicate'
           ? `Second payment received for payable #${payable.payableId}; refund due`
           : surplus === 'charge_cancelled'
-            ? `Payment received for cancelled payable #${payable.payableId}; refund due`
+            ? `Payment received for canceled payable #${payable.payableId}; refund due`
             : `Payment received for payable #${payable.payableId}`,
       sourceType: 'payment',
       sourceId: freshIntent.id,
