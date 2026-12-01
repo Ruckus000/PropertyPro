@@ -2,10 +2,12 @@
  * Responsive overflow probe — nothing may bleed out of its box between 375px and 1440px.
  *
  * Why this exists: the authenticated sidebar is a static flex sibling that PUSHES
- * (`app-shell.tsx:182`, `NavRail` `w-[260px]`), so the content column is 260px narrower
- * than the viewport, plus 48px of `PageContainer` gutter. But every breakpoint in page
- * content keys off the VIEWPORT. Crossing 1024px the content box drops from ~975px to
- * ~716px at the exact pixel where every `lg:` layout switches on. Three screens shipped
+ * (`app-shell.tsx`, `hidden md:block`: a 3.5rem rail from 768px, the 14.25rem full
+ * sidebar from 1280px), so the content column is narrower than the viewport by that
+ * width, plus 48px of `PageContainer` gutter. But every breakpoint in page content
+ * keys off the VIEWPORT. At 768px the rail takes the content box below the viewport
+ * just as every `md:` layout switches on, and at 1280px the full sidebar does it
+ * where every `xl:` layout does. Three screens shipped
  * visibly broken in that band and no gate could see it: Playwright runs one project
  * (`devices['Desktop Chrome']` = 1280x720 — squarely inside the band) and asserts nothing
  * about layout, jsdom does no layout at all, and the lint guards check colour and
@@ -31,8 +33,8 @@ import { findSmallTargets } from './helpers/target-size';
  * product decision — the touch-target rule (`.claude/rules/design.md`, Component
  * Dimensions) has always required 44px targets *below* 768px, and `/mobile/` covers 16 routes with no equivalent for finance,
  * contracts, violations, esign, compliance or PM portfolio, so a phone user on
- * any of those gets this shell. Below 1024 the 260px rail becomes a drawer
- * (`app-shell.tsx`, `hidden lg:block`), so at 375 the content column is 343px:
+ * any of those gets this shell. Below 768 the sidebar is hidden and the drawer
+ * is the navigation (`app-shell.tsx`, `hidden md:block`), so at 375 the content column is 343px:
  * viewport minus PageContainer's `px-4` gutter.
  *
  * Both new widths were measured offline before being added here, against the
@@ -112,7 +114,7 @@ test.describe('responsive overflow', () => {
     ['settings', (id: number) => `/settings?communityId=${id}`],
     // Added 2026-11-11. The first community route here that is not a section
     // page, and the only one whose bleed lived in the SHELL rather than the
-    // page: below lg the tab row's Website tab sits past 375px, and its count's
+    // page: the phone tab row (since deleted) had a Website tab past 375px, and its count's
     // `sr-only` sentence (position: absolute) escaped the tab scroller, which
     // was not positioned, widening the page to 447px. The page-level
     // `scrollWidth` assertion is the one that catches it; `findOverflows`

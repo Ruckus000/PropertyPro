@@ -32,8 +32,9 @@ const SPACING = {
  * Widths are Tailwind's nominal rem figures: neither apps/web nor apps/admin
  * overrides the root font size, so 1rem is the browser default (16px) and
  * `max-w-*` renders at the size its comment says. The authenticated content box
- * is the viewport less the page gutter (`PageContainer`); top tabs are the
- * default navigation since #1442, so no sidebar width comes off it.
+ * is the viewport less the page gutter (`PageContainer`) and, from 768px up, the
+ * sidebar's width (3.5rem as a rail, 14.25rem full from 1280px); below 768px
+ * the sidebar is a drawer and takes none.
  */
 const WIDTHS = {
   /** Full app width (inherits the container cap). */

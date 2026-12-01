@@ -2,8 +2,8 @@
 
 /**
  * The portfolio's other pages, linked from the Communities toolbar. The
- * portfolio pages have no rail or tab row (see AppShell), so this is where
- * Reports and Templates live: two plain links from `md` up, one "More" menu
+ * portfolio sidebar lists only Communities (see sidebar-model.ts), so this is
+ * where Reports and Templates live: two plain links from `md` up, one "More" menu
  * on a phone.
  *
  * Templates is a plan feature (`hasSitePortfolioTemplates`); the page passes

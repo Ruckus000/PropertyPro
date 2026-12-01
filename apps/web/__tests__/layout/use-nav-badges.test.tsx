@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * useNavBadges — the badge reads shared by the side rail and the top tab bar.
+ * useNavBadges — the badge reads the sidebar shows.
  * The hooks underneath are mocked so this pins the ENABLEMENT rules and the
  * zero-when-hidden behaviour, not the network.
  */

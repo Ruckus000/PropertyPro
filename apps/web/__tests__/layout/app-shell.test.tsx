@@ -334,6 +334,38 @@ describe('AppShell: the drawer', () => {
       expect(mq.query).toHaveBeenCalledWith('(min-width: 1280px)');
     });
 
+    it('focus goes to the collapse button, since the menu button is display:none at that width', async () => {
+      const mq = stubMatchMedia();
+      renderShell();
+      await userEvent.click(menuButton());
+      // jsdom has no Tailwind: the one rule that matters is written out, once the
+      // drawer is open (the bar crossing xl is what hides the menu button).
+      const style = document.createElement('style');
+      style.textContent = '.xl\\:hidden { display: none; }';
+      document.head.appendChild(style);
+      try {
+        mq.set(true);
+
+        await waitFor(() => expect(drawer()).toBeNull());
+        await waitFor(() =>
+          expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toHaveFocus(),
+        );
+      } finally {
+        style.remove();
+      }
+    });
+
+    it('a drawer opened while the viewport is already 1280px or wider closes at once', async () => {
+      const mq = stubMatchMedia();
+      mq.set(true);
+      renderShell();
+      await userEvent.click(menuButton());
+
+      await waitFor(() => expect(drawer()).toBeNull());
+      expect(mainColumn()).not.toHaveAttribute('inert');
+      expect(mq.listeners.size).toBe(0);
+    });
+
     it('subscribes only while it is open', async () => {
       const mq = stubMatchMedia();
       renderShell();

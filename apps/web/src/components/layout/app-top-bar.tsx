@@ -31,6 +31,8 @@ interface AppTopBarProps {
   onSearchOpen?: () => void;
   /** The drawer's opener; the shell returns focus here when the drawer closes. */
   menuButtonRef: RefObject<HTMLButtonElement | null>;
+  /** The collapse button; takes focus when the drawer closes with the menu button hidden (viewport widened to xl). */
+  collapseButtonRef?: RefObject<HTMLButtonElement | null>;
   /** "Next deadline", between search and Help from `md` up. */
   deadline?: ReactNode;
 }
@@ -49,6 +51,7 @@ export function AppTopBar({
   plan,
   onSearchOpen,
   menuButtonRef,
+  collapseButtonRef,
   deadline,
 }: AppTopBarProps) {
   const { expanded, toggleExpanded, mobileOpen, setMobileOpen } = useSidebar();
@@ -64,6 +67,7 @@ export function AppTopBar({
     <header className="flex h-[3.75rem] shrink-0 items-center border-b border-edge-strong bg-surface-card px-2 md:gap-3 md:px-6">
       <button
         type="button"
+        ref={collapseButtonRef}
         onClick={toggleExpanded}
         aria-expanded={expanded}
         aria-label={expanded ? 'Collapse sidebar' : 'Expand sidebar'}

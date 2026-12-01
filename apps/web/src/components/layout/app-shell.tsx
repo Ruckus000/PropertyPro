@@ -127,6 +127,7 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
   const { mobileOpen, setMobileOpen } = useSidebar();
   const pathname = usePathname() ?? '';
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const collapseButtonRef = useRef<HTMLButtonElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchReady, setSearchReady] = useState(false);
 
@@ -233,9 +234,12 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
           aria-describedby={undefined}
           className="w-[18rem] max-w-[calc(100vw-3rem)] gap-0 p-0 sm:max-w-[calc(100vw-3rem)] [&>button]:hidden"
           onCloseAutoFocus={(event) => {
-            // No Radix trigger opened it, so focus goes back by hand.
+            // No Radix trigger opened it, so focus goes back by hand. Widened to xl,
+            // the menu button is display:none, so the control that replaced it gets focus.
             event.preventDefault();
-            menuButtonRef.current?.focus();
+            const menu = menuButtonRef.current;
+            const target = menu && getComputedStyle(menu).display !== 'none' ? menu : collapseButtonRef.current;
+            target?.focus();
           }}
         >
           <SheetTitle className="sr-only">Navigation menu</SheetTitle>
@@ -258,6 +262,7 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
           plan={community?.plan ?? null}
           onSearchOpen={openSearch}
           menuButtonRef={menuButtonRef}
+          collapseButtonRef={collapseButtonRef}
         />
         <ShellBreadcrumbs role={role} community={community} features={features} />
         <SubscriptionBillingBanners

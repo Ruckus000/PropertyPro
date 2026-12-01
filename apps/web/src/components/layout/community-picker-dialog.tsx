@@ -59,6 +59,8 @@ export interface CommunityPickerDialogProps {
    * (`isCommunitySubdomainHost`) and passed down from the authenticated layout.
    */
   onTenantHost?: boolean;
+  /** Where focus goes when the dialog closes (Radix `onCloseAutoFocus`): the row that opened it. */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 export function CommunityPickerDialog({
@@ -67,6 +69,7 @@ export function CommunityPickerDialog({
   itemLabel,
   buildDestination,
   onTenantHost = false,
+  onCloseAutoFocus,
 }: CommunityPickerDialogProps) {
   // `enabled` is implicit: the dialog only mounts once the sidebar has something
   // to pick for. The query key is shared with SidebarTenantSwitcher, so the list
@@ -94,7 +97,7 @@ export function CommunityPickerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="sm">
+      <DialogContent size="sm" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Select a community</DialogTitle>
           <DialogDescription>

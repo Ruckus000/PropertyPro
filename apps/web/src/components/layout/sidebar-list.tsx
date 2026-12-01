@@ -34,7 +34,8 @@ interface SidebarListProps {
   isGroupClosed: (label: string) => boolean;
   onToggleGroup: (label: string) => void;
   /** A row that opens a dialog (upgrade, community picker) instead of navigating. */
-  onAction: (row: SidebarRow) => void;
+  /** `opener` is the row's own button, so the dialog it opens can hand focus back. */
+  onAction: (row: SidebarRow, opener: HTMLElement) => void;
   /** A link was followed. Never called for a dialog row: that would close the drawer under its own dialog. */
   onNavigate?: () => void;
   onPrefetch?: (href: string) => void;
@@ -137,7 +138,7 @@ export function SidebarList({
             {content}
           </Link>
         ) : (
-          <button type="button" {...common} aria-haspopup="dialog" onClick={() => onAction(row)}>
+          <button type="button" {...common} aria-haspopup="dialog" onClick={(event) => onAction(row, event.currentTarget)}>
             {content}
           </button>
         )}

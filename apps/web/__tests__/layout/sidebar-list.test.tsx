@@ -17,6 +17,8 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('@/hooks/use-user-communities', () => ({ useUserCommunities: () => ({ data: undefined }) }));
+const prefetch = vi.hoisted(() => ({ prefetchNavData: vi.fn() }));
+vi.mock('@/components/layout/nav-prefetch', () => prefetch);
 vi.mock('@/components/layout/use-nav-badges', () => ({
   useNavBadges: () => ({ pendingJoinRequests: 2, missingRecords: 0 }),
 }));
@@ -32,6 +34,30 @@ beforeEach(() => {
 });
 
 const rowEls = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>('[data-nav-row]'));
+
+describe('prefetch', () => {
+  beforeEach(() => prefetch.prefetchNavData.mockClear());
+
+  it('hovering or focusing a link row prefetches its href, for this community', async () => {
+    renderSidebar();
+    const link = screen.getByRole('link', { name: 'Documents' });
+    await userEvent.hover(link);
+    expect(prefetch.prefetchNavData).toHaveBeenCalledWith(expect.anything(), link.getAttribute('href'), 7);
+
+    prefetch.prefetchNavData.mockClear();
+    const meetings = screen.getByRole('link', { name: 'Meetings' });
+    fireEvent.focus(meetings);
+    expect(prefetch.prefetchNavData).toHaveBeenCalledWith(expect.anything(), meetings.getAttribute('href'), 7);
+  });
+
+  it('a plan-locked row does not prefetch', async () => {
+    renderSidebar({ plan: 'essentials', communityType: 'apartment' });
+    const locked = screen.getByRole('button', { name: 'Leases, included in a higher plan' });
+    await userEvent.hover(locked);
+    fireEvent.focus(locked);
+    expect(prefetch.prefetchNavData).not.toHaveBeenCalled();
+  });
+});
 
 describe('structure', () => {
   it('a group heading has no extra line height (the list is measured against it)', () => {

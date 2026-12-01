@@ -17,7 +17,7 @@
  * open the community picker; neither calls `onNavigate`, because in the drawer
  * that closes the Sheet and takes the dialog with it.
  */
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -115,6 +115,14 @@ export function AppSidebar({
     href: (communityId: number) => string;
   } | null>(null);
 
+  // The row that opened a dialog. Radix has no Trigger to return focus to, so the
+  // dialogs hand focus back to it by hand when they close.
+  const openerRef = useRef<HTMLElement | null>(null);
+  const returnFocus = (event: Event) => {
+    event.preventDefault();
+    openerRef.current?.focus();
+  };
+
   const resolvedPlanId = plan ? resolvePlanId(plan) : null;
 
   // Badge counts: the reads and their enablement rules live in use-nav-badges.ts.
@@ -144,7 +152,8 @@ export function AppSidebar({
 
   // Neither branch calls onNavigate(): in the drawer that closes the Sheet,
   // which unmounts this sidebar and takes the dialog with it.
-  const openDialog = (row: SidebarRow) => {
+  const openDialog = (row: SidebarRow, opener: HTMLElement) => {
+    openerRef.current = opener;
     if (row.action === 'upgrade' && row.upgrade) {
       setUpgradeFor({ featureKey: row.upgrade.featureKey, upgradePlanId: row.upgrade.planId });
     } else if (row.action === 'pick' && row.pick) {
@@ -202,6 +211,7 @@ export function AppSidebar({
         communityType={communityType}
         isUnitOwner={isUnitOwner}
         communityId={communityId}
+        onCloseAutoFocus={returnFocus}
       />
       {model.mode === 'none' && (
         <CommunityPickerDialog
@@ -212,6 +222,7 @@ export function AppSidebar({
           itemLabel={pickerFor?.label ?? null}
           buildDestination={pickerFor?.href ?? null}
           onTenantHost={onTenantHost}
+          onCloseAutoFocus={returnFocus}
         />
       )}
     </div>
