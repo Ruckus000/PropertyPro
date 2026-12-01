@@ -132,6 +132,7 @@ import {
   getCommunityFeePolicy,
   getStoredFeePolicyPreference,
   createPaymentIntentForLineItem,
+  isPaymentSettledOrInFlight,
   updatePaymentIntentFee,
   processFinanceStripeEvent,
 } from '../../src/lib/services/finance-service';
@@ -271,13 +272,13 @@ describe('updatePaymentIntentFee', () => {
     expect(result.totalChargeCents).toBe(50000);
     expect(paymentIntentsUpdate).toHaveBeenCalledWith(
       'pi_test',
-      expect.objectContaining({ amount: 50000, application_fee_amount: 1480 }),
+      expect.objectContaining({ amount: 50000 }),
       // Direct charge: the PI lives on the association's account (F-15).
       { stripeAccount: 'acct_assoc' },
     );
   });
 
-  it('sets application_fee_amount with the Stripe fee estimate', async () => {
+  it.each(['card', 'us_bank_account'] as const)('takes NO application fee on %s: Stripe already deducts processing from the association', async (method) => {
     paymentIntentsRetrieve.mockResolvedValue({
       id: 'pi_test',
       status: 'requires_payment_method',
@@ -293,18 +294,16 @@ describe('updatePaymentIntentFee', () => {
       },
     ]);
 
-    const result = await updatePaymentIntentFee(11, 'pi_test', 'card', 'user-1');
+    const result = await updatePaymentIntentFee(11, 'pi_test', method, 'user-1');
 
     expect(result.convenienceFeeCents).toBe(0);
     expect(result.totalChargeCents).toBe(50000);
     expect(paymentIntentsUpdate).toHaveBeenCalledWith(
       'pi_test',
-      expect.objectContaining({
-        amount: 50000,
-        application_fee_amount: 1480, // Stripe fee estimate for $500 card
-      }),
+      expect.objectContaining({ amount: 50000 }),
       { stripeAccount: 'acct_assoc' },
     );
+    expect(paymentIntentsUpdate.mock.calls[0]![1]).not.toHaveProperty('application_fee_amount');
   });
 
   it('RETRIEVES the payment intent from the connected account', async () => {
@@ -969,5 +968,44 @@ describe('createPaymentIntentForLineItem metadata contract', () => {
       expect.anything(),
       expect.anything(),
     );
+  });
+});
+
+describe('isPaymentSettledOrInFlight', () => {
+  const retrieve = vi.fn();
+  beforeEach(() => {
+    vi.clearAllMocks();
+    createScopedClientMock.mockImplementation(() => makeScopedClient());
+    selectFromMock.mockResolvedValue([{
+      id: 1, communityId: 11, stripeAccountId: 'acct_123',
+      onboardingComplete: true, chargesEnabled: true, payoutsEnabled: true,
+    }]);
+    getStripeClientMock.mockReturnValue({ paymentIntents: { retrieve } });
+  });
+
+  it.each([
+    ['a bank debit clearing', { status: 'processing' }, true],
+    ['a payment not yet recorded', { status: 'succeeded', latest_charge: { amount: 5, amount_refunded: 0 } }, true],
+    ['a fully refunded payment', { status: 'succeeded', latest_charge: { amount: 5, amount_refunded: 5 } }, false],
+    ['a form nobody submitted', { status: 'requires_payment_method' }, false],
+    ['a canceled payment', { status: 'canceled' }, false],
+  ])('%s -> %s', async (_name, intent, expected) => {
+    retrieve.mockResolvedValue(intent);
+    expect(await isPaymentSettledOrInFlight(11, 'pi_1')).toBe(expected);
+    expect(retrieve).toHaveBeenCalledWith(
+      'pi_1', { expand: ['latest_charge'] }, expect.objectContaining({ stripeAccount: 'acct_123' }),
+    );
+  });
+
+  it('reads a payment its account no longer has as not in flight', async () => {
+    retrieve.mockRejectedValue({ code: 'resource_missing' });
+    expect(await isPaymentSettledOrInFlight(11, 'pi_1')).toBe(false);
+  });
+
+  it('refuses to answer when Stripe cannot', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    retrieve.mockRejectedValue(new Error('network down'));
+    await expect(isPaymentSettledOrInFlight(11, 'pi_1')).rejects.toThrow("couldn't check");
+    errorSpy.mockRestore();
   });
 });

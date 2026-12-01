@@ -3,11 +3,8 @@
  *
  * Two modes:
  * - owner_pays: Convenience fee added to the owner's payment total.
- * - association_absorbs: No fee shown to owner; association's transfer is
- *   reduced by the estimated Stripe processing cost.
- *
- * Both modes set `application_fee_amount` on the PaymentIntent so the
- * platform does not absorb Stripe's processing fees.
+ * - association_absorbs: No fee shown to owner. Stripe deducts its processing
+ *   fee from the association's own account, so we set no application fee.
  */
 
 export type PaymentFeePolicy = 'owner_pays' | 'association_absorbs';
@@ -52,28 +49,4 @@ export function calculateConvenienceFee(
   const raw = (amountCents * ACH_RATE) / (1 - ACH_RATE);
   const capped = Math.min(raw, ACH_CAP_CENTS + BUFFER_CENTS); // $5.25
   return Math.ceil(capped / BUFFER_CENTS) * BUFFER_CENTS;
-}
-
-/**
- * Estimate the Stripe processing fee for a given charge amount and method
- * (used in `association_absorbs` mode to set `application_fee_amount`).
- *
- * This is the platform's best guess at what Stripe will actually charge.
- * Rounded up to nearest {@link BUFFER_CENTS} cents so the platform doesn't
- * lose money on rate variance.
- */
-export function calculateStripeFeeEstimate(
-  totalChargeCents: number,
-  method: 'card' | 'us_bank_account',
-): number {
-  if (totalChargeCents <= 0) return 0;
-
-  if (method === 'card') {
-    const raw = totalChargeCents * CARD_RATE + CARD_FIXED_CENTS;
-    return Math.ceil(raw / BUFFER_CENTS) * BUFFER_CENTS;
-  }
-
-  // ACH: 0.8% capped at $5.00
-  const raw = Math.min(totalChargeCents * ACH_RATE, ACH_CAP_CENTS);
-  return Math.ceil(raw / BUFFER_CENTS) * BUFFER_CENTS;
 }

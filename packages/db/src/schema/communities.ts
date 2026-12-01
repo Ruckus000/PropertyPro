@@ -122,7 +122,7 @@ export const communities = pgTable('communities', {
       electionsAttorneyReviewed?: boolean;
       /** §718.303(3)/§720.305(2): no fine cap or fining-committee record yet (F-04). */
       violationFinesEnabled?: boolean;
-      /** Stripe uses destination charges, so funds transit our balance (F-15). */
+      /** Off until the Connect flow is proven. Also starts automatic late fees (F-15). */
       assessmentPaymentsEnabled?: boolean;
       /** No inbound STOP handler, so TCPA consent revocation is unrecorded (F-10). */
       smsDispatchEnabled?: boolean;

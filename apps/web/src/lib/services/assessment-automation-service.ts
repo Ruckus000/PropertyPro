@@ -29,8 +29,12 @@ import { and, eq, inArray, isNull, lt, lte, ne } from '@propertypro/db/filters';
 // AUTHZ: Phase 1A: Assessment automation cron — cross-community overdue/late-fee processing
 import { createUnscopedClient } from '@propertypro/db/unsafe';
 import { assessmentMonthOutOfRange, recurringDueDate } from '@/lib/finance/date-only';
-import { generateAssessmentLineItemsForCommunity } from '@/lib/services/finance-service';
+import {
+  generateAssessmentLineItemsForCommunity,
+  isPaymentSettledOrInFlight,
+} from '@/lib/services/finance-service';
 import type { AssessmentFrequency } from '@/lib/services/finance-service';
+import { formatErrorForLog } from '@propertypro/shared/observability';
 import { getBaseUrl } from '@/lib/utils/url';
 import { resolveTimezone } from '@/lib/utils/timezone';
 import { calendarDaysBetween, dateOnlyInTimeZone } from '@/lib/utils/zoned-datetime';
@@ -204,6 +208,7 @@ export async function processLateFees(
         unitId: number;
         dueDate: string;
         lateFeeCents: number;
+        paymentIntentId: string | null;
       }>(
         assessmentLineItems,
         {
@@ -212,6 +217,7 @@ export async function processLateFees(
           unitId: assessmentLineItems.unitId,
           dueDate: assessmentLineItems.dueDate,
           lateFeeCents: assessmentLineItems.lateFeeCents,
+          paymentIntentId: assessmentLineItems.paymentIntentId,
         },
         and(
           eq(assessmentLineItems.status, 'overdue'),
@@ -245,6 +251,24 @@ export async function processLateFees(
         // (the UTC clock charged a fee up to a day early in the evening).
         const daysOverdue = calendarDaysBetween(item.dueDate, communityToday);
         if (daysOverdue <= assessment.lateFeeDaysGrace) continue;
+
+        // No fee while the resident's payment is on its way: a bank debit takes
+        // days to settle and the item stays overdue meanwhile. If Stripe cannot
+        // tell us, skip this item only and let tomorrow's run decide.
+        // ponytail: one Stripe read per overdue item that has a payment id.
+        // Trigger: the late-fee-processor cron takes over 60 s.
+        if (item.paymentIntentId) {
+          try {
+            if (await isPaymentSettledOrInFlight(community.id, item.paymentIntentId)) continue;
+          } catch (err) {
+            console.error(
+              `[late-fee-processor] Could not check payment for line item ${item.id}:`,
+              formatErrorForLog(err),
+            );
+            summary.errors += 1;
+            continue;
+          }
+        }
 
         // Apply late fee — conditionally. The SELECT above is not a lock: two
         // overlapping runs (a cron retry, a manual re-trigger) can both read this

@@ -107,6 +107,6 @@ webhook must also subscribe to `refund.updated` and `refund.failed` (`docs/runbo
 ## Left out, read in the code and not reproduced
 
 - A rent row's Pay Now sends the rent id as `lineItemId` with no `payableType`.
-- Late fees still apply while a bank payment is clearing.
+- Late fees still applied while a bank payment was clearing. Fixed in the payment-fee follow-up, which also removed PropertyPro's application fee.
 - A payment fully refunded before its success webhook is handled gets a refund entry and no payment entry.
 - Refunding a fine's charge leaves the violation fine marked paid.

@@ -25,8 +25,8 @@ export const POST = withErrorHandler(
     // Legal gate — online payments ship disabled. Placed HERE, before the
     // subscription guard, so it is independent of that guard's deliberate
     // resident-self-service bypass below: a resident self-paying must be blocked
-    // too, since the exposure is the destination-charge fund flow, not who is
-    // paying. See docs/audits/2026-08-09-legal-risk-audit.md F-15.
+    // too, since the gate is about taking money at all, not who is paying.
+    // See docs/audits/2026-08-09-legal-risk-audit.md F-15.
     requirePaymentsEnabled(membership);
     // A3: a resident paying their own dues/rent must not be blocked when the
     // community's own PropertyPro subscription is soft-locked — dues collect via

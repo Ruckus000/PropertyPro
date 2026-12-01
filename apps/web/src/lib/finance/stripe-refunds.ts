@@ -123,8 +123,8 @@ export async function createRefund(
       {
         payment_intent: row.paymentIntentId,
         ...(row.reason === 'duplicate' ? { reason: 'duplicate' as const } : {}),
-        // PropertyPro's fee goes back to the association. Stripe refuses the
-        // flag on a charge that carried none.
+        // PropertyPro takes no fee now. A charge that carried one gives it back
+        // to the association; Stripe refuses the flag on a charge without one.
         ...((charge.application_fee_amount ?? 0) > 0 ? { refund_application_fee: true } : {}),
         metadata: { [REFUND_MARK]: refundMark(row) },
       },
