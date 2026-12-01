@@ -1,9 +1,9 @@
 /**
- * Responsive overflow probe — nothing may bleed out of its box between 375px and 1440px.
+ * Responsive overflow probe — nothing may bleed out of its box between 320px and 1920px.
  *
  * Why this exists: the authenticated sidebar is a static flex sibling that PUSHES
  * (`app-shell.tsx`, `hidden md:block`: a 3.5rem rail from 768px, the 14.25rem full
- * sidebar from 1280px), so the content column is narrower than the viewport by that
+ * sidebar from 1280px when the saved choice is expanded), so the content column is narrower than the viewport by that
  * width, plus 48px of `PageContainer` gutter. But every breakpoint in page content
  * keys off the VIEWPORT. At 768px the rail takes the content box below the viewport
  * just as every `md:` layout switches on, and at 1280px the full sidebar does it
@@ -26,8 +26,13 @@ import { findOverflows } from './helpers/overflow';
 import { findSmallTargets } from './helpers/target-size';
 
 /**
- * 375 and 414 are the two common phone widths; 768 is tablet portrait; 1024 and
- * 1280 are the two cliff edges; 1440 is a large laptop.
+ * 320 is the narrowest phone WCAG 1.4.10 reflows at; 375 and 414 are the two common
+ * phone widths; 768 is tablet portrait; 1024 and 1280 are the two cliff edges; 1440 is
+ * a large laptop; 1920 is a desktop monitor, where the shell's `max-w-[1600px]` page
+ * frame is wider than the content it centres.
+ *
+ * 320 and 1920 were added 2026-12-01 with the shell rewrite (design spec section 13:
+ * no horizontal overflow from 320 to 1920).
  *
  * The floor moved from 768 to 375 on 2026-09-14. The old floor was never a
  * product decision — the touch-target rule (`.claude/rules/design.md`, Component
@@ -35,7 +40,7 @@ import { findSmallTargets } from './helpers/target-size';
  * contracts, violations, esign, compliance or PM portfolio, so a phone user on
  * any of those gets this shell. Below 768 the sidebar is hidden and the drawer
  * is the navigation (`app-shell.tsx`, `hidden md:block`), so at 375 the content column is 343px:
- * viewport minus PageContainer's `px-4` gutter.
+ * viewport minus PageContainer's `px-4` gutter (288px at 320).
  *
  * Both new widths were measured offline before being added here, against the
  * real compiled CSS in the real shell geometry, so this is not a speculative
@@ -43,7 +48,7 @@ import { findSmallTargets } from './helpers/target-size';
  * zero unscrolled bleeds) and `data-table-types.ts:52-65` records the Documents
  * ladder being tuned at 375px when it was written.
  */
-const VIEWPORTS = [375, 414, 768, 1024, 1280, 1440] as const;
+const VIEWPORTS = [320, 375, 414, 768, 1024, 1280, 1440, 1920] as const;
 
 /**
  * A response a block must see before it measures, keyed by block label, for a
@@ -52,7 +57,7 @@ const VIEWPORTS = [375, 414, 768, 1024, 1280, 1440] as const;
  * show still passes for the right reason instead of timing out.
  */
 const SETTLE_ON: Partial<Record<string, string>> = {
-  // The Website tab's missing-records count (`useNavBadges`).
+  // The Website row's missing-records count (`useNavBadges`).
   dashboard: '/api/v1/pm/site/records-alert',
 };
 
@@ -114,16 +119,18 @@ test.describe('responsive overflow', () => {
     ['settings', (id: number) => `/settings?communityId=${id}`],
     // Added 2026-11-11. The first community route here that is not a section
     // page, and the only one whose bleed lived in the SHELL rather than the
-    // page: the phone tab row (since deleted) had a Website tab past 375px, and its count's
+    // page: the phone tab row (deleted 2026-12-01; the drawer is the only phone
+    // navigation now) had a Website tab past 375px, and its count's
     // `sr-only` sentence (position: absolute) escaped the tab scroller, which
     // was not positioned, widening the page to 447px. The page-level
     // `scrollWidth` assertion is the one that catches it; `findOverflows`
     // cannot, because a 1px `sr-only` box is not what it looks for. The count
-    // arrives from a client query after `main` paints, so this block waits for
-    // that response (see SETTLE_ON) — without the wait it passed with the bug.
+    // now draws in the sidebar's Website row, which arrives from the same client
+    // query after `main` paints, so this block still waits for that response
+    // (see SETTLE_ON): a count that widens a row shows only once it has rendered.
     ['dashboard', (id: number) => `/dashboard?communityId=${id}`],
   ] as const) {
-    test(`${label} does not bleed from 375px to 1440px`, async ({ page }) => {
+    test(`${label} does not bleed from 320px to 1920px`, async ({ page }) => {
       const settleOn = SETTLE_ON[label];
       // Pinned: an unpinned demo user lands in Palm Shores (Essentials), where several
       // of these surfaces render "Upgrade now" instead of the layout under test.
@@ -152,7 +159,8 @@ test.describe('responsive overflow', () => {
         }
         await expectNoBleed(page, `${label} @ ${width}px`);
         // WCAG 2.5.8 (AA) floor at phone width. The project's 44px rule is pinned
-        // by class tests on the shared primitives; this catches anything under 24.
+        // by class tests on the shared primitives (and, for the shell, by shell.spec.ts);
+        // this catches anything under 24.
         if (width === 375) {
           const small = await findSmallTargets(page);
           expect(
@@ -191,7 +199,8 @@ test.describe('site preview chrome', () => {
     await page.locator('[data-testid="site-preview-root"]').waitFor({ state: 'visible' });
 
     // The three shell landmarks, by the attributes their components actually set:
-    // sidebar-list.tsx, app-top-bar.tsx and shell-breadcrumbs.tsx respectively.
+    // sidebar-list.tsx (the sidebar's `<nav>`), app-top-bar.tsx (the bar's `role="search"`)
+    // and shell-breadcrumbs.tsx respectively.
     await expect(page.locator('nav[aria-label="Main navigation"]')).toHaveCount(0);
     await expect(page.locator('[role="search"]')).toHaveCount(0);
     await expect(page.locator('nav[aria-label="Breadcrumb"]')).toHaveCount(0);

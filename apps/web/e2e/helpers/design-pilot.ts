@@ -119,9 +119,24 @@ export async function expectNoBleed(page: Page, where: string) {
  * boxes. Either beside it (starts at or past the column's right edge) or wholly
  * above it; anything else is an overlap and fails. Recorded per route and width.
  */
-export async function recordSummaryPlacement(page: Page, testInfo: TestInfo, label: string, width: number) {
+export async function recordSummaryPlacement(
+  page: Page,
+  testInfo: TestInfo,
+  label: string,
+  width: number,
+  /**
+   * A list page (`records="rows"`) puts its panel beside the content from a 960px box,
+   * which a 1280px viewport keeps beside the sidebar (about 982px, 967px with a classic
+   * scrollbar), so there "above" is a regression, not a fallback. A table page needs a
+   * 1280px box and stacks at this width by design, so it does not ask for this.
+   */
+  options: { requireBeside?: boolean } = {},
+) {
   const summary = page.getByRole('complementary', { name: 'Summary' });
   const type = `summary-placement ${label} @ ${width}`;
+  if (options.requireBeside) {
+    expect(await summary.count(), `${label} @ ${width}: a Summary region is expected here`).toBeGreaterThan(0);
+  }
   if ((await summary.count()) === 0) {
     testInfo.annotations.push({ type, description: 'no Summary region on this page' });
     return;
@@ -143,6 +158,13 @@ export async function recordSummaryPlacement(page: Page, testInfo: TestInfo, lab
   const { aside, column } = boxes!;
   const beside = aside.left >= column.right - 1;
   const above = aside.bottom <= column.top + 1;
+  if (options.requireBeside) {
+    expect(
+      beside,
+      `${label} @ ${width}: Summary should be beside the content, not above it ` +
+        `(summary x ${Math.round(aside.left)}, column ends ${Math.round(column.right)})`,
+    ).toBe(true);
+  }
   expect(
     beside || above,
     `${label} @ ${width}: Summary overlaps the main column ` +
@@ -178,6 +200,8 @@ export async function checkPage(
     url: string;
     ready: (page: Page) => Locator;
     widths?: readonly Width[];
+    /** The page is a list page: its Summary must sit beside the content at both widths. */
+    requireBeside?: boolean;
   },
 ) {
   for (const width of opts.widths ?? WIDTHS) {
@@ -185,7 +209,7 @@ export async function checkPage(
     await open(page, width, opts.url, opts.ready);
     await expectPaintedTitle(page, where);
     await expectNoBleed(page, where);
-    await recordSummaryPlacement(page, testInfo, opts.label, width);
+    await recordSummaryPlacement(page, testInfo, opts.label, width, { requireBeside: opts.requireBeside });
     await shoot(page, testInfo, `${opts.shot}-${opts.role}-${width}`);
   }
 }

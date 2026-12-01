@@ -721,8 +721,8 @@ export function DirectoryPageClient({
   const showTabs = isAdmin && !inSetup;
   // Each alternative is a complete literal so Tailwind's scanner sees it.
   const splitHeightClass = showTabs
-    ? 'h-[calc(100dvh-22.75rem)]'
-    : 'h-[calc(100dvh-18.9rem)]';
+    ? 'h-[calc(100dvh-31.25rem)]'
+    : 'h-[calc(100dvh-20.4rem)]';
 
   return (
     <>
@@ -977,8 +977,8 @@ export function DirectoryPageClient({
                       onToggleBuilding={toggleBuilding}
                     />
                   ) : (
-                    // ponytail: the split pane is sized from the viewport, one class at every width: the top bar (3.75rem) is the only chrome above the page, and the sidebar takes no height. 22.75rem with the tabs row, 18.9rem without it (the 3.85rem the tabs row and its gap take). The numbers are worked out from the class heights, not measured in a browser. Trigger: a screenshot at 375, 768, 1280 or 1440 shows the pane ending short of, or past, the bottom of the window (Task 10 measures it; change both numbers together).
-                    <div className={`grid ${splitHeightClass} min-h-[28rem] grid-cols-[300px_minmax(0,1fr)] gap-4 xl:grid-cols-[380px_minmax(0,1fr)]`}>
+                    // ponytail: the split pane is sized from the viewport, one class at every width, not from its parent: its bottom is only right if the chrome above it adds up. MEASURED in a browser 2026-12-01 (shell.spec.ts, 1280x900 and 1440x900, Sunset Condos): the pane's top sits 19.15rem down for a non-admin and 30.0rem for an admin, in rem at both widths, so the classes are those plus the page's 1.25rem bottom padding (20.4rem, 31.25rem). An admin has the tabs row AND the occupancy strip above it (7rem more than the 3.85rem an earlier version took off for the tabs alone). min-h is 20rem, not 28rem: at 900px tall the admin's 31.25rem leaves 22rem, and a larger floor pushed the pane 100px past the window. Trigger: the shell.spec.ts split-pane block fails (pane past the window, or more than 48px short of it), or a row is added above the pane.
+                    <div className={`grid ${splitHeightClass} min-h-[20rem] grid-cols-[300px_minmax(0,1fr)] gap-4 xl:grid-cols-[380px_minmax(0,1fr)]`}>
                       <UnitsSplitList
                         units={filteredUnits}
                         hasOwnerRole={hasOwnerRole}

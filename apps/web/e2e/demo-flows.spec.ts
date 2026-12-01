@@ -242,10 +242,10 @@ test.describe('Release regression coverage', () => {
     });
 
     await page.goto(`/dashboard?communityId=${communityId}`, { waitUntil: 'domcontentloaded' });
-    const rail = page.getByRole('navigation', { name: 'Main navigation' });
-    await expect(rail).toBeVisible({ timeout: FIRST_RENDER_TIMEOUT });
-    const scrollRail = rail.locator('[role="list"]');
-    await expect(scrollRail).toBeVisible();
+    // The nav element is itself the scroller (`overflow-y-auto` in sidebar-list.tsx);
+    // there is no inner list to scroll.
+    const scrollRail = page.getByRole('navigation', { name: 'Main navigation' });
+    await expect(scrollRail).toBeVisible({ timeout: FIRST_RENDER_TIMEOUT });
 
     const scrollbar = await scrollRail.evaluate((element) => ({
       clientHeight: element.clientHeight,

@@ -59,6 +59,8 @@ test.describe('design direction pilot', () => {
       role: 'cam',
       url: `/emergency?communityId=${communityId}`,
       ready: seededAlert,
+      // A list page: its panel is beside the list at 1280 as well (a 960px box is enough).
+      requireBeside: true,
     });
   });
 
