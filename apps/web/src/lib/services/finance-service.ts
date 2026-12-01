@@ -29,8 +29,6 @@ import type { LedgerEntryType, StripePayableMetadata, PayableType } from '@prope
 import {
   type PaymentFeePolicy,
   DEFAULT_FEE_POLICY,
-  calculateConvenienceFee,
-  calculateStripeFeeEstimate,
 } from '@propertypro/shared';
 import { formatErrorForLog } from '@propertypro/shared/observability';
 import type Stripe from 'stripe';
@@ -1170,39 +1168,14 @@ export async function updatePaymentIntentFee(
     throw new UnprocessableEntityError('Payment intent is missing base amount metadata');
   }
 
-  const feePolicy = await getCommunityFeePolicy(communityId);
-
-  if (feePolicy === 'owner_pays') {
-    const convenienceFeeCents = calculateConvenienceFee(baseAmountCents, paymentMethod);
-    const totalChargeCents = baseAmountCents + convenienceFeeCents;
-
-    await stripe.paymentIntents.update(
-      paymentIntentId,
-      {
-        amount: totalChargeCents,
-        // Unchanged from the destination-charge design: our cut is still the
-        // application fee. Only the account the charge lives on has moved.
-        application_fee_amount: convenienceFeeCents,
-        metadata: {
-          ...intent.metadata,
-          convenienceFeeCents: String(convenienceFeeCents),
-          paymentMethod,
-        },
-      },
-      { stripeAccount },
-    );
-
-    return { convenienceFeeCents, totalChargeCents };
-  }
-
-  // association_absorbs: owner pays base amount, association transfer is reduced
-  const stripeFeeEstimate = calculateStripeFeeEstimate(baseAmountCents, paymentMethod);
-
+  // No `application_fee_amount`. These are direct charges on an account that
+  // pays Stripe's fees itself, so Stripe already deducts processing from the
+  // association. An application fee would be charged ON TOP of that: setting it
+  // to the estimated processing fee made the association pay it twice.
   await stripe.paymentIntents.update(
     paymentIntentId,
     {
       amount: baseAmountCents,
-      application_fee_amount: stripeFeeEstimate,
       metadata: {
         ...intent.metadata,
         convenienceFeeCents: '0',
@@ -1381,8 +1354,7 @@ async function tryCreatePaymentIntentForPayable(
   //  3. Money-transmission questions stop arising, because we stop holding and
   //     forwarding other people's money.
   //
-  // Our cut is unchanged — `application_fee_amount` replaces `transfer_data`
-  // and is set on the update path where the fee is actually known.
+  // PropertyPro takes no cut, so no `application_fee_amount` is set anywhere.
   //
   // ⚠️ EVERY later call touching this PaymentIntent must pass the same
   // `{ stripeAccount }`, and the BROWSER must initialise Stripe.js with it too
@@ -1679,6 +1651,16 @@ export async function withPaymentProcessing(
       paymentProcessing: item.paymentIntentId !== null && inFlight.has(item.paymentIntentId),
     })),
   };
+}
+
+/** Whether a charge's recorded payment has been taken or is clearing. Throws if Stripe cannot say. */
+export async function isPaymentSettledOrInFlight(
+  communityId: number,
+  paymentIntentId: string,
+): Promise<boolean> {
+  const account = await requireConnectedAccountId(communityId);
+  const intent = await readIntentOrRefuse(getStripeClient(), paymentIntentId, account);
+  return intent !== null && isIntentInFlight(intent);
 }
 
 function isOutstandingStatus(status: PayableStatus): boolean {

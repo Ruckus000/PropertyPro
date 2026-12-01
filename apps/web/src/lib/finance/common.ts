@@ -24,11 +24,10 @@ export async function requireFinanceEnabled(membership: CommunityMembership): Pr
  * was computed; the exposure is in accepting the payment, not in displaying a
  * balance. Same posture as fines — records visible, writes blocked.
  *
- * Disabled because payments currently run as Stripe DESTINATION charges
- * (`transfer_data.destination`), so assessment funds transit PropertyPro's own
- * Stripe balance and chargeback liability sits with us rather than the
- * association — the wrong shape for customers with fund-segregation duties.
- * Re-enable only after the switch to direct charges.
+ * Payments are DIRECT charges on the association's own Stripe account: funds
+ * never transit PropertyPro's balance, and refunds and disputes debit the
+ * association. The gate is off by default until the Connect flow has been proven
+ * on one community; it also controls automatic late fees.
  *
  * Note for callers: place this BEFORE `requireActiveSubscriptionForMutation`, so
  * it stays independent of that guard's deliberate resident-self-service bypass.

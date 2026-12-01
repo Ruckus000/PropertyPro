@@ -53,7 +53,7 @@ export const LEGAL_GATES: ReadonlyArray<{
     key: 'assessmentPaymentsEnabled',
     title: 'Online payments',
     description:
-      'Payments run as Stripe destination charges, so funds transit PropertyPro and chargeback liability sits with us. Also pauses automatic late-fee accrual, so residents are not penalised for a payment method they cannot use.',
+      'Residents pay into the association’s own Stripe account, which also covers processing fees, refunds and disputes. Turning this on also starts automatic late fees on overdue assessments.',
   },
   {
     key: 'smsDispatchEnabled',

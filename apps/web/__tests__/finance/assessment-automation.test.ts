@@ -5,6 +5,7 @@ const mockSelectFrom = vi.fn();
 const mockUpdate = vi.fn();
 const mockInsert = vi.fn();
 const mockPostLedgerEntry = vi.fn();
+const { mockInFlight } = vi.hoisted(() => ({ mockInFlight: vi.fn() }));
 
 const mockUnscopedDb = {
   select: vi.fn().mockReturnThis(),
@@ -44,6 +45,7 @@ vi.mock('@propertypro/db/unsafe', () => ({
 
 vi.mock('@/lib/services/finance-service', () => ({
   generateAssessmentLineItemsForCommunity: vi.fn(),
+  isPaymentSettledOrInFlight: mockInFlight,
 }));
 
 describe('assessment-automation-service', () => {
@@ -105,6 +107,37 @@ describe('assessment-automation-service', () => {
   });
 
   describe('processLateFees', () => {
+    it('charges no fee while a payment is in flight, and still charges the other items', async () => {
+      const { processLateFees } = await import(
+        '../../src/lib/services/assessment-automation-service'
+      );
+      const item = (id: number, paymentIntentId: string | null) => ({
+        id, assessmentId: 1, unitId: id, dueDate: '2026-01-01', lateFeeCents: 0, paymentIntentId,
+      });
+      mockSelectFrom.mockResolvedValueOnce([
+        item(10, 'pi_processing'), item(11, 'pi_unknown'), item(12, 'pi_failed'), item(13, null),
+      ]);
+      mockSelectFrom.mockResolvedValueOnce([
+        { id: 1, lateFeeAmountCents: 2500, lateFeeDaysGrace: 15 },
+      ]);
+      mockInFlight.mockImplementation(async (_communityId: number, id: string) => {
+        if (id === 'pi_unknown') throw new Error('Stripe unavailable');
+        return id === 'pi_processing';
+      });
+      mockUpdate.mockResolvedValue([{ id: 1 }]);
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const summary = await processLateFees(new Date('2026-03-01'));
+
+      expect(mockPostLedgerEntry.mock.calls.map(([, entry]) => entry.sourceId)).toEqual(['12', '13']);
+      expect(summary.feesApplied).toBe(2);
+      expect(summary.errors).toBe(1);
+      expect(mockInFlight).toHaveBeenCalledWith(1, 'pi_processing');
+      // Without this column every item reads as having no payment, and none is checked.
+      expect(mockSelectFrom.mock.calls[0]![1]).toHaveProperty('paymentIntentId');
+      errorSpy.mockRestore();
+    });
+
     it('applies late fee when grace period has elapsed', async () => {
       const { processLateFees } = await import(
         '../../src/lib/services/assessment-automation-service'

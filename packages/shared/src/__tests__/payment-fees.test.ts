@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   calculateConvenienceFee,
-  calculateStripeFeeEstimate,
   CARD_RATE,
   CARD_FIXED_CENTS,
   ACH_RATE,
@@ -83,43 +82,6 @@ describe('calculateConvenienceFee', () => {
     it('caps do not exceed ACH_CAP + buffer', () => {
       const fee = calculateConvenienceFee(1_000_000, 'us_bank_account');
       expect(fee).toBeLessThanOrEqual(ACH_CAP_CENTS + 25); // max rounding
-    });
-  });
-});
-
-describe('calculateStripeFeeEstimate', () => {
-  describe('card payments', () => {
-    it('estimates fee for a $500 charge', () => {
-      const fee = calculateStripeFeeEstimate(50_000, 'card');
-      // 50000 * 0.029 + 30 = 1480 → ceil(1480/5)*5 = 1480
-      expect(fee).toBe(1480);
-    });
-
-    it('is always a multiple of 5 cents', () => {
-      const fee = calculateStripeFeeEstimate(12_345, 'card');
-      expect(fee % 5).toBe(0);
-    });
-
-    it('returns 0 for zero amount', () => {
-      expect(calculateStripeFeeEstimate(0, 'card')).toBe(0);
-    });
-  });
-
-  describe('ACH payments', () => {
-    it('estimates fee for a $500 charge', () => {
-      const fee = calculateStripeFeeEstimate(50_000, 'us_bank_account');
-      // 50000 * 0.008 = 400 → ceil(400/5)*5 = 400
-      expect(fee).toBe(400);
-    });
-
-    it('caps at $5.00 for large amounts', () => {
-      const fee = calculateStripeFeeEstimate(100_000, 'us_bank_account');
-      // 100000 * 0.008 = 800, capped at 500 → ceil(500/5)*5 = 500
-      expect(fee).toBe(500);
-    });
-
-    it('returns 0 for zero amount', () => {
-      expect(calculateStripeFeeEstimate(0, 'us_bank_account')).toBe(0);
     });
   });
 });
