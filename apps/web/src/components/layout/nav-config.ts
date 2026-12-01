@@ -3,7 +3,7 @@
  *
  * Items are the canonical source of truth for routing, gating, and
  * active-state matching. NAV_SECTIONS defines the visual grouping
- * (null/Community/Management/Admin) consumed by AppSidebar → NavRail.
+ * (null/Community/Management/Admin) consumed by AppSidebar.
  */
 import { matchesRoleVisibility, type RoleVisibility } from '@/lib/navigation/role-visibility';
 import type { LucideIcon } from 'lucide-react';

@@ -20,8 +20,8 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('@/components/layout/app-sidebar', () => ({
-  AppSidebar: ({ expandedOverride }: { expandedOverride?: boolean }) => (
-    <div data-testid={expandedOverride ? 'drawer-sidebar' : 'desktop-sidebar'} />
+  AppSidebar: ({ form }: { form?: string }) => (
+    <div data-testid={form === 'drawer' ? 'drawer-sidebar' : 'desktop-sidebar'} />
   ),
 }));
 // Only the tab row is stubbed; the brand slot (top-nav-slots.tsx, which owns the

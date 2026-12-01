@@ -4,9 +4,9 @@
  * EditorFrame — the outermost chrome of the v3 website editor.
  *
  * Layout decision B with the amendment from gap analysis §9 row 2: no app
- * shell, but the real `AppSidebar` is reused in its collapsed 72px state so
+ * shell, but the real `AppSidebar` is reused in its rail form (3.5rem) so
  * navigation is not lost. It is deliberately not expandable here — expanding
- * to 260px would take a quarter of the canvas, and v3's own hover-expanding
+ * to 14.25rem would take a quarter of the canvas, and v3's own hover-expanding
  * rail was discarded rather than forked (§9 row 2).
  *
  * `AppSidebar` reads `useSidebar()`, so the provider has to be present even
@@ -20,13 +20,13 @@ import type { CommunityFeatures, CommunityRole, CommunityType } from '@propertyp
 import { SidebarProvider } from '@/components/layout/sidebar-context';
 
 /**
- * The sidebar is lazily loaded and reserves its 72px immediately.
+ * The sidebar is lazily loaded and reserves its 3.5rem immediately.
  *
  * This route has no app shell, so `AppSidebar` and its transitive nav config
  * would otherwise land in the editor's initial payload — which took the route
  * over the 700 KiB hard budget before the canvas existed. Navigation is not
  * needed to paint an editor, so it loads after. The placeholder is the exact
- * collapsed width, so nothing reflows when it arrives.
+ * rail width, so nothing reflows when it arrives.
  */
 const AppSidebar = dynamic(
   () => import('@/components/layout/app-sidebar').then((m) => m.AppSidebar),
@@ -34,7 +34,7 @@ const AppSidebar = dynamic(
     ssr: false,
     loading: () => (
       <div
-        className="h-full w-[72px] min-w-[72px] border-r border-edge bg-surface-card"
+        className="h-full w-14 min-w-14 border-r border-edge-strong bg-surface-card"
         aria-hidden="true"
       />
     ),
@@ -49,7 +49,6 @@ export interface EditorFrameProps {
   isUnitOwner: boolean;
   designation: string | null;
   features: CommunityFeatures;
-  userName: string | null;
   plan: string | null;
   children?: React.ReactNode;
 }
@@ -62,7 +61,6 @@ export function EditorFrame({
   isUnitOwner,
   designation,
   features,
-  userName,
   plan,
   children,
 }: EditorFrameProps) {
@@ -79,10 +77,8 @@ export function EditorFrame({
           isUnitOwner={isUnitOwner}
           designation={designation}
           features={features}
-          userName={userName}
           plan={plan}
-          expandedOverride={false}
-          showCollapseToggle={false}
+          form="rail"
         />
       </div>
       <main

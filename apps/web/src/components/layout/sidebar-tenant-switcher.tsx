@@ -1,28 +1,32 @@
 'use client';
 
 /**
- * SidebarTenantSwitcher — community switcher that lives at the top of the
- * sidebar (Cloudflare account-switcher placement).
+ * SidebarTenantSwitcher — the sidebar's header: a 2rem outlined tile with the
+ * community's first letter, then its name in the display face (two lines at
+ * most, the whole name in `title`).
  *
- * - Users with 2+ communities get a popover with a flat list of their
- *   communities (+ an "all communities overview" link). A search box appears
- *   only when the list grows past SEARCH_THRESHOLD, so the common case (1–3
- *   communities) stays a plain list with no command-palette overhead.
- * - Users with a single community get a static brand header instead of a
- *   switcher.
+ * - With two or more communities the whole header is one button with an
+ *   up-down icon, named "Switch community, current: <name>", and opens a flat
+ *   list of the user's communities (+ an overview link; a search box appears
+ *   only past SEARCH_THRESHOLD).
+ * - With one community, or while `useUserCommunities` is loading or has
+ *   failed, it is plain text in the SAME box with the icon's space reserved, so
+ *   the icon appearing moves nothing.
+ * - `mode` 'none' (no community in scope) reads "PropertyPro" and never
+ *   switches; 'portfolio' reads "All communities" with a building icon and is
+ *   the switcher when there are communities to switch between.
+ * - In the rail only the tile shows; the name stays for assistive technology.
  *
- * Reuses `useUserCommunities` + `buildCommunityDashboardUrl` (no duplicated
- * fetch logic). The popover is portaled, so it styles with GLOBAL semantic
- * tokens (`--surface-card`, `--text-*`, `--border-*`), never `--nav-*`.
+ * The popover is portaled, so it styles with global semantic tokens. The
+ * header's own box (height, rule) belongs to AppSidebar.
  */
 
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
-import { ChevronsUpDown } from 'lucide-react';
-import { PropertyProTile } from '@/components/brand/property-pro-mark';
+import { Building2, ChevronsUpDown } from 'lucide-react';
 import { useUserCommunities } from '@/hooks/use-user-communities';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { cn } from '@/lib/utils';
+import type { SidebarModel } from './sidebar-model';
 
 // The list (search, rows, avatars) loads when the popover first opens. The
 // switcher ships with every authenticated page and the web app's total-JS
@@ -42,78 +46,65 @@ export const SEARCH_THRESHOLD = 7;
 interface SidebarTenantSwitcherProps {
   communityId: number | null;
   communityName: string | null;
-  /** Sidebar expanded (label visible) vs collapsed (icon-only) rail state. */
-  expanded: boolean;
+  mode: SidebarModel['mode'];
 }
 
-export function SidebarTenantSwitcher({
-  communityId,
-  communityName,
-  expanded,
-}: SidebarTenantSwitcherProps) {
+const boxClass =
+  'flex h-full w-full min-w-0 items-center gap-2.5 pl-3.5 pr-2 text-left nav-rail:justify-center nav-rail:gap-0 nav-rail:px-0';
+
+export function SidebarTenantSwitcher({ communityId, communityName, mode }: SidebarTenantSwitcherProps) {
   const [open, setOpen] = useState(false);
   const { data } = useUserCommunities();
   const communities = data ?? [];
-  const canSwitch = communities.length >= 2;
+  const canSwitch = mode !== 'none' && communities.length >= 2;
   const showSearch = communities.length > SEARCH_THRESHOLD;
 
-  const brandMark = <PropertyProTile />;
+  const name = mode === 'portfolio' ? 'All communities' : mode === 'none' ? 'PropertyPro' : communityName || 'PropertyPro';
 
-  const labelBlock = (
-    <div
-      className={cn(
-        'flex min-w-0 flex-col overflow-hidden whitespace-nowrap text-left transition-opacity duration-quick',
-        expanded ? 'opacity-100' : 'opacity-0',
-      )}
-    >
-      <span className="text-base font-semibold text-[var(--text-primary)]">PropertyPro</span>
-      {communityName && (
-        <span className="truncate text-sm text-[var(--text-secondary)]">{communityName}</span>
-      )}
-    </div>
+  const inner = (
+    <>
+      <span
+        aria-hidden="true"
+        className="grid size-8 shrink-0 place-items-center rounded-sm border border-edge-strong bg-surface-card font-display text-base font-semibold text-content"
+      >
+        {mode === 'portfolio' ? <Building2 className="size-[1.125rem]" /> : name.charAt(0).toUpperCase()}
+      </span>
+      <span className="line-clamp-2 min-w-0 flex-1 break-words font-display text-[1.0625rem] font-semibold leading-tight tracking-tight text-content nav-rail:sr-only">
+        {name}
+      </span>
+      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center text-content-secondary nav-rail:hidden">
+        {canSwitch && <ChevronsUpDown className="size-4" />}
+      </span>
+    </>
   );
 
-  // Single-community users get a non-interactive brand header.
-  // Reserving the same height in both branches prevents a layout shift when the
-  // (client-fetched) community count resolves. From `lg` the header is 3.5rem of
-  // content plus its 1px rule (`box-content`), the same as AppTopBar's `lg:h-14`
-  // row plus its `border-b`, so the rail's rule and the top bar's rule meet.
   if (!canSwitch) {
     return (
-      <div className="flex h-16 shrink-0 items-center gap-3 border-b border-[var(--border-default)] px-3 lg:box-content lg:h-14">
-        {brandMark}
-        {labelBlock}
+      <div title={name} className={boxClass}>
+        {inner}
       </div>
     );
   }
 
   return (
-    <div className="h-16 shrink-0 border-b border-[var(--border-default)] px-2 py-2 lg:box-content lg:flex lg:h-14 lg:items-center lg:py-0">
-      <Popover
-        open={open}
-        onOpenChange={setOpen}
-      >
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            aria-label="Switch community"
-            className="flex h-12 w-full items-center gap-3 rounded-md px-1.5 text-left transition-colors duration-150 hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--nav-surface)]"
-          >
-            {brandMark}
-            {labelBlock}
-            {expanded && (
-              <ChevronsUpDown
-                size={16}
-                className="ml-auto shrink-0 text-[var(--text-tertiary)]"
-                aria-hidden="true"
-              />
-            )}
-          </button>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 p-0">
-          <SwitcherList communities={communities} communityId={communityId} showSearch={showSearch} />
-        </PopoverContent>
-      </Popover>
-    </div>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          title={name}
+          aria-label={`Switch community, current: ${name}`}
+          className={`${boxClass} hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus`}
+        >
+          {inner}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 p-0">
+        <SwitcherList
+          communities={communities}
+          communityId={mode === 'portfolio' ? null : communityId}
+          showSearch={showSearch}
+        />
+      </PopoverContent>
+    </Popover>
   );
 }

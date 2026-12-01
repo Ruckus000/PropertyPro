@@ -52,10 +52,7 @@ function renderSidebar(communityId: number | null) {
         communityType={communityId ? 'condo_718' : null}
         role={communityId ? 'property_manager' : null}
         features={null}
-        userName="Test Ruckus"
         plan={null}
-        expandedOverride
-        showCollapseToggle={false}
       />,
     ),
   );

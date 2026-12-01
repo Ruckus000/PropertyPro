@@ -211,7 +211,6 @@ export default async function WebsiteEditorV3Page({ searchParams }: PageProps) {
       isUnitOwner={membership.isUnitOwner}
       designation={membership.designation}
       features={features}
-      userName={shellContext.user?.fullName ?? null}
       plan={membership.subscriptionPlan}
     >
       <EditorRoot

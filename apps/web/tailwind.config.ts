@@ -311,6 +311,34 @@ const config: Config = {
       addVariant("cq-lg", "@container cq (min-width: 960px)");
       addVariant("cq-xl", "@container cq (min-width: 1280px)");
     }),
+
+    /**
+     * The sidebar's form, by CSS alone. The sidebar's root carries
+     * `data-form` (auto | rail | drawer) and `data-expanded` (the saved
+     * choice); `auto` is the rail below 1280px and the saved choice from there.
+     * `nav-full:` is the full sidebar and the drawer, `nav-rail:` is exactly the
+     * rest: `not all and (min-width: 1280px)` is the complement of
+     * `(min-width: 1280px)`, so no width falls in both or in neither. Each
+     * variant reaches the root itself and everything inside it. The server's
+     * HTML is right for both forms because nothing here runs in the browser's
+     * script. Pinned by `__tests__/styles/nav-variants.test.ts`.
+     */
+    plugin(({ addVariant }) => {
+      addVariant("nav-full", [
+        '&[data-form="drawer"]',
+        '[data-form="drawer"] &',
+        '@media (min-width: 1280px) { &[data-form="auto"][data-expanded="true"] }',
+        '@media (min-width: 1280px) { [data-form="auto"][data-expanded="true"] & }',
+      ]);
+      addVariant("nav-rail", [
+        '&[data-form="rail"]',
+        '[data-form="rail"] &',
+        '&[data-form="auto"][data-expanded="false"]',
+        '[data-form="auto"][data-expanded="false"] &',
+        '@media not all and (min-width: 1280px) { &[data-form="auto"] }',
+        '@media not all and (min-width: 1280px) { [data-form="auto"] & }',
+      ]);
+    }),
   ],
 };
 

@@ -189,7 +189,7 @@ test.describe('site preview chrome', () => {
     await page.locator('[data-testid="site-preview-root"]').waitFor({ state: 'visible' });
 
     // The three shell landmarks, by the attributes their components actually set:
-    // NavRail.tsx, app-top-bar.tsx and shell-breadcrumbs.tsx respectively.
+    // sidebar-list.tsx, app-top-bar.tsx and shell-breadcrumbs.tsx respectively.
     await expect(page.locator('nav[aria-label="Main navigation"]')).toHaveCount(0);
     await expect(page.locator('[role="search"]')).toHaveCount(0);
     await expect(page.locator('nav[aria-label="Breadcrumb"]')).toHaveCount(0);

@@ -1,7 +1,7 @@
 /**
  * Characterization of the navigation list buildSidebarModel returns, for every
  * viewer in SIDEBAR_CASES, plus a few viewers rendered through AppSidebar and
- * NavRail so the wiring from model to rail is pinned too. fixtures/sidebar-before.json is the list as it was before the
+ * the sidebar's list so the wiring from model to screen is pinned too. fixtures/sidebar-before.json is the list as it was before the
  * sidebar was rewritten, frozen: it is generated once by a one-off run and is
  * never written (or regenerated) by this test. A change may differ from it only
  * where DIFFERENCES below says so; any other difference fails.
@@ -13,11 +13,10 @@
  * group.
  */
 import React from 'react';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getEffectiveFeatures, getFeaturesForCommunity, resolvePlanId } from '@propertypro/shared';
-import type { NavRailSection } from '@propertypro/ui';
 import { buildSidebarModel } from '@/components/layout/sidebar-model';
 import { AppSidebar } from '@/components/layout/app-sidebar';
 import { NAV_SECTIONS } from '@/components/layout/nav-config';
@@ -38,18 +37,9 @@ interface Group {
   rows: Row[];
 }
 
-const captured = vi.hoisted(() => ({ sections: [] as unknown[] }));
-
 vi.mock('next/navigation', () => ({
   usePathname: () => '/dashboard',
   useSearchParams: () => new URLSearchParams(),
-}));
-vi.mock('@propertypro/ui', async (importActual) => ({
-  ...(await importActual<typeof import('@propertypro/ui')>()),
-  NavRail: ({ sections }: { sections: unknown[] }) => {
-    captured.sections = sections;
-    return null;
-  },
 }));
 vi.mock('@/components/layout/use-nav-badges', () => ({
   useNavBadges: () => ({ pendingJoinRequests: 2, missingRecords: 3 }),
@@ -90,11 +80,10 @@ function listFor(c: SidebarCase): Group[] {
   }));
 }
 
-/** The same list as NavRail receives it from AppSidebar. */
+/** The same list as the real AppSidebar draws it, read back from the DOM. */
 function railListFor(c: SidebarCase): Group[] {
-  captured.sections = [];
   const client = new QueryClient();
-  render(
+  const { container } = render(
     <QueryClientProvider client={client}>
       <SidebarProvider>
         <AppSidebar
@@ -106,23 +95,19 @@ function railListFor(c: SidebarCase): Group[] {
           designation={c.designation}
           features={featuresFor(c)}
           isLapsed={c.isLapsed}
-          userName="Pat Example"
           plan={c.plan}
-          expandedOverride
-          showCollapseToggle={false}
         />
       </SidebarProvider>
     </QueryClientProvider>,
   );
-  const sections = captured.sections as NavRailSection[];
-  return sections.map((section) => ({
-    label: section.label ?? null,
-    rows: section.items.map((item) => ({
-      id: item.id,
-      label: item.label,
-      href: item.href ?? null,
-      locked: item.trailingBadge !== undefined,
-      count: typeof item.badge === 'number' ? item.badge : 0,
+  return Array.from(container.querySelectorAll('nav > div')).map((group) => ({
+    label: group.querySelector('button[aria-expanded]')?.textContent ?? null,
+    rows: Array.from(group.querySelectorAll<HTMLElement>('[data-nav-row]')).map((el) => ({
+      id: el.dataset['navRow']!,
+      label: el.querySelector('[data-nav-label]')!.textContent!,
+      href: el.getAttribute('href'),
+      locked: el.querySelector('[aria-label="Pro plan feature"]') !== null,
+      count: Number(el.querySelector('.tabular-nums')?.textContent ?? 0),
       childOf: null,
     })),
   }));
@@ -266,7 +251,7 @@ describe('sidebar list parity', () => {
     cleanup();
   });
 
-  // A handful of viewers through the real AppSidebar and NavRail props: a
+  // A handful of viewers through the real AppSidebar and its DOM: a
   // model that is right but mapped wrongly would still be wrong on screen.
   it.each([
     'condo_718|professional|active|property-manager',
@@ -275,26 +260,23 @@ describe('sidebar list parity', () => {
     'apartment|operations_plus|active|tenant',
     'condo_718|essentials|active|owner-board-member',
     NO_COMMUNITY_KEY,
-  ])('AppSidebar hands NavRail the model\'s list (%s)', (key) => {
+  ])('AppSidebar draws the model\'s list (%s)', (key) => {
     const c = SIDEBAR_CASES.find((x) => x.key === key)!;
     expect(railListFor(c)).toEqual(applyDifferences(c).list);
     cleanup();
   });
 
-  it('NavRail gets the count wording, popup hint and Pro pill from the model', () => {
+  it('the sidebar gets the count wording, popup hint and Pro pill from the model', () => {
     const c = SIDEBAR_CASES.find((x) => x.key === 'condo_718|essentials|active|property-manager')!;
     railListFor(c);
-    const items = (captured.sections as NavRailSection[]).flatMap((s) => s.items);
-    const directory = items.find((i) => i.id === 'directory')!;
-    expect(directory.badge).toBe(2);
-    expect(directory.badgeDescription).toBe('2 pending join requests');
-    expect(directory.badgeVariant).toBe('brand');
-    expect(directory.ariaHasPopup).toBeUndefined();
-    const locked = items.filter((i) => i.trailingBadge !== undefined);
+    const directory = screen.getByRole('link', { name: 'Directory, 2 pending join requests' });
+    expect(directory).not.toHaveAttribute('aria-haspopup');
+    const locked = document.querySelectorAll('[data-nav-row]:has([aria-label="Pro plan feature"])');
     expect(locked.length).toBeGreaterThan(0);
-    for (const i of locked) {
-      expect(i.href).toBeUndefined();
-      expect(i.ariaHasPopup).toBe('dialog');
+    for (const row of locked) {
+      expect(row.tagName).toBe('BUTTON');
+      expect(row).not.toHaveAttribute('href');
+      expect(row).toHaveAttribute('aria-haspopup', 'dialog');
     }
   });
 });

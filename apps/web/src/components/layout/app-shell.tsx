@@ -214,13 +214,12 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
     designation: designation ?? null,
     features,
     isLapsed,
-    userName: user?.fullName ?? null,
     plan: community?.plan ?? null,
     onTenantHost,
   };
   const desktopRail = portfolioPage ? null : (
     <div className="hidden lg:block">
-      <AppSidebar hoverPeek {...sidebarProps} />
+      <AppSidebar {...sidebarProps} />
     </div>
   );
 
@@ -238,12 +237,7 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
           >
             <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
             <div className="relative z-10 h-full overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-              <AppSidebar
-                expandedOverride={true}
-                showCollapseToggle={false}
-                onNavigate={closeMobileNav}
-                {...sidebarProps}
-              />
+              <AppSidebar form="drawer" onNavigate={closeMobileNav} onClose={closeMobileNav} {...sidebarProps} />
             </div>
           </SheetContent>
         </Sheet>
