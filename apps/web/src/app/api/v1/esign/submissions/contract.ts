@@ -59,6 +59,8 @@ const createSubmissionBodySchema = z.object({
   messageSubject: z.string().trim().max(200).optional(),
   messageBody: z.string().trim().max(4000).optional(),
   linkedDocumentId: z.number().int().positive().optional(),
+  /** One per press of Send; a repeat of the same key returns the request already made. */
+  requestKey: z.string().uuid().optional(),
 }).refine(
   (body) => (body.templateId === undefined) !== (body.document === undefined),
   {

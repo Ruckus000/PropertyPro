@@ -26,6 +26,7 @@ import {
   useSigningContext,
   useSubmitSignature,
   useDeclineSigning,
+  type SignedCopyInfo,
 } from '@/hooks/use-esign-signing';
 import { PdfViewer } from '@/components/pdf/pdf-viewer';
 import { SignatureCapture } from '@/components/esign/signature-capture';
@@ -46,6 +47,8 @@ import {
   type FieldValue,
   type FieldValues,
 } from '@/components/esign/sign/signing-model';
+import { SenderContact } from '@/components/esign/sign/sender-contact';
+import { SignedCopy } from '@/components/esign/sign/signed-copy';
 import { initialsFromName } from '@/lib/esign/signature-image';
 import { CheckCircle2, Clock, XCircle, AlertTriangle } from 'lucide-react';
 
@@ -56,6 +59,8 @@ interface CaptureRequest {
   fieldId: string | null;
   isChange: boolean;
 }
+
+const NO_COPY: SignedCopyInfo = { state: 'none', until: null, emailed: false, willEmail: false };
 
 const NETWORK_MESSAGE = 'We could not reach the server. Your answers are still here. Try again.';
 
@@ -70,10 +75,6 @@ const ENDED_AFTER_SIGNING: Record<string, string> = {
   cancelled: 'Your signature is saved, but the sender canceled this request, so it will not be completed.',
   expired: 'Your signature is saved, but this request expired before it was finished, so it will not be completed.',
 };
-
-function contactLine(sender: string | undefined, association: string | undefined): string {
-  return `Contact ${sender ?? 'the sender'}${association ? ` at ${association}` : ''} if you have questions.`;
-}
 
 function readStored(key: string): {
   values: FieldValues;
@@ -151,6 +152,8 @@ export default function SigningPage() {
   const documentName = data?.documentName ?? data?.template.name ?? 'the document';
   const association = data?.community?.name;
   const senderName = data?.sender?.name;
+  // A manager other than the one who sent the request may be the one a reply reaches; only the requester is credited with asking.
+  const requesterName = data?.sender?.isRequester ? senderName : undefined;
   const timeZone = data?.community?.timeZone ?? 'America/New_York';
   const isActive =
     !!data &&
@@ -357,6 +360,9 @@ export default function SigningPage() {
       const result = await submitMutation.mutateAsync({ signedValues: toSend, consentGiven: true });
       writeStored(storageKey, null);
       setJustFinished(true);
+      // The copy facts (who can download, what was emailed) come from the server;
+      // a failed refresh keeps the success card because `data` is kept.
+      void refetch();
       if (!result.success || result.submissionStatus === 'processing_failed') {
         setCompletionState('processing_failed');
       } else if (result.submissionStatus === 'processing') {
@@ -404,18 +410,39 @@ export default function SigningPage() {
   // ---- Render states ----
   const card = (
     title: string,
-    description: string,
+    description: React.ReactNode,
     icon: React.ReactNode,
-    detail?: string,
+    detail?: React.ReactNode,
     action?: React.ReactNode,
+    extra?: React.ReactNode,
   ) => (
     <SigningShell>
-      <StateCard icon={icon} title={title} description={description} detail={detail} action={action} />
+      <StateCard
+        icon={icon}
+        title={title}
+        description={description}
+        detail={detail}
+        action={action}
+        extra={extra}
+      />
     </SigningShell>
   );
   const warn = <AlertTriangle className="h-12 w-12 text-status-warning" aria-hidden="true" />;
   const from = association ? `From ${association}.` : undefined;
-  const contact = contactLine(senderName, association);
+  const contact = (
+    <SenderContact
+      senderName={senderName}
+      senderEmail={data?.sender?.email}
+      association={association}
+      documentName={documentName}
+    />
+  );
+  const contactAndFrom = (
+    <>
+      {contact}
+      {from ? ` ${from}` : ''}
+    </>
+  );
 
   if (isLoading) {
     return (
@@ -446,8 +473,10 @@ export default function SigningPage() {
 
   const signed = data.signer.status === 'completed' || completionState !== 'idle' || alreadySigned;
   if (signed) {
-    const failed = completionState === 'processing_failed' || submissionStatus === 'processing_failed';
-    const processing = completionState === 'processing' || submissionStatus === 'processing';
+    // Once the request is completed, a "processing" answer kept from the moment of signing is stale.
+    const finished = submissionStatus === 'completed';
+    const failed = !finished && (completionState === 'processing_failed' || submissionStatus === 'processing_failed');
+    const processing = !finished && (completionState === 'processing' || submissionStatus === 'processing');
     const title = justFinished ? `You signed ${documentName}` : `You have already signed ${documentName}`;
     const ended = submissionStatus ? ENDED_AFTER_SIGNING[submissionStatus] : undefined;
     const description = ended
@@ -465,7 +494,20 @@ export default function SigningPage() {
       ) : (
         <CheckCircle2 className="h-12 w-12 text-status-success" aria-hidden="true" />
       ),
-      ended ? `${contact}${from ? ` ${from}` : ''}` : `You can close this page.${from ? ` ${from}` : ''}`,
+      ended ? contactAndFrom : `You can close this page.${from ? ` ${from}` : ''}`,
+      undefined,
+      ended ? undefined : (
+        <SignedCopy
+          submissionExternalId={submissionExternalId}
+          slug={slug}
+          copy={data.copy ?? NO_COPY}
+          signerEmail={data.signer.email}
+          senderName={senderName}
+          senderEmail={data.sender?.email}
+          documentName={documentName}
+          timeZone={timeZone}
+        />
+      ),
     );
   }
 
@@ -474,7 +516,7 @@ export default function SigningPage() {
       `You declined to sign ${documentName}`,
       'Your decision is recorded. You can close this page.',
       <XCircle className="h-12 w-12 text-status-danger" aria-hidden="true" />,
-      `${contact}${from ? ` ${from}` : ''}`,
+      contactAndFrom,
     );
   }
 
@@ -492,7 +534,7 @@ export default function SigningPage() {
       'This request was canceled',
       'The sender canceled it, so it can no longer be signed.',
       <XCircle className="h-12 w-12 text-content-disabled" aria-hidden="true" />,
-      `${contact}${from ? ` ${from}` : ''}`,
+      contactAndFrom,
     );
   }
 
@@ -501,7 +543,7 @@ export default function SigningPage() {
       'This request has expired',
       'Ask the sender for a new link.',
       <Clock className="h-12 w-12 text-status-warning" aria-hidden="true" />,
-      `${contact}${from ? ` ${from}` : ''}`,
+      contactAndFrom,
     );
   }
 
@@ -519,22 +561,22 @@ export default function SigningPage() {
       'Waiting for another signer',
       `${data.waitingFor ?? 'The previous signer'} needs to sign first. Open this link again after they have.`,
       <Clock className="h-12 w-12 text-interactive" aria-hidden="true" />,
-      from,
+      contactAndFrom,
     );
   }
 
   if (!data.pdfUrl) {
     return card(
       'The document is not available',
-      `This request cannot be signed right now. ${contact}`,
+      <>This request cannot be signed right now. {contact}</>,
       warn,
       from,
     );
   }
 
   // ---- Active signing ----
-  const heading = senderName
-    ? `${senderName} asked you to sign ${documentName}`
+  const heading = requesterName
+    ? `${requesterName} asked you to sign ${documentName}`
     : `You have been asked to sign ${documentName}`;
   const message = notice ?? submitError;
   const counter =
@@ -552,6 +594,7 @@ export default function SigningPage() {
           {' · '}
           {data.signer.email}
         </p>
+        <p className="mt-1 text-sm text-content-secondary">{contact}</p>
       </div>
     </header>
   );
@@ -595,7 +638,7 @@ export default function SigningPage() {
       {data.submission.messageBody && (
         <details open className="mx-auto mt-4 w-full max-w-4xl px-4">
           <summary className="cursor-pointer text-sm font-medium text-content-secondary">
-            {senderName ? `Message from ${senderName}` : 'Message from the sender'}
+            {requesterName ? `Message from ${requesterName}` : 'Message from the sender'}
           </summary>
           <div className="mt-2 whitespace-pre-wrap rounded-md bg-surface-hover p-3 text-sm text-content-secondary">
             {data.submission.messageBody}
@@ -698,7 +741,8 @@ export default function SigningPage() {
           <DialogHeader>
             <DialogTitle>Decline to sign?</DialogTitle>
             <DialogDescription>
-              Your decision is recorded, and you will not be able to sign this request.
+              Your decision is recorded, and you will not be able to sign this request. Any
+              reason you give is shared with the sender and the association's managers.
             </DialogDescription>
           </DialogHeader>
           <label htmlFor="decline-reason" className="text-sm font-medium text-content">

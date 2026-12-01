@@ -9,8 +9,6 @@
 import crypto from 'node:crypto';
 import { type EsignSigner } from '@propertypro/email';
 import { findBlockingPriorSigner } from '@/lib/esign/submission-status';
-// AUTHZ: reads sender name and community name/timezone for invitation and reminder emails; ids come from the gated caller
-import { createAdminTypedClient } from '@propertypro/db/supabase/admin';
 import { type EsignFieldDefinition, type EsignFieldsSchema, type EsignSubmissionStatus } from '@propertypro/shared';
 import { BadRequestError } from '@/lib/api/errors';
 import { formatSigningDate, parseIsoDate } from './dates';
@@ -141,6 +139,21 @@ export function buildSigningUrl(
   return `${getAppBaseUrl()}/sign/${submissionExternalId}/${slug}`;
 }
 
+/** The zone an email falls back to when the community's own is not one the runtime knows. */
+const FALLBACK_TIME_ZONE = 'America/New_York';
+
+/**
+ * Format a date for an email in the community's zone. A zone name Intl does not
+ * recognise throws, and an email must never be lost over its date line.
+ */
+function formatInZone(date: Date, options: Intl.DateTimeFormatOptions, timeZone?: string | null): string {
+  try {
+    return new Intl.DateTimeFormat('en-US', { ...options, ...(timeZone ? { timeZone } : {}) }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat('en-US', { ...options, timeZone: FALLBACK_TIME_ZONE }).format(date);
+  }
+}
+
 /**
  * The signing order as the invitation / reminder email shows it.
  *
@@ -150,8 +163,9 @@ export function buildSigningUrl(
  * does. `recipientId` marks the reader's own row, which reads "Awaiting you"
  * only when it is actually their turn — the same `findBlockingPriorSigner` rule
  * the signing page, the Awaiting-you panel and `sendReminder` all apply. In a
- * sequential request every signer is emailed at creation, so a later signer's
- * own row must read Pending until the ones ahead of them have signed.
+ * one-after-another request a signer is emailed when their turn comes, but a
+ * reminder or a late read can find the order has moved, so a row reads
+ * Pending until the ones ahead of it have signed.
  */
 export function toEmailSigningOrder(
   signers: ReadonlyArray<Pick<EsignSignerRecord, 'id' | 'name' | 'email' | 'role' | 'sortOrder' | 'status' | 'completedAt'>>,
@@ -180,11 +194,7 @@ export function toEmailSigningOrder(
           role,
           status: 'signed' as const,
           signedAt: candidate.completedAt
-            ? new Intl.DateTimeFormat('en-US', {
-                month: 'short',
-                day: 'numeric',
-                ...(timeZone ? { timeZone } : {}),
-              }).format(new Date(candidate.completedAt))
+            ? formatInZone(new Date(candidate.completedAt), { month: 'short', day: 'numeric' }, timeZone)
             : undefined,
         };
       }
@@ -204,11 +214,7 @@ export function formatReminderExpiresAt(
     return undefined;
   }
 
-  return new Intl.DateTimeFormat('en-US', {
-    dateStyle: 'long',
-    timeStyle: 'short',
-    ...(timeZone ? { timeZone } : {}),
-  }).format(new Date(expiresAt));
+  return formatInZone(new Date(expiresAt), { dateStyle: 'long', timeStyle: 'short' }, timeZone);
 }
 
 const FIELD_TYPE_NAMES: Record<string, string> = {
@@ -422,8 +428,4 @@ function mapTemplateRow(row: AnyRow): EsignTemplateRecord {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
-}
-
-export function getAdmin() {
-  return createAdminTypedClient();
 }

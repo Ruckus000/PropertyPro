@@ -14,6 +14,13 @@ hung finalization for minutes, form PDFs that could never finish). All 20 are fi
 
 Every difficulty, its answer and its ruling: [study findings](2026-11-30-esign-study-findings.md).
 
+**Slice 4 built 2026-11-30 (C18 copy, C26, C47, C64, C68).** Invitations go out as one batch and by turn;
+completion, decline, cancel and a failed finalization are emailed; each signer can download the signed PDF
+from their own link for 30 days; Send cannot make two requests; replies reach a current manager. An
+independent review found 25 more problems (3 P1), all fixed except one half of one: a one-after-another
+request sent before this change invites its later signers a second time at their turn. Not proven: delivery
+through the real Resend service, and bounces, which nothing reads.
+
 ## Verdict
 
 **No. On core jobs it is not close, and the reason is not the design.** The manager pages are

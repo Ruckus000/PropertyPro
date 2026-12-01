@@ -30,6 +30,8 @@ export interface TemplateFixture {
   rich: () => ReactElement;
 }
 
+export const contact = { name: 'Dana Ruiz', email: 'dana@example.com' };
+
 const url = (path: string) => `https://example.com/${path}`;
 
 // No optional data: email-first sends this before any names exist, so the
@@ -257,20 +259,26 @@ export const FIXTURES: Record<string, TemplateFixture> = {
     sender: 'association',
     minimal: () => <E.EsignInvitationEmail branding={association} signerName="Marisol Reyes" senderName="Dana Ruiz" documentName="2026 Amended Rules & Regulations" signingUrl={url('sign/1')} />,
     rich: () => (
-      <E.EsignInvitationEmail branding={association} signerName="Marisol Reyes" senderName="Dana Ruiz" documentName="2026 Amended Rules & Regulations" signingUrl={url('sign/1')} expiresAt="October 3, 2026" messageBody="Please review the parking and pet sections before Friday." pageCount={11} signers={[{ name: 'Dana Ruiz', role: 'President', status: 'signed', signedAt: 'Sep 16' }, { name: 'Marisol Reyes', role: 'Director', status: 'awaiting_you' }, { name: 'Priya Raman', role: 'Secretary', status: 'pending' }]} />
+      <E.EsignInvitationEmail branding={association} signerName="Marisol Reyes" senderName="Dana Ruiz" documentName="2026 Amended Rules & Regulations" signingUrl={url('sign/1')} contact={contact} expiresAt="October 3, 2026" messageBody="Please review the parking and pet sections before Friday." pageCount={11} signers={[{ name: 'Dana Ruiz', role: 'President', status: 'signed', signedAt: 'Sep 16' }, { name: 'Marisol Reyes', role: 'Director', status: 'awaiting_you' }, { name: 'Priya Raman', role: 'Secretary', status: 'pending' }]} />
     ),
   },
   'esign-reminder-email': {
     accent: 'violet',
     sender: 'association',
     minimal: () => <E.EsignReminderEmail branding={association} signerName="Marisol Reyes" documentName="2026 Amended Rules & Regulations" signingUrl={url('sign/1')} reminderNumber={1} />,
-    rich: () => <E.EsignReminderEmail branding={association} signerName="Marisol Reyes" documentName="2026 Amended Rules & Regulations" signingUrl={url('sign/1')} reminderNumber={2} expiresAt="October 3, 2026" />,
+    rich: () => <E.EsignReminderEmail branding={association} signerName="Marisol Reyes" documentName="2026 Amended Rules & Regulations" signingUrl={url('sign/1')} reminderNumber={2} expiresAt="October 3, 2026" senderName="Dana Ruiz" contact={contact} />,
   },
   'esign-completed-email': {
     accent: 'green',
     sender: 'association',
-    minimal: () => <E.EsignCompletedEmail branding={association} senderName="Dana Ruiz" documentName="2026 Amended Rules & Regulations" completedAt="September 19, 2026" signerCount={4} />,
-    rich: () => <E.EsignCompletedEmail branding={association} senderName="Dana Ruiz" documentName="2026 Amended Rules & Regulations" completedAt="September 19, 2026" signerCount={4} />,
+    minimal: () => <E.EsignCompletedEmail branding={association} recipientName="Dana Ruiz" documentName="2026 Amended Rules & Regulations" completedAt="September 19, 2026" signerCount={4} audience="sender" actionUrl={url('esign/1')} />,
+    rich: () => <E.EsignCompletedEmail branding={association} recipientName="Marisol Reyes" documentName="2026 Amended Rules & Regulations" completedAt="September 19, 2026" signerCount={4} audience="signer" actionUrl={url('sign/1')} copyAvailableUntil="October 19, 2026" contact={contact} />,
+  },
+  'esign-update-email': {
+    accent: 'red',
+    sender: 'association',
+    minimal: () => <E.EsignUpdateEmail branding={association} recipientName="Marisol Reyes" documentName="2026 Amended Rules & Regulations" kind="canceled" audience="signer" />,
+    rich: () => <E.EsignUpdateEmail branding={association} recipientName="Dana Ruiz" documentName="2026 Amended Rules & Regulations" kind="declined" audience="sender" actorName="Priya Raman" reason="The pet section is wrong." actionUrl={url('esign/1')} contact={contact} />,
   },
   'document-posted-email': {
     accent: 'coral',

@@ -56,6 +56,7 @@ import {
 } from '@/hooks/use-esign-templates';
 import { useEsignTemplatePdfUrl } from '@/hooks/use-esign-template-pdf';
 import { useCreateEsignSubmission } from '@/hooks/use-esign-submissions';
+import { describeDelivery } from '@/lib/esign/delivery-message';
 import {
   addField,
   addRecipient,
@@ -141,11 +142,6 @@ interface PendingConfirm {
   onConfirm: () => void;
 }
 
-function joinNames(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
 export function EsignBuilder({
   communityId,
   mode,
@@ -165,6 +161,10 @@ export function EsignBuilder({
   const baseline = useRef<string | null>(null);
   if (baseline.current === null) baseline.current = builderSnapshot(state);
   const committed = useRef(false);
+  // The key that goes with this exact request. It is kept while the builder and
+  // the held file are unchanged, so a second press (or a retry after a lost
+  // response) names the request it already made; any edit mints a new one.
+  const attempt = useRef<{ snapshot: string; file: File | null; key: string } | null>(null);
 
   const presignUpload = usePresignEsignTemplateUpload();
   const createTemplate = useCreateEsignTemplate(communityId);
@@ -381,7 +381,17 @@ export function EsignBuilder({
         sourceDocumentPath === seedTemplate?.sourceDocumentPath &&
         fieldsSchemasEqual(seededSchema as EsignFieldsSchema, fieldsSchema);
 
+      const snapshot = builderSnapshot(state);
+      if (
+        !attempt.current ||
+        attempt.current.snapshot !== snapshot ||
+        attempt.current.file !== pendingFile
+      ) {
+        attempt.current = { snapshot, file: pendingFile, key: crypto.randomUUID() };
+      }
+
       const created = await createSubmission.mutateAsync({
+        requestKey: attempt.current.key,
         ...(unchanged && templateId
           ? { templateId }
           : {
@@ -400,11 +410,12 @@ export function EsignBuilder({
       });
 
       committed.current = true;
-      toast.success(
-        state.sendEmail
-          ? `Sent to ${joinNames(state.recipients.map((r, i) => recipientLabel(state, r, i)))}`
-          : 'Created. Copy the links to share it.',
+      const message = describeDelivery(
+        created,
+        state.recipients.map((r, i) => recipientLabel(state, r, i)),
       );
+      if (message.tone === 'warning') toast.warning(message.text);
+      else toast.success(message.text);
       router.push(`/esign/submissions/${created.submission.id}?communityId=${communityId}`);
     } catch (err) {
       setError(
@@ -416,6 +427,7 @@ export function EsignBuilder({
       setBusy(false);
     }
   }, [
+    pendingFile,
     state,
     resolveSourcePath,
     isEdit,

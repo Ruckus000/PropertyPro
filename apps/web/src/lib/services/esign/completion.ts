@@ -18,7 +18,8 @@ import { and, eq, lt, or } from '@propertypro/db/filters';
 import { type EsignFieldsSchema, type EsignSubmissionStatus } from '@propertypro/shared';
 import { flattenSignedPdf, computeDocumentHash, uploadSignedDocument } from '../esign-pdf-service';
 import { NotFoundError, UnprocessableEntityError } from '@/lib/api/errors';
-import { type EsignTemplateRecord } from './types';
+import { type EsignSignerRecord, type EsignSubmissionRecord, type EsignTemplateRecord } from './types';
+import { notifyCompleted } from './notifications';
 import { STALE_PROCESSING_MS } from './helpers';
 
 // ---------------------------------------------------------------------------
@@ -31,6 +32,8 @@ interface SubmissionCompletionResult {
     'pending' | 'processing' | 'completed' | 'processing_failed'
   >;
   message?: string;
+  /** This attempt held the claim and marked the request failed, so the sender has not been told yet. */
+  failedHere?: boolean;
 }
 
 type ScopedClient = ReturnType<typeof createScopedClient>;
@@ -203,21 +206,22 @@ async function runFinalization(
   );
 
   const fail = async (message: string, error?: string): Promise<SubmissionCompletionResult> => {
-    await scoped.transaction(async (tx) => {
+    const failedHere = await scoped.transaction(async (tx) => {
       const changed = await tx.update(
         esignSubmissions,
         { status: 'processing_failed', updatedAt: new Date() },
         holdsClaim,
       );
-      if (changed.length === 0) return;
+      if (changed.length === 0) return false;
       await tx.insert(esignEvents, {
         communityId,
         submissionId,
         eventType: 'submission_processing_failed',
         eventData: error ? { message, error } : { message },
       });
+      return true;
     });
-    return { status: 'processing_failed', message };
+    return { status: 'processing_failed', message, failedHere };
   };
 
   if (!finalSchema || !finalSourcePath || finalSourcePath.trim().length === 0) {
@@ -246,7 +250,7 @@ async function runFinalization(
       `${safeName}_signed_${attempt}.pdf`,
     );
 
-    const completed = await scoped.transaction(async (tx) => {
+    const completedRow = await scoped.transaction(async (tx) => {
       const changed = await tx.update(
         esignSubmissions,
         {
@@ -258,20 +262,26 @@ async function runFinalization(
         },
         holdsClaim,
       );
-      if (changed.length === 0) return false;
+      if (changed.length === 0) return null;
       await tx.insert(esignEvents, {
         communityId,
         submissionId,
         eventType: 'submission_completed',
         eventData: { documentHash: hash, signerCount: signerRows.length },
       });
-      return true;
+      return changed[0] as EsignSubmissionRecord;
     });
 
-    if (!completed) {
+    if (!completedRow) {
       const current = await currentStatus(scoped, submissionId);
       return { status: current === 'completed' ? 'completed' : 'processing' };
     }
+    // Only the attempt that wrote the result tells people, so the emails go out once.
+    await notifyCompleted({
+      communityId,
+      submission: completedRow,
+      signers: signerRows as unknown as EsignSignerRecord[],
+    });
     return { status: 'completed' };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);

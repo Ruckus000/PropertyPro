@@ -1,7 +1,7 @@
 import { EmailLayout } from '../components/email-layout';
 import { ActionRow, CategoryMark, FinePrint, Headline, Strong } from '../components/email-blocks';
 import type { BaseEmailProps } from '../types';
-import { EsignDocumentPanel, type EsignSigner } from './esign-invitation-email';
+import { EsignContactLine, EsignDocumentPanel, Wrap, type EsignContact, type EsignSigner } from './esign-invitation-email';
 
 export interface EsignReminderEmailProps extends BaseEmailProps {
   signerName: string;
@@ -13,6 +13,10 @@ export interface EsignReminderEmailProps extends BaseEmailProps {
   signers?: EsignSigner[];
   /** Optional page count, shown under the document name. */
   pageCount?: number;
+  /** Who sent the reminder, named in the opening line. */
+  senderName?: string;
+  /** Who a reply reaches. */
+  contact?: EsignContact;
 }
 
 function formatOrdinal(n: number): string {
@@ -45,8 +49,11 @@ export function EsignReminderEmail({
   expiresAt,
   signers,
   pageCount,
+  senderName,
+  contact,
 }: EsignReminderEmailProps) {
   const ordinal = formatOrdinal(reminderNumber);
+  const fromPerson = !!senderName && senderName.trim() !== branding.communityName.trim();
 
   return (
     <EmailLayout
@@ -60,12 +67,23 @@ export function EsignReminderEmail({
       <Headline
         lede={
           <>
-            Hi {signerName} — a document from <Strong>{branding.communityName}</Strong> is still awaiting your
-            signature.
+            Hi <Wrap>{signerName}</Wrap> —{' '}
+            {fromPerson ? (
+              <>
+                <Wrap>{senderName}</Wrap> from <Strong>{branding.communityName}</Strong> is still waiting for your
+                signature on this document.
+              </>
+            ) : senderName ? (
+              <>
+                <Strong>{branding.communityName}</Strong> is still waiting for your signature on this document.
+              </>
+            ) : (
+              <>a document from <Strong>{branding.communityName}</Strong> is still awaiting your signature.</>
+            )}
           </>
         }
       >
-        {documentName}
+        <Wrap>{documentName}</Wrap>
       </Headline>
       <EsignDocumentPanel documentName={documentName} pageCount={pageCount} signers={signers} />
       <ActionRow
@@ -74,10 +92,9 @@ export function EsignReminderEmail({
         variant="violet"
         aside={expiresAt ? <>Expires {expiresAt}</> : undefined}
       />
+      <EsignContactLine contact={contact} />
       <FinePrint>
-        {expiresAt
-          ? <>This signing request expires on {expiresAt}. Please sign before the deadline to avoid delays. </>
-          : <>Please review and sign the document at your earliest convenience. </>}
+        {expiresAt ? <>This signing request expires on {expiresAt}. </> : null}
         If you have already signed this document, please disregard this reminder.
       </FinePrint>
     </EmailLayout>

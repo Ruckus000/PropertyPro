@@ -5,8 +5,10 @@
  * entry point and re-exports this module's public names. Import from
  * `@/lib/services/esign-service`, not from here.
  */
-import { EsignInvitationEmail, EsignReminderEmail, sendEmail } from '@propertypro/email';
+import crypto from 'node:crypto';
+import { EsignReminderEmail } from '@propertypro/email';
 import {
+  communities,
   createScopedClient,
   esignEvents,
   esignSigners,
@@ -16,7 +18,10 @@ import {
 } from '@propertypro/db';
 import { and, eq, inArray, lt, or } from '@propertypro/db/filters';
 import { ESIGN_MAX_REMINDERS, type EsignFieldsSchema, type EsignSubmissionStatus } from '@propertypro/shared';
-import { BadRequestError, NotFoundError, UnprocessableEntityError } from '@/lib/api/errors';
+import { AppError, BadRequestError, ConflictError, NotFoundError, UnprocessableEntityError } from '@/lib/api/errors';
+import { isNamedUniqueViolation } from '@/lib/db/postgres-error';
+import { findBlockingPriorSigner } from '@/lib/esign/submission-status';
+import { formatErrorForLog } from '@propertypro/shared/observability';
 import {
   type CreateSubmissionInput,
   type EsignEventRecord,
@@ -29,7 +34,6 @@ import {
   formatReminderExpiresAt,
   generateExternalId,
   generateSigningSlug,
-  getAdmin,
   requireRenderableSourceDocument,
   toEmailSigningOrder,
   STALE_PROCESSING_MS,
@@ -43,6 +47,41 @@ import {
   assertNotPastExpiry,
   assertRolesUnique,
 } from './send-checks';
+import {
+  cleanSubject,
+  notifyCanceled,
+  resolveRequestSender,
+  sendInvitations,
+  sendWithDeadline,
+} from './notifications';
+
+/** The unique constraint on `esign_submissions.external_id`. */
+const EXTERNAL_ID_CONSTRAINT = 'esign_submissions_external_id_unique';
+
+/**
+ * A request key becomes the request's external id, so the unique constraint on
+ * that column is what makes a repeated send one request. The community and the
+ * user are part of the hash: the same key from someone else, or in another
+ * community, is a different request.
+ */
+function externalIdForRequestKey(communityId: number, userId: string, requestKey: string): string {
+  const hex = crypto
+    .createHash('sha256')
+    .update(`${communityId}:${userId}:${requestKey}`)
+    .digest('hex')
+    .slice(0, 32);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+/** What the sender is told about the invitations of a request they just sent. */
+export interface SubmissionDelivery {
+  /** The sender asked for the app to email the signers. */
+  requested: boolean;
+  sent: number;
+  /** Signers not invited yet because it is not their turn. */
+  waiting: number;
+  failed: Array<{ signerId: number; name: string }>;
+}
 
 // ---------------------------------------------------------------------------
 // Submission lifecycle
@@ -59,7 +98,12 @@ export async function createSubmission(
    * with no second read in between to disagree.
    */
   checked?: { template: EsignTemplateRecord | null },
-): Promise<{ submission: EsignSubmissionRecord; signers: EsignSignerRecord[] }> {
+): Promise<{
+  submission: EsignSubmissionRecord;
+  signers: EsignSignerRecord[];
+  delivery: SubmissionDelivery | null;
+  replayed: boolean;
+}> {
   // A request is sent either from a saved template or from a document that has
   // no template. Both end in the same row: the field layout and the PDF are
   // stored on the submission either way, so nothing downstream has to care
@@ -109,131 +153,161 @@ export async function createSubmission(
   assertNotPastExpiry(input.expiresAt);
 
   const scoped = createScopedClient(communityId);
-  const submissionExternalId = generateExternalId();
+  const submissionExternalId = input.requestKey
+    ? externalIdForRequestKey(communityId, userId, input.requestKey)
+    : generateExternalId();
 
   // The request, its signers and the first event are one fact: a request with no
   // signers can never be completed or cancelled by anyone who finds it. Emails go
   // out after the commit, so a signer is never invited to a request that rolled back.
-  const { submission, signerRecords } = await scoped.transaction(async (tx) => {
-    const subRows = await tx.insert(esignSubmissions, {
-      communityId,
-      templateId: input.templateId ?? null,
-      // Capture what this request is being sent with. The signing page reads the
-      // snapshot, so a later template edit cannot change the document under the
-      // people signing it — and a request with no template has nowhere else to
-      // read its layout from.
-      fieldsSchema,
-      sourceDocumentPath,
-      externalId: submissionExternalId,
-      status: 'pending',
-      signingOrder: input.signingOrder,
-      sendEmail: input.sendEmail,
-      expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
-      // A one-off has no template to name it, so the document's own name is its title.
-      messageSubject: input.messageSubject ?? (template ? null : documentName),
-      messageBody: input.messageBody ?? null,
-      linkedDocumentId: input.linkedDocumentId ?? null,
-      createdBy: userId,
+  let created: { submission: EsignSubmissionRecord; signerRecords: EsignSignerRecord[] };
+  try {
+    created = await scoped.transaction(async (tx) => {
+      const subRows = await tx.insert(esignSubmissions, {
+        communityId,
+        templateId: input.templateId ?? null,
+        // Capture what this request is being sent with. The signing page reads the
+        // snapshot, so a later template edit cannot change the document under the
+        // people signing it — and a request with no template has nowhere else to
+        // read its layout from.
+        fieldsSchema,
+        sourceDocumentPath,
+        externalId: submissionExternalId,
+        status: 'pending',
+        signingOrder: input.signingOrder,
+        sendEmail: input.sendEmail,
+        expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
+        // A one-off has no template to name it, so the document's own name is its title.
+        messageSubject: input.messageSubject ?? (template ? null : documentName),
+        messageBody: input.messageBody ?? null,
+        linkedDocumentId: input.linkedDocumentId ?? null,
+        createdBy: userId,
+      });
+      const row = subRows[0] as EsignSubmissionRecord;
+
+      const signerValues = input.signers.map((signerInput) => ({
+        communityId,
+        submissionId: row.id,
+        externalId: generateExternalId(),
+        userId: signerInput.userId ?? null,
+        email: signerInput.email,
+        name: signerInput.name,
+        role: signerInput.role,
+        slug: generateSigningSlug(),
+        sortOrder: signerInput.sortOrder,
+        status: 'pending' as const,
+        prefilledFields: signerInput.prefilledFields ?? null,
+      }));
+
+      const records = (await tx.insert(esignSigners, signerValues)) as EsignSignerRecord[];
+
+      await tx.insert(esignEvents, {
+        communityId,
+        submissionId: row.id,
+        eventType: 'created',
+        eventData: { templateName: documentName, signerCount: records.length },
+      });
+
+      // The audit row commits with the request it records. Written after the
+      // commit instead, a failure here would leave a request that exists with
+      // no record, and a repeat press would then find it and say nothing.
+      await tx.logAudit({
+        userId,
+        action: 'esign_submission_created',
+        resourceType: 'esign_submission',
+        resourceId: String(row.id),
+        newValues: { ...row, signerCount: records.length },
+        metadata: { requestId: requestId ?? null },
+      });
+
+      return { submission: row, signerRecords: records };
     });
-    const created = subRows[0] as EsignSubmissionRecord;
-
-    const signerValues = input.signers.map((signerInput) => ({
-      communityId,
-      submissionId: created.id,
-      externalId: generateExternalId(),
-      userId: signerInput.userId ?? null,
-      email: signerInput.email,
-      name: signerInput.name,
-      role: signerInput.role,
-      slug: generateSigningSlug(),
-      sortOrder: signerInput.sortOrder,
-      status: 'pending' as const,
-      prefilledFields: signerInput.prefilledFields ?? null,
-    }));
-
-    const records = (await tx.insert(esignSigners, signerValues)) as EsignSignerRecord[];
-
-    await tx.insert(esignEvents, {
-      communityId,
-      submissionId: created.id,
-      eventType: 'created',
-      eventData: { templateName: documentName, signerCount: records.length },
-    });
-
-    return { submission: created, signerRecords: records };
-  });
-
-  // --- Send invitation emails (fire-and-forget per signer) ---
-  if (input.sendEmail && signerRecords.length > 0) {
-    const admin = getAdmin();
-
-    // Look up sender name (same pattern as sendReminder)
-    const { data: senderRow } = await admin
-      .from('users')
-      .select('full_name, email')
-      .eq('id', userId)
-      .single();
-    const senderName = senderRow?.full_name || senderRow?.email || 'PropertyPro';
-
-    // Look up community name (same pattern as sendReminder)
-    const { data: communityRows } = await admin
-      .from('communities')
-      .select('name, timezone')
-      .eq('id', communityId)
-      .limit(1);
-    const communityRow = communityRows?.[0] as
-      | { name?: string | null; timezone?: string | null }
-      | undefined;
-    const communityName = communityRow?.name ?? 'PropertyPro';
-
-    // A custom subject wins; otherwise the template's name or, for a request
-    // with no template, the document's own file name.
-    const emailSubjectName = submission.messageSubject ?? documentName;
-
-    for (const signer of signerRecords) {
-      try {
-        const signingUrl = buildSigningUrl(submission.externalId!, signer.slug!);
-        await sendEmail({
-          to: signer.email,
-          subject: `Signature requested: ${emailSubjectName}`,
-          category: 'transactional',
-          react: EsignInvitationEmail({
-            branding: { communityName },
-            signerName: signer.name || signer.email,
-            senderName,
-            documentName: emailSubjectName,
-            signingUrl,
-            expiresAt: formatReminderExpiresAt(
-              input.expiresAt ? new Date(input.expiresAt) : null,
-              communityRow?.timezone,
-            ),
-            messageBody: input.messageBody ?? undefined,
-            signers: toEmailSigningOrder(
-              signerRecords,
-              signer.id,
-              submission.signingOrder,
-              communityRow?.timezone,
-            ),
-          }),
-        });
-      } catch (err) {
-        console.error(`Failed to send invitation email to signer ${signer.id}:`, err);
-        // Continue — email failure must not abort submission creation
+  } catch (error) {
+    // The same key again: the first press already made this request. Hand it
+    // back with no email, event or audit row of its own.
+    if (input.requestKey && isNamedUniqueViolation(error, EXTERNAL_ID_CONSTRAINT)) {
+      const existing = await loadOwnRequest(communityId, userId, submissionExternalId);
+      if (existing) {
+        return { submission: existing.submission, signers: existing.signers, delivery: null, replayed: true };
       }
+      // The key was used, but the request it made is gone (deleted since).
+      throw new ConflictError(
+        'This request was already created and has since been removed. Reload the page and send it again.',
+      );
     }
+    throw error;
   }
+  const { submission, signerRecords } = created;
 
-  await logAuditEvent({
-    userId,
-    action: 'esign_submission_created',
-    resourceType: 'esign_submission',
-    resourceId: String(submission.id),
+  const delivery = await inviteNewRequest(communityId, submission, signerRecords, input.sendEmail, documentName);
+  return { submission, signers: signerRecords, delivery, replayed: false };
+}
+
+/**
+ * The request this person already made with this key, if any. The send route
+ * asks before it checks the document, so a repeat press costs no PDF read and
+ * answers the same way a lost response would have.
+ */
+export async function findReplayedSubmission(
+  communityId: number,
+  userId: string,
+  requestKey: string,
+): Promise<{ submission: EsignSubmissionRecord; signers: EsignSignerRecord[] } | null> {
+  return loadOwnRequest(communityId, userId, externalIdForRequestKey(communityId, userId, requestKey));
+}
+
+async function loadOwnRequest(
+  communityId: number,
+  userId: string,
+  externalId: string,
+): Promise<{ submission: EsignSubmissionRecord; signers: EsignSignerRecord[] } | null> {
+  const scoped = createScopedClient(communityId);
+  const rows = (await scoped.selectFrom(
+    esignSubmissions,
+    {},
+    and(eq(esignSubmissions.externalId, externalId), eq(esignSubmissions.createdBy, userId)),
+  )) as EsignSubmissionRecord[];
+  if (rows.length === 0) return null;
+  const signers = (await scoped.selectFrom(
+    esignSigners,
+    {},
+    eq(esignSigners.submissionId, rows[0]!.id),
+  )) as EsignSignerRecord[];
+  return { submission: rows[0]!, signers };
+}
+
+/** Invite the signers whose turn it is, once, and report how it went. */
+async function inviteNewRequest(
+  communityId: number,
+  submission: EsignSubmissionRecord,
+  signers: EsignSignerRecord[],
+  requested: boolean,
+  documentName: string,
+): Promise<SubmissionDelivery> {
+  if (!requested) return { requested: false, sent: 0, waiting: 0, failed: [] };
+
+  const inviteIds = signers
+    .filter((signer) => findBlockingPriorSigner(submission.signingOrder, signers, signer) === null)
+    .map((signer) => signer.id);
+  const outcomes = await sendInvitations({
     communityId,
-    newValues: { ...submission, signerCount: signerRecords.length },
-    metadata: { requestId: requestId ?? null },
+    submission,
+    signers,
+    inviteIds,
+    kind: 'created',
+    documentName: submission.messageSubject ?? documentName,
   });
-
-  return { submission, signers: signerRecords };
+  return {
+    requested: true,
+    sent: outcomes.filter((outcome) => outcome.sent).length,
+    waiting: signers.length - inviteIds.length,
+    failed: outcomes
+      .filter((outcome) => !outcome.sent)
+      .map((outcome) => {
+        const signer = signers.find((candidate) => candidate.id === outcome.signerId);
+        return { signerId: outcome.signerId, name: signer?.name?.trim() || signer?.email || 'A signer' };
+      }),
+  };
 }
 
 /** Newest first: ids only grow, so this is also creation order, reversed. */
@@ -468,7 +542,7 @@ export async function cancelSubmission(
   // Conditional on the status read above still holding, in one transaction with
   // its event: a signer who finished or declined first wins, a finalization
   // that completed first wins, and this call is refused.
-  await scoped.transaction(async (tx) => {
+  const signers = await scoped.transaction(async (tx) => {
     const cancelled = await tx.update(
       esignSubmissions,
       { status: 'cancelled', updatedAt: new Date() },
@@ -494,16 +568,25 @@ export async function cancelSubmission(
       eventType: 'cancelled',
       eventData: { cancelledBy: userId },
     });
+
+    await tx.logAudit({
+      userId,
+      action: 'esign_submission_cancelled',
+      resourceType: 'esign_submission',
+      resourceId: String(submissionId),
+      metadata: { requestId: requestId ?? null },
+    });
+
+    // Read after the status change: the submission row is locked until this
+    // commits, so no signer can finish between this read and the notice.
+    return (await tx.selectFrom(
+      esignSigners,
+      {},
+      eq(esignSigners.submissionId, submissionId),
+    )) as EsignSignerRecord[];
   });
 
-  await logAuditEvent({
-    userId,
-    action: 'esign_submission_cancelled',
-    resourceType: 'esign_submission',
-    resourceId: String(submissionId),
-    communityId,
-    metadata: { requestId: requestId ?? null },
-  });
+  await notifyCanceled({ communityId, submission, signers });
 }
 
 export async function sendReminder(
@@ -562,26 +645,31 @@ export async function sendReminder(
     }
   }
 
-  const admin = getAdmin();
-  const { data: communityRows } = await admin
-    .from('communities')
-    .select('name, timezone')
-    .eq('id', communityId)
-    .limit(1);
-
-  const community = (communityRows?.[0] ?? null) as
-    | { name?: string | null; timezone?: string | null }
-    | null;
+  const communityRows = (await scoped.selectFrom(
+    communities,
+    {},
+    eq(communities.id, communityId),
+  )) as Array<{ name?: string | null; timezone?: string | null }>;
+  const community = communityRows[0] ?? null;
   // A one-off send has no template, so its subject line is the document name.
   const documentName =
     submission.messageSubject ?? template?.name ?? 'Document for signature';
   const signingUrl = buildSigningUrl(submission.externalId, signer.slug);
   const reminderNumber = signer.reminderCount + 1;
+  const sender = await resolveRequestSender(communityId, submission.createdBy).catch((error) => {
+    console.error('[esign-service] could not resolve the sender for a reminder', {
+      error: formatErrorForLog(error),
+    });
+    return null;
+  });
 
-  await sendEmail({
+  // A reminder that did not go out is not counted: the manager would see a
+  // reminder in the history that the signer never received.
+  const sent = await sendWithDeadline({
     to: signer.email,
-    subject: `Reminder: Signature needed for ${documentName}`,
+    subject: cleanSubject(`Reminder: Signature needed for ${documentName}`),
     category: 'transactional',
+    ...(sender ? { replyTo: sender.email } : {}),
     react: EsignReminderEmail({
       branding: {
         communityName: community?.name ?? 'PropertyPro',
@@ -595,8 +683,17 @@ export async function sendReminder(
         community?.timezone ?? undefined,
       ),
       signers: toEmailSigningOrder(signers, signer.id, submission.signingOrder, community?.timezone),
+      senderName: sender?.isRequester ? sender.name : undefined,
+      contact: sender ? { name: sender.name, email: sender.email } : undefined,
     }),
   });
+  if (!sent) {
+    throw new AppError(
+      'The reminder could not be sent. Nothing was counted. Try again in a moment.',
+      502,
+      'ESIGN_REMINDER_NOT_SENT',
+    );
+  }
 
   await scoped.update(
     esignSigners,

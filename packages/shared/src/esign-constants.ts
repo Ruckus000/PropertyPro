@@ -69,7 +69,15 @@ export const ESIGN_EVENT_TYPES = [
   'signer_completed',
   'submission_completed',
   'submission_processing_failed',
+  'invitation_sent',
+  'invitation_failed',
+  'notice_sent',
+  'notice_failed',
+  'signed_copy_downloaded',
 ] as const;
+
+/** How long after completion a signer's own link still downloads the signed copy. */
+export const ESIGN_COPY_LINK_DAYS = 30;
 
 // E-sign management authorization is enforced at the route layer via
 // `requirePermission('esign', 'write')` (checkPermissionV2), not a static

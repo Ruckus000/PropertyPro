@@ -17,6 +17,8 @@ const {
   esignConsentTable,
   communitiesTable,
   usersTable,
+  userRolesTable,
+  sendBulkEmailMock,
   flattenSignedPdfMock,
   computeDocumentHashMock,
   uploadSignedDocumentMock,
@@ -68,6 +70,8 @@ const {
   },
   communitiesTable: { id: Symbol('communities.id'), name: Symbol('communities.name') },
   usersTable: { id: Symbol('users.id'), fullName: Symbol('users.fullName') },
+  userRolesTable: { userId: Symbol('roles.userId'), role: Symbol('roles.role') },
+  sendBulkEmailMock: vi.fn(),
   flattenSignedPdfMock: vi.fn(),
   computeDocumentHashMock: vi.fn(),
   uploadSignedDocumentMock: vi.fn(),
@@ -94,6 +98,7 @@ vi.mock('@propertypro/db', () => ({
   esignConsent: esignConsentTable,
   communities: communitiesTable,
   users: usersTable,
+  userRoles: userRolesTable,
   logAuditEvent: logAuditEventMock,
 }));
 
@@ -125,6 +130,9 @@ vi.mock('../../src/lib/services/esign-pdf-service', () => ({
 
 vi.mock('@propertypro/email', () => ({
   sendEmail: sendEmailMock,
+  sendBulkEmail: sendBulkEmailMock,
+  EsignUpdateEmail: vi.fn(() => ({ type: 'EsignUpdateEmail' })),
+  EsignCompletedEmail: vi.fn(() => ({ type: 'EsignCompletedEmail' })),
   EsignReminderEmail: esignReminderEmailMock,
   EsignInvitationEmail: esignInvitationEmailMock,
 }));
@@ -181,6 +189,11 @@ function transactionClientFor(scoped: object): object {
       return (target[method] as (...a: unknown[]) => unknown)(...args);
     };
   }
+  // The audit row is written through the transaction, so it commits or rolls back with the change.
+  tx.logAudit = (params: Record<string, unknown>) => {
+    writes.push({ method: 'logAudit', table: undefined });
+    return logAuditEventMock({ ...params, communityId: 1 });
+  };
   return tx;
 }
 
@@ -327,7 +340,11 @@ function queueReminderSelects(
   } = {},
 ): void {
   let callCount = 0;
-  scoped.selectFrom = vi.fn(async () => {
+  scoped.selectFrom = vi.fn(async (table: unknown) => {
+    // Who a reply reaches and which community this is: read by the email, not by the lookups above.
+    if (table === communitiesTable) return [{ id: 1, name: 'Sunset Condos', timezone: 'America/New_York' }];
+    if (table === userRolesTable) return [{ userId: 'user-1', role: 'root_manager' }];
+    if (table === usersTable) return [{ id: 'user-1', fullName: 'Jane Admin', email: 'jane@test.com' }];
     callCount++;
     if (callCount === 1) return [signer];
     if (callCount === 2) return [submission];
@@ -347,6 +364,11 @@ describe('esign-service', () => {
     vi.clearAllMocks();
     logAuditEventMock.mockResolvedValue(undefined);
     sendEmailMock.mockResolvedValue({ id: 'email-1' });
+    sendBulkEmailMock.mockImplementation(async (requests: unknown[]) => ({
+      results: requests.map(() => ({ success: true, id: 'email-1' })),
+      successCount: requests.length,
+      failureCount: 0,
+    }));
   });
 
   // =========================================================================
@@ -872,19 +894,27 @@ describe('esign-service', () => {
   // =========================================================================
 
   describe('createSubmission - invitation emails', () => {
-    function makeSubmissionScoped(roles: string[] = ['signer']) {
+    function makeSubmissionScoped(
+      roles: string[] = ['signer'],
+      who: { fullName: string | null; email: string } | null = { fullName: 'Jane Admin', email: 'jane@test.com' },
+    ) {
       const insertCalls: unknown[] = [];
       return {
-        selectFrom: vi.fn(async () => [
-          {
-            id: 1,
-            communityId: 1,
-            fieldsSchema: schemaForRoles(roles),
-            sourceDocumentPath: 'test.pdf',
-            status: 'active',
-            name: 'Proxy Form',
-          },
-        ]),
+        selectFrom: vi.fn(async (table: unknown) => {
+          if (table === userRolesTable) return who ? [{ userId: 'user-1', role: 'root_manager' }] : [];
+          if (table === usersTable) return who ? [{ id: 'user-1', ...who }] : [];
+          if (table === communitiesTable) return [{ id: 1, name: 'Sunset Condos', timezone: null }];
+          return [
+            {
+              id: 1,
+              communityId: 1,
+              fieldsSchema: schemaForRoles(roles),
+              sourceDocumentPath: 'test.pdf',
+              status: 'active',
+              name: 'Proxy Form',
+            },
+          ];
+        }),
         insert: vi.fn(async (_table: unknown, data: unknown) => {
           insertCalls.push(data);
           if (Array.isArray(data)) {
@@ -901,45 +931,17 @@ describe('esign-service', () => {
       };
     }
 
-    function makeTableAwareAdmin(
-      userRow: { full_name: string | null; email: string } | null = { full_name: 'Jane Admin', email: 'jane@test.com' },
-      communityRow: { name: string } | null = { name: 'Sunset Condos' },
-    ) {
-      return {
-        from: vi.fn((table: string) => {
-          if (table === 'users') {
-            return {
-              select: vi.fn(() => ({
-                eq: vi.fn(() => ({
-                  single: vi.fn(async () => ({
-                    data: userRow,
-                    error: null,
-                  })),
-                })),
-              })),
-            };
-          }
-          // communities
-          return {
-            select: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                limit: vi.fn(async () => ({
-                  data: communityRow ? [communityRow] : [],
-                  error: null,
-                })),
-              })),
-            })),
-          };
-        }),
-      };
+    /** The messages handed to the one batch call, in order. */
+    function sentBatch(): Array<{ to: string; subject: string; category: string; replyTo?: string }> {
+      expect(sendBulkEmailMock).toHaveBeenCalledTimes(1);
+      return sendBulkEmailMock.mock.calls[0]![0] as never;
     }
 
     it('sends invitation emails when sendEmail=true', async () => {
       const scoped = makeSubmissionScoped();
       createScopedClientMock.mockReturnValue(withTx(scoped));
-      createAdminClientMock.mockReturnValue(makeTableAwareAdmin());
 
-      await createSubmission(1, 'user-1', {
+      const result = await createSubmission(1, 'user-1', {
         templateId: 1,
         signers: [
           { email: 'a@test.com', name: 'Alice', role: 'signer', sortOrder: 0 },
@@ -948,13 +950,16 @@ describe('esign-service', () => {
         sendEmail: true,
       });
 
-      expect(sendEmailMock).toHaveBeenCalledTimes(1);
-      expect(sendEmailMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          to: 'a@test.com',
-          subject: 'Signature requested: Proxy Form',
-          category: 'transactional',
-        }),
+      expect(sendBulkEmailMock).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            to: 'a@test.com',
+            subject: 'Signature requested: Proxy Form',
+            category: 'transactional',
+            replyTo: 'jane@test.com',
+          }),
+        ],
+        { partial: true },
       );
       expect(esignInvitationEmailMock).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -962,8 +967,11 @@ describe('esign-service', () => {
           signerName: 'Alice',
           senderName: 'Jane Admin',
           documentName: 'Proxy Form',
+          contact: { name: 'Jane Admin', email: 'jane@test.com' },
         }),
       );
+      expect(result.delivery).toEqual({ requested: true, sent: 1, waiting: 0, failed: [] });
+      expect(result.replayed).toBe(false);
     });
 
     function invitationSignersBySigner(): Map<string, unknown> {
@@ -974,12 +982,11 @@ describe('esign-service', () => {
       );
     }
 
-    it('sequential: only the signer whose turn it is reads "Awaiting you"', async () => {
+    it('sequential: only the signer whose turn it is is invited, and the rest are counted as waiting', async () => {
       const scoped = makeSubmissionScoped(['signer', 'witness', 'third']);
       createScopedClientMock.mockReturnValue(withTx(scoped));
-      createAdminClientMock.mockReturnValue(makeTableAwareAdmin());
 
-      await createSubmission(1, 'user-1', {
+      const result = await createSubmission(1, 'user-1', {
         templateId: 1,
         signers: [
           { email: 'b@test.com', name: 'Bob', role: 'witness', sortOrder: 1 },
@@ -990,29 +997,18 @@ describe('esign-service', () => {
         sendEmail: true,
       });
 
-      // Everyone is still emailed at creation — sequencing gates the signing
-      // page, not delivery (help: sending-an-esign-submission.mdx).
-      expect(sendEmailMock).toHaveBeenCalledTimes(3);
-      for (const call of sendEmailMock.mock.calls) {
-        expect((call[0] as { category: string }).category).toBe('transactional');
-      }
+      const batch = sentBatch();
+      expect(batch.map((message) => message.to)).toEqual(['a@test.com']);
+      expect(batch[0]!.category).toBe('transactional');
+      expect(result.delivery).toEqual({ requested: true, sent: 1, waiting: 2, failed: [] });
 
       const bySigner = invitationSignersBySigner();
       expect(bySigner.get('Alice')).toEqual([
         { name: 'Alice', role: 'Signer', status: 'awaiting_you' },
         { name: 'Bob', role: 'Witness', status: 'pending' },
-        { name: 'Third', role: 'Third', status: 'pending' },
-      ]);
-      // Bob is second: his own row must not claim it is his turn while Alice
-      // has yet to sign — the link would open "Waiting for another signer".
-      expect(bySigner.get('Bob')).toEqual([
-        { name: 'Alice', role: 'Signer', status: 'pending' },
-        { name: 'Bob', role: 'Witness', status: 'pending' },
         // Nameless signer: shown by role, never by email address.
         { name: 'Third', role: 'Third', status: 'pending' },
       ]);
-      expect(JSON.stringify(bySigner.get('nameless@test.com'))).not.toContain('awaiting_you');
-
       // No other signer's email address reaches anyone's email.
       expect(JSON.stringify(bySigner.get('Alice'))).not.toContain('@test.com');
     });
@@ -1020,7 +1016,6 @@ describe('esign-service', () => {
     it('parallel: every recipient reads their own row as "Awaiting you"', async () => {
       const scoped = makeSubmissionScoped(['signer', 'witness']);
       createScopedClientMock.mockReturnValue(withTx(scoped));
-      createAdminClientMock.mockReturnValue(makeTableAwareAdmin());
 
       await createSubmission(1, 'user-1', {
         templateId: 1,
@@ -1047,7 +1042,7 @@ describe('esign-service', () => {
       const scoped = makeSubmissionScoped();
       createScopedClientMock.mockReturnValue(withTx(scoped));
 
-      await createSubmission(1, 'user-1', {
+      const result = await createSubmission(1, 'user-1', {
         templateId: 1,
         signers: [
           { email: 'a@test.com', name: 'Alice', role: 'signer', sortOrder: 0 },
@@ -1056,14 +1051,14 @@ describe('esign-service', () => {
         sendEmail: false,
       });
 
-      expect(sendEmailMock).not.toHaveBeenCalled();
+      expect(sendBulkEmailMock).not.toHaveBeenCalled();
+      expect(result.delivery).toEqual({ requested: false, sent: 0, waiting: 0, failed: [] });
     });
 
-    it('email failure does not abort submission creation', async () => {
+    it('email failure does not abort submission creation, and names who was not emailed', async () => {
       const scoped = makeSubmissionScoped();
       createScopedClientMock.mockReturnValue(withTx(scoped));
-      createAdminClientMock.mockReturnValue(makeTableAwareAdmin());
-      sendEmailMock.mockRejectedValueOnce(new Error('smtp down'));
+      sendBulkEmailMock.mockRejectedValueOnce(new Error('smtp down'));
 
       const result = await createSubmission(1, 'user-1', {
         templateId: 1,
@@ -1078,12 +1073,17 @@ describe('esign-service', () => {
       expect(result.submission).toBeDefined();
       expect(result.signers).toHaveLength(1);
       expect(logAuditEventMock).toHaveBeenCalled();
+      expect(result.delivery).toEqual({
+        requested: true,
+        sent: 0,
+        waiting: 0,
+        failed: [{ signerId: 1, name: 'Alice' }],
+      });
     });
 
     it('falls back to email when signer name is empty', async () => {
       const scoped = makeSubmissionScoped();
       createScopedClientMock.mockReturnValue(withTx(scoped));
-      createAdminClientMock.mockReturnValue(makeTableAwareAdmin());
 
       await createSubmission(1, 'user-1', {
         templateId: 1,
@@ -1102,11 +1102,8 @@ describe('esign-service', () => {
     });
 
     it('falls back to email when sender fullName is null', async () => {
-      const scoped = makeSubmissionScoped();
+      const scoped = makeSubmissionScoped(['signer'], { fullName: null, email: 'jane@test.com' });
       createScopedClientMock.mockReturnValue(withTx(scoped));
-      createAdminClientMock.mockReturnValue(
-        makeTableAwareAdmin({ full_name: null, email: 'jane@test.com' }),
-      );
 
       await createSubmission(1, 'user-1', {
         templateId: 1,
@@ -1276,9 +1273,13 @@ describe('esign-service', () => {
         expect.objectContaining({ action: 'esign_submission_cancelled' }),
       );
       // The status change and its event commit together, through the transaction.
+      // The signers are read in the same transaction, after the status change,
+      // so nobody can finish between the cancel and the notice.
       expect(txWritesOf(scoped)).toEqual([
         { method: 'update', table: esignSubmissionsTable },
         { method: 'insert', table: esignEventsTable },
+        { method: 'logAudit', table: undefined },
+        { method: 'selectFrom', table: esignSignersTable },
       ]);
     });
   });
@@ -1288,19 +1289,6 @@ describe('esign-service', () => {
   // =========================================================================
 
   describe('sendReminder', () => {
-    const makeCommunityAdmin = () => ({
-      from: vi.fn(() => ({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            limit: vi.fn(async () => ({
-              data: [{ name: 'Sunset Condos', timezone: 'America/New_York' }],
-              error: null,
-            })),
-          })),
-        })),
-      })),
-    });
-
     it('throws NotFoundError when signer not found', async () => {
       const scoped = makeScopedMock();
       scoped.selectFrom = vi.fn(async () => []);
@@ -1365,7 +1353,6 @@ describe('esign-service', () => {
         ],
       });
       createScopedClientMock.mockReturnValue(withTx(scoped));
-      createAdminClientMock.mockReturnValue(makeCommunityAdmin());
 
       await sendReminder(1, 'user-1', 10, 2);
 
@@ -1378,6 +1365,20 @@ describe('esign-service', () => {
       ]);
     });
 
+    it('does not speak as a manager who is only standing in for the person who sent the request', async () => {
+      const scoped = makeScopedMock();
+      queueReminderSelects(scoped, { submission: makeReminderSubmission({ createdBy: 'someone-who-left' }) });
+      createScopedClientMock.mockReturnValue(withTx(scoped));
+
+      await sendReminder(1, 'user-1', 10, 1);
+
+      const props = (esignReminderEmailMock.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
+      expect(props.senderName).toBeUndefined();
+      // A reply still reaches the manager who is here.
+      expect(props.contact).toEqual({ name: 'Jane Admin', email: 'jane@test.com' });
+      expect(sendEmailMock).toHaveBeenCalledWith(expect.objectContaining({ replyTo: 'jane@test.com' }));
+    });
+
     it('increments reminder count and logs event on success', async () => {
       const scoped = makeScopedMock();
       queueReminderSelects(scoped, {
@@ -1385,7 +1386,6 @@ describe('esign-service', () => {
         signers: [makeReminderSigner({ reminderCount: 1 })],
       });
       createScopedClientMock.mockReturnValue(withTx(scoped));
-      createAdminClientMock.mockReturnValue(makeCommunityAdmin());
 
       await sendReminder(1, 'user-1', 10, 1);
 
@@ -1403,8 +1403,11 @@ describe('esign-service', () => {
           documentName: 'Proxy Form',
           signingUrl: 'http://localhost:3000/sign/sub-ext/slug-1',
           reminderNumber: 2,
+          senderName: 'Jane Admin',
+          contact: { name: 'Jane Admin', email: 'jane@test.com' },
         }),
       );
+      expect(sendEmailMock).toHaveBeenCalledWith(expect.objectContaining({ replyTo: 'jane@test.com' }));
       expect(scoped.update).toHaveBeenCalledWith(
         esignSignersTable,
         expect.objectContaining({
@@ -1432,7 +1435,6 @@ describe('esign-service', () => {
         signers: [makeReminderSigner({ status: 'opened' })],
       });
       createScopedClientMock.mockReturnValue(withTx(scoped));
-      createAdminClientMock.mockReturnValue(makeCommunityAdmin());
 
       await sendReminder(1, 'user-1', 10, 1);
 
@@ -1443,10 +1445,10 @@ describe('esign-service', () => {
       const scoped = makeScopedMock();
       queueReminderSelects(scoped);
       createScopedClientMock.mockReturnValue(withTx(scoped));
-      createAdminClientMock.mockReturnValue(makeCommunityAdmin());
       sendEmailMock.mockRejectedValueOnce(new Error('smtp down'));
 
-      await expect(sendReminder(1, 'user-1', 10, 1)).rejects.toThrow('smtp down');
+      // The manager sees a plain sentence, never the provider's own wording.
+      await expect(sendReminder(1, 'user-1', 10, 1)).rejects.toThrow('The reminder could not be sent');
       expect(scoped.update).not.toHaveBeenCalled();
       expect(scoped.insert).not.toHaveBeenCalled();
     });

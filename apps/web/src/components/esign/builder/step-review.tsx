@@ -99,12 +99,15 @@ export function StepReview({ state }: StepReviewProps) {
                 {state.sendEmail ? (
                   <>
                     <Mail className="size-4 text-content-tertiary" aria-hidden="true" />
-                    Sent to each recipient
+                    {state.signingOrder === 'sequential'
+                      ? 'Each recipient is emailed when it is their turn'
+                      : 'Each recipient is emailed their link'}
                   </>
                 ) : (
                   <>
                     <MailX className="size-4 text-content-tertiary" aria-hidden="true" />
-                    Not sent — copy the links yourself
+                    No signer will be emailed about this request unless you send a reminder. Copy the
+                    links yourself.
                   </>
                 )}
               </dd>

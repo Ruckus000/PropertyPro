@@ -3,7 +3,8 @@
  * Download and Cancel as header actions, and the pdfjs viewer loaded on demand.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 const mocks = vi.hoisted(() => ({
   state: {} as { data?: unknown; isLoading: boolean; error: Error | null },
@@ -147,5 +148,128 @@ describe('SubmissionDetail finishing offer', () => {
   it('does not offer it on a request that is simply waiting for signatures', () => {
     renderDetail();
     expect(screen.queryByRole('button', { name: 'Finish the document' })).toBeNull();
+  });
+});
+
+
+function signer(id: number, name: string, over: Record<string, unknown> = {}) {
+  return {
+    id,
+    name,
+    email: `${name.toLowerCase()}@example.com`,
+    role: 'owner',
+    status: 'pending',
+    slug: `slug-${id}`,
+    sortOrder: id,
+    reminderCount: 0,
+    lastReminderAt: null,
+    completedAt: null,
+    ...over,
+  };
+}
+function event(id: number, eventType: string, signerId: number | null, at: string, eventData: unknown = null) {
+  return { id, eventType, signerId, eventData, createdAt: at };
+}
+function withPeople(
+  signers: unknown[],
+  events: unknown[],
+  submission: Record<string, unknown> = {},
+) {
+  const base = detail();
+  mocks.state = {
+    data: { ...base, submission: { ...base.submission, sendEmail: true, ...submission }, signers, events },
+    isLoading: false,
+    error: null,
+  };
+}
+const NOT_EMAILED = /Ann may not have received their link\. Copy the link or send a reminder\./;
+
+describe('SubmissionDetail email outcomes', () => {
+  it('says so on the signer whose invitation failed, with an icon, and offers the link and a reminder', () => {
+    withPeople([signer(1, 'Ann')], [event(1, 'invitation_failed', 1, '2026-11-01T12:00:00Z', { kind: 'created' })]);
+    renderDetail();
+    const note = screen.getByText(NOT_EMAILED);
+    expect(note.querySelector('svg')).not.toBeNull();
+    // A warning the sender must act on is never smaller than body text.
+    expect(note.className).toMatch(/(^|\s)text-sm(\s|$)/);
+    expect(note.className).not.toMatch(/text-xs/);
+    expect(screen.getByRole('button', { name: /Copy signing link/ })).toBeDefined();
+    expect(screen.getByRole('button', { name: /Send reminder/ })).toBeDefined();
+  });
+
+  it('drops the note once a later invitation or reminder went out, and keeps it when an older one did', () => {
+    withPeople(
+      [signer(1, 'Ann')],
+      [
+        event(1, 'invitation_failed', 1, '2026-11-01T12:00:00Z'),
+        event(2, 'reminder_sent', 1, '2026-11-01T13:00:00Z'),
+      ],
+    );
+    const { unmount } = renderDetail();
+    expect(screen.queryByText(NOT_EMAILED)).toBeNull();
+    unmount();
+    withPeople(
+      [signer(1, 'Ann')],
+      [
+        event(1, 'invitation_sent', 1, '2026-11-01T11:00:00Z'),
+        event(2, 'invitation_failed', 1, '2026-11-01T12:00:00Z', { kind: 'turn' }),
+      ],
+    );
+    renderDetail();
+    expect(screen.getByText(NOT_EMAILED)).toBeDefined();
+  });
+
+  it('does not show the note on another signer, or on one who already signed', () => {
+    withPeople(
+      [signer(1, 'Ann', { status: 'completed' }), signer(2, 'Bo')],
+      [event(1, 'invitation_failed', 1, '2026-11-01T12:00:00Z')],
+    );
+    renderDetail();
+    expect(screen.queryByText(/may not have received their link/)).toBeNull();
+  });
+
+  it('names the signer on timeline lines, quotes a decline reason, and words the new event types', () => {
+    withPeople(
+      [signer(1, 'Ann'), signer(2, 'Bo')],
+      [
+        event(1, 'invitation_sent', 1, '2026-11-01T12:00:00Z', { kind: 'created' }),
+        event(2, 'invitation_sent', 2, '2026-11-01T12:01:00Z', { kind: 'turn' }),
+        event(3, 'invitation_failed', 2, '2026-11-01T12:02:00Z', { kind: 'turn' }),
+        event(4, 'declined', 1, '2026-11-01T12:03:00Z', { reason: 'Wrong unit' }),
+        event(5, 'notice_sent', 2, '2026-11-01T12:04:00Z', { kind: 'declined' }),
+        event(6, 'notice_sent', null, '2026-11-01T12:05:00Z', { kind: 'sender_declined' }),
+        event(7, 'notice_failed', 1, '2026-11-01T12:06:00Z', { kind: 'completed' }),
+        event(8, 'signed_copy_downloaded', 1, '2026-11-01T12:07:00Z'),
+      ],
+    );
+    renderDetail();
+    const timeline = screen.getByText('Activity Timeline').closest('div')!;
+    const text = timeline.textContent ?? '';
+    expect(text).toContain('Invitation emailed to Ann');
+    expect(text).toContain('Invitation emailed to Bo when it was their turn');
+    expect(text).toContain('Invitation to Bo may not have been sent');
+    expect(text).not.toMatch(/We could not email/);
+    expect(text).toContain('Declined by Ann');
+    expect(within(timeline).getByText('\u201cWrong unit\u201d')).toBeDefined();
+    expect(text).toContain('Decline notice sent to Bo');
+    expect(text).toContain('Decline notice sent to the sender');
+    expect(text).toContain('The completion email to Ann may not have been sent');
+    expect(text).toContain('Ann downloaded their signed copy');
+    expect(text).not.toMatch(/Invitation Sent|Notice Sent|Notice Failed/);
+  });
+
+  it('tells the canceler who will be emailed when the request sends email, and that nobody will when it does not', async () => {
+    const user = userEvent.setup();
+    withPeople([signer(1, 'Ann')], []);
+    const { unmount } = renderDetail();
+    await user.click(screen.getByRole('button', { name: /Cancel Request/ }));
+    expect(screen.getByRole('alertdialog').textContent).toMatch(/Signers whose turn has come will be emailed that it was canceled\./);
+    unmount();
+    withPeople([signer(1, 'Ann')], [], { sendEmail: false });
+    renderDetail();
+    await user.click(screen.getByRole('button', { name: /Cancel Request/ }));
+    const text = screen.getByRole('alertdialog').textContent ?? '';
+    expect(text).toMatch(/Nobody will be emailed/);
+    expect(text).not.toMatch(/emailed that it was canceled/);
   });
 });

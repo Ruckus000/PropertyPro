@@ -28,12 +28,15 @@ export function StateCard({
   description,
   detail,
   action,
+  extra,
 }: {
   icon: ReactNode;
   title: string;
-  description: string;
-  detail?: string;
+  description: ReactNode;
+  detail?: ReactNode;
   action?: ReactNode;
+  /** Block content under the sentences, such as a download control. */
+  extra?: ReactNode;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -53,6 +56,7 @@ export function StateCard({
         </h1>
         <p className="text-sm text-content-secondary">{description}</p>
         {detail && <p className="mt-2 text-sm text-content-secondary">{detail}</p>}
+        {extra}
         {action && <div className="mt-4 flex justify-center">{action}</div>}
       </div>
     </div>

@@ -1,6 +1,11 @@
 import type { ReactElement } from 'react';
 import { Resend } from 'resend';
-import type { SendEmailOptions, SendEmailResult, SendBulkEmailResult } from './types';
+import type {
+  SendEmailOptions,
+  SendEmailResult,
+  SendBulkEmailOptions,
+  SendBulkEmailResult,
+} from './types';
 
 /** Default when `RESEND_FROM` is unset — must match a verified domain in Resend. */
 const DEFAULT_FROM = 'PropertyPro <noreply@getpropertypro.com>';
@@ -182,8 +187,15 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
  *
  * Respects the Resend batch limit of 100 emails per request by chunking internally.
  * When RESEND_API_KEY is not set, operates in test mode.
+ *
+ * With `partial: true` one refused address does not reject the others, and
+ * `results[i]` always describes `requests[i]`: Resend reports refusals by
+ * their index within a chunk and lists only the accepted ids, in order.
  */
-export async function sendBulkEmail(requests: SendEmailOptions[]): Promise<SendBulkEmailResult> {
+export async function sendBulkEmail(
+  requests: SendEmailOptions[],
+  options?: SendBulkEmailOptions,
+): Promise<SendBulkEmailResult> {
   if (requests.some((request) => request.idempotencyKey)) {
     throw new Error('sendBulkEmail does not support per-message idempotency keys; use sendEmail instead');
   }
@@ -244,6 +256,16 @@ export async function sendBulkEmail(requests: SendEmailOptions[]): Promise<SendB
       headers: buildHeaders(options),
     }));
 
+    if (options?.partial) {
+      const slots = await sendPartialChunk(resend, payload);
+      for (const slot of slots) {
+        results.push(slot);
+        if (slot.success) successCount++;
+        else failureCount++;
+      }
+      continue;
+    }
+
     const { data, error } = await resend.batch.send(payload);
 
     if (error) {
@@ -288,4 +310,54 @@ export async function sendBulkEmail(requests: SendEmailOptions[]): Promise<SendB
   }
 
   return { results, successCount, failureCount };
+}
+
+type BulkSlot = SendBulkEmailResult['results'][number];
+
+/**
+ * Send one chunk in permissive mode and map the answer back onto the chunk's
+ * positions. Accepted ids carry no index, so they can be assigned to slots only
+ * when the counts add up exactly; any other shape leaves every unrefused slot a
+ * failure rather than guess which message an id belongs to.
+ */
+async function sendPartialChunk(
+  resend: Resend,
+  payload: Parameters<Resend['batch']['send']>[0],
+): Promise<BulkSlot[]> {
+  const size = payload.length;
+  const failAll = (message: string): BulkSlot[] =>
+    Array.from({ length: size }, () => ({ success: false, error: message }));
+
+  let response;
+  try {
+    response = await resend.batch.send(payload, { batchValidation: 'permissive' });
+  } catch (err) {
+    return failAll(err instanceof Error ? err.message : 'Email request failed');
+  }
+  const { data, error } = response;
+  if (error) return failAll(error.message);
+  if (!data) return failAll('Empty response from Resend');
+
+  const accepted = Array.isArray((data as { data?: unknown }).data)
+    ? ((data as { data: { id?: unknown }[] }).data)
+    : [];
+  const refusals = new Map<number, string>();
+  const rawErrors = (data as { errors?: unknown }).errors;
+  if (Array.isArray(rawErrors)) {
+    for (const item of rawErrors as { index?: unknown; message?: unknown }[]) {
+      if (typeof item?.index === 'number' && Number.isInteger(item.index) && item.index >= 0 && item.index < size) {
+        refusals.set(item.index, typeof item.message === 'string' ? item.message : 'Email was refused');
+      }
+    }
+  }
+
+  const countsAddUp = accepted.length === size - refusals.size
+    && accepted.every((item) => typeof item?.id === 'string');
+  let next = 0;
+  return Array.from({ length: size }, (_, i): BulkSlot => {
+    const refusal = refusals.get(i);
+    if (refusal !== undefined) return { success: false, error: refusal };
+    if (!countsAddUp) return { success: false, error: 'Unexpected response from Resend' };
+    return { success: true, id: accepted[next++]!.id as string };
+  });
 }

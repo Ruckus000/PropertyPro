@@ -22,6 +22,8 @@ const {
   requireEsignReadPermissionMock,
   requireEsignWritePermissionMock,
   getTemplateMock,
+  getSignedCopyInfoMock,
+  resolveRequestSenderMock,
 } = vi.hoisted(() => ({
   getSignerContextMock: vi.fn(),
   signerContextCanActMock: vi.fn(),
@@ -39,10 +41,17 @@ const {
   requireEsignReadPermissionMock: vi.fn(),
   requireEsignWritePermissionMock: vi.fn(),
   getTemplateMock: vi.fn(),
+  getSignedCopyInfoMock: vi.fn(),
+  resolveRequestSenderMock: vi.fn(),
 }));
 
 // Mock the esign service
-vi.mock('@/lib/services/esign-service', () => ({
+vi.mock('@/lib/services/esign-service', async () => ({
+  // The real rule: whether a long-closed request still names a contact is the
+  // route's behavior, so it is not replaced here.
+  isLongClosed: (await vi.importActual<typeof import('../../src/lib/services/esign/notifications')>(
+    '../../src/lib/services/esign/notifications',
+  )).isLongClosed,
   getSignerContext: getSignerContextMock,
   signerContextCanAct: signerContextCanActMock,
   submitSignature: submitSignatureMock,
@@ -52,6 +61,8 @@ vi.mock('@/lib/services/esign-service', () => ({
   revokeConsent: revokeConsentMock,
   sendReminder: sendReminderMock,
   getTemplate: getTemplateMock,
+  getSignedCopyInfo: getSignedCopyInfoMock,
+  resolveRequestSender: resolveRequestSenderMock,
 }));
 
 // Mock auth
@@ -185,6 +196,8 @@ describe('E-Sign Routes', () => {
     requireCommunityMembershipMock.mockResolvedValue(defaultMembership);
     parseCommunityIdFromQueryMock.mockReturnValue(1);
     parseCommunityIdFromBodyMock.mockReturnValue(1);
+    resolveRequestSenderMock.mockResolvedValue(null);
+    getSignedCopyInfoMock.mockResolvedValue({ state: 'none', until: null, emailed: false, willEmail: true });
   });
 
   // =========================================================================
@@ -335,8 +348,13 @@ describe('E-Sign Routes', () => {
         isWaiting: false,
         waitingFor: null,
         community: { name: 'Sunset Condos', timeZone: 'America/New_York' },
-        sender: { name: 'Pat Manager' },
         documentName: 'Proxy form',
+      });
+      resolveRequestSenderMock.mockResolvedValue({
+        userId: 'u1',
+        name: 'Pat Manager',
+        email: 'pat@example.test',
+        isRequester: true,
       });
 
       const response = await signingGET(
@@ -346,8 +364,109 @@ describe('E-Sign Routes', () => {
       const json = await response.json();
 
       expect(json.data.community).toEqual({ name: 'Sunset Condos', timeZone: 'America/New_York' });
-      expect(json.data.sender).toEqual({ name: 'Pat Manager' });
+      expect(json.data.sender).toEqual({ name: 'Pat Manager', email: 'pat@example.test', isRequester: true });
       expect(json.data.documentName).toBe('Proxy form');
+    });
+
+    it('still serves the page, with no sender, when the sender cannot be looked up', async () => {
+      getSignerContextMock.mockResolvedValue({
+        signer: { id: 1, communityId: 7, externalId: 'ext-1', email: 'a@test.com', name: 'Alice', role: 'signer', status: 'opened' },
+        submission: { externalId: 'sub-ext', createdBy: 'user-9', messageSubject: null, messageBody: null, expiresAt: null },
+        template: null,
+        sourceDocumentPath: null,
+        fieldsSchema: { version: 1, signerRoles: ['signer'], fields: [] },
+        isWaiting: false,
+        waitingFor: null,
+        community: { name: 'Sunset Condos', timeZone: 'America/New_York' },
+        documentName: 'Proxy form',
+      });
+      resolveRequestSenderMock.mockRejectedValue(new Error('db down'));
+
+      const response = await signingGET(
+        makeRequest('/api/v1/esign/sign/sub-ext/test-slug'),
+        makeRouteParams({ submissionExternalId: 'sub-ext', slug: 'test-slug' }),
+      );
+      const json = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(json.data.sender).toBeNull();
+      // Asked about the community and the request's creator, nothing from the link.
+      expect(resolveRequestSenderMock).toHaveBeenCalledWith(7, 'user-9');
+    });
+
+    describe('who a signer is shown to reply to, as the request ages', () => {
+      const DAY = 24 * 3600 * 1000;
+      const ago = (days: number) => new Date(Date.now() - days * DAY);
+      const given = (submission: Record<string, unknown>) => {
+        getSignerContextMock.mockResolvedValue({
+          signer: { id: 1, communityId: 7, externalId: 'ext-1', email: 'a@test.com', name: 'Alice', role: 'signer', status: 'completed' },
+          submission: {
+            externalId: 'sub-ext', createdBy: 'user-9', messageSubject: null, messageBody: null,
+            expiresAt: null, completedAt: null, updatedAt: ago(100), ...submission,
+          },
+          template: null,
+          sourceDocumentPath: null,
+          fieldsSchema: { version: 1, signerRoles: ['signer'], fields: [] },
+          isWaiting: false,
+          waitingFor: null,
+          community: { name: 'Sunset Condos', timeZone: 'America/New_York' },
+          documentName: 'Proxy form',
+        });
+        resolveRequestSenderMock.mockResolvedValue({ userId: 'u', name: 'Pat', email: 'pat@example.test', isRequester: true });
+      };
+      const senderOf = async () => {
+        const response = await signingGET(
+          makeRequest('/api/v1/esign/sign/sub-ext/test-slug'),
+          makeRouteParams({ submissionExternalId: 'sub-ext', slug: 'test-slug' }),
+        );
+        return (await response.json()).data.sender;
+      };
+
+      it.each(['completed', 'declined', 'cancelled', 'expired'])(
+        'names nobody once a %s request closed more than 30 days ago, and does not even look',
+        async (status) => {
+          given({ status, effectiveStatus: status, updatedAt: ago(31), completedAt: status === 'completed' ? ago(31) : null });
+          expect(await senderOf()).toBeNull();
+          expect(resolveRequestSenderMock).not.toHaveBeenCalled();
+        },
+      );
+
+      it('still names them 29 days after, and takes the latest of its dates', async () => {
+        given({ status: 'completed', effectiveStatus: 'completed', updatedAt: ago(40), completedAt: ago(29) });
+        expect(await senderOf()).toMatchObject({ email: 'pat@example.test' });
+        given({ status: 'cancelled', effectiveStatus: 'cancelled', updatedAt: ago(29), completedAt: null, expiresAt: ago(90) });
+        expect(await senderOf()).toMatchObject({ email: 'pat@example.test' });
+      });
+
+      it.each(['pending', 'processing'])('always names them while the request is %s, however old', async (status) => {
+        given({ status, effectiveStatus: status, updatedAt: ago(400) });
+        expect(await senderOf()).toMatchObject({ name: 'Pat' });
+      });
+    });
+
+    it("adds the signer's own copy status to the response", async () => {
+      getSignerContextMock.mockResolvedValue({
+        signer: { id: 1, externalId: 'ext-1', email: 'a@test.com', name: 'Alice', role: 'signer', status: 'completed' },
+        submission: { externalId: 'sub-ext', messageSubject: null, messageBody: null, expiresAt: null },
+        template: null,
+        sourceDocumentPath: null,
+        fieldsSchema: { version: 1, signerRoles: ['signer'], fields: [] },
+        isWaiting: false,
+        waitingFor: null,
+        community: { name: 'Sunset Condos', timeZone: 'America/New_York' },
+        documentName: 'Proxy form',
+      });
+      const copy = { state: 'available', until: '2026-12-30T12:00:00.000Z', emailed: true, willEmail: true };
+      getSignedCopyInfoMock.mockResolvedValue(copy);
+
+      const response = await signingGET(
+        makeRequest('/api/v1/esign/sign/sub-ext/test-slug'),
+        makeRouteParams({ submissionExternalId: 'sub-ext', slug: 'test-slug' }),
+      );
+      const json = await response.json();
+
+      expect(json.data.copy).toEqual(copy);
+      expect(getSignedCopyInfoMock).toHaveBeenCalledTimes(1);
     });
 
     it('serves no document and no fields to a signer who can no longer act', async () => {
@@ -369,7 +488,6 @@ describe('E-Sign Routes', () => {
         isWaiting: false,
         waitingFor: null,
         community: { name: 'Sunset Condos', timeZone: 'America/New_York' },
-        sender: null,
         documentName: 'Document for signature',
       });
 
