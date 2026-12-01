@@ -111,7 +111,7 @@ Set for **Production** and **Preview** environments unless noted.
 | `INBOUND_EMAIL_WEBHOOK_SECRET` | Server only, web | **Required** (min 32). HMAC for the inbound support-mail webhook. Fails **closed** — unlike §4.2's secrets, which fail silently. See `.env.example` section 14, and [the rotation runbook](runbooks/inbound-webhook-key-rotation.md). Must match Forward Email's "Webhook Signature Payload Verification Key". |
 | `NEXT_PUBLIC_SENTRY_DSN` | All | Sentry client DSN |
 | `SENTRY_DSN` | Server only | Sentry server DSN |
-| `SENTRY_AUTH_TOKEN` | Build only | Source map upload token |
+| `SENTRY_AUTH_TOKEN` | Build only | Source map upload token. Reaches the build only because `turbo.json` declares it (`guard:sentry-instrumentation`). A rejected token does not fail the build: the deploy run's "Report source map upload" step warns instead. |
 | `SENTRY_ORG` | Build only | Sentry organization slug |
 | `SENTRY_PROJECT` | Build only | Sentry project slug |
 | `SENTRY_PROJECT_ADMIN` | Build only, **admin** | Sentry project slug for `apps/admin`. **Unset means admin's errors and source maps silently land in the WEB project** — `apps/admin/next.config.ts` falls back to `SENTRY_PROJECT`. Set on `property-pro-admin`. |

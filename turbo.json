@@ -4,6 +4,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "env": ["SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT", "SENTRY_PROJECT_ADMIN"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**", "public/pdfjs/**"]
     },
     "dev": {

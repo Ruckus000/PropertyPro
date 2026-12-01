@@ -2,10 +2,11 @@
  * Sentry Instrumentation Presence Guard
  *
  * For every app under `apps/<name>/` whose `next.config.*` references
- * `@sentry/nextjs`, asserts BOTH:
+ * `@sentry/nextjs`, asserts:
  *
- *   1. `apps/<name>/src/instrumentation.ts` exists (see below), and
- *   2. every Sentry init config sets `initialScope: { tags: { app: '<name>' } }`.
+ *   1. `apps/<name>/src/instrumentation.ts` exists (see below),
+ *   2. every Sentry init config sets `initialScope: { tags: { app: '<name>' } }`, and
+ *   3. every `SENTRY_*` variable the next.config reads is declared in turbo.json.
  *
  * Check 2 exists because apps/web and apps/admin deliberately share ONE Sentry
  * project (`property-pro`). That is only tenable while every event carries an
@@ -17,7 +18,14 @@
  * stops the tag going the same way. If you ever split admin into its own Sentry
  * project, this check becomes optional — not before.
  *
- * This catches the failure mode that produced a ~90-day Sentry blackout:
+ * Check 3 exists because Turbo runs tasks in strict env mode: a variable that
+ * turbo.json does not declare never reaches `next build`, even when Vercel sets
+ * it. SENTRY_AUTH_TOKEN was stripped that way, next.config then disabled AND
+ * silenced the source-map upload, and every deploy was green with no source maps
+ * (found 2026-12-01). It must be `env`/`globalEnv`, not `passThroughEnv`: those
+ * variables change the build's output, so they have to change its cache key.
+ *
+ * Check 1 catches the failure mode that produced a ~90-day Sentry blackout:
  * `instrumentation.ts` placed at `apps/<name>/` (project root) instead of
  * `apps/<name>/src/`. Next.js silently ignores the file at the project
  * root when a `src/` directory exists, with no warning at build or
@@ -147,9 +155,32 @@ function checkAppTags(appPath: string, app: string, problems: Problem[]): number
 }
 
 /**
+ * Every `SENTRY_*` name in the config, comments excluded. Any mention counts, so
+ * `process.env?.X`, `process.env['X']` and destructuring are all seen.
+ */
+function sentryVarsRead(configPath: string): string[] {
+  const src = stripComments(readFileSync(configPath, 'utf-8'));
+  return [...new Set(src.match(/\bSENTRY_[A-Z0-9_]+/g) ?? [])];
+}
+
+/** Variables that reach `next build` AND key its cache; null when turbo.json is unreadable. */
+function turboBuildEnv(turboPath: string): Set<string> | null {
+  try {
+    const turbo = JSON.parse(readFileSync(turboPath, 'utf-8')) as {
+      globalEnv?: string[];
+      tasks?: { build?: { env?: string[] } };
+    };
+    return new Set([...(turbo.globalEnv ?? []), ...(turbo.tasks?.build?.env ?? [])]);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Exit codes: 0 clean (or no app uses Sentry) · 1 problems · 2 could not check
- * (the apps directory is missing, or holds no Next.js app at all). `apps` is a
- * parameter so the fixture test can point the guard at a temporary tree.
+ * (the apps directory is missing or holds no Next.js app at all, or turbo.json,
+ * which sits beside it, cannot be read). `apps` is a parameter so the fixture
+ * test can point the guard at a temporary tree.
  */
 export function checkSentryInstrumentation(apps: string = appsDir): number {
   console.log('🔍 Sentry Instrumentation Presence Guard');
@@ -198,6 +229,25 @@ export function checkSentryInstrumentation(apps: string = appsDir): number {
       console.log(`  ${app}: ✓ src/instrumentation.ts present`);
     }
 
+    const varsRead = sentryVarsRead(configPath);
+    if (varsRead.length > 0) {
+      const turboPath = join(dirname(apps), 'turbo.json');
+      const declared = turboBuildEnv(turboPath);
+      if (!declared) {
+        console.error(`\n❌ Could not check — ${turboPath} is missing or not valid JSON.`);
+        return 2;
+      }
+      for (const name of varsRead.filter((v) => !declared.has(v))) {
+        problems.push({
+          app,
+          message:
+            `${app}/next.config.* reads ${name}, which turbo.json does not declare. Turbo ` +
+            `strips it, so the source-map upload turns itself off. Add it to tasks.build.env.`,
+        });
+      }
+      console.log(`  ${app}: ${varsRead.length} SENTRY_* build variable(s) checked against turbo.json`);
+    }
+
     const initSites = checkAppTags(appPath, app, problems);
     if (initSites === 0) {
       problems.push({
@@ -238,8 +288,8 @@ export function checkSentryInstrumentation(apps: string = appsDir): number {
   }
 
   console.log(
-    `\n✅ All ${checked} Sentry-instrumented app(s) have src/instrumentation.ts ` +
-      "and tag their events with 'app'.",
+    `\n✅ All ${checked} Sentry-instrumented app(s) have src/instrumentation.ts, ` +
+      "tag their events with 'app', and read only build variables Turbo passes.",
   );
   return 0;
 }

@@ -58,6 +58,10 @@ const nextConfig: NextConfig = {
       ),
     ],
   },
+  // Keep server source maps out of the functions. Sentry's plugin deletes the
+  // browser maps after upload but not the server ones, and the file tracer ships
+  // whatever sits beside a chunk: 94 MB of maps in every deploy.
+  outputFileTracingExcludes: { "*": ["./.next/server/**/*.map"] },
   transpilePackages: [
     "@propertypro/ui",
     "@propertypro/shared",
