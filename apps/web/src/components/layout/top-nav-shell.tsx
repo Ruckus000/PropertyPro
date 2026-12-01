@@ -2,8 +2,7 @@
 
 /**
  * ShellTopNav — the top tab row as the app shell mounts it: how a phone navigates
- * (below `lg`), and at `lg` and up too when the top-nav flag replaces the rail
- * (`atDesktop`).
+ * (below `lg`); at `lg` and up the rail stands in for it.
  *
  * Feeds `buildTopNavModel` the same inputs `AppSidebar` derives for the rail:
  * pathname + search, `lapsedAdmin`, the plan, and the shared nav badges. Loaded
@@ -22,8 +21,6 @@ import { TopNav } from './top-nav';
 import { useNavBadges } from './use-nav-badges';
 
 export interface ShellTopNavProps {
-  /** The top-nav flag is on: show the row at `lg` and up as well (the rail is not rendered). */
-  atDesktop?: boolean;
   communityId: number | null;
   communityType: CommunityType | null;
   role: CommunityRole | null;
@@ -34,7 +31,6 @@ export interface ShellTopNavProps {
 }
 
 export function ShellTopNav({
-  atDesktop = false,
   communityId,
   communityType,
   role,
@@ -67,7 +63,7 @@ export function ShellTopNav({
   if (model.tabs.length === 0) return null;
 
   return (
-    <div className={atDesktop ? 'bg-surface-card px-2 lg:px-3' : 'bg-surface-card px-2 lg:hidden'}>
+    <div className="bg-surface-card px-2 lg:hidden">
       <TopNav
         model={model}
         communityId={communityId}

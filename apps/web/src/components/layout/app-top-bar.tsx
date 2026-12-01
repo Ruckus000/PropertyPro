@@ -24,9 +24,9 @@ interface AppTopBarProps {
   userEmail: string | null;
   communityId: number | null;
   onSearchOpen?: () => void;
-  /** Brand tile + community name (+ plan from `lg`), first in the row when the tabs are in scope. */
+  /** Brand tile + community name, first in the row when the tabs are in scope. Phone-only (`lg:hidden`) except on the PM portfolio pages. */
   brand?: ReactNode;
-  /** The top-nav flag is on: the brand also shows at `lg` and up (the rail's header is not rendered). */
+  /** Show the brand at `lg` and up too: on the PM portfolio pages, which have no rail header. */
   brandAtDesktop?: boolean;
 }
 

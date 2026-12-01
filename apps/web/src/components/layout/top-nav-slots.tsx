@@ -1,12 +1,10 @@
 'use client';
 
 /**
- * The shell's two other top-nav slots: the top-bar brand (a phone's only
- * identification of the community; the rail's header does it at `lg`) and, with
- * the top-nav flag on, the desktop rail's place. Both read the pathname, which is
- * why they live here and not in the shell.
+ * The shell's top-bar brand slot (a phone's only identification of the community;
+ * the rail's header does it at `lg`). It reads the pathname, which is why it lives
+ * here and not in the shell.
  */
-import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { PlanBadge } from '@propertypro/ui';
@@ -15,20 +13,11 @@ import { PropertyProTile } from '@/components/brand/property-pro-mark';
 import { isPmPortfolioPath, tabsInScope } from './nav-config';
 
 /**
- * The desktop rail's place in the shell with the flag on: empty while the tab
- * row is in scope, the rail (`children`) when it is not (R24).
- */
-export function DesktopNavSlot({ hasCommunity, children }: { hasCommunity: boolean; children: ReactNode }) {
-  const pathname = usePathname();
-  return tabsInScope(hasCommunity, pathname) ? null : <>{children}</>;
-}
-
-/**
- * Top-bar brand (D29): the rail header's tile, the community name and, from `lg`,
- * the plan. On the PM portfolio pages, which have no rail, it is the PropertyPro
+ * Top-bar brand (D29): the rail header's tile, the community name and a plan badge
+ * that is `hidden` below `lg`. The brand itself is `lg:hidden`, so a phone sees the
+ * name alone and the badge never shows. On the PM portfolio pages, which have no rail, it is the PropertyPro
  * mark linking home to Communities, at every width. Not a switcher — switching stays in ProfileMenu's "Switch Community".
- * Absent whenever the drawer or rail stands in for the tabs (R24), since it has its
- * own. AppTopBar decides at which widths this is shown.
+ * Absent whenever the drawer stands in for the tabs (R24), since it has its own. AppTopBar decides at which widths this is shown.
  */
 export function ShellBrandSlot({
   hasCommunity,
