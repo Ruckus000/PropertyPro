@@ -11,6 +11,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { ArrowRightLeft, CircleHelp, Download, LogOut, Plus, Settings } from 'lucide-react';
 import { toInitials } from '@propertypro/shared';
+import type { CommunityRole } from '@propertypro/shared';
 import { createBrowserClient } from '@/lib/supabase/client';
 import { useUserCommunityCount } from '@/hooks/use-user-community-count';
 import { useAddCommunityAccess } from '@/hooks/use-add-community';
@@ -18,10 +19,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import { profileRoleLine } from './role-words';
 
 // Loaded on first use: the modal brings Stripe's checkout, which no other page
 // in the shell needs.
@@ -34,9 +37,13 @@ interface ProfileMenuProps {
   userName: string | null;
   userEmail: string | null;
   communityId: number | null;
+  role: CommunityRole | null;
+  isUnitOwner: boolean;
+  designation: string | null;
+  plan: string | null;
 }
 
-export function ProfileMenu({ userName, userEmail, communityId }: ProfileMenuProps) {
+export function ProfileMenu({ userName, userEmail, communityId, role, isUnitOwner, designation, plan }: ProfileMenuProps) {
   const [open, setOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const { data: communityCount } = useUserCommunityCount(open);
@@ -61,6 +68,8 @@ export function ProfileMenu({ userName, userEmail, communityId }: ProfileMenuPro
   const exportHref = communityId
     ? `/settings/export?communityId=${communityId}`
     : '/settings/export';
+  const roleLine = profileRoleLine(role, isUnitOwner, designation, plan);
+  const who = userName ?? userEmail;
   const hasMultipleCommunities = communityCount != null && communityCount > 1;
 
   return (
@@ -71,19 +80,28 @@ export function ProfileMenu({ userName, userEmail, communityId }: ProfileMenuPro
             ref={triggerRef}
             type="button"
             className={cn(
-              'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-edge bg-surface-card text-content transition-colors duration-quick hover:border-edge-strong hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 lg:h-9 lg:w-9',
+              'inline-flex size-11 shrink-0 items-center justify-center rounded-full text-content transition-colors duration-quick hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:size-8',
             )}
             title={userEmail ?? undefined}
             aria-label={userName ? `${userName} account menu` : 'Account menu'}
             aria-haspopup="menu"
           >
-            <span className="flex size-8 items-center justify-center rounded-full bg-[var(--interactive-primary)]/10 text-xs font-semibold text-[var(--interactive-primary)] lg:size-7">
+            <span className="flex size-8 items-center justify-center rounded-full bg-surface-muted text-xs font-semibold text-content">
               {toInitials(userName)}
             </span>
           </button>
         </DropdownMenuTrigger>
 
-        <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuContent align="end" className="w-[17rem]">
+          {who && (
+            <>
+              <DropdownMenuLabel className="px-2 py-2 font-normal">
+                <span className="block truncate text-sm font-medium text-content">{who}</span>
+                {roleLine && <span className="block text-xs text-content-secondary">{roleLine}</span>}
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuItem asChild>
             <Link href={settingsHref} onClick={() => setOpen(false)}>
               <Settings className="mr-2 size-4 text-content-disabled" />

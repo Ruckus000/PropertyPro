@@ -32,7 +32,7 @@ export function NotificationBell({ communityId }: NotificationBellProps) {
     return (
       <button
         type="button"
-        className="flex size-11 items-center justify-center rounded-[var(--radius-md)] text-content-tertiary lg:size-9"
+        className="flex size-11 items-center justify-center rounded-[var(--radius-md)] text-content-tertiary md:size-8"
         aria-label="Notifications"
         disabled
       >
@@ -46,13 +46,13 @@ export function NotificationBell({ communityId }: NotificationBellProps) {
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="relative flex size-11 items-center justify-center rounded-[var(--radius-md)] text-content-tertiary transition-colors duration-quick hover:bg-surface-muted hover:text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:size-9"
+          className="relative flex size-11 items-center justify-center rounded-[var(--radius-md)] text-content-tertiary transition-colors duration-quick hover:bg-surface-muted hover:text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:size-8"
           aria-label={count > 0 ? `${count} unread notification${count === 1 ? '' : 's'}` : 'Notifications'}
         >
           <Bell size={18} aria-hidden="true" />
           {count > 0 && (
             <span
-              className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--status-danger)] px-1 text-xs font-semibold leading-none text-white lg:right-0.5 lg:top-0.5"
+              className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--status-danger)] px-1 text-xs font-semibold leading-none text-white md:right-0.5 md:top-0.5"
               aria-live="polite"
               aria-atomic="true"
             >

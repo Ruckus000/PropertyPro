@@ -168,7 +168,7 @@ export function SidebarList({
                     aria-controls={listId}
                     onClick={() => onToggleGroup(label)}
                     className={cn(
-                      'group flex w-full items-center justify-between rounded-sm px-2 pb-1.5 pt-3 text-left text-xs font-medium text-content-secondary nav-rail:hidden',
+                      'group flex w-full items-center justify-between rounded-sm px-2 pb-1.5 pt-3 text-left text-xs font-medium leading-none text-content-secondary nav-rail:hidden',
                       focusRing,
                       form === 'drawer' && 'min-h-11',
                     )}

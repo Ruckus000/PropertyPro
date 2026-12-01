@@ -34,6 +34,12 @@ beforeEach(() => {
 const rowEls = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>('[data-nav-row]'));
 
 describe('structure', () => {
+  it('a group heading has no extra line height (the list is measured against it)', () => {
+    const { container } = renderSidebar();
+    const heading = container.querySelector('nav button[aria-expanded]')!;
+    expect(heading).toHaveClass('leading-none');
+  });
+
   it('is one navigation named "Main navigation", with one list per group', () => {
     const { container } = renderSidebar();
     expect(screen.getAllByRole('navigation', { name: 'Main navigation' })).toHaveLength(1);

@@ -14,7 +14,7 @@
  *
  * On mobile (<1024px): sidebar hidden, drawer overlay.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { X } from 'lucide-react';
@@ -52,8 +52,7 @@ const HelpDocsModal = dynamic<HelpDocsModalProps>(
 const HELP_DOCS_MODAL_ENABLED =
   process.env.NEXT_PUBLIC_HELP_DOCS_MODAL_ENABLED === 'true';
 
-// The tab row and the top-bar brand are how a PHONE navigates (below `lg`), so both
-// are always loaded. The desktop is the rail at `lg` and up.
+// The tab row is how a PHONE navigates (below `lg`), so it is always loaded. The desktop is the rail at `lg` and up.
 // ponytail: the tab row and brand also mount on desktop, hidden by lg:hidden, so they
 // run their hooks and build the model per navigation for nothing (the badge queries share the rail's
 // keys: no extra requests). A matchMedia gate would risk an SSR mismatch. Trigger: the tab row's
@@ -62,9 +61,6 @@ const ShellTopNav = dynamic<ShellTopNavProps>(
   () => import('./top-nav-shell').then((m) => m.ShellTopNav),
   { loading: () => null },
 );
-const ShellBrandSlot = dynamic(() => import('./top-nav-slots').then((m) => m.ShellBrandSlot), {
-  loading: () => null,
-});
 
 interface LazyCommandPaletteProps {
   open: boolean;
@@ -141,6 +137,7 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
   // live in the Communities toolbar instead. The brand in the top bar is the way
   // home. A community's own navigation returns once one is chosen.
   const portfolioPage = isPmPortfolioPath(usePathname() ?? '');
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchReady, setSearchReady] = useState(false);
 
@@ -234,6 +231,10 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
           <SheetContent
             side="left"
             className="w-[260px] border-0 bg-transparent p-0 shadow-none sm:w-[260px] sm:max-w-none [&>button]:hidden"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              menuButtonRef.current?.focus();
+            }}
           >
             <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
             <div className="relative z-10 h-full overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
@@ -249,15 +250,13 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
           userName={user?.fullName ?? null}
           userEmail={user?.email ?? null}
           communityId={community?.id ?? null}
+          communityName={community?.name ?? null}
+          role={role}
+          isUnitOwner={isUnitOwner ?? false}
+          designation={designation ?? null}
+          plan={community?.plan ?? null}
           onSearchOpen={openSearch}
-          brandAtDesktop={portfolioPage}
-          brand={
-            <ShellBrandSlot
-              hasCommunity={community != null}
-              communityName={community?.name ?? null}
-              plan={community?.plan ?? null}
-            />
-          }
+          menuButtonRef={menuButtonRef}
         />
         <ShellTopNav
           communityId={community?.id ?? null}

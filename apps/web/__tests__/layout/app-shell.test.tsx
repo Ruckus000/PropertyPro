@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 /**
- * AppShell: the desktop rail, and the phone's tab row and brand (D23, D29).
+ * AppShell: the desktop rail, and the phone's tab row (D23).
  *
- * The desktop is the rail at `lg` and up. Below `lg` the tab row and the top-bar
- * brand are how a phone navigates; both are `lg:hidden`
- * (the brand is shown at every width only on the PM portfolio pages). `ShellTopNav` and
+ * The desktop is the rail at `lg` and up. Below `lg` the tab row is how a phone
+ * navigates (`lg:hidden`); the top bar names the community below `md`
+ * (its own test covers the bar). `ShellTopNav` and
  * `AppSidebar` are stubbed: their own tests cover what they render; this file
  * covers WHERE the shell mounts them.
  */
@@ -24,8 +24,7 @@ vi.mock('@/components/layout/app-sidebar', () => ({
     <div data-testid={form === 'drawer' ? 'drawer-sidebar' : 'desktop-sidebar'} />
   ),
 }));
-// Only the tab row is stubbed; the brand slot (top-nav-slots.tsx, which owns the
-// pathname read) is real.
+// Only the tab row is stubbed; the top bar is real.
 vi.mock('@/components/layout/top-nav-shell', () => ({
   ShellTopNav: () => (
     <div data-testid="top-nav-wrapper" className="lg:hidden">
@@ -73,62 +72,48 @@ describe('AppShell: the desktop rail', () => {
     usePathnameSpy.mockClear();
   });
 
-  it('desktop sidebar present; the tab row and brand are phone-only (lg:hidden)', async () => {
+  it('desktop sidebar present; the tab row is phone-only (lg:hidden)', async () => {
     renderShell();
 
     const sidebar = screen.getByTestId('desktop-sidebar');
     expect(sidebar.parentElement).toHaveClass('hidden', 'lg:block');
     // The tab row is how a phone navigates; at lg the rail stands in for it.
     expect(await screen.findByTestId('top-nav-wrapper')).toHaveClass('lg:hidden');
-    // So is the brand: the rail's own header names the community at lg.
-    const brand = (await screen.findByText('Sunset Condos')).closest('div')?.parentElement;
-    expect(brand).toHaveClass('lg:hidden');
+    // The bar names the community on a phone only (below md).
+    expect(screen.getByText('Sunset Condos')).toHaveClass('md:hidden');
     // The tab row sits directly under the top bar, before the page content.
     const header = document.querySelector('header') as HTMLElement;
     expect(header.nextElementSibling?.contains(screen.getByTestId('top-nav'))).toBe(true);
   });
 
-  it('phone with a community: no hamburger (the tabs are the way in), search collapses to an icon', async () => {
+  it('the bar always carries the menu and collapse buttons; search is one control', async () => {
     renderShell();
     await screen.findByTestId('top-nav');
 
-    expect(screen.queryByRole('button', { name: 'Open navigation' })).toBeNull();
-    const search = screen.getByRole('button', { name: /^Search documents/ });
-    expect(search).toHaveClass('w-11', 'lg:w-full');
-    // The search field is an icon on a phone and the full field again from lg.
-    expect(screen.getByRole('search')).toHaveClass('flex-none', 'lg:flex-1');
+    expect(screen.getByRole('button', { name: 'Open navigation' })).toHaveClass('xl:hidden');
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toHaveClass('hidden', 'xl:flex');
+    expect(screen.getAllByRole('button', { name: /^Search documents/ })).toHaveLength(1);
   });
 
-  it('phone with no community: the hamburger and drawer stay, there is no brand', async () => {
+  it('no community: the bar says PropertyPro on a phone', async () => {
     nav.pathname = '/select-community';
     renderShell({ plan: null, withCommunity: false });
-    // Let the dynamically loaded brand slot mount if it is going to.
     await screen.findByTestId('top-nav-wrapper');
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    });
 
-    expect(screen.getByRole('button', { name: 'Open navigation' })).toHaveClass('lg:hidden');
-    expect(screen.getByRole('button', { name: /^Search documents/ })).not.toHaveClass('w-11');
+    expect(screen.getByText('PropertyPro')).toHaveClass('md:hidden');
     expect(screen.queryByText('Sunset Condos')).toBeNull();
-    // With nothing to tab through the rail is the only navigation at lg and up.
     expect(screen.getByTestId('desktop-sidebar').parentElement).toHaveClass('hidden', 'lg:block');
-    expect(document.querySelector('header')).not.toHaveTextContent('PropertyPro');
   });
 
-  // The portfolio pages have no rail, tab row or drawer: the brand links home and
-  // the Communities toolbar links to Reports and Templates. (No tabs is pinned by
-  // top-nav-model / top-nav-shell; ShellTopNav is mocked here.)
-  it('a PM portfolio path has no rail and no hamburger; the brand links home at every width', async () => {
+  // The portfolio pages have no rail, tab row or drawer (this task leaves that to
+  // the next); the bar reads "All communities" on a phone and keeps the buttons.
+  it('a PM portfolio path has no rail; the bar reads "All communities" on a phone', async () => {
     nav.pathname = '/pm/dashboard/communities';
     renderShell({ plan: null, withCommunity: false });
 
     expect(screen.queryByTestId('desktop-sidebar')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Open navigation' })).toBeNull();
-    const brand = await screen.findByRole('link', { name: 'PropertyPro, all communities' });
-    expect(brand).toHaveAttribute('href', '/pm/dashboard/communities');
-    expect(brand.parentElement).not.toHaveClass('lg:hidden');
-    expect(brand.parentElement).toHaveClass('lg:flex-none', 'lg:shrink-0');
+    expect(screen.getByText('All communities')).toHaveClass('md:hidden');
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument();
   });
 
   it('a community-scoped /pm page keeps the rail', async () => {

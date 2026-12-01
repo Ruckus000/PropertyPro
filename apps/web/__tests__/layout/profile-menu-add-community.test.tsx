@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { RefObject } from 'react';
+import type React from 'react';
 
 global.ResizeObserver = class ResizeObserver {
   observe() {}
@@ -46,8 +47,19 @@ vi.mock('next/dynamic', () => ({
 
 import { ProfileMenu } from '../../src/components/layout/profile-menu';
 
-function renderMenu() {
-  return render(<ProfileMenu userName="Rita Root" userEmail="rita@example.test" communityId={1} />);
+function renderMenu(extra: Partial<React.ComponentProps<typeof ProfileMenu>> = {}) {
+  return render(
+    <ProfileMenu
+      userName="Rita Root"
+      userEmail="rita@example.test"
+      communityId={1}
+      role="root_manager"
+      isUnitOwner={false}
+      designation={null}
+      plan="professional"
+      {...extra}
+    />,
+  );
 }
 
 beforeEach(() => {
@@ -98,5 +110,43 @@ describe('ProfileMenu Add Community', () => {
 
     expect(screen.getByRole('menuitem', { name: 'Settings' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Add Community' })).toBeNull();
+  });
+});
+
+describe('ProfileMenu head', () => {
+  async function open(extra: Partial<React.ComponentProps<typeof ProfileMenu>> = {}) {
+    renderMenu(extra);
+    await userEvent.click(screen.getByRole('button', { name: /account menu/i }));
+  }
+
+  it('names the person, the role in words and, for a manager, the plan; it is not an item', async () => {
+    await open();
+    expect(screen.getByText('Rita Root')).toBeInTheDocument();
+    expect(screen.getByText('Root Manager · Professional')).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /Rita Root/ })).toBeNull();
+  });
+
+  it('says "No plan" for a manager without one', async () => {
+    await open({ role: 'property_manager', plan: null });
+    expect(screen.getByText('Property Manager · No plan')).toBeInTheDocument();
+  });
+
+  it('a resident gets the role only, never the plan', async () => {
+    await open({ role: 'resident', isUnitOwner: true, designation: 'board_member', plan: 'professional' });
+    expect(screen.getByText('Board Member')).toBeInTheDocument();
+    expect(screen.queryByText(/Professional|No plan/)).toBeNull();
+  });
+
+  it('uses the email when there is no name; nothing for a null role', async () => {
+    await open({ userName: null, role: null });
+    expect(screen.getByText('rita@example.test')).toBeInTheDocument();
+    expect(screen.queryByText(/Manager|Owner|Tenant|No plan/)).toBeNull();
+  });
+
+  it('keeps its entries in order', async () => {
+    await open();
+    const names = screen.getAllByRole('menuitem').map((e) => e.textContent?.trim());
+    expect(names.slice(0, 2)).toEqual(['Settings', 'Help Center']);
+    expect(names.at(-1)).toBe('Log out');
   });
 });
