@@ -3,6 +3,11 @@ import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 
 const nextConfig: NextConfig = {
+  // The dev server gets its own folder, so a build in the same worktree (local CI
+  // runs one after every push) never empties a folder the dev server is writing to.
+  // Next 15.5.29 retries such a delete forever: one build hung for 31 hours. It must
+  // stay inside `.next/cache`, the one folder `next build` does not empty.
+  distDir: process.env.NODE_ENV === "development" ? ".next/cache/dev" : ".next",
   // Point to monorepo root so Next.js doesn't pick up ~/package-lock.json
   outputFileTracingRoot: path.join(__dirname, "../../"),
   // Lint runs in the dedicated CI lint job (`pnpm lint`). Without this flag,

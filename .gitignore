@@ -17,6 +17,8 @@ node_modules/
 dist/
 build/
 .next/
+# Next rewrites this on every dev start and build, with the folder each one uses.
+next-env.d.ts
 .turbo/
 *.tsbuildinfo
 apps/web/public/pdfjs/

@@ -105,7 +105,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      // `dev:e2e` starts with `rm -rf .next`, so this is always a cold webpack
+      // `dev:e2e` starts with `rm -rf .next/cache/dev`, so this is always a cold webpack
       // build. The budget is only ever spent waiting for readiness.
       command: 'pnpm dev:e2e',
       env: {
