@@ -19,6 +19,7 @@
 import {
   announcements,
   complianceAuditLog,
+  complianceChecklistItems,
   contracts,
   createScopedClient,
   documents,
@@ -298,6 +299,16 @@ const NAME_SOURCES: readonly NameSource[] = [
       )) as unknown as Array<{ id: number; name: string }>;
       return rows.map((r) => ({ ...r, name: r.name.length > 80 ? `${r.name.slice(0, 79)}…` : r.name }));
     },
+  },
+  {
+    // Not every link records the item's title, and the log cannot be corrected.
+    resourceTypes: ['compliance_checklist_item'],
+    read: async (scoped, ids) =>
+      (await scoped.selectFrom(
+        complianceChecklistItems,
+        { id: complianceChecklistItems.id, name: complianceChecklistItems.title },
+        inArray(complianceChecklistItems.id, ids),
+      )) as unknown as Array<{ id: number; name: string }>,
   },
 ];
 

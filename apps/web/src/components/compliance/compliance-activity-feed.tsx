@@ -10,9 +10,9 @@ import {
   Clock,
 } from "lucide-react";
 import { ComplianceActivityHistoryModal } from "./compliance-activity-history-modal";
-import { useComplianceActivityFeed, type AuditEntry } from "@/hooks/use-compliance-activity";
+import { useComplianceActivityFeed } from "@/hooks/use-compliance-activity";
 import { AuditSentence } from "@/components/audit/AuditEntry";
-import { describeAuditEvent, knownUserName, type DescribeContext } from "@/lib/audit/describe-event";
+import { describeAuditEvent, type DescribeContext } from "@/lib/audit/describe-event";
 
 // ── Helpers ─────────────────────────────────────────
 
@@ -53,37 +53,6 @@ function actionDotColor(action: string): string {
     default:
       return "bg-[var(--border-default)]";
   }
-}
-
-/** The Audit Trail's sentence for the entry, so the two never word it differently. */
-function EntrySentence({ entry, ctx }: { entry: AuditEntry; ctx: DescribeContext }) {
-  const described = describeAuditEvent(entry, ctx);
-  // Automatic linking (record-auto-link-service) records the person who
-  // posted the document as the actor: the link itself was not theirs.
-  const autoLinked =
-    entry.action === "link_document" && entry.metadata?.linkedBy === "auto_match";
-  if (!autoLinked) return <AuditSentence described={described} />;
-
-  return (
-    <>
-      linked automatically
-      {entry.userId && (
-        <>
-          {" after "}
-          <AuditSentence
-            described={{ ...described, verb: "posted a document", object: null, trailing: null }}
-            actorText={knownUserName(ctx.users, entry.userId) ? undefined : "a former member"}
-          />
-        </>
-      )}
-      {described.object && (
-        <>
-          {" \u2014 "}
-          <span className="font-medium text-content">{described.object.label}</span>
-        </>
-      )}
-    </>
-  );
 }
 
 // ── Component ───────────────────────────────────────
@@ -177,7 +146,8 @@ export function ComplianceActivityFeed({ communityId, timeZone }: ComplianceActi
                     <span className="inline-flex items-center gap-1 text-content-tertiary">
                       {actionIcon(entry.action)}
                     </span>{" "}
-                    <EntrySentence entry={entry} ctx={ctx} />
+                    {/* The Audit Trail's sentence, so the two never word an entry differently. */}
+                    <AuditSentence described={describeAuditEvent(entry, ctx)} />
                   </p>
                 </div>
                 <span className="text-xs text-content-tertiary tabular-nums shrink-0 mt-0.5">

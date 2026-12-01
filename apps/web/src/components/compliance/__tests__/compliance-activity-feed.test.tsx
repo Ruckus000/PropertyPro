@@ -211,8 +211,10 @@ describe('ComplianceActivityFeed', () => {
 
     render(<ComplianceActivityFeed communityId={42} />, { wrapper });
 
-    const line = (await screen.findByText('Maria Lopez')).closest('p') as HTMLElement;
-    expect(line).toHaveTextContent('linked automatically after Maria Lopez posted a document');
+    const line = (await screen.findByText('Budget')).closest('p') as HTMLElement;
+    expect(line).toHaveTextContent(
+      'PropertyPro (automatic) linked a document to the checklist item Budget after Maria Lopez posted the document',
+    );
     // Not "Maria Lopez linked a document": she posted it; the link was automatic.
     expect(line).not.toHaveTextContent(/Maria Lopez linked a document/);
   });
@@ -292,7 +294,7 @@ describe('ComplianceActivityFeed', () => {
           resourceType: 'compliance_checklist_item',
           metadata: { linkedBy: 'auto_match' },
         },
-        'linked automatically after Dana Whitfield posted a document',
+        'PropertyPro (automatic) linked a document to the compliance checklist after Dana Whitfield posted the document',
       ],
       [
         'the actor has left',
@@ -307,7 +309,7 @@ describe('ComplianceActivityFeed', () => {
           resourceType: 'compliance_checklist_item',
           metadata: { linkedBy: 'auto_match' },
         },
-        'linked automatically after a former member posted a document',
+        'PropertyPro (automatic) linked a document to the compliance checklist after a former member posted the document',
       ],
       [
         'the action and item type are both unknown',

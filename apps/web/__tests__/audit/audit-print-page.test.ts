@@ -94,4 +94,33 @@ describe('audit print page gates', () => {
     await open({ communityId: '7', label: 'Forged headline' });
     expect(JSON.stringify(buildMock.mock.calls[0])).not.toContain('Forged headline');
   });
+
+  it('prints an automatic link as PropertyPro’s, and says who posted the document', async () => {
+    buildMock.mockResolvedValue({
+      entries: [
+        {
+          id: 1,
+          userId: 'user-1',
+          communityId: 7,
+          action: 'link_document',
+          resourceType: 'compliance_checklist_item',
+          resourceId: '6',
+          oldValues: null,
+          newValues: { documentId: 13 },
+          metadata: { linkedBy: 'auto_match' },
+          createdAt: '2026-11-01T14:02:41.000Z',
+        },
+      ],
+      users: { 'user-1': 'Maria Lopez' },
+      resources: { 'compliance_checklist_item:6': { name: 'Annual Budget' } },
+      truncated: false,
+      scopeLabel: null,
+    });
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const html = renderToStaticMarkup(await AuditPrintPage({ searchParams: Promise.resolve({ communityId: '7' }) }));
+    expect(html).toContain(
+      'PropertyPro (automatic) linked a document to the checklist item Annual Budget after Maria Lopez posted the document',
+    );
+    expect(html).not.toContain('Maria Lopez linked');
+  });
 });

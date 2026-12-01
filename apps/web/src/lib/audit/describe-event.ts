@@ -355,10 +355,14 @@ const ACTION_PHRASES: Record<AuditAction, PhraseSpec> = {
   },
   support_consent_revoked: { verb: 'turned off PropertyPro support access', object: 'none' },
 
-  link_document: { verb: 'linked a document to the checklist item', verbAlone: 'linked a document to the compliance checklist', object: checklistObject },
-  unlink_document: { verb: 'unlinked a document from the checklist item', verbAlone: 'unlinked a document from the compliance checklist', object: checklistObject },
-  mark_not_applicable: { verb: 'marked as not applicable:', verbAlone: 'marked a checklist item as not applicable', object: checklistObject },
-  mark_applicable: { verb: 'marked as applicable again:', verbAlone: 'marked a checklist item as applicable', object: checklistObject },
+  link_document: {
+    verb: 'linked a document to the checklist item',
+    verbAlone: 'linked a document to the compliance checklist',
+    trailing: automaticLinkTrailing,
+  },
+  unlink_document: { verb: 'unlinked a document from the checklist item', verbAlone: 'unlinked a document from the compliance checklist' },
+  mark_not_applicable: { verb: 'marked as not applicable:', verbAlone: 'marked a checklist item as not applicable' },
+  mark_applicable: { verb: 'marked as applicable again:', verbAlone: 'marked a checklist item as applicable' },
 
   custom_domain_set: { verb: 'connected the web address', verbAlone: 'connected a web address', object: domainObject },
   custom_domain_verified: { verb: 'verified the web address', verbAlone: 'verified a web address', object: domainObject },
@@ -461,6 +465,8 @@ export function describeAuditEvent(
   options: DescribeOptions = {},
 ): DescribedEvent {
   const actor = describeActor(entry, ctx);
+  // Who was signed in. Differs from `actor` only for an automatic link.
+  const recorded = recordedActor(entry, ctx);
   const phrase = phraseFor(entry.action);
   const spec = resourceSpec(entry.resourceType);
   const isGeneric = entry.action === 'create' || entry.action === 'update' || entry.action === 'delete';
@@ -486,13 +492,14 @@ export function describeAuditEvent(
   if (entry.action === 'update' && entry.newValues?.['deletedAt'] && !entry.oldValues?.['deletedAt']) {
     badge = { tone: 'danger', label: 'Deleted' };
   }
-  if (!badge && actor.viaSupport) badge = { tone: 'info', label: 'Support' };
+  if (!badge && recorded.viaSupport) badge = { tone: 'info', label: 'Support' };
 
   let note = phrase?.note ? phrase.note(entry, ctx) : null;
-  if (!note && actor.viaSupport) {
+  if (!note && recorded.viaSupport) {
+    const did = isAutomaticLink(entry) ? 'posted this document' : 'made this change';
     note = {
       tone: 'info',
-      text: `PropertyPro support made this change while signed in as ${actor.name}, with your community’s permission.`,
+      text: `PropertyPro support ${did} while signed in as ${recorded.name}, with your community’s permission.`,
     };
   }
   if (!note && isDeletion(entry) && entry.resourceType === 'document') {
@@ -503,8 +510,7 @@ export function describeAuditEvent(
   }
 
   const changes = phrase?.hideChanges ? [] : describeChanges(entry, ctx);
-  const actorText = actor.viaSupport ? `PropertyPro support (signed in as ${actor.name})` : actor.name;
-  const sentence = [actorText, verb, object?.label, trailing].filter(Boolean).join(' ');
+  const sentence = [actorText(actor), verb, object?.label, trailing].filter(Boolean).join(' ');
 
   return {
     actor,
@@ -523,7 +529,33 @@ function isDeletion(entry: AuditLogEntry): boolean {
   return entry.action === 'delete' || entry.action === 'document_deleted';
 }
 
+/**
+ * A link made by record-auto-link-service when someone posted a document. The
+ * row records the poster as its actor, but the link was not theirs to answer for.
+ */
+function isAutomaticLink(entry: AuditLogEntry): boolean {
+  return entry.action === 'link_document' && entry.metadata?.['linkedBy'] === 'auto_match';
+}
+
+/** "after Maria Lopez posted the document"; null when nobody posted it (the backfill). */
+function automaticLinkTrailing(entry: AuditLogEntry, ctx: Ctx): string | null {
+  if (!isAutomaticLink(entry) || entry.userId === null) return null;
+  const poster = recordedActor(entry, ctx);
+  const known = knownUserName(ctx.users, entry.userId) !== null;
+  return `after ${known || poster.viaSupport ? actorText(poster) : 'a former member'} posted the document`;
+}
+
+function actorText(actor: DescribedActor): string {
+  return actor.viaSupport ? `PropertyPro support (signed in as ${actor.name})` : actor.name;
+}
+
+/** Who the entry credits: the person the row records, unless PropertyPro did it by itself. */
 function describeActor(entry: AuditLogEntry, ctx: Ctx): DescribedActor {
+  return recordedActor(isAutomaticLink(entry) ? { ...entry, userId: null } : entry, ctx);
+}
+
+/** The person (or PropertyPro job) the row itself records. */
+function recordedActor(entry: AuditLogEntry, ctx: Ctx): DescribedActor {
   const viaSupport = Boolean(entry.metadata && SUPPORT_METADATA_KEY in entry.metadata);
   if (entry.userId === null) {
     return {
@@ -615,11 +647,6 @@ function titleFromMetadata(entry: AuditLogEntry): DescribedObject | null {
 function questionObject(entry: AuditLogEntry): DescribedObject | null {
   const q = str(entry.newValues?.['question']) ?? str(entry.oldValues?.['question']);
   return q ? { label: truncate(q, 80), scope: null } : null;
-}
-
-function checklistObject(entry: AuditLogEntry): DescribedObject | null {
-  const title = str(entry.metadata?.['itemTitle']) ?? str(entry.newValues?.['itemTitle']);
-  return title ? { label: title, scope: null } : null;
 }
 
 function domainObject(entry: AuditLogEntry): DescribedObject | null {
