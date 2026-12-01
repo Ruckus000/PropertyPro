@@ -265,9 +265,11 @@ export function ComplianceCommandCenter({
               <Skeleton key={i} className="h-[104px] rounded-[var(--radius-md)]" />
             ))}
           </div>
-          <div className="grid gap-6 2xl:grid-cols-[minmax(0,1fr)_340px]">
-            <Skeleton className="h-96 rounded-[var(--radius-md)]" />
-            <Skeleton className="h-96 rounded-[var(--radius-md)]" />
+          <div className="cq">
+            <div className="grid gap-6 cq-xl:grid-cols-[minmax(0,1fr)_340px]">
+              <Skeleton className="h-96 rounded-[var(--radius-md)]" />
+              <Skeleton className="h-96 rounded-[var(--radius-md)]" />
+            </div>
           </div>
         </div>
       ) : items.length === 0 ? (
@@ -306,41 +308,46 @@ export function ComplianceCommandCenter({
 
           <ComplianceOnboarding communityId={communityId} items={items as ChecklistItemData[]} onUpload={(item) => setUploadItem(item as ChecklistItemData)} />
 
-          <div className="grid gap-6 2xl:grid-cols-[minmax(0,1fr)_340px]">
-            <ComplianceQueue
-              items={items as ChecklistItemData[]}
-              canWrite={canWrite}
-              designation={designation}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-              onUpload={(item) => setUploadItem(item)}
-              onLink={(item) => setLinkItem(item)}
-              onView={(item) => {
-                if (item.documentId) {
-                  window.open(`/documents/${item.documentId}?communityId=${communityId}`, '_blank', 'noopener');
-                }
-              }}
-              onMarkApplicable={(item) => mutations.markApplicable.mutate({ itemId: item.id })}
-              filter={filter}
-              onFilterChange={setFilter}
-            />
-            <ComplianceDetailPanel
-              item={selectedItem}
-              communityId={communityId}
-              canWrite={canWrite}
-              designation={designation}
-              onUpload={(item) => setUploadItem(item)}
-              onLink={(item) => setLinkItem(item)}
-              onView={(item) => {
-                if (item.documentId) {
-                  window.open(`/documents/${item.documentId}?communityId=${communityId}`, '_blank', 'noopener');
-                }
-              }}
-              onMarkApplicable={(item) => mutations.markApplicable.mutate({ itemId: item.id })}
-              onMarkNotApplicable={(item) => setNotApplicableItem(item)}
-              isSelectedHidden={isSelectedHidden}
-              onClearFilter={() => setFilter('all')}
-            />
+          {/* The panel sits beside the queue only when THIS box is 1280px wide, not the
+              window: an open sidebar takes about 300px, so at a 1536px window the panel
+              pushed the row actions out of the table. */}
+          <div className="cq">
+            <div className="grid gap-6 cq-xl:grid-cols-[minmax(0,1fr)_340px]">
+              <ComplianceQueue
+                items={items as ChecklistItemData[]}
+                canWrite={canWrite}
+                designation={designation}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                onUpload={(item) => setUploadItem(item)}
+                onLink={(item) => setLinkItem(item)}
+                onView={(item) => {
+                  if (item.documentId) {
+                    window.open(`/documents/${item.documentId}?communityId=${communityId}`, '_blank', 'noopener');
+                  }
+                }}
+                onMarkApplicable={(item) => mutations.markApplicable.mutate({ itemId: item.id })}
+                filter={filter}
+                onFilterChange={setFilter}
+              />
+              <ComplianceDetailPanel
+                item={selectedItem}
+                communityId={communityId}
+                canWrite={canWrite}
+                designation={designation}
+                onUpload={(item) => setUploadItem(item)}
+                onLink={(item) => setLinkItem(item)}
+                onView={(item) => {
+                  if (item.documentId) {
+                    window.open(`/documents/${item.documentId}?communityId=${communityId}`, '_blank', 'noopener');
+                  }
+                }}
+                onMarkApplicable={(item) => mutations.markApplicable.mutate({ itemId: item.id })}
+                onMarkNotApplicable={(item) => setNotApplicableItem(item)}
+                isSelectedHidden={isSelectedHidden}
+                onClearFilter={() => setFilter('all')}
+              />
+            </div>
           </div>
         </>
       )}
