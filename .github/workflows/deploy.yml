@@ -220,6 +220,11 @@ jobs:
       - name: Pull Vercel environment
         run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
 
+      - name: Mask the Sentry token
+        # It arrives through `vercel pull`, not `secrets.*`, so GitHub does not mask it.
+        run: |
+          sed -nE 's/^SENTRY_AUTH_TOKEN="?([^"]+)"?$/::add-mask::\1/p' .vercel/.env.production.local
+
       - name: Build project
         # `vercel build` runs the monorepo build ON THIS RUNNER (4 vCPU / 16 GB)
         # — NOT in Vercel's build container.
@@ -252,9 +257,25 @@ jobs:
         # readable V8 abort.
         env:
           NODE_OPTIONS: --max-old-space-size=6144
+          # A cache hit would replay an old "uploaded" line and upload nothing.
+          TURBO_FORCE: 'true'
         # `shell: bash` adds pipefail. Without it tee's exit code would hide a failed build.
         shell: bash
         run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }} 2>&1 | tee "$RUNNER_TEMP/vercel-build.log"
+
+      - name: Refuse to deploy browser source maps
+        # Sentry's plugin writes browser maps (our source code), uploads them, then
+        # deletes them, and only logs a failed delete. Anything left would be public.
+        run: |
+          DIR=.vercel/output/static/_next
+          if [ -z "$(find "$DIR" -name '*.js' -print -quit)" ]; then
+            echo "::error::No browser JavaScript in $DIR, so source maps could not be checked."
+            exit 1
+          fi
+          if [ -n "$(find "$DIR" -name '*.map' -print -quit)" ]; then
+            echo "::error::Browser source maps are still in the build output. Not deploying."
+            exit 1
+          fi
 
       - name: Report source map upload
         # Never blocks the deploy. Sentry's plugin does not fail a build, so without
@@ -358,15 +379,36 @@ jobs:
       - name: Pull Vercel environment
         run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
 
+      - name: Mask the Sentry token
+        # It arrives through `vercel pull`, not `secrets.*`, so GitHub does not mask it.
+        run: |
+          sed -nE 's/^SENTRY_AUTH_TOKEN="?([^"]+)"?$/::add-mask::\1/p' .vercel/.env.production.local
+
       - name: Build project
         # One `next build` (apps/admin/vercel.json filters turbo to this app).
         # Same 6144 ceiling as web, for the same reason: `vercel pull` supplies
         # SENTRY_AUTH_TOKEN, which turns on Sentry source-map generation.
         env:
           NODE_OPTIONS: --max-old-space-size=6144
+          # A cache hit would replay an old "uploaded" line and upload nothing.
+          TURBO_FORCE: 'true'
         # `shell: bash` adds pipefail. Without it tee's exit code would hide a failed build.
         shell: bash
         run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }} 2>&1 | tee "$RUNNER_TEMP/vercel-build.log"
+
+      - name: Refuse to deploy browser source maps
+        # Sentry's plugin writes browser maps (our source code), uploads them, then
+        # deletes them, and only logs a failed delete. Anything left would be public.
+        run: |
+          DIR=.vercel/output/static/_next
+          if [ -z "$(find "$DIR" -name '*.js' -print -quit)" ]; then
+            echo "::error::No browser JavaScript in $DIR, so source maps could not be checked."
+            exit 1
+          fi
+          if [ -n "$(find "$DIR" -name '*.map' -print -quit)" ]; then
+            echo "::error::Browser source maps are still in the build output. Not deploying."
+            exit 1
+          fi
 
       - name: Report source map upload
         # Never blocks the deploy. Sentry's plugin does not fail a build, so without

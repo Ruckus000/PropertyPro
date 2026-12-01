@@ -144,6 +144,17 @@ describe('checkSentryInstrumentation', () => {
       expect(checkSentryInstrumentation(apps)).toBe(0);
     });
 
+    it.each([
+      ['optional chaining', 'const t = process.env?.SENTRY_AUTH_TOKEN;'],
+      ['destructuring', 'const { SENTRY_AUTH_TOKEN } = process.env;'],
+      ['a template literal key', 'const t = process.env[`SENTRY_AUTH_TOKEN`];'],
+    ])('sees a variable read by %s', (_form, line) => {
+      write('web/next.config.ts', `${SENTRY_CONFIG}${line}\n`);
+      turbo({ env: [] });
+      expect(checkSentryInstrumentation(apps)).toBe(1);
+      expect(output()).toContain('reads SENTRY_AUTH_TOKEN');
+    });
+
     it('REFUSES (2) when turbo.json is missing or cannot be parsed', () => {
       expect(checkSentryInstrumentation(apps)).toBe(2);
       writeFileSync(join(dirname(apps), 'turbo.json'), '{ not json');

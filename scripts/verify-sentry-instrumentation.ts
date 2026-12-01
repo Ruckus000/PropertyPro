@@ -154,11 +154,13 @@ function checkAppTags(appPath: string, app: string, problems: Problem[]): number
   return initSites;
 }
 
-/** `SENTRY_*` names read as `process.env.X` or `process.env['X']`, comments excluded. */
+/**
+ * Every `SENTRY_*` name in the config, comments excluded. Any mention counts, so
+ * `process.env?.X`, `process.env['X']` and destructuring are all seen.
+ */
 function sentryVarsRead(configPath: string): string[] {
   const src = stripComments(readFileSync(configPath, 'utf-8'));
-  const reads = src.matchAll(/process\.env(?:\.|\[\s*['"])(SENTRY_[A-Z0-9_]+)/g);
-  return [...new Set([...reads].map((m) => m[1]!))];
+  return [...new Set(src.match(/\bSENTRY_[A-Z0-9_]+/g) ?? [])];
 }
 
 /** Variables that reach `next build` AND key its cache; null when turbo.json is unreadable. */
