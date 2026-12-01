@@ -279,9 +279,9 @@ jobs:
 
       - name: Report source map upload
         # Never blocks the deploy. Sentry's plugin does not fail a build, so without
-        # this a rejected or skipped upload leaves no trace on the run.
+        # this a rejected, skipped or partial upload leaves no trace on the run.
         continue-on-error: true
-        run: pnpm exec tsx scripts/report-sourcemap-upload.ts "$RUNNER_TEMP/vercel-build.log"
+        run: pnpm exec tsx scripts/report-sourcemap-upload.ts "$RUNNER_TEMP/vercel-build.log" .vercel/output/static/_next
 
       - name: Deploy to production
         id: deploy
@@ -412,9 +412,9 @@ jobs:
 
       - name: Report source map upload
         # Never blocks the deploy. Sentry's plugin does not fail a build, so without
-        # this a rejected or skipped upload leaves no trace on the run.
+        # this a rejected, skipped or partial upload leaves no trace on the run.
         continue-on-error: true
-        run: pnpm exec tsx scripts/report-sourcemap-upload.ts "$RUNNER_TEMP/vercel-build.log"
+        run: pnpm exec tsx scripts/report-sourcemap-upload.ts "$RUNNER_TEMP/vercel-build.log" .vercel/output/static/_next
 
       - name: Deploy to production
         id: deploy
