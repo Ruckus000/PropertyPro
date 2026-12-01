@@ -1,6 +1,7 @@
 # Deployment Runbook — PropertyPro Florida
 
-**Last Updated:** 2026-09-09 — §6 rewritten, plus the environment table, §4.2's opening
+**Last Updated:** 2026-12-01 — §2, §4 and §4.1: no Vercel previews, variables in Production only.
+Before that, 2026-09-09 — §6 rewritten, plus the environment table, §4.2's opening
 line, §7.1 and the *Subdomain Not Resolving* steps. Dated correction notes are inline.
 **Phase:** P4-60
 
@@ -16,8 +17,7 @@ GitHub (main) ──push──► GitHub Actions CI ──pass──► Vercel D
                             ├─ test                        └─ SSL via Let's Encrypt
                             └─ build
                                                      Supabase (Managed Postgres)
-PR branch ──push──────────────────────────────────► Vercel GitHub Preview Deploy
-                                                     └─ unique preview URL
+PR branch ──push──► GitHub Actions CI only (no Vercel deployment)
 ```
 
 ## 2. Environments
@@ -25,7 +25,7 @@ PR branch ──push────────────────────
 | Environment | URL | Branch | Auto-deploy |
 |-------------|-----|--------|-------------|
 | Production | `getpropertypro.com` | `main` | Yes (via `deploy.yml` on push to `main`, gated on Integration Tests — a `workflow_dispatch` run skips that gate; see §6.2) |
-| Preview | `*.vercel.app` (unique per PR) | PR branches | Yes (via native Vercel GitHub integration) |
+| Preview | None | PR branches | No: `git.deploymentEnabled` is `false` in both `vercel.json` files. Review a branch in the local agent sandbox (`pnpm agent:live:web`) |
 | Local dev | `localhost:3000` | Any | N/A |
 
 ## 3. Required GitHub Secrets
@@ -92,7 +92,10 @@ warning on the run.
 
 Configure in Vercel Dashboard > Project > Settings > Environment Variables.
 
-Set for **Production** and **Preview** environments unless noted.
+Set every variable for **Production** only. Nothing deploys to Preview, and local work uses the
+agent sandbox or `.env.local`, so a server secret belongs to no other environment. Change an
+existing variable's environments in the dashboard (untick them): `vercel env rm <name> preview`
+removes the whole record when it covers more than one environment.
 
 | Variable | Scope | Description |
 |----------|-------|-------------|
@@ -157,20 +160,18 @@ rejects every support cookie. To configure it:
 openssl rand -hex 32
 ```
 
-Set that one value on both projects, for `production`, `preview` and
-`development`:
+Set that one value on both projects, for `production` only:
 
 ```bash
 vercel env add SUPPORT_SESSION_JWT_SECRET production --no-sensitive \
   --scope <team-id> --project property-pro-admin
 ```
 
-Repeat for `property-pro-web` and for the `preview` / `development`
-environments. Use `--no-sensitive`: a Sensitive variable is written back by
-`vercel pull` as the literal string `[SENSITIVE]`, which the build then inlines.
+Repeat for `property-pro-web`. Use `--no-sensitive`: a Sensitive variable is written
+back by `vercel pull` as the literal string `[SENSITIVE]`, which the build then inlines.
 
-Also add it to the root `.env.local` — `apps/web/e2e/support-access.spec.ts`
-drives the real signer and verifier and cannot pass without it.
+Put a value of your own (not production's) in the root `.env.local` too:
+`apps/web/e2e/support-access.spec.ts` drives the real signer and verifier and cannot pass without it.
 
 ### 4.2 The secrets that fail *silently*
 
@@ -663,8 +664,7 @@ Production deploys happen automatically when a PR is merged to `main`:
 1. PR passes the required GitHub Actions CI checks: Lint, Typecheck, Unit Tests,
    no-mock-guard, migration-ordering, perf-check, and Build.
 2. PR is reviewed — by convention, **not** by enforcement: branch protection records
-   `reviews: null` (§6.2). PR previews are created by the native Vercel GitHub integration
-   during the PR lifecycle
+   `reviews: null` (§6.2). Vercel creates no deployment for a PR (§2)
 3. PR is merged to `main`
 4. `deploy.yml` triggers only after CI succeeds for the merged `main` SHA. It
    installs deps, then builds via Vercel CLI and deploys to production, gated on
@@ -886,7 +886,7 @@ DATABASE_URL=... NEXT_PUBLIC_SUPABASE_URL=... NEXT_PUBLIC_SUPABASE_ANON_KEY=... 
 
 ### Missing Environment Variables
 
-Check Vercel Dashboard > Project > Settings > Environment Variables. Ensure all variables from Section 4 are set for the correct environment scope (Production/Preview/Development).
+Check Vercel Dashboard > Project > Settings > Environment Variables. Ensure all variables from Section 4 are set for Production.
 
 To list what is actually set without revealing any value:
 

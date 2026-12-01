@@ -25,7 +25,8 @@ on:
         description: Skip the production schema check (only if the check itself is broken)
         type: boolean
         default: false
-  # PR previews are handled by the native Vercel GitHub integration.
+  # Vercel deploys nothing from Git itself: `git.deploymentEnabled` is false in
+  # both apps' vercel.json, so there are no PR previews.
 
 concurrency:
   group: deploy-${{ github.event_name }}-${{ github.ref }}
