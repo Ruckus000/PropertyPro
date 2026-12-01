@@ -60,6 +60,7 @@ function renderShell({ plan = 'professional', withCommunity = true }: { plan?: s
       role={withCommunity ? 'property_manager' : null}
       features={withCommunity ? getFeaturesForCommunity('condo_718') : null}
       resourceAccess={null}
+      initialNav={null}
     >
       <p>page body</p>
     </AppShell>,
@@ -151,6 +152,7 @@ describe('AppShell: the desktop rail', () => {
           role="property_manager"
           features={getFeaturesForCommunity('condo_718')}
           resourceAccess={null}
+          initialNav={null}
         >
           <p>page body</p>
         </FreshShell>,

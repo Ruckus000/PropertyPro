@@ -26,6 +26,7 @@ import { AppTopBar } from './app-top-bar';
 import { isPmPortfolioPath } from './nav-config';
 import { PageContainer, PAGE_GUTTER_X } from './page-container';
 import { ShellBreadcrumbs } from './shell-breadcrumbs';
+import type { NavState } from './nav-cookie';
 import { SidebarProvider, useSidebar } from './sidebar-context';
 import { HelpWidgetProvider } from '@/components/help/help-widget-provider';
 import { HelpWidget } from '@/components/help/help-widget';
@@ -115,6 +116,8 @@ interface AppShellProps {
   demoInfo?: DemoDetectionResult | null;
   /** Served on a community's own subdomain; see `isCommunitySubdomainHost`. */
   onTenantHost?: boolean;
+  /** The saved sidebar choice read from the `pp_nav` cookie; null when absent or unreadable. */
+  initialNav: NavState | null;
 }
 
 function ShellInner({ children, user, community, role, isUnitOwner, designation, features, resourceAccess, subscriptionStatus, subscriptionCanceledAt, subscriptionCurrentPeriodEndAt, isDemo, freeAccessExpiresAt, demoInfo, onTenantHost = false }: AppShellProps) {
@@ -331,7 +334,7 @@ export function AppShell(props: AppShellProps) {
     HELP_DOCS_MODAL_ENABLED && props.role != null && communityId > 0;
 
   return (
-    <SidebarProvider>
+    <SidebarProvider initialNav={props.initialNav}>
       <HelpWidgetProvider>
         <ShellInner {...props} />
         <HelpWidget communityId={communityId} />

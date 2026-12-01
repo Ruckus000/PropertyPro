@@ -67,7 +67,7 @@ export function EditorFrame({
   children,
 }: EditorFrameProps) {
   return (
-    <SidebarProvider>
+    <SidebarProvider persist={false}>
       {/* The rail is hidden below 1024px — the phone gate (Phase 1) takes over
           before the editor is usable at that width anyway. */}
       <div className="hidden lg:block">

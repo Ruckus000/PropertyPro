@@ -118,7 +118,7 @@ export function AppSidebar({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
-  const { expanded, toggleExpanded, sectionOpen, toggleSection } = useSidebar();
+  const { expanded, toggleExpanded, isGroupClosed, toggleGroup } = useSidebar();
   const [upgradeFor, setUpgradeFor] = useState<{
     featureKey: keyof CommunityFeatures | null;
     upgradePlanId: PlanId | null;
@@ -266,6 +266,12 @@ export function AppSidebar({
     }))
     .filter((section) => section.items.length > 0);
 
+  // NavRail wants a map; a label absent from it is open.
+  const sectionOpen: Record<string, boolean> = {};
+  for (const section of navRailSections) {
+    if (section.label) sectionOpen[section.label] = !isGroupClosed(section.label);
+  }
+
   const activeId = getActiveItemId(allVisible, pathname, searchParams.toString()) ?? '';
 
   // Brand header / community switcher. The switcher renders a flat searchable
@@ -326,7 +332,7 @@ export function AppSidebar({
         sections={navRailSections}
         collapsibleSections
         sectionOpen={sectionOpen}
-        onSectionToggle={toggleSection}
+        onSectionToggle={toggleGroup}
         activeView={activeId}
         onViewChange={(id) => {
           const clickedItem = visibleById.get(id);

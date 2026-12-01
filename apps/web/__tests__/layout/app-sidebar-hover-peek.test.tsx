@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getEffectiveFeatures } from '@propertypro/shared';
 import { AppSidebar } from '@/components/layout/app-sidebar';
 import { SidebarProvider } from '@/components/layout/sidebar-context';
+import { parseNavCookie } from '@/components/layout/nav-cookie';
 
 /**
  * The collapsed desktop rail opens while a mouse pointer is over it and closes
@@ -21,13 +22,16 @@ vi.mock('@/components/layout/community-picker-dialog', () => ({
   CommunityPickerDialog: () => null,
 }));
 
-const NAV_EXPANDED_KEY = 'propertypro.nav-expanded';
+function savedExpanded(): boolean | null {
+  const match = document.cookie.split('; ').find((c) => c.startsWith('pp_nav='));
+  return match ? parseNavCookie(match.slice('pp_nav='.length))?.expanded ?? null : null;
+}
 
-function renderSidebar(props: Partial<React.ComponentProps<typeof AppSidebar>> = {}) {
+function renderSidebar(props: Partial<React.ComponentProps<typeof AppSidebar>> = {}, collapsed = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrap = (node: ReactNode) => (
     <QueryClientProvider client={client}>
-      <SidebarProvider>{node}</SidebarProvider>
+      <SidebarProvider initialNav={collapsed ? { expanded: false, closed: [] } : null}>{node}</SidebarProvider>
     </QueryClientProvider>
   );
   return render(
@@ -53,9 +57,8 @@ const wrapper = (container: HTMLElement) => container.firstElementChild as HTMLE
 const isOpen = () => rail().className.includes('w-[16.25rem]');
 
 async function renderCollapsed(props: Partial<React.ComponentProps<typeof AppSidebar>> = {}) {
-  window.localStorage.setItem(NAV_EXPANDED_KEY, 'false');
-  const view = renderSidebar(props);
-  // The stored state is read in an effect, after the first paint.
+  // The saved choice arrives with the first render (the server read the cookie).
+  const view = renderSidebar(props, true);
   await act(async () => {});
   expect(isOpen()).toBe(false);
   return view;
@@ -63,6 +66,7 @@ async function renderCollapsed(props: Partial<React.ComponentProps<typeof AppSid
 
 beforeEach(() => {
   window.localStorage.clear();
+  document.cookie = 'pp_nav=; Path=/; Max-Age=0';
 });
 
 describe('AppSidebar — hover opens the collapsed rail', () => {
@@ -123,7 +127,7 @@ describe('AppSidebar — hover opens the collapsed rail', () => {
     fireEvent.pointerMove(document.body);
 
     expect(isOpen()).toBe(true);
-    expect(window.localStorage.getItem(NAV_EXPANDED_KEY)).toBe('true');
+    expect(savedExpanded()).toBe(true);
     // Kept open, it is back in the layout, not floating over the page.
     expect(rail().parentElement!.className).not.toContain('absolute');
     expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeDefined();
@@ -137,7 +141,7 @@ describe('AppSidebar — hover opens the collapsed rail', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
 
     expect(isOpen()).toBe(false);
-    expect(window.localStorage.getItem(NAV_EXPANDED_KEY)).toBe('false');
+    expect(savedExpanded()).toBe(false);
   });
 
   it('closes on Escape without moving the pointer', async () => {

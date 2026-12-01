@@ -69,6 +69,14 @@ describe('EditorFrame', () => {
     expect(nav.dataset['showCollapseToggle']).toBe('false');
   });
 
+  it('does not overwrite the saved sidebar choice on mount', () => {
+    const saved = 'pp_nav=' + encodeURIComponent(JSON.stringify({ expanded: false, closed: ['Admin'] }));
+    document.cookie = saved;
+    renderFrame();
+    expect(document.cookie).toContain(encodeURIComponent('{"expanded":false,"closed":["Admin"]}'));
+    document.cookie = 'pp_nav=; Path=/; Max-Age=0';
+  });
+
   it('renders its children in the main region', () => {
     renderFrame(<p>editor body</p>);
     expect(screen.getByText('editor body')).toBeInTheDocument();
