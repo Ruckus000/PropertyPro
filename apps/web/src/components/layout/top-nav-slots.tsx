@@ -13,8 +13,9 @@ import { PropertyProTile } from '@/components/brand/property-pro-mark';
 import { isPmPortfolioPath, tabsInScope } from './nav-config';
 
 /**
- * Top-bar brand (D29): the rail header's tile, the community name and, from `lg`,
- * the plan. On the PM portfolio pages, which have no rail, it is the PropertyPro
+ * Top-bar brand (D29): the rail header's tile, the community name and a plan badge
+ * that is `hidden` below `lg`. The brand itself is `lg:hidden`, so a phone sees the
+ * name alone and the badge never shows. On the PM portfolio pages, which have no rail, it is the PropertyPro
  * mark linking home to Communities, at every width. Not a switcher — switching stays in ProfileMenu's "Switch Community".
  * Absent whenever the drawer stands in for the tabs (R24), since it has its own. AppTopBar decides at which widths this is shown.
  */

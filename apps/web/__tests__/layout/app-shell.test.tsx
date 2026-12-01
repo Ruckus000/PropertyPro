@@ -3,13 +3,14 @@
  * AppShell: the desktop rail, and the phone's tab row and brand (D23, D29).
  *
  * The desktop is the rail at `lg` and up. Below `lg` the tab row and the top-bar
- * brand are how a phone navigates; both are `lg:hidden`. `ShellTopNav` and
+ * brand are how a phone navigates; both are `lg:hidden`
+ * (the brand is shown at every width only on the PM portfolio pages). `ShellTopNav` and
  * `AppSidebar` are stubbed: their own tests cover what they render; this file
  * covers WHERE the shell mounts them.
  */
 import React from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
 import { getFeaturesForCommunity } from '@propertypro/shared';
 
 const nav = vi.hoisted(() => ({ pathname: '/dashboard' }));
@@ -23,8 +24,8 @@ vi.mock('@/components/layout/app-sidebar', () => ({
     <div data-testid={expandedOverride ? 'drawer-sidebar' : 'desktop-sidebar'} />
   ),
 }));
-// Only the tab row is stubbed; the brand and rail slots (top-nav-slots.tsx, which
-// own the pathname reads) are real.
+// Only the tab row is stubbed; the brand slot (top-nav-slots.tsx, which owns the
+// pathname read) is real.
 vi.mock('@/components/layout/top-nav-shell', () => ({
   ShellTopNav: () => (
     <div data-testid="top-nav-wrapper" className="lg:hidden">
@@ -71,10 +72,6 @@ describe('AppShell: the desktop rail', () => {
     usePathnameSpy.mockClear();
   });
 
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   it('desktop sidebar present; the tab row and brand are phone-only (lg:hidden)', async () => {
     renderShell();
 
@@ -85,6 +82,9 @@ describe('AppShell: the desktop rail', () => {
     // So is the brand: the rail's own header names the community at lg.
     const brand = (await screen.findByText('Sunset Condos')).closest('div')?.parentElement;
     expect(brand).toHaveClass('lg:hidden');
+    // The tab row sits directly under the top bar, before the page content.
+    const header = document.querySelector('header') as HTMLElement;
+    expect(header.nextElementSibling?.contains(screen.getByTestId('top-nav'))).toBe(true);
   });
 
   it('phone with a community: no hamburger (the tabs are the way in), search collapses to an icon', async () => {
@@ -93,16 +93,26 @@ describe('AppShell: the desktop rail', () => {
 
     expect(screen.queryByRole('button', { name: 'Open navigation' })).toBeNull();
     const search = screen.getByRole('button', { name: /^Search documents/ });
-    expect(search).toHaveClass('w-11');
+    expect(search).toHaveClass('w-11', 'lg:w-full');
+    // The search field is an icon on a phone and the full field again from lg.
+    expect(screen.getByRole('search')).toHaveClass('flex-none', 'lg:flex-1');
   });
 
-  it('phone with no community: the hamburger and drawer stay, there is no brand', () => {
+  it('phone with no community: the hamburger and drawer stay, there is no brand', async () => {
     nav.pathname = '/select-community';
     renderShell({ plan: null, withCommunity: false });
+    // Let the dynamically loaded brand slot mount if it is going to.
+    await screen.findByTestId('top-nav-wrapper');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
 
     expect(screen.getByRole('button', { name: 'Open navigation' })).toHaveClass('lg:hidden');
     expect(screen.getByRole('button', { name: /^Search documents/ })).not.toHaveClass('w-11');
     expect(screen.queryByText('Sunset Condos')).toBeNull();
+    // With nothing to tab through the rail is the only navigation at lg and up.
+    expect(screen.getByTestId('desktop-sidebar').parentElement).toHaveClass('hidden', 'lg:block');
+    expect(document.querySelector('header')).not.toHaveTextContent('PropertyPro');
   });
 
   // The portfolio pages have no rail, tab row or drawer: the brand links home and
@@ -117,6 +127,7 @@ describe('AppShell: the desktop rail', () => {
     const brand = await screen.findByRole('link', { name: 'PropertyPro, all communities' });
     expect(brand).toHaveAttribute('href', '/pm/dashboard/communities');
     expect(brand.parentElement).not.toHaveClass('lg:hidden');
+    expect(brand.parentElement).toHaveClass('lg:flex-none', 'lg:shrink-0');
   });
 
   it('a community-scoped /pm page keeps the rail', async () => {
@@ -130,21 +141,25 @@ describe('AppShell: the desktop rail', () => {
     // The shell once read NEXT_PUBLIC_TOP_NAV_ENABLED at module load, so the stub
     // only bites on a fresh copy of the module: a plain import would never see it.
     vi.stubEnv('NEXT_PUBLIC_TOP_NAV_ENABLED', 'true');
-    vi.resetModules();
-    const { AppShell: FreshShell } = await import('@/components/layout/app-shell');
-    render(
-      <FreshShell
-        user={{ id: 'u1', fullName: 'Pat Manager', email: 'pat@example.test' }}
-        community={{ id: 7, name: 'Sunset Condos', type: 'condo_718', plan: 'professional' }}
-        role="property_manager"
-        features={getFeaturesForCommunity('condo_718')}
-        resourceAccess={null}
-      >
-        <p>page body</p>
-      </FreshShell>,
-    );
+    try {
+      vi.resetModules();
+      const { AppShell: FreshShell } = await import('@/components/layout/app-shell');
+      render(
+        <FreshShell
+          user={{ id: 'u1', fullName: 'Pat Manager', email: 'pat@example.test' }}
+          community={{ id: 7, name: 'Sunset Condos', type: 'condo_718', plan: 'professional' }}
+          role="property_manager"
+          features={getFeaturesForCommunity('condo_718')}
+          resourceAccess={null}
+        >
+          <p>page body</p>
+        </FreshShell>,
+      );
 
-    expect(screen.getByTestId('desktop-sidebar').parentElement).toHaveClass('hidden', 'lg:block');
-    expect(await screen.findByTestId('top-nav-wrapper')).toHaveClass('lg:hidden');
+      expect(screen.getByTestId('desktop-sidebar').parentElement).toHaveClass('hidden', 'lg:block');
+      expect(await screen.findByTestId('top-nav-wrapper')).toHaveClass('lg:hidden');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

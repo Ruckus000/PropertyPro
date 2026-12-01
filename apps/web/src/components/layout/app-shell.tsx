@@ -53,7 +53,7 @@ const HELP_DOCS_MODAL_ENABLED =
 
 // The tab row and the top-bar brand are how a PHONE navigates (below `lg`), so both
 // are always loaded. The desktop is the rail at `lg` and up.
-// ponytail: the tab row and brand also mount on desktop in a default build, hidden by lg:hidden, so they
+// ponytail: the tab row and brand also mount on desktop, hidden by lg:hidden, so they
 // run their hooks and build the model per navigation for nothing (the badge queries share the rail's
 // keys: no extra requests). A matchMedia gate would risk an SSR mismatch. Trigger: the tab row's
 // render shows up in a navigation profile, or any ask to render it below lg only.
@@ -199,7 +199,7 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
   }, [searchReady]);
 
   // One prop set for every AppSidebar the shell mounts (desktop rail, phone drawer),
-  // and one desktop rail element whichever branch shows it. The shell's chunk counts
+  // and one desktop rail element (none on the portfolio pages). The shell's chunk counts
   // against the web aggregate perf budget, and each inline copy cost ~0.4 KiB.
   const sidebarProps = {
     communityId: community?.id ?? null,

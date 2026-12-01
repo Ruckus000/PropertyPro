@@ -1,7 +1,6 @@
 # Shell: sidebar and top bar (page-kit batch 6)
 
-Status: approved by the owner 2026-12-01. Nothing is built.
-Build plan: `docs/superpowers/plans/2026-12-01-page-kit-batch-6-shell.md`.
+Status: approved by the owner 2026-12-01. Section 12 item 1 is built.
 Parent design: `2026-11-21-page-anatomy-design.md` sections 6, 11, 12, 13, 20.
 Where this document and that one differ, this one wins (section 14 lists the
 differences). Mockup: `2026-11-30-shell-mockup.html` in this folder.

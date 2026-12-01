@@ -86,8 +86,12 @@ const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_APP_ROLE: "web",
     // Every read is `=== 'true'`, so this mapping changes no build's behaviour; it
-    // only lets webpack fold the check where the variable is unset (CI, local). Production sets it in Vercel and was already inlined. Unset, the
-    // check and both branches survived in ~40 first-load chunks.
+    // only lets webpack fold the check where the variable is unset (CI, local).
+    // Next inlines a NEXT_PUBLIC_ variable only when it is set, so unset leaves the
+    // check to runtime. The read must also stay inline at each use: an imported
+    // constant does not fold across modules. Production sets it in Vercel and was
+    // already inlined. Unset, the check and both branches survived in ~40
+    // first-load chunks.
     NEXT_PUBLIC_HELP_DOCS_MODAL_ENABLED:
       process.env.NEXT_PUBLIC_HELP_DOCS_MODAL_ENABLED === "true" ? "true" : "false",
   },
