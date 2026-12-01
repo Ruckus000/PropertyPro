@@ -126,6 +126,10 @@ export default withSentryConfig(nextConfig, {
     disable: !process.env.SENTRY_AUTH_TOKEN,
   },
 
+  // Upload maps for the shared chunks too. The default covers only the per-page
+  // ones, and most of a page's JavaScript is in shared chunks.
+  widenClientFileUpload: true,
+
   // Automatically tree-shake Sentry logger in production
   webpack: {
     treeshake: {

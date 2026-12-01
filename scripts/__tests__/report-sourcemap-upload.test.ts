@@ -13,17 +13,34 @@ const ALL_OK = ['Node.js', 'Edge', 'Client'].map(ok);
 
 let dir: string;
 let log: string;
+let out: string;
 
 const output = () =>
   [...vi.mocked(console.log).mock.calls].map((c) => String(c[0])).join('\n');
 const run = (lines: string[]) => {
   writeFileSync(log, lines.join('\n'));
-  return reportSourcemapUpload(log);
+  return reportSourcemapUpload(log, out);
 };
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const CODE = '{1:(e,t,n)=>{t.x=n(2)}}';
+/** A browser file the way the plugin leaves it: tagged, holding `modules`. */
+const browserFile = (name: string, n: number, modules = CODE) => {
+  const file = join(out, 'static/chunks', name);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    `!function(){try{e._sentryDebugIdIdentifier="sentry-dbid-${id(n)}"}catch(e){}}();` +
+      `"use strict";(self.webpackChunk_N_E=self.webpackChunk_N_E||[]).push([[${n}],${modules},e=>{e.O(0,[1],()=>e(1))}]);`,
+  );
+};
+const withMap = (n: number) => `    ~/${id(n)}-3.js (sourcemap at ${id(n)}-3.js.map, debug id ${id(n)})`;
+const withoutMap = (n: number) => `    ~/${id(n)}-3.js (no sourcemap found, debug id ${id(n)})`;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'sourcemap-upload-'));
   log = join(dir, 'build.log');
+  out = join(dir, '_next');
   vi.spyOn(console, 'log').mockImplementation(() => {});
 });
 
@@ -33,9 +50,13 @@ afterEach(() => {
 });
 
 describe('reportSourcemapUpload', () => {
-  it('passes (0) when all three runtimes uploaded, with or without a Turbo prefix and colours', () => {
-    expect(run(ALL_OK)).toBe(0);
-    expect(run(ALL_OK.map((l) => `\u001b[34m@propertypro/web:build: \u001b[0m${l}`))).toBe(0);
+  it('passes (0) when every runtime uploaded and every browser file has its map, with or without a Turbo prefix and colours', () => {
+    browserFile('app/page-a.js', 1);
+    browserFile('83512.b.js', 2);
+    const lines = [...ALL_OK, withMap(1), withMap(2)];
+    expect(run(lines)).toBe(0);
+    expect(run(lines.map((l) => `\u001b[34m@propertypro/web:build: \u001b[0m${l}`))).toBe(0);
+    expect(output()).toContain('2 of 2 browser files');
     expect(output()).not.toContain('::warning');
   });
 
@@ -63,8 +84,59 @@ describe('reportSourcemapUpload', () => {
   });
 
   it('REFUSES (2) when the build log is missing or empty', () => {
-    expect(reportSourcemapUpload(log)).toBe(2);
+    expect(reportSourcemapUpload(log, out)).toBe(2);
     expect(run([''])).toBe(2);
+  });
+
+  // #1585 uploaded page files only. Its report said "uploaded" while 242 shared
+  // files, 6.1 MB of the 9.6 MB of browser code, had no map.
+  it('warns (1) and counts the browser files whose map was not uploaded', () => {
+    browserFile('app/page-a.js', 1);
+    browserFile('83512.b.js', 2);
+    expect(run([...ALL_OK, withMap(1)])).toBe(1);
+    expect(output()).toMatch(/^::warning .*1 of 2 browser files.*widenClientFileUpload/m);
+  });
+
+  it('does not count a file that was uploaded without a map', () => {
+    browserFile('83512.b.js', 2);
+    expect(run([...ALL_OK, withoutMap(2)])).toBe(1);
+  });
+
+  it.each([
+    ['no modules', '{}'],
+    ['one empty module', '{90951:()=>{}}'],
+    ['several empty modules', '{90951:()=>{},12:()=>{}}'],
+  ])('does not expect a map for a stub holding %s', (_what, modules) => {
+    browserFile('app/page-a.js', 1);
+    browserFile('app/api/x/route-a.js', 2, modules);
+    expect(run([...ALL_OK, withMap(1), withoutMap(2)])).toBe(0);
+    expect(output()).toContain('1 of 1 browser files');
+  });
+
+  it('still expects a map when one module in the file has code', () => {
+    browserFile('app/page-a.js', 1, '{90951:()=>{},2:(e,t)=>{t.x=1}}');
+    expect(run([...ALL_OK, withoutMap(1)])).toBe(1);
+  });
+
+  it.each(['framework-d6d43b.js', 'framework.d6d43b.js', 'webpack-f28b7f.js', 'polyfills-42372e.js'])(
+    "does not expect a map for Next's own %s, which the plugin never uploads",
+    (name) => {
+      browserFile('app/page-a.js', 1);
+      browserFile(name, 2);
+      expect(run([...ALL_OK, withMap(1)])).toBe(0);
+    },
+  );
+
+  it('counts a file the plugin never tagged, which Sentry could never match', () => {
+    browserFile('app/page-a.js', 1);
+    writeFileSync(join(out, 'static/chunks/app/layout-b.js'), `(self.webpackChunk_N_E=[]).push([[2],${CODE}]);`);
+    expect(run([...ALL_OK, withMap(1)])).toBe(1);
+  });
+
+  it('REFUSES (2) when there are no browser files to compare with the log', () => {
+    expect(run(ALL_OK)).toBe(2);
+    browserFile('app/api/x/route-a.js', 2, '{}');
+    expect(run(ALL_OK)).toBe(2);
   });
 });
 
@@ -95,7 +167,9 @@ describe('deploy.yml build steps', () => {
       const [leak, report] = steps.slice(steps.indexOf(b) + 1);
       expect(leak).toMatch(/^Refuse to deploy browser source maps/);
       expect(leak).not.toContain('continue-on-error');
-      expect(report).toContain('scripts/report-sourcemap-upload.ts');
+      expect(report).toContain(
+        'scripts/report-sourcemap-upload.ts "$RUNNER_TEMP/vercel-build.log" .vercel/output/static/_next',
+      );
       expect(report).toMatch(/^ {8}continue-on-error: true$/m);
     }
   });
