@@ -25,19 +25,8 @@ import {
   type CommunityType,
   type PlanId,
 } from '@propertypro/shared';
-import {
-  NAV_ITEMS,
-  NAV_SECTIONS,
-  getVisibleItemsWithPlanGate,
-  getActiveItemId,
-  resolveDashboardHref,
-  resolveLapsedAdmin,
-  resolveNavItemHref,
-  shouldUseSlimNav,
-  buildSlimNavSections,
-  type NavSection,
-  type NavItemWithGateStatus,
-} from './nav-config';
+import { NAV_ITEMS, resolveLapsedAdmin } from './nav-config';
+import { buildSidebarModel, type SidebarRow } from './sidebar-model';
 import { useNavBadges } from './use-nav-badges';
 import { useSidebar } from './sidebar-context';
 import { SidebarTenantSwitcher } from './sidebar-tenant-switcher';
@@ -170,101 +159,62 @@ export function AppSidebar({
   };
   const resolvedShowToggle = showCollapseToggle !== undefined ? showCollapseToggle : collapsible;
 
-  // The shell never mounts this sidebar on the PM portfolio pages (they have no
-  // rail; see AppShell). Community-scoped pages that merely live under /pm/ —
-  // the website editor above all — get the normal community nav here.
   const resolvedPlanId = plan ? resolvePlanId(plan) : null;
 
-  // With no community in scope, community-scoped items can't build a real
-  // destination. Rather than sending every one of them to /select-community —
-  // which throws the destination away and, on that page, navigates nowhere at
-  // all — render them as buttons that open the picker and keep the destination.
-  const needsCommunityPicker = communityId === null;
-
-  // A lapsed community locks ADMIN reads only (see resolveLapsedAdmin).
-  const lapsedAdmin = resolveLapsedAdmin(isLapsed, role);
-
-  // Badge counts — the reads and their enablement rules are shared with the
+  // Badge counts: the reads and their enablement rules are shared with the
   // top tab bar (see use-nav-badges.ts).
-  const { pendingJoinRequests: pendingRequests, missingRecords } = useNavBadges({
+  const badges = useNavBadges({
     communityId,
     role,
     communityType,
     features,
     isPmContext: false,
-    lapsedAdmin,
+    lapsedAdmin: resolveLapsedAdmin(isLapsed, role),
   });
 
-  const badgeFor = (item: NavItemWithGateStatus): Pick<NavRailItem, 'badge' | 'badgeVariant' | 'badgeDescription'> => {
-    if (item.badgeSignal === 'pendingJoinRequests' && pendingRequests > 0) {
-      return {
-        badge: pendingRequests,
-        badgeVariant: 'brand',
-        badgeDescription: `${pendingRequests} pending join ${pendingRequests === 1 ? 'request' : 'requests'}`,
-      };
-    }
-    if (item.badgeSignal === 'missingRecords' && missingRecords > 0) {
-      return {
-        badge: missingRecords,
-        badgeVariant: 'warning',
-        badgeDescription: `${missingRecords} missing ${missingRecords === 1 ? 'record' : 'records'}`,
-      };
-    }
-    return {};
-  };
-
-  const allVisible: NavItemWithGateStatus[] = getVisibleItemsWithPlanGate(
-    NAV_ITEMS,
-    role,
-    features,
+  // Who sees what, and where each row goes, is a plain function (sidebar-model.ts).
+  // This component only draws it, still through NavRail.
+  const model = buildSidebarModel({
+    pathname,
+    search: searchParams.toString(),
+    communityId,
     communityType,
-    resolvedPlanId,
+    role,
     isUnitOwner,
-    lapsedAdmin,
     designation,
-  );
-  // Without a community there is no role, and the shared role-visibility gate
-  // (lib/navigation/role-visibility.ts) hides every role-gated item for a null
-  // role — so the picker never routes someone into a permission-denied page.
+    features,
+    planId: resolvedPlanId,
+    isLapsed,
+    badges,
+  });
+  const rowsById = new Map(model.groups.flatMap((g) => g.rows).map((row) => [row.id, row] as const));
+  // With no community in scope the rows open the picker instead of navigating.
+  const needsCommunityPicker = communityId === null;
 
-  const visibleById = new Map(allVisible.map((item) => [item.id, item] as const));
-  const useSlimNav = shouldUseSlimNav(role, resolvedPlanId);
-  const baseSections: readonly NavSection[] = useSlimNav
-    ? buildSlimNavSections(visibleById, NAV_SECTIONS)
-    : NAV_SECTIONS;
-
-  const toNavRailItem = (item: NavItemWithGateStatus): NavRailItem => {
-    // Items that open a dialog instead of navigating carry no href, which is
-    // what makes NavRail render them as buttons and fire onViewChange.
-    const opensDialog = item.planLocked || needsCommunityPicker;
-
+  const toNavRailItem = (row: SidebarRow): NavRailItem => {
+    const signal = NAV_ITEMS.find((item) => item.id === row.id)?.badgeSignal;
     return {
-      id: item.id,
-      label: item.label,
-      icon: item.icon,
-      href: opensDialog
-        ? undefined
-        : // One-hop destination for the dashboard item: avoids the /dashboard →
-          // /dashboard/apartment server redirect for lease-tracking communities.
-          // Everything else goes through resolveNavItemHref.
-          communityId && item.id === 'dashboard'
-          ? resolveDashboardHref(communityId, features)
-          : resolveNavItemHref(item, communityId, false),
-      ariaHasPopup: opensDialog ? 'dialog' : undefined,
-      trailingBadge: item.planLocked ? <PlanBadge variant="pro" /> : undefined,
-      ...(opensDialog ? {} : badgeFor(item)),
+      id: row.id,
+      label: row.label,
+      icon: row.icon,
+      // No href is what makes NavRail render a button and fire onViewChange.
+      href: row.href ?? undefined,
+      ariaHasPopup: row.action === 'link' ? undefined : 'dialog',
+      trailingBadge: row.action === 'upgrade' ? <PlanBadge variant="pro" /> : undefined,
+      ...(row.count > 0
+        ? {
+            badge: row.count,
+            badgeVariant: signal === 'missingRecords' ? ('warning' as const) : ('brand' as const),
+            badgeDescription: row.countLabel ?? undefined,
+          }
+        : {}),
     };
   };
 
-  const navRailSections: NavRailSection[] = baseSections
-    .map((section) => ({
-      label: section.label,
-      items: section.items.flatMap((item) => {
-        const visibleItem = visibleById.get(item.id);
-        return visibleItem ? [toNavRailItem(visibleItem)] : [];
-      }),
-    }))
-    .filter((section) => section.items.length > 0);
+  const navRailSections: NavRailSection[] = model.groups.map((group) => ({
+    label: group.label,
+    items: group.rows.map(toNavRailItem),
+  }));
 
   // NavRail wants a map; a label absent from it is open.
   const sectionOpen: Record<string, boolean> = {};
@@ -272,7 +222,7 @@ export function AppSidebar({
     if (section.label) sectionOpen[section.label] = !isGroupClosed(section.label);
   }
 
-  const activeId = getActiveItemId(allVisible, pathname, searchParams.toString()) ?? '';
+  const activeId = model.activeId ?? '';
 
   // Brand header / community switcher. The switcher renders a flat searchable
   // community list for multi-community users; single-community users fall back
@@ -335,17 +285,17 @@ export function AppSidebar({
         onSectionToggle={toggleGroup}
         activeView={activeId}
         onViewChange={(id) => {
-          const clickedItem = visibleById.get(id);
-          if (!clickedItem) return;
+          const clicked = rowsById.get(id);
+          if (!clicked) return;
           // Neither branch calls onNavigate(): on mobile that closes the nav
           // Sheet, which unmounts this sidebar and takes the dialog with it.
-          if (clickedItem.planLocked) {
+          if (clicked.action === 'upgrade' && clicked.upgrade) {
             setUpgradeFor({
-              featureKey: clickedItem.upgradeFeatureKey,
-              upgradePlanId: clickedItem.upgradePlanId,
+              featureKey: clicked.upgrade.featureKey,
+              upgradePlanId: clicked.upgrade.planId,
             });
-          } else if (needsCommunityPicker) {
-            setPickerFor({ label: clickedItem.label, href: clickedItem.href });
+          } else if (clicked.action === 'pick' && clicked.pick) {
+            setPickerFor({ label: clicked.label, href: clicked.pick });
           }
         }}
         expanded={resolvedExpanded}

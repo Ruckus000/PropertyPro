@@ -56,6 +56,15 @@ describe('SidebarProvider and the pp_nav cookie', () => {
     expect(savedCookie()).toEqual({ expanded: false, closed: ['X'] });
   });
 
+  it('persist={false} neither migrates nor removes the old keys, and sets no cookie', () => {
+    window.localStorage.setItem('propertypro.nav-expanded', 'false');
+    render(<SidebarProvider persist={false} initialNav={null}><Probe /></SidebarProvider>);
+    act(() => screen.getByText('toggle').click());
+    expect(window.localStorage.getItem('propertypro.nav-expanded')).toBe('false');
+    expect(savedCookie()).toBeNull();
+    expect(document.cookie).not.toContain(NAV_COOKIE);
+  });
+
   it('migrates the two old keys once when there is no cookie, then removes them', () => {
     window.localStorage.setItem('propertypro.nav-expanded', 'false');
     window.localStorage.setItem('propertypro.nav-sections', JSON.stringify({ Community: false, Admin: true }));
@@ -103,7 +112,17 @@ describe('SidebarProvider and the pp_nav cookie', () => {
         <Probe />
       </SidebarProvider>
     );
-    const html = renderToString(tree);
+    // The server has no window; hide it so the provider cannot lean on one.
+    const realWindow = globalThis.window;
+    let html: string;
+    try {
+      // @ts-expect-error simulating a server
+      delete globalThis.window;
+      expect(typeof window).toBe('undefined');
+      html = renderToString(tree);
+    } finally {
+      globalThis.window = realWindow;
+    }
     const container = document.createElement('div');
     container.innerHTML = html;
     document.body.appendChild(container);

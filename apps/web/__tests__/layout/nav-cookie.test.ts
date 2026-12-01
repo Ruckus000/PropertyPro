@@ -27,6 +27,10 @@ describe('nav cookie', () => {
     expect(parseNavCookie(raw)).toEqual({ expanded: true, closed });
   });
 
+  it('parses a decoded value that contains a literal %', () => {
+    expect(parseNavCookie('{"expanded":true,"closed":["100%"]}')).toEqual({ expanded: true, closed: ['100%'] });
+  });
+
   it('rejects a value one character over 1024', () => {
     const base = '{"expanded":true,"closed":[],"p":""}';
     const raw = '{"expanded":true,"closed":[],"p":"' + 'a'.repeat(1025 - base.length) + '"}';
