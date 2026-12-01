@@ -28,6 +28,8 @@ apps/web/public/pdfjs/
 # Test coverage
 coverage/
 playwright-report/
+# scripts/agent-showcase/capture.mjs output
+showcase-screenshots/
 test-results/
 blob-report/
 
