@@ -1059,7 +1059,7 @@ Poll \`gh pr checks ${pr.prNumber}\` every 90s. Any REQUIRED check failing → \
 enough to diagnose from). All required passing → GREEN. 30-minute cap → TIMEOUT.
 
 Required contexts: Lint, Typecheck, Unit Tests, no-mock-guard, migration-ordering, Build,
-integration-tests, perf-check. Vercel checks are auto-skipped via \`ignoreCommand\` — ignore them.
+integration-tests, perf-check. Vercel reports no checks (its Git deployments are off).
 
 **\`Build\` does not build.** \`perf-check\` owns the only production build and \`Build\` asserts
 \`needs.perf-check.result == 'success'\`, so a *skipped* perf-check FAILS Build. Never read a skip
