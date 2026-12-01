@@ -670,7 +670,11 @@ Production deploys happen automatically when a PR is merged to `main`:
    installs deps, then builds via Vercel CLI and deploys to production, gated on
    the Integration Tests run for that same SHA (§6.2).
    **It deploys CODE ONLY — it does not run migrations.**
-5. Smoke test verifies HTTP 200 at the deployment URL
+5. The smoke test (`scripts/smoke-test-deploy.ts`) asks the public domains, not the
+   generated deployment URL: each must serve the build this run made, answer 200
+   at `/api/health` with the right `app`, and (web) answer 200 at `/auth/login`.
+   Redirects count as failures. The deployment is already live by then, so a red
+   smoke test means "look at production now", not "nothing shipped"
 6. (Optional) Verify `/api/v1/internal/readiness` reports `schema_compatibility.status = "pass"`
 
 > ### ⚠️ Migrations are NOT applied by the deploy pipeline

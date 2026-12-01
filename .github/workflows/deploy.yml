@@ -285,33 +285,13 @@ jobs:
         run: pnpm exec tsx scripts/report-sourcemap-upload.ts "$RUNNER_TEMP/vercel-build.log" .vercel/output/static/_next
 
       - name: Deploy to production
-        id: deploy
-        run: |
-          DEPLOYMENT_URL=$(vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }})
-          echo "url=$DEPLOYMENT_URL" >> "$GITHUB_OUTPUT"
+        run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Smoke test
-        env:
-          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-        run: |
-          SMOKE_URL="${DEPLOY_URL%/}/auth/login"
-          echo "Verifying deployment at $SMOKE_URL"
-          BYPASS_HEADER=""
-          if [ -n "$VERCEL_AUTOMATION_BYPASS_SECRET" ]; then
-            BYPASS_HEADER="-H x-vercel-protection-bypass:$VERCEL_AUTOMATION_BYPASS_SECRET"
-          fi
-          for i in 1 2 3 4 5; do
-            STATUS=$(curl -s -L -o /dev/null -w "%{http_code}" $BYPASS_HEADER "$SMOKE_URL" || true)
-            if [ "$STATUS" = "200" ]; then
-              echo "Smoke test passed (HTTP $STATUS)"
-              exit 0
-            fi
-            echo "Attempt $i: HTTP $STATUS — retrying in 10s..."
-            sleep 10
-          done
-          echo "Smoke test failed after 5 attempts"
-          exit 1
+        # Asks the public domain, follows no redirect, and passes only if the domain
+        # serves the build this run made. /auth/login renders more than the health
+        # route does.
+        run: pnpm exec tsx scripts/smoke-test-deploy.ts https://www.getpropertypro.com web .vercel/output/static/_next /auth/login
 
   # ---------------------------------------------------------------------------
   # apps/admin — the platform operator console (admin.getpropertypro.com).
@@ -418,34 +398,10 @@ jobs:
         run: pnpm exec tsx scripts/report-sourcemap-upload.ts "$RUNNER_TEMP/vercel-build.log" .vercel/output/static/_next
 
       - name: Deploy to production
-        id: deploy
-        run: |
-          DEPLOYMENT_URL=$(vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }})
-          echo "url=$DEPLOYMENT_URL" >> "$GITHUB_OUTPUT"
+        run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Smoke test
-        # /api/health is the console's only unauthenticated route (see
-        # apps/admin/src/middleware.ts PUBLIC_PATH_PREFIXES). Every other path
-        # redirects to /auth/login, so this is the one endpoint that proves the
-        # deployment actually booted rather than merely redirecting.
-        env:
-          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-        run: |
-          SMOKE_URL="${DEPLOY_URL%/}/api/health"
-          echo "Verifying admin deployment at $SMOKE_URL"
-          BYPASS_HEADER=""
-          if [ -n "$VERCEL_AUTOMATION_BYPASS_SECRET" ]; then
-            BYPASS_HEADER="-H x-vercel-protection-bypass:$VERCEL_AUTOMATION_BYPASS_SECRET"
-          fi
-          for i in 1 2 3 4 5; do
-            STATUS=$(curl -s -L -o /dev/null -w "%{http_code}" $BYPASS_HEADER "$SMOKE_URL" || true)
-            if [ "$STATUS" = "200" ]; then
-              echo "Smoke test passed (HTTP $STATUS)"
-              exit 0
-            fi
-            echo "Attempt $i: HTTP $STATUS — retrying in 10s..."
-            sleep 10
-          done
-          echo "Smoke test failed after 5 attempts"
-          exit 1
+        # As with web. /api/health is the console's only unauthenticated route (see
+        # apps/admin/src/middleware.ts PUBLIC_PATH_PREFIXES); other paths redirect
+        # to /auth/login, so there is no page to add.
+        run: pnpm exec tsx scripts/smoke-test-deploy.ts https://admin.getpropertypro.com admin .vercel/output/static/_next
