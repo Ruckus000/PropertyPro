@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { logAuditEventMock, rowsRef, resolveUserDisplayNamesMock } = vi.hoisted(() => ({
   logAuditEventMock: vi.fn(),
-  rowsRef: { rows: [] as Record<string, unknown>[] },
+  rowsRef: { rows: [] as Record<string, unknown>[], checklistItems: [] as Record<string, unknown>[] },
   resolveUserDisplayNamesMock: vi.fn(),
 }));
 
@@ -26,7 +26,14 @@ vi.mock('@propertypro/db', async () => {
     paginate: vi.fn(),
     logAuditEvent: logAuditEventMock,
     createScopedClient: () => ({
-      selectFrom: (table: unknown) => (table === schema.complianceAuditLog ? chain(rowsRef.rows) : chain([])),
+      selectFrom: (table: unknown) =>
+        chain(
+          table === schema.complianceAuditLog
+            ? rowsRef.rows
+            : table === schema.complianceChecklistItems
+              ? rowsRef.checklistItems
+              : [],
+        ),
     }),
   };
 });
@@ -54,6 +61,7 @@ function row(id: number) {
 describe('buildAuditPrintRecord', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    rowsRef.checklistItems = [];
     resolveUserDisplayNamesMock.mockResolvedValue(new Map([[MARIA, 'Maria Lopez']]));
   });
 
@@ -99,6 +107,23 @@ describe('buildAuditPrintRecord', () => {
     const record = await buildAuditPrintRecord({ communityId: 7, actorUserId: ROBIN, filters: {} });
     expect(resolveUserDisplayNamesMock.mock.calls[0]![1]).toContain(ROBIN);
     expect(record.users[ROBIN]).toBe('Robin Root');
+  });
+
+  it('names the checklist item of a link that recorded no title', async () => {
+    rowsRef.rows = [
+      {
+        ...row(1),
+        action: 'link_document',
+        resourceType: 'compliance_checklist_item',
+        resourceId: '6',
+        oldValues: null,
+        newValues: { documentId: 10 },
+        metadata: { linkedBy: 'auto_match' },
+      },
+    ];
+    rowsRef.checklistItems = [{ id: 6, name: 'Annual Budget' }];
+    const record = await buildAuditPrintRecord({ communityId: 7, actorUserId: MARIA, filters: {} });
+    expect(record.resources['compliance_checklist_item:6']).toEqual({ name: 'Annual Budget' });
   });
 
   it('flags a history longer than one printout can hold', async () => {

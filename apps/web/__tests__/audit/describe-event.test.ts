@@ -172,6 +172,71 @@ describe('describeAuditEvent', () => {
     expect(described.sentence).not.toMatch(/support/i);
   });
 
+  describe('a document linked to a checklist item automatically', () => {
+    const autoLink = (overrides: Partial<AuditLogEntry> = {}) =>
+      entry({
+        action: 'link_document',
+        resourceType: 'compliance_checklist_item',
+        resourceId: '6',
+        newValues: { documentId: 13 },
+        metadata: { linkedBy: 'auto_match', templateKey: '718_budget' },
+        ...overrides,
+      });
+    const named: DescribeContext = { ...ctx, resources: { 'compliance_checklist_item:6': { name: 'Annual Budget' } } };
+
+    it('credits PropertyPro with the link, and the person with posting the document', () => {
+      const described = describeAuditEvent(autoLink(), named);
+      expect(described.sentence).toBe(
+        'PropertyPro (automatic) linked a document to the checklist item Annual Budget after Maria Lopez posted the document',
+      );
+      expect(described.actor).toEqual({ kind: 'platform', name: 'PropertyPro (automatic)', userId: null, viaSupport: false });
+    });
+
+    it('reads as a whole sentence when the item can no longer be named', () => {
+      expect(describeAuditEvent(autoLink(), ctx).sentence).toBe(
+        'PropertyPro (automatic) linked a document to the compliance checklist after Maria Lopez posted the document',
+      );
+    });
+
+    it('names nobody when nobody posted it (the backfill)', () => {
+      expect(describeAuditEvent(autoLink({ userId: null }), named).sentence).toBe(
+        'PropertyPro (automatic) linked a document to the checklist item Annual Budget',
+      );
+    });
+
+    it('never shows the id of a poster who has left', () => {
+      const gone = '99999999-0000-0000-0000-000000000000';
+      const users = { ...ctx.users, [gone]: 'User 99999999' };
+      expect(describeAuditEvent(autoLink({ userId: gone }), { ...named, users }).sentence).toMatch(
+        / after a former member posted the document$/,
+      );
+    });
+
+    it('still says so when PropertyPro support was the one signed in', () => {
+      const described = describeAuditEvent(
+        autoLink({ metadata: { linkedBy: 'auto_match', support: { sessionId: 5, adminUserId: 'admin-1' } } }),
+        named,
+      );
+      expect(described.sentence).toMatch(/ after PropertyPro support \(signed in as Maria Lopez\) posted the document$/);
+      expect(described.badge?.label).toBe('Support');
+      expect(described.note?.text).toMatch(/signed in as Maria Lopez/);
+    });
+
+    it('control: a person who linked a document themselves is credited with it', () => {
+      const described = describeAuditEvent(autoLink({ metadata: { itemTitle: 'Annual Budget' } }), ctx);
+      expect(described.sentence).toBe('Maria Lopez linked a document to the checklist item Annual Budget');
+      expect(described.actor.userId).toBe(MARIA);
+    });
+
+    it.each(['link_document', 'unlink_document', 'mark_not_applicable', 'mark_applicable'])(
+      'names the checklist item of a %s entry that recorded no title',
+      (action) => {
+        const described = describeAuditEvent(autoLink({ action, metadata: null }), named);
+        expect(described.object).toEqual({ label: 'Annual Budget', scope: null });
+      },
+    );
+  });
+
   it('attributes a database repair to PropertyPro and keeps the recorded reason', () => {
     const described = describeAuditEvent(
       entry({

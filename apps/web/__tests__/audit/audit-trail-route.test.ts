@@ -21,12 +21,14 @@ const {
   createScopedClientMock,
   complianceAuditLogTableMock,
   userRolesTableMock,
+  complianceChecklistItemsTableMock,
   requireAuthenticatedUserIdMock,
   requireCommunityMembershipMock,
 } = vi.hoisted(() => ({
   paginateMock: vi.fn(),
   createScopedClientMock: vi.fn(),
   complianceAuditLogTableMock: { id: Symbol('compliance_audit_log.id') },
+  complianceChecklistItemsTableMock: { id: 'compliance_checklist_items.id', title: 'compliance_checklist_items.title' },
   userRolesTableMock: { id: Symbol('user_roles.id') },
   requireAuthenticatedUserIdMock: vi.fn(),
   requireCommunityMembershipMock: vi.fn(),
@@ -43,6 +45,7 @@ vi.mock('@propertypro/db', () => ({
   announcements: { id: 'announcements.id', title: 'announcements.title' },
   maintenanceRequests: { id: 'maintenance_requests.id', title: 'maintenance_requests.title' },
   violations: { id: 'violations.id', description: 'violations.description' },
+  complianceChecklistItems: complianceChecklistItemsTableMock,
 }));
 
 vi.mock('@/lib/api/auth', () => ({
@@ -705,6 +708,38 @@ describe('p3-53 audit trail route', () => {
       expect(header).toContain('Who');
       expect(header).toContain('What happened');
       expect(csv).toContain('Maria Lopez posted the document Test');
+    });
+
+    it('an automatic link is named and credited to PropertyPro, in the JSON and the CSV', async () => {
+      const link = makeAuditRow({
+        action: 'link_document',
+        resourceType: 'compliance_checklist_item',
+        resourceId: '6',
+        newValues: { documentId: 10 },
+        metadata: { linkedBy: 'auto_match', templateKey: '718_budget' },
+      });
+      createScopedClientMock.mockReturnValue(
+        makeDefaultScopedClient({
+          selectFrom: vi.fn().mockImplementation((table: unknown) => {
+            if (table === complianceAuditLogTableMock) return makeChainableBuilder([link]);
+            if (table === complianceChecklistItemsTableMock) return makeChainableBuilder([{ id: 6, name: 'Annual Budget' }]);
+            return makeChainableBuilder([]);
+          }),
+        }),
+      );
+      paginateMock.mockResolvedValue({ data: [link], pagination: { nextCursor: null, hasMore: false, pageSize: 50 } });
+      vi.mocked(resolveUserDisplayNames).mockResolvedValue(new Map([['user-abc', 'Maria Lopez']]));
+
+      const json = await GET(new NextRequest('http://localhost:3000/api/v1/audit-trail?communityId=42'));
+      const body = (await json.json()) as JsonEnvelope & { data: { resources: Record<string, { name: string }> } };
+      expect(body.data.resources['compliance_checklist_item:6']).toEqual({ name: 'Annual Budget' });
+
+      const csv = await (await GET(new NextRequest('http://localhost:3000/api/v1/audit-trail?communityId=42&format=csv'))).text();
+      expect(csv).toContain(
+        ',PropertyPro (automatic),PropertyPro (automatic) linked a document to the checklist item Annual Budget after Maria Lopez posted the document',
+      );
+      // Control: the recorded actor is untouched in the raw column.
+      expect(csv).toContain('user-abc');
     });
   });
 });
