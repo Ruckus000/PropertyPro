@@ -29,9 +29,12 @@ import { ComplianceActivityFeed } from '../../src/components/compliance/complian
 const entry = {
   id: 1,
   userId: 'u1',
-  action: 'upload_document',
+  communityId: 1,
+  action: 'create',
   resourceType: 'document',
-  resourceId: 'Bylaws.pdf',
+  resourceId: '42',
+  oldValues: null,
+  newValues: { title: 'Bylaws.pdf' },
   metadata: null,
   createdAt: new Date().toISOString(),
 };
@@ -100,7 +103,7 @@ describe('ComplianceActivityFeed', () => {
     });
     const { container } = render(<ComplianceActivityFeed communityId={1} />);
     expect(screen.getByText('Alice Owner')).toBeInTheDocument();
-    expect(container.textContent).toContain('uploaded a document');
+    expect(container.textContent).toContain('posted the document');
     // deduped: only one row despite two identical-id entries
     expect(screen.getAllByText('Bylaws.pdf')).toHaveLength(1);
   });

@@ -51,7 +51,7 @@ describe('ComplianceActivityFeed', () => {
             {
               id: 1,
               userId: 'user-uuid-1',
-              action: 'upload_document',
+              action: 'create',
               resourceType: 'document',
               resourceId: '42',
               metadata: { itemTitle: 'Bylaws' },
@@ -121,7 +121,7 @@ describe('ComplianceActivityFeed', () => {
     expect(screen.getByText(/couldn't load recent activity/i)).toBeTruthy();
   });
 
-  it('falls back to the action label alone when the entry has no userId', async () => {
+  it('names PropertyPro, as the Audit Trail does, when the entry has no userId', async () => {
     mockFetch.mockReturnValue(
       jsonResponse({
         data: {
@@ -145,7 +145,9 @@ describe('ComplianceActivityFeed', () => {
     render(<ComplianceActivityFeed communityId={42} />, { wrapper });
 
     expect(await screen.findByText('Insurance')).toBeTruthy();
-    expect(screen.getByText(/marked as applicable/i)).toBeTruthy();
+    expect(screen.getByText(/PropertyPro \(automatic\)/).closest('p')).toHaveTextContent(
+      'PropertyPro (automatic) marked as applicable again: Insurance',
+    );
   });
 
   it('keeps the page-level widget alive when the API returns a malformed 200 payload', async () => {
@@ -213,5 +215,107 @@ describe('ComplianceActivityFeed', () => {
     expect(line).toHaveTextContent('linked automatically after Maria Lopez posted a document');
     // Not "Maria Lopez linked a document": she posted it; the link was automatic.
     expect(line).not.toHaveTextContent(/Maria Lopez linked a document/);
+  });
+
+  describe('reads like the Audit Trail page, never a database id', () => {
+    const DANA = 'dddddddd-1111-2222-3333-444444444444';
+    const LEFT = 'eeeeeeee-1111-2222-3333-444444444444';
+
+    function row(overrides: Record<string, unknown>) {
+      return {
+        id: 1,
+        userId: DANA,
+        communityId: 42,
+        action: 'create',
+        resourceType: 'announcement',
+        resourceId: '98765',
+        oldValues: null,
+        newValues: null,
+        metadata: null,
+        createdAt: new Date().toISOString(),
+        ...overrides,
+      };
+    }
+
+    async function renderRow(
+      overrides: Record<string, unknown>,
+      resources?: Record<string, { name: string; startsAt?: string }>,
+    ): Promise<string> {
+      mockFetch.mockReturnValue(
+        jsonResponse({
+          data: {
+            data: [row(overrides)],
+            pagination: { nextCursor: null, hasMore: false },
+            // The server's placeholder for a person who has left.
+            users: { [DANA]: 'Dana Whitfield', [LEFT]: `User ${LEFT.slice(0, 8)}` },
+            ...(resources ? { resources } : {}),
+          },
+        }),
+      );
+      const { container } = render(<ComplianceActivityFeed communityId={42} />, { wrapper });
+      await screen.findByText(/just now/);
+      return container.querySelector('p')!.textContent!.trim();
+    }
+
+    it('names the announcement, using the title the server looked up', async () => {
+      expect(
+        await renderRow({}, { 'announcement:98765': { name: 'Exterior painting begins in January' } }),
+      ).toBe('Dana Whitfield posted the announcement Exterior painting begins in January');
+    });
+
+    it('names the meeting a notice was posted for', async () => {
+      expect(
+        await renderRow(
+          { action: 'meeting_notice_posted', resourceType: 'meeting' },
+          { 'meeting:98765': { name: 'Budget Meeting' } },
+        ),
+      ).toBe('Dana Whitfield posted the notice for Budget Meeting');
+    });
+
+    it('uses the title the row recorded when the item can no longer be looked up', async () => {
+      expect(
+        await renderRow({ action: 'delete', resourceType: 'document', oldValues: { title: 'Budget 2025' } }, {}),
+      ).toBe('Dana Whitfield deleted the document Budget 2025');
+    });
+
+    it.each([
+      ['no name is known', { resourceType: 'vendor' }, 'Dana Whitfield added a vendor'],
+      [
+        'a link records no item title',
+        { action: 'link_document', resourceType: 'compliance_checklist_item' },
+        'Dana Whitfield linked a document to the compliance checklist',
+      ],
+      [
+        'an automatic link records no item title',
+        {
+          action: 'link_document',
+          resourceType: 'compliance_checklist_item',
+          metadata: { linkedBy: 'auto_match' },
+        },
+        'linked automatically after Dana Whitfield posted a document',
+      ],
+      [
+        'the actor has left',
+        { userId: LEFT, resourceType: 'vendor' },
+        'A former member added a vendor',
+      ],
+      [
+        'the actor of an automatic link has left',
+        {
+          userId: LEFT,
+          action: 'link_document',
+          resourceType: 'compliance_checklist_item',
+          metadata: { linkedBy: 'auto_match' },
+        },
+        'linked automatically after a former member posted a document',
+      ],
+      [
+        'the action and item type are both unknown',
+        { action: 'mystery_thing_happened', resourceType: 'mystery_thing' },
+        'Dana Whitfield did “mystery thing happened”',
+      ],
+    ])('says a plain sentence when %s', async (_case, overrides, sentence) => {
+      expect(await renderRow(overrides)).toBe(sentence);
+    });
   });
 });

@@ -10,7 +10,9 @@ import {
   Clock,
 } from "lucide-react";
 import { ComplianceActivityHistoryModal } from "./compliance-activity-history-modal";
-import { useComplianceActivityFeed } from "@/hooks/use-compliance-activity";
+import { useComplianceActivityFeed, type AuditEntry } from "@/hooks/use-compliance-activity";
+import { AuditSentence } from "@/components/audit/AuditEntry";
+import { describeAuditEvent, knownUserName, type DescribeContext } from "@/lib/audit/describe-event";
 
 // ── Helpers ─────────────────────────────────────────
 
@@ -37,17 +39,6 @@ function actionIcon(action: string) {
   }
 }
 
-function actionLabel(action: string): string {
-  switch (action) {
-    case "link_document": return "linked a document";
-    case "unlink_document": return "unlinked a document";
-    case "mark_not_applicable": return "marked as N/A";
-    case "mark_applicable": return "marked as applicable";
-    case "upload_document": return "uploaded a document";
-    default: return action.replace(/_/g, " ");
-  }
-}
-
 function actionDotColor(action: string): string {
   switch (action) {
     case "link_document":
@@ -62,6 +53,37 @@ function actionDotColor(action: string): string {
     default:
       return "bg-[var(--border-default)]";
   }
+}
+
+/** The Audit Trail's sentence for the entry, so the two never word it differently. */
+function EntrySentence({ entry, ctx }: { entry: AuditEntry; ctx: DescribeContext }) {
+  const described = describeAuditEvent(entry, ctx);
+  // Automatic linking (record-auto-link-service) records the person who
+  // posted the document as the actor: the link itself was not theirs.
+  const autoLinked =
+    entry.action === "link_document" && entry.metadata?.linkedBy === "auto_match";
+  if (!autoLinked) return <AuditSentence described={described} />;
+
+  return (
+    <>
+      linked automatically
+      {entry.userId && (
+        <>
+          {" after "}
+          <AuditSentence
+            described={{ ...described, verb: "posted a document", object: null, trailing: null }}
+            actorText={knownUserName(ctx.users, entry.userId) ? undefined : "a former member"}
+          />
+        </>
+      )}
+      {described.object && (
+        <>
+          {" \u2014 "}
+          <span className="font-medium text-content">{described.object.label}</span>
+        </>
+      )}
+    </>
+  );
 }
 
 // ── Component ───────────────────────────────────────
@@ -111,7 +133,11 @@ export function ComplianceActivityFeed({ communityId, timeZone }: ComplianceActi
     );
   }
 
-  const users = data?.users ?? {};
+  const ctx: DescribeContext = {
+    users: data?.users ?? {},
+    resources: data?.resources,
+    timeZone: timeZone ?? "America/New_York",
+  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -137,16 +163,6 @@ export function ComplianceActivityFeed({ communityId, timeZone }: ComplianceActi
       ) : (
         <div className="flex flex-col">
           {entries.map((entry, idx) => {
-            const itemTitle =
-              (entry.metadata?.itemTitle as string) ??
-              (entry.metadata?.documentTitle as string) ??
-              entry.resourceId;
-            const actorName = entry.userId ? users[entry.userId] : null;
-            // Automatic linking (record-auto-link-service) records the person who
-            // posted the document as the actor: the link itself was not theirs.
-            const autoLinked =
-              entry.action === "link_document" && entry.metadata?.linkedBy === "auto_match";
-
             return (
               <div
                 key={entry.id}
@@ -161,33 +177,7 @@ export function ComplianceActivityFeed({ communityId, timeZone }: ComplianceActi
                     <span className="inline-flex items-center gap-1 text-content-tertiary">
                       {actionIcon(entry.action)}
                     </span>{" "}
-                    {autoLinked ? (
-                      actorName ? (
-                        <>
-                          linked automatically after{" "}
-                          <span className="font-medium text-content">{actorName}</span> posted a document
-                        </>
-                      ) : (
-                        "linked automatically"
-                      )
-                    ) : (
-                      <>
-                        {actorName && (
-                          <>
-                            <span className="font-medium text-content">{actorName}</span>{" "}
-                          </>
-                        )}
-                        {actionLabel(entry.action)}
-                      </>
-                    )}
-                    {itemTitle && (
-                      <>
-                        {" \u2014 "}
-                        <span className="font-medium text-content">
-                          {itemTitle}
-                        </span>
-                      </>
-                    )}
+                    <EntrySentence entry={entry} ctx={ctx} />
                   </p>
                 </div>
                 <span className="text-xs text-content-tertiary tabular-nums shrink-0 mt-0.5">

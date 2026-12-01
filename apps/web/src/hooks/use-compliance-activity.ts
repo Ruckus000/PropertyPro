@@ -1,16 +1,9 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import type { AuditLogEntry, AuditResourceInfo } from '@/lib/audit/types';
 
-export interface AuditEntry {
-  id: number;
-  userId: string | null;
-  action: string;
-  resourceType: string;
-  resourceId: string;
-  metadata: Record<string, unknown> | null;
-  createdAt: string; // ISO
-}
+export type AuditEntry = AuditLogEntry;
 
 export interface ActivityFeedResponse {
   data: AuditEntry[];
@@ -19,12 +12,15 @@ export interface ActivityFeedResponse {
     hasMore: boolean;
   };
   users: Record<string, string>;
+  /** Names for the items the entries are about, keyed by `resourceKey()`. */
+  resources?: Record<string, AuditResourceInfo>;
 }
 
 interface ActivityFeedEnvelope {
   data: ActivityFeedResponse | AuditEntry[];
   pagination?: ActivityFeedResponse['pagination'];
   users?: Record<string, string>;
+  resources?: ActivityFeedResponse['resources'];
 }
 
 export class ActivityFetchError extends Error {
@@ -62,6 +58,7 @@ export function normalizeActivityFeedResponse(
       data: inner.filter(isAuditEntry),
       pagination: envelope.pagination ?? { nextCursor: null, hasMore: false },
       users: envelope.users ?? {},
+      resources: envelope.resources,
     };
   }
 
@@ -70,6 +67,7 @@ export function normalizeActivityFeedResponse(
       data: inner.data.filter(isAuditEntry),
       pagination: inner.pagination ?? { nextCursor: null, hasMore: false },
       users: inner.users ?? {},
+      resources: inner.resources,
     };
   }
 
