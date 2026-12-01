@@ -42,6 +42,7 @@ export default async function MobileSearchPage({ searchParams }: PageProps) {
       communityId={communityId}
       role={membership.role}
       isUnitOwner={membership.isUnitOwner}
+      designation={membership.designation}
       features={features}
       resourceAccess={getMembershipResourceAccess(membership)}
     />

@@ -5,7 +5,7 @@
  */
 import type { ComponentProps } from 'react';
 import Link from 'next/link';
-import { FileText } from 'lucide-react';
+import { Briefcase } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Section } from '@propertypro/ui/components/shared/section';
 import { PageHeader } from '@/components/shared/page-header';
@@ -25,7 +25,7 @@ export function ContractFormPage({ communityId, timeZone, contract, closingTimeL
       header={
         <PageHeader
           title={contract ? 'Edit Contract' : 'New Contract'}
-          icon={<FileText />}
+          icon={<Briefcase />}
           description={
             contract
               ? 'Change the terms, the status or the bidding close time of this contract.'

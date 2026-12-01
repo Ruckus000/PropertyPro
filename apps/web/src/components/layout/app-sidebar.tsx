@@ -221,6 +221,7 @@ export function AppSidebar({
     resolvedPlanId,
     isUnitOwner,
     lapsedAdmin,
+    designation,
   );
   // Without a community there is no role, and the shared role-visibility gate
   // (lib/navigation/role-visibility.ts) hides every role-gated item for a null
@@ -231,15 +232,6 @@ export function AppSidebar({
   const baseSections: readonly NavSection[] = useSlimNav
     ? buildSlimNavSections(visibleById, NAV_SECTIONS)
     : NAV_SECTIONS;
-  const childParentById = new Map<string, string>();
-
-  for (const section of baseSections) {
-    for (const item of section.items) {
-      for (const childId of item.children ?? []) {
-        childParentById.set(childId, item.id);
-      }
-    }
-  }
 
   const toNavRailItem = (item: NavItemWithGateStatus): NavRailItem => {
     // Items that open a dialog instead of navigating carry no href, which is
@@ -268,37 +260,8 @@ export function AppSidebar({
     .map((section) => ({
       label: section.label,
       items: section.items.flatMap((item) => {
-        const parentId = childParentById.get(item.id);
-        if (parentId && visibleById.has(parentId)) {
-          return [];
-        }
-
         const visibleItem = visibleById.get(item.id);
-        if (!visibleItem) {
-          return [];
-        }
-
-        const childItems = (item.children ?? []).flatMap((childId) => {
-          const childItem = visibleById.get(childId);
-          if (!childItem || childItem.planLocked || !communityId) {
-            return [];
-          }
-
-          return [
-            {
-              id: childItem.id,
-              label: childItem.label,
-              href: childItem.href(communityId),
-            },
-          ];
-        });
-
-        return [
-          {
-            ...toNavRailItem(visibleItem),
-            ...(childItems.length > 0 ? { children: childItems } : {}),
-          },
-        ];
+        return visibleItem ? [toNavRailItem(visibleItem)] : [];
       }),
     }))
     .filter((section) => section.items.length > 0);

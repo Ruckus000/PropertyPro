@@ -28,7 +28,7 @@ import { MobileSearchContent } from '@/components/mobile/MobileSearchContent';
 
 const FINANCE_ON = { hasFinance: true } as unknown as CommunityFeatures;
 
-function renderPalette(isUnitOwner: boolean) {
+function renderPalette(isUnitOwner: boolean, designation?: string | null) {
   render(
     <CommandPalette
       open
@@ -36,6 +36,7 @@ function renderPalette(isUnitOwner: boolean) {
       communityId={42}
       role="resident"
       isUnitOwner={isUnitOwner}
+      designation={designation}
       features={FINANCE_ON}
       resourceAccess={null}
       enableGlobalShortcut={false}
@@ -56,12 +57,13 @@ describe('CommandPalette — Payments for owners (D11)', () => {
   });
 });
 
-function renderMobileSearch(isUnitOwner: boolean) {
+function renderMobileSearch(isUnitOwner: boolean, designation: string | null = null) {
   render(
     <MobileSearchContent
       communityId={42}
       role="resident"
       isUnitOwner={isUnitOwner}
+      designation={designation}
       features={FINANCE_ON}
       resourceAccess={{} as never}
     />,
@@ -77,5 +79,56 @@ describe('MobileSearchContent — Payments for owners (D11)', () => {
   it('hides Payments from a tenant', () => {
     renderMobileSearch(false);
     expect(screen.queryByText('Payments')).not.toBeInTheDocument();
+  });
+});
+
+const COMPLIANCE_ON = { hasCompliance: true } as unknown as CommunityFeatures;
+
+describe('Compliance for a unit owner with a board seat', () => {
+  function palette(isUnitOwner: boolean, designation: string | null) {
+    render(
+      <CommandPalette
+        open
+        onOpenChange={() => {}}
+        communityId={42}
+        role="resident"
+        isUnitOwner={isUnitOwner}
+        designation={designation}
+        features={COMPLIANCE_ON}
+        resourceAccess={null}
+        enableGlobalShortcut={false}
+      />,
+    );
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'compliance' } });
+  }
+
+  it('palette: shown to an owner with a seat', () => {
+    palette(true, 'board_member');
+    expect(screen.getByRole('option', { name: /compliance dashboard/i })).toBeInTheDocument();
+  });
+
+  it('palette: hidden from an owner with no seat and from a tenant with one', () => {
+    palette(true, null);
+    expect(screen.queryByRole('option', { name: /compliance dashboard/i })).not.toBeInTheDocument();
+  });
+
+  it('palette: hidden from a tenant with a seat', () => {
+    palette(false, 'board_member');
+    expect(screen.queryByRole('option', { name: /compliance dashboard/i })).not.toBeInTheDocument();
+  });
+
+  it('mobile search passes the seat through', () => {
+    render(
+      <MobileSearchContent
+        communityId={42}
+        role="resident"
+        isUnitOwner
+        designation="board_president"
+        features={COMPLIANCE_ON}
+        resourceAccess={{} as never}
+      />,
+    );
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'compliance' } });
+    expect(screen.getByText('Compliance Dashboard')).toBeInTheDocument();
   });
 });

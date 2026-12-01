@@ -119,15 +119,18 @@ describe('NAV_SECTIONS', () => {
     }
   });
 
-  it('only references child item IDs that exist in NAV_ITEMS', () => {
-    const allIds = new Set(NAV_ITEMS.map((item) => item.id));
+  it('Move In/Out is a row of its own, directly after Leases in Management', () => {
+    const ids = NAV_SECTIONS.find((section) => section.label === 'Management')!.items.map((item) => item.id);
+    expect(ids.slice(0, 2)).toEqual(['leases', 'move-in-out']);
+    expect(NAV_SECTIONS.find((section) => section.label === 'Admin')!.items.map((item) => item.id)).not.toContain(
+      'move-in-out',
+    );
+  });
 
-    for (const item of NAV_ITEMS) {
-      for (const childId of item.children ?? []) {
-        expect(allIds.has(childId)).toBe(true);
-        expect(childId).not.toBe(item.id);
-      }
-    }
+  it('the finance path selects Payments', () => {
+    expect(getActiveItemId(NAV_ITEMS, '/communities/1/finance', '')).toBe('payments');
+    expect(getActiveItemId(NAV_ITEMS, '/communities/1/finance', '?tab=ledger')).toBe('payments');
+    expect(getActiveItemId(NAV_ITEMS.filter((i) => i.id !== 'payments'), '/communities/1/finance', '')).toBeNull();
   });
 
   it('has one Violations item, in Management, with no separate report item', () => {

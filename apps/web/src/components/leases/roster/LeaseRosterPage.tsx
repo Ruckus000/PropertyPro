@@ -14,7 +14,7 @@
  */
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { FileText, Plus, Search, X } from 'lucide-react';
+import { KeyRound, Plus, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { PanelAttention, PanelGlance } from '@propertypro/ui/components/shared/side-panel';
@@ -315,7 +315,7 @@ export function LeaseRosterPage({
         header={
           <PageHeader
             title="Leases"
-            icon={<FileText />}
+            icon={<KeyRound />}
             description="Every unit and its lease: who lives there, when the lease ends, and the next step on each renewal."
             // On first run the section offers "Add the first lease" instead.
             actions={

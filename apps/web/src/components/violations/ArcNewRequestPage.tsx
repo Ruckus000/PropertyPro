@@ -8,7 +8,7 @@
  * that cannot succeed: the request has to be attached to a home they hold.
  */
 import Link from 'next/link';
-import { ClipboardCheck } from 'lucide-react';
+import { Paintbrush } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Section, SectionFirstRun } from '@propertypro/ui/components/shared/section';
 import { PageHeader } from '@/components/shared/page-header';
@@ -31,7 +31,7 @@ export function ArcNewRequestPage({ communityId, units, defaultUnitId }: ArcNewR
       header={
         <PageHeader
           title="New ARC Request"
-          icon={<ClipboardCheck />}
+          icon={<Paintbrush />}
           description="Submit exterior changes for architectural review before work begins."
           actions={
             <Button asChild variant="outline">

@@ -6,7 +6,7 @@
  * detail and the decision form.
  */
 import { useMemo, useRef, useState } from 'react';
-import { ClipboardCheck } from 'lucide-react';
+import { Paintbrush } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { RECORD_TITLE_LINK, RecordList, RecordRow } from '@propertypro/ui/components/shared/record-row';
 import {
@@ -192,7 +192,7 @@ export function ArcSubmissionsTab({ communityId }: ArcSubmissionsTabProps) {
       header={
         <PageHeader
           title="ARC Requests"
-          icon={<ClipboardCheck />}
+          icon={<Paintbrush />}
           description="Review architectural review submissions for your community."
         />
       }

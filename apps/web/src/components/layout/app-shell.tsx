@@ -71,6 +71,7 @@ interface LazyCommandPaletteProps {
   communityId: number | null;
   role: CommunityRole | null;
   isUnitOwner: boolean;
+  designation: string | null;
   features: CommunityFeatures | null;
   resourceAccess: ResourceAccessMap | null;
   enableGlobalShortcut?: boolean;
@@ -302,6 +303,7 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
           communityId={community?.id ?? null}
           role={role}
           isUnitOwner={isUnitOwner ?? false}
+          designation={designation ?? null}
           features={features}
           resourceAccess={resourceAccess}
           enableGlobalShortcut={false}
