@@ -105,4 +105,49 @@ describe('checkSentryInstrumentation', () => {
     write('web/next.config.mts', SENTRY_CONFIG);
     expect(checkSentryInstrumentation(apps)).toBe(2);
   });
+
+  // Turbo's strict env mode strips every variable turbo.json does not declare. The
+  // Sentry token was stripped that way, so next.config disabled AND silenced the
+  // upload, and every deploy was green with no source maps (found 2026-12-01).
+  describe('build variables reach next build through Turbo', () => {
+    const READS_TOKEN =
+      "import { withSentryConfig } from '@sentry/nextjs';\n" +
+      'export default withSentryConfig({}, { authToken: process.env.SENTRY_AUTH_TOKEN, org: process.env["SENTRY_ORG"] });\n';
+    const turbo = (build: object, root: object = {}) =>
+      writeFileSync(join(dirname(apps), 'turbo.json'), JSON.stringify({ ...root, tasks: { build } }));
+
+    beforeEach(() => {
+      sentryApp('web');
+      write('web/next.config.ts', READS_TOKEN);
+    });
+
+    it('FAILS (1) and names each variable turbo.json does not declare', () => {
+      turbo({ env: ['SENTRY_ORG'] });
+      expect(checkSentryInstrumentation(apps)).toBe(1);
+      expect(output()).toContain('reads SENTRY_AUTH_TOKEN');
+      expect(output()).not.toContain('reads SENTRY_ORG');
+    });
+
+    it('passes (0) when both are declared on the build task', () => {
+      turbo({ env: ['SENTRY_ORG', 'SENTRY_AUTH_TOKEN'] });
+      expect(checkSentryInstrumentation(apps)).toBe(0);
+    });
+
+    it('does not accept a variable that only passes through, because the cache key would ignore it', () => {
+      turbo({ env: ['SENTRY_ORG'], passThroughEnv: ['SENTRY_AUTH_TOKEN'] });
+      expect(checkSentryInstrumentation(apps)).toBe(1);
+    });
+
+    it('accepts globalEnv, and ignores a variable named only in a comment', () => {
+      write('web/next.config.ts', `${READS_TOKEN}// process.env.SENTRY_PROJECT\n`);
+      turbo({}, { globalEnv: ['SENTRY_AUTH_TOKEN', 'SENTRY_ORG'] });
+      expect(checkSentryInstrumentation(apps)).toBe(0);
+    });
+
+    it('REFUSES (2) when turbo.json is missing or cannot be parsed', () => {
+      expect(checkSentryInstrumentation(apps)).toBe(2);
+      writeFileSync(join(dirname(apps), 'turbo.json'), '{ not json');
+      expect(checkSentryInstrumentation(apps)).toBe(2);
+    });
+  });
 });

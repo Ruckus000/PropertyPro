@@ -240,9 +240,10 @@ jobs:
         #
         # The 6144 ceiling is retained deliberately. `vercel pull` supplies
         # SENTRY_AUTH_TOKEN (docs/DEPLOYMENT.md lists it "Build only"), which
-        # un-gates Sentry source-map generation + upload — that is the other
-        # half of why this step is heavier than CI's perf-check, which never
-        # sets that token. One build at 6 GB has ample headroom on a 16 GB
+        # turns on Sentry source-map generation + upload, so this step is
+        # heavier than CI's perf-check, which never sets that token. The token
+        # reaches `next build` only because turbo.json declares it: Turbo strips
+        # undeclared variables, and did so until 2026-12. One build at 6 GB has ample headroom on a 16 GB
         # runner; there is no longer a 2 x 6 GB = 12 GB constraint to respect.
         #
         # Still do NOT raise this to 8192 casually: NODE_OPTIONS is inherited by
@@ -251,7 +252,15 @@ jobs:
         # readable V8 abort.
         env:
           NODE_OPTIONS: --max-old-space-size=6144
-        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+        # `shell: bash` adds pipefail. Without it tee's exit code would hide a failed build.
+        shell: bash
+        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }} 2>&1 | tee "$RUNNER_TEMP/vercel-build.log"
+
+      - name: Report source map upload
+        # Never blocks the deploy. Sentry's plugin does not fail a build, so without
+        # this a rejected or skipped upload leaves no trace on the run.
+        continue-on-error: true
+        run: pnpm exec tsx scripts/report-sourcemap-upload.ts "$RUNNER_TEMP/vercel-build.log"
 
       - name: Deploy to production
         id: deploy
@@ -352,10 +361,18 @@ jobs:
       - name: Build project
         # One `next build` (apps/admin/vercel.json filters turbo to this app).
         # Same 6144 ceiling as web, for the same reason: `vercel pull` supplies
-        # SENTRY_AUTH_TOKEN, which un-gates Sentry source-map generation.
+        # SENTRY_AUTH_TOKEN, which turns on Sentry source-map generation.
         env:
           NODE_OPTIONS: --max-old-space-size=6144
-        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+        # `shell: bash` adds pipefail. Without it tee's exit code would hide a failed build.
+        shell: bash
+        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }} 2>&1 | tee "$RUNNER_TEMP/vercel-build.log"
+
+      - name: Report source map upload
+        # Never blocks the deploy. Sentry's plugin does not fail a build, so without
+        # this a rejected or skipped upload leaves no trace on the run.
+        continue-on-error: true
+        run: pnpm exec tsx scripts/report-sourcemap-upload.ts "$RUNNER_TEMP/vercel-build.log"
 
       - name: Deploy to production
         id: deploy

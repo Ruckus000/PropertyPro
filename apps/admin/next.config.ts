@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   eslint: { ignoreDuringBuilds: true },
   // Drop `X-Powered-By: Next.js`: it advertises the framework to scanners.
   poweredByHeader: false,
+  // Keep server source maps out of the functions (see apps/web/next.config.ts).
+  outputFileTracingExcludes: { '*': ['./.next/server/**/*.map'] },
   transpilePackages: [
     '@propertypro/db',
     '@propertypro/email',
