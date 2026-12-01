@@ -7,7 +7,7 @@ import { sortByPriority, needsAttention, SEVEN_DAYS_MS } from '@/lib/utils/compl
 import { resolveComplianceCta } from '@/lib/utils/compliance-cta';
 import type { ChecklistItemData } from './compliance-checklist-item';
 import { getTemplateDefaultVisibility } from './compliance-visibility';
-import { VISIBILITY_LABEL, VISIBILITY_VARIANT, statusLabel, statusVariant, matchesFilter } from './compliance-pill-mapping';
+import { VISIBILITY_LABEL, statusLabel, statusVariant, matchesFilter } from './compliance-pill-mapping';
 import type { FilterKey } from './compliance-pill-mapping';
 export type { FilterKey } from './compliance-pill-mapping';
 type SortKey = 'status' | 'deadline' | 'statute';
@@ -35,20 +35,24 @@ function deadlineCell(item: ChecklistItemData): string {
 }
 
 function SortableHeader({
-  label, columnKey, sortKey, sortDir, onClick, align = 'left',
+  lead, label, columnKey, sortKey, sortDir, onClick, align = 'left', className = '',
 }: {
+  /** The column's own name, when the button sorts by a detail printed under it. */
+  lead?: string;
   label: string;
   columnKey: SortKey;
   sortKey: SortKey;
   sortDir: SortDir;
   onClick: () => void;
   align?: 'left' | 'right';
+  className?: string;
 }) {
   const active = sortKey === columnKey;
   const ariaSort: 'ascending' | 'descending' | 'none' =
     active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
   return (
-    <th scope="col" aria-sort={ariaSort} className={`px-3 py-3 ${align === 'right' ? 'text-right' : 'text-left'}`}>
+    <th scope="col" aria-sort={ariaSort} className={`px-3 py-3 ${align === 'right' ? 'text-right' : 'text-left'} ${className}`}>
+      {lead ? <span className="mr-3">{lead}</span> : null}
       <button
         type="button"
         onClick={onClick}
@@ -139,7 +143,7 @@ export function ComplianceQueue({
   }
 
   return (
-    <section aria-labelledby="queue-heading" className="min-w-0 rounded-[var(--radius-md)] border border-edge-subtle bg-surface-card">
+    <section aria-labelledby="queue-heading" className="cq min-w-0 rounded-[var(--radius-md)] border border-edge-subtle bg-surface-card">
       <header className="flex items-start justify-between gap-4 px-6 py-4">
         <div>
           <h2 id="queue-heading" className="text-lg font-semibold">Required records queue</h2>
@@ -201,25 +205,16 @@ export function ComplianceQueue({
           div with no `tabIndex`, a scrollable region a keyboard-only user cannot
           reach (WCAG 2.1.1). Same wrapper as `esign/requests-view.tsx`.
 
-          Six columns cannot fit beside the detail rail on a laptop — measured,
-          the queue track is 576px at 1280 against a ~600px min-content table. The
-          first fix here shed Visibility and Statute below 2xl, which was wrong:
-          `display:none` on the Statute header also removes its sort button, so
-          sorting by statute became unreachable at exactly the widths most people
-          use. A drop-out ladder must never hide a column that owns the only
-          control for a feature.
+          Four columns, because six never fitted. A statute cite runs to 71
+          characters ("§718.111(12)(g)(2)(o), §553.899, §718.301(4)(p)"); on one
+          line in its own column it took 365-424px and left the record's name about
+          seven characters, with the action cut off, at every width from 1280 to 1920.
+          So who can see it and the statute go under the name, where they wrap.
 
-          So the RAIL moves instead (`2xl` in compliance-command-center.tsx): below
-          1536px it stacks under the table and the columns get the full content
-          width. `max-w-0` still lets Record truncate rather than set the table's
-          width (the technique `shared/data-table.tsx` documents), and this wrapper
-          catches anything still too wide.
-
-          ONE column still drops out below `xl`, and deliberately it is Visibility:
-          it is a plain `<th>` owning no control, so hiding it costs nothing but the
-          badge, which the detail rail shows for the selected record anyway.
-          Measured: it buys Record 88px -> 187px at 1024 and 108px -> 207px at 768.
-          Statute keeps its header at every width, which is the whole point.
+          Never hide the control that owns a feature: the statute sort lives in the
+          Record header for that reason. Record takes whatever the other three leave
+          (`w-full`), and its floor is on the inner div because table cells ignore
+          `min-width`. An action stays on one line once the queue itself is 720px wide.
         */
         <div
           role="region"
@@ -230,11 +225,9 @@ export function ComplianceQueue({
           <table className="w-full">
             <thead>
               <tr className="border-y border-edge-subtle bg-surface-muted text-left text-xs font-semibold uppercase tracking-wider text-content-tertiary">
-                <th scope="col" className="w-1/2 px-3 py-3">Record</th>
+                <SortableHeader lead="Record" label="Statute" className="w-full" columnKey="statute" sortKey={sortKey} sortDir={sortDir} onClick={() => toggleSort('statute')} />
                 <SortableHeader label="Status" columnKey="status" sortKey={sortKey} sortDir={sortDir} onClick={() => toggleSort('status')} />
-                <th scope="col" className="hidden px-3 py-3 xl:table-cell">Visibility</th>
                 <SortableHeader label="Deadline" columnKey="deadline" sortKey={sortKey} sortDir={sortDir} onClick={() => toggleSort('deadline')} align="right" />
-                <SortableHeader label="Statute" columnKey="statute" sortKey={sortKey} sortDir={sortDir} onClick={() => toggleSort('statute')} />
                 <th scope="col" className="px-3 py-3 text-right"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
@@ -253,25 +246,22 @@ export function ComplianceQueue({
                         : 'hover:bg-surface-muted'
                     }
                   >
-                    <td className="max-w-0 px-3 py-4">
-                      <div className="truncate font-medium">{item.title}</div>
+                    <td className="px-3 py-4">
+                      <div className="min-w-40 break-words font-medium">{item.title}</div>
+                      <div className="mt-1 break-words text-sm text-content-secondary">
+                        {[VISIBILITY_LABEL[vis], item.statuteReference].filter(Boolean).join(' · ')}
+                      </div>
                     </td>
                     <td className="px-3 py-4">
                       <Badge variant={statusVariant(item.status)}>{statusLabel(item)}</Badge>
                     </td>
-                    <td className="hidden px-3 py-4 xl:table-cell">
-                      <Badge variant={VISIBILITY_VARIANT[vis]}>{VISIBILITY_LABEL[vis]}</Badge>
-                    </td>
                     <td className="whitespace-nowrap px-3 py-4 text-right text-sm">{deadlineCell(item)}</td>
-                    <td className="whitespace-nowrap px-3 py-4 text-sm text-content-secondary">
-                      {item.statuteReference ?? ''}
-                    </td>
                     <td className="px-3 py-4 text-right">
                       {cta ? (
                         <button
                           type="button"
                           onClick={() => dispatch(cta, item)}
-                          className="rounded-[var(--radius-sm)] border border-[var(--border-default)] px-3 py-1.5 text-sm hover:bg-surface-muted"
+                          className="rounded-[var(--radius-sm)] border border-[var(--border-default)] px-3 py-1.5 text-sm hover:bg-surface-muted cq-md:whitespace-nowrap"
                         >
                           {cta.label}
                         </button>

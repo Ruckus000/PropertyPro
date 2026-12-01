@@ -115,3 +115,34 @@ describe('ComplianceQueue — sortable headers', () => {
     expect(deadline).toHaveAttribute('aria-sort', 'ascending');
   });
 });
+
+describe('ComplianceQueue — a long statute cite leaves the record name readable', () => {
+  const long = [
+    { ...ITEMS[0]!, statuteReference: '§720.303(4)(b)(1)(l)-(m), §720.303(2)' },
+    { ...ITEMS[1]!, title: 'Structural / Milestone Inspection Reports', templateKey: '718_declaration', statuteReference: '§718.111(12)(g)(2)(o), §553.899, §718.301(4)(p)' },
+  ];
+  const queue = (
+    <QueueWithState items={long} canWrite onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} selectedId={null} onSelect={vi.fn()} />
+  );
+
+  // jsdom has no layout, so this pins the cause: a statute in a column of its own
+  // took the width. The geometry itself is measured in a real browser.
+  it('prints visibility and statute under the name, in the same cell, and cuts neither', () => {
+    render(queue);
+    const cell = screen.getByText('Structural / Milestone Inspection Reports').closest('td') as HTMLElement;
+    expect(within(cell).getByText('Owner portal · §718.111(12)(g)(2)(o), §553.899, §718.301(4)(p)')).toBeInTheDocument();
+    expect(cell.innerHTML).not.toMatch(/truncate|whitespace-nowrap/);
+    expect(cell.className).not.toMatch(/max-w-0/);
+  });
+
+  it('keeps the statute sort, in the Record header', () => {
+    render(queue);
+    const header = screen.getByRole('columnheader', { name: /record.*statute/i });
+    const titles = () => screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0]!.firstElementChild!.textContent);
+    fireEvent.click(within(header).getByRole('button', { name: /statute/i }));
+    expect(header).toHaveAttribute('aria-sort', 'ascending');
+    expect(titles()).toEqual(['Structural / Milestone Inspection Reports', 'Declaration']);
+    fireEvent.click(within(header).getByRole('button', { name: /statute/i }));
+    expect(titles()).toEqual(['Declaration', 'Structural / Milestone Inspection Reports']);
+  });
+});
