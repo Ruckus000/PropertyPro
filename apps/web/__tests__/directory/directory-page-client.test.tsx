@@ -1022,17 +1022,21 @@ describe('DirectoryPageClient — split view offset (D30)', () => {
     return list as HTMLElement;
   }
 
-  it('the split pane takes the tab row off its height below lg, and the rail does not at lg and up', async () => {
+  // One class at every width: the tab row is gone, so nothing is taken off below lg.
+  // The numbers are worked out from the class heights (top bar 3.75rem), not yet
+  // measured in a browser (Task 10).
+  it('the split pane has one height class at every width', async () => {
     const pane = await openSplit();
-    expect(pane.className).toContain('h-[calc(100dvh-25.5rem)]');
-    expect(pane.className).toContain('lg:h-[calc(100dvh-22.5rem)]');
+    expect(pane.className).toContain('h-[calc(100dvh-22.75rem)]');
+    expect(pane.className).not.toMatch(/lg:h-\[/);
+    expect(pane.className).not.toContain('25.5rem');
   });
 
   it('a non-admin has no tabs row, so its 3.85rem is not taken off the pane', async () => {
     const pane = await openSplit({ isAdmin: false, canSeeBalances: false });
     expect(screen.queryByRole('tablist')).toBeNull();
-    expect(pane.className).toContain('h-[calc(100dvh-21.65rem)]');
-    expect(pane.className).toContain('lg:h-[calc(100dvh-18.65rem)]');
-    expect(pane.className).not.toContain('25.5rem');
+    expect(pane.className).toContain('h-[calc(100dvh-18.9rem)]');
+    expect(pane.className).not.toMatch(/lg:h-\[/);
+    expect(pane.className).not.toContain('22.75rem');
   });
 });

@@ -477,8 +477,8 @@ export const PM_PORTFOLIO_PATH_PREFIXES = [
 /**
  * A lapsed community locks ADMIN reads only: `requireEntitledForAdminRead` gates
  * on the actor (`isAdminRole`), not the surface, so a resident on the same lapsed
- * community keeps full read access. The rail and the top tabs both derive their
- * `lapsedAdmin` input here so the two definitions cannot drift apart.
+ * community keeps full read access. Everything that derives a
+ * `lapsedAdmin` input does it here, so the definitions cannot drift apart.
  */
 export function resolveLapsedAdmin(isLapsed: boolean, role: CommunityRole | null): boolean {
   return isLapsed && role !== null && isAdminRole(role);
@@ -489,16 +489,6 @@ export function isPmPortfolioPath(pathname: string): boolean {
   return PM_PORTFOLIO_PATH_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
-}
-
-/**
- * Whether the tabs have anything to list: a community, or the cross-community PM
- * portfolio routes. With neither (e.g. /select-community) the tab model is empty,
- * so a phone falls back to the hamburger and drawer (its community picker). The
- * top bar and the brand slot both ask this, so they cannot drift apart.
- */
-export function tabsInScope(hasCommunity: boolean, pathname: string | null): boolean {
-  return hasCommunity || isPmPortfolioPath(pathname ?? '');
 }
 
 /**
@@ -544,7 +534,7 @@ function itemVisibleForRole(
  * `isUnitOwner` distinguishes unit owners from tenants for `owner_or_admin`
  * items (Payments, Insurance). Omit it and those items fail closed to the
  * management tier. Every caller that renders for residents passes it — the
- * sidebar, the top nav, and (via `useFilteredRegistry`) the command palette
+ * sidebar and (via `useFilteredRegistry`) the command palette
  * and mobile search.
  */
 export function getVisibleItems(
@@ -746,13 +736,9 @@ export function buildSlimNavSections(
  * '/communities/1/compliance'). The longest matching prefix wins.
  *
  * `/communities/[id]/finance` selects Payments (null when Payments is not in
- * `items`). The optional third argument is accepted for callers and no longer read.
+ * `items`).
  */
-export function getActiveItemId(
-  items: readonly NavItemConfig[],
-  pathname: string,
-  _search?: string | null,
-): string | null {
+export function getActiveItemId(items: readonly NavItemConfig[], pathname: string): string | null {
   // The finance page is a tab of the Payments section.
   if (/\/communities\/\d+\/finance\/?$/.test(pathname)) {
     return items.some((item) => item.id === 'payments') ? 'payments' : null;

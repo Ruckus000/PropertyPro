@@ -110,6 +110,14 @@ describe('AppTopBar', () => {
     expect(screen.getByText('Search documents, residents, meetings...')).toHaveClass('truncate', 'hidden', 'md:block');
   });
 
+  it('search box classes: the wrapper is flex-none below md and shrinks no further than 12rem; the button is 44px, then 32px and full width', () => {
+    const { container } = bar();
+    const search = container.querySelector('[role="search"]')!;
+    expect(search).toHaveClass('flex-none', 'md:min-w-[12rem]', 'md:max-w-[24rem]', 'md:flex-[1_1_12rem]');
+    const btn = screen.getByRole('button', { name: 'Search documents, residents, meetings' });
+    expect(btn).toHaveClass('size-11', 'md:h-8', 'md:w-full');
+  });
+
   it('Help is hidden below md', () => {
     bar();
     expect(screen.getByRole('button', { name: 'Open help' })).toHaveClass('hidden', 'md:flex');

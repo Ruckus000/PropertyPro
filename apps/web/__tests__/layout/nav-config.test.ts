@@ -128,9 +128,8 @@ describe('NAV_SECTIONS', () => {
   });
 
   it('the finance path selects Payments', () => {
-    expect(getActiveItemId(NAV_ITEMS, '/communities/1/finance', '')).toBe('payments');
-    expect(getActiveItemId(NAV_ITEMS, '/communities/1/finance', '?tab=ledger')).toBe('payments');
-    expect(getActiveItemId(NAV_ITEMS.filter((i) => i.id !== 'payments'), '/communities/1/finance', '')).toBeNull();
+    expect(getActiveItemId(NAV_ITEMS, '/communities/1/finance')).toBe('payments');
+    expect(getActiveItemId(NAV_ITEMS.filter((i) => i.id !== 'payments'), '/communities/1/finance')).toBeNull();
   });
 
   it('has one Violations item, in Management, with no separate report item', () => {

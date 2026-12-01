@@ -60,7 +60,6 @@ export interface SidebarModel {
 
 export interface SidebarModelInput {
   pathname: string;
-  search: string;
   communityId: number | null;
   communityType: CommunityType | null;
   role: CommunityRole | null;
@@ -108,7 +107,7 @@ function portfolioModel(input: SidebarModelInput): SidebarModel {
   return {
     mode: 'portfolio',
     groups: [{ label: null, rows }],
-    activeId: getActiveItemId(PORTFOLIO_NAV_ITEMS, input.pathname, input.search),
+    activeId: getActiveItemId(PORTFOLIO_NAV_ITEMS, input.pathname),
   };
 }
 
@@ -197,6 +196,6 @@ export function buildSidebarModel(input: SidebarModelInput): SidebarModel {
   return {
     mode: needsPicker ? 'none' : 'community',
     groups,
-    activeId: getActiveItemId(visible, input.pathname, input.search),
+    activeId: getActiveItemId(visible, input.pathname),
   };
 }

@@ -9,7 +9,6 @@ type Input = Parameters<typeof buildSidebarModel>[0];
 function inputFor(c: SidebarCase, over: Partial<Input> = {}): Input {
   return {
     pathname: '/dashboard',
-    search: '',
     communityId: c.communityId,
     communityType: c.communityType,
     role: c.role,

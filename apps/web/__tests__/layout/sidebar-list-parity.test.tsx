@@ -56,7 +56,6 @@ function featuresFor(c: SidebarCase) {
 function listFor(c: SidebarCase): Group[] {
   const model = buildSidebarModel({
     pathname: '/dashboard',
-    search: '',
     communityId: c.communityId,
     communityType: c.communityType,
     role: c.role,

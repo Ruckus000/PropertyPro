@@ -66,6 +66,12 @@ describe('EditorFrame', () => {
     expect(nav.dataset['form']).toBe('rail');
   });
 
+  it('keeps the rail in a `hidden lg:block` wrapper: the editor has no phone layout', () => {
+    renderFrame();
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' });
+    expect(nav.parentElement).toHaveClass('hidden', 'lg:block');
+  });
+
   it('does not overwrite the saved sidebar choice on mount', () => {
     const saved = 'pp_nav=' + encodeURIComponent(JSON.stringify({ expanded: false, closed: ['Admin'] }));
     document.cookie = saved;

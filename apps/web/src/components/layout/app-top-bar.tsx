@@ -85,7 +85,7 @@ export function AppTopBar({
 
       <span className="min-w-0 flex-1 truncate font-display font-semibold text-content md:hidden">{phoneName}</span>
 
-      <div role="search" className="flex min-w-0 flex-none md:max-w-[24rem] md:flex-[1_1_12rem]">
+      <div role="search" className="flex min-w-0 flex-none md:min-w-[12rem] md:max-w-[24rem] md:flex-[1_1_12rem]">
         <button
           type="button"
           onClick={onSearchOpen}

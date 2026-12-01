@@ -19,7 +19,7 @@
  */
 import { useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -104,7 +104,6 @@ export function AppSidebar({
   onTenantHost = false,
 }: AppSidebarProps) {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const { expanded, isGroupClosed, toggleGroup } = useSidebar();
   const [upgradeFor, setUpgradeFor] = useState<{
@@ -118,8 +117,8 @@ export function AppSidebar({
 
   const resolvedPlanId = plan ? resolvePlanId(plan) : null;
 
-  // Badge counts: the reads and their enablement rules are shared with the
-  // top tab bar (see use-nav-badges.ts). On the portfolio pages neither applies.
+  // Badge counts: the reads and their enablement rules live in use-nav-badges.ts.
+  // On the portfolio pages neither applies.
   const badges = useNavBadges({
     communityId,
     role,
@@ -132,7 +131,6 @@ export function AppSidebar({
   // Who sees what, and where each row goes, is a plain function (sidebar-model.ts).
   const model = buildSidebarModel({
     pathname,
-    search: searchParams.toString(),
     communityId,
     communityType,
     role,

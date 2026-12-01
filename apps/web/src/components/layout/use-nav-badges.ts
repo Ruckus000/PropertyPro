@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * useNavBadges — the two count badges the shell navigation shows, shared by the
- * side rail and the top tab bar so neither carries a near-copy of the rules.
+ * useNavBadges — the two count badges the shell navigation shows, in one place
+ * so the sidebar's rules have a single home.
  *
  * Pending join requests: the GET needs residents.write and an entitled
  * community, so only an admin on a non-lapsed community asks — anyone else would
