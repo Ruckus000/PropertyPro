@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -126,6 +126,25 @@ describe('reportSourcemapUpload', () => {
       expect(run([...ALL_OK, withMap(1)])).toBe(0);
     },
   );
+
+  it('expects a map when an empty module list is followed by one with code', () => {
+    browserFile('app/page-a.js', 1, '{}');
+    appendFileSync(join(out, 'static/chunks/app/page-a.js'), `x.push([[2],${CODE}]);`);
+    expect(run([...ALL_OK, withoutMap(1)])).toBe(1);
+  });
+
+  it("expects a map for our own nested file named like one of Next's", () => {
+    browserFile('app/webpack-notes.js', 1);
+    expect(run([...ALL_OK])).toBe(1);
+  });
+
+  it('stays fast on a file that is all unfinished module lists', () => {
+    browserFile('app/page-a.js', 1);
+    writeFileSync(join(out, 'static/chunks/app/b.js'), '.push([['.repeat(80_000));
+    const started = performance.now();
+    run([...ALL_OK, withMap(1)]);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
 
   it('counts a file the plugin never tagged, which Sentry could never match', () => {
     browserFile('app/page-a.js', 1);

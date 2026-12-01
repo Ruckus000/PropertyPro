@@ -20,17 +20,28 @@
  * by a @sentry/nextjs bump, or a move to Turbopack).
  */
 import { readdirSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { isMainModule } from './lib/is-main-module';
 
 const RUNTIMES = ['Node.js', 'Edge', 'Client'];
 const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 
-/** Next's own runtime files, which the plugin never uploads. */
+/** Next's own runtime files, directly in static/chunks, which the plugin never uploads. */
 const NEVER_UPLOADED = /^(?:framework|webpack|polyfills)[-.]/;
 
-/** A chunk whose modules are all `id:()=>{}`. Nothing in it can throw, and webpack writes no map. */
-const STUB = /\.push\(\[\[[^\]]*\],\{(?:[\w"'-]+:\(\)=>\{\},?)*\}/;
+const PUSH = '.push([[';
+const EMPTY_MODULES = /[^\]]*\],\{(?:[\w"'-]+:\(\)=>\{\},?)*\}/y;
+
+/**
+ * One module list, and every module in it is `id:()=>{}`: nothing in the file can
+ * throw, and webpack writes no map for it. Anything else counts as code.
+ */
+function isStub(src: string): boolean {
+  const at = src.indexOf(PUSH);
+  if (at === -1 || src.includes(PUSH, at + 1)) return false;
+  EMPTY_MODULES.lastIndex = at + PUSH.length;
+  return EMPTY_MODULES.test(src);
+}
 
 const warn = (message: string) => console.log(`::warning title=Sentry source maps::${message}`);
 
@@ -38,15 +49,15 @@ const warn = (message: string) => console.log(`::warning title=Sentry source map
 function countBrowserFiles(nextDir: string, log: string): { code: number; mapped: number } {
   const chunks = join(nextDir, 'static', 'chunks');
   const uploaded = new Set(
-    [...log.matchAll(new RegExp(`\\(sourcemap at [^)]*debug id (${UUID})\\)`, 'g'))].map((m) => m[1]),
+    [...log.matchAll(new RegExp(`\\(sourcemap at [^()\\n]*debug id (${UUID})\\)`, 'g'))].map((m) => m[1]),
   );
 
   let code = 0;
   let mapped = 0;
   for (const name of readdirSync(chunks, { recursive: true, encoding: 'utf-8' })) {
-    if (!name.endsWith('.js') || NEVER_UPLOADED.test(basename(name))) continue;
+    if (!name.endsWith('.js') || NEVER_UPLOADED.test(name)) continue;
     const src = readFileSync(join(chunks, name), 'utf-8');
-    if (STUB.test(src)) continue;
+    if (isStub(src)) continue;
     code++;
     const id = new RegExp(`sentry-dbid-(${UUID})`).exec(src)?.[1];
     if (id && uploaded.has(id)) mapped++;
