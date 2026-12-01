@@ -195,7 +195,7 @@ Source: `packages/tokens/src/static.ts` (elevation values); `packages/ui/src/tok
 ### Accent Scarcity
 
 - **One filled primary button per view region.** It sits in the page header, except on a form page (footer) and a settings page (section footer). Everything else in that region is `outline`, `ghost`, or `link`. A "region" is a card, modal, page header, or form footer. (Review-checklist rule — not lint-enforceable.)
-- Brand coral (the "Florida Modern" primary, matching the marketing landing page) appears only on the primary action, links and focus rings. Selected navigation, tabs, filters and the current step are ink. Still coral, and not to be copied: the top nav (off unless `NEXT_PUBLIC_TOP_NAV_ENABLED`; batch 6 deletes it), `Badge`'s default variant, a switch that is on, and `QuickFilterTabs` without `tone="ink"` (its default). Per-community branding still overrides the primary via `--theme-primary`; the approved direction fixes it to coral in the signed-in app, and that is not built.
+- Brand coral (the "Florida Modern" primary, matching the marketing landing page) appears only on the primary action, links and focus rings. Selected navigation, tabs, filters and the current step are ink. Still coral, and not to be copied: `Badge`'s default variant, a switch that is on, and `QuickFilterTabs` without `tone="ink"` (its default). Per-community branding still overrides the primary via `--theme-primary`; the approved direction fixes it to coral in the signed-in app, and that is not built.
 - Ink, not black: `--text-primary` is deep slate (`#111827`) by design — never introduce pure-black text.
 - Data tables run close-set with tabular figures (`tabular-nums` is built into the canonical Table) while page chrome keeps generous macro-spacing.
 

@@ -1011,3 +1011,28 @@ describe('DirectoryPageClient — page kit', () => {
     expect(screen.queryByRole('button', { name: /^101/ })).not.toBeInTheDocument();
   });
 });
+
+describe('DirectoryPageClient — split view offset (D30)', () => {
+  async function openSplit(props: Parameters<typeof renderClient>[0] = {}) {
+    const user = userEvent.setup();
+    renderClient(props);
+    await user.click(screen.getByRole('button', { name: 'Split' }));
+    const list = document.querySelector('[class*="grid-cols-[300px"]');
+    expect(list).not.toBeNull();
+    return list as HTMLElement;
+  }
+
+  it('the split pane takes the tab row off its height below lg, and the rail does not at lg and up', async () => {
+    const pane = await openSplit();
+    expect(pane.className).toContain('h-[calc(100dvh-25.5rem)]');
+    expect(pane.className).toContain('lg:h-[calc(100dvh-22.5rem)]');
+  });
+
+  it('a non-admin has no tabs row, so its 3.85rem is not taken off the pane', async () => {
+    const pane = await openSplit({ isAdmin: false, canSeeBalances: false });
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(pane.className).toContain('h-[calc(100dvh-21.65rem)]');
+    expect(pane.className).toContain('lg:h-[calc(100dvh-18.65rem)]');
+    expect(pane.className).not.toContain('25.5rem');
+  });
+});

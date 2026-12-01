@@ -51,13 +51,8 @@ const HelpDocsModal = dynamic<HelpDocsModalProps>(
 const HELP_DOCS_MODAL_ENABLED =
   process.env.NEXT_PUBLIC_HELP_DOCS_MODAL_ENABLED === 'true';
 
-// The tab row and the top-bar brand are how a PHONE navigates (below `lg`), in every
-// build, so both are always loaded. The desktop is the rail by default; the top-nav
-// flag (D23; see top-nav-flag.ts) swaps the rail for the same tabs at `lg` and up
-// when the variable is exactly 'true'. That flag is read INLINE below, never through
-// the TOP_NAV_ENABLED constant, which does not fold across modules: next.config.ts
-// always defines it, so the condition compares two string literals that webpack
-// folds at parse time, and a default build drops the DesktopNavSlot import().
+// The tab row and the top-bar brand are how a PHONE navigates (below `lg`), so both
+// are always loaded. The desktop is the rail at `lg` and up.
 // ponytail: the tab row and brand also mount on desktop in a default build, hidden by lg:hidden, so they
 // run their hooks and build the model per navigation for nothing (the badge queries share the rail's
 // keys: no extra requests). A matchMedia gate would risk an SSR mismatch. Trigger: the tab row's
@@ -69,10 +64,6 @@ const ShellTopNav = dynamic<ShellTopNavProps>(
 const ShellBrandSlot = dynamic(() => import('./top-nav-slots').then((m) => m.ShellBrandSlot), {
   loading: () => null,
 });
-const DesktopNavSlot =
-  process.env.NEXT_PUBLIC_TOP_NAV_ENABLED === 'true'
-    ? dynamic(() => import('./top-nav-slots').then((m) => m.DesktopNavSlot), { loading: () => null })
-    : null;
 
 interface LazyCommandPaletteProps {
   open: boolean;
@@ -107,12 +98,6 @@ export interface AppShellCommunity {
 }
 
 interface AppShellProps {
-  /**
-   * Tab row instead of the desktop rail. Defaults to the build-time flag. Tests
-   * can turn it off in a flag-on module; it cannot turn the tabs on in a flag-off
-   * build, which never loads them.
-   */
-  topNav?: boolean;
   children: ReactNode;
   user: AppShellUser | null;
   community: AppShellCommunity | null;
@@ -131,7 +116,7 @@ interface AppShellProps {
   onTenantHost?: boolean;
 }
 
-function ShellInner({ topNav = process.env.NEXT_PUBLIC_TOP_NAV_ENABLED === 'true', children, user, community, role, isUnitOwner, designation, features, resourceAccess, subscriptionStatus, subscriptionCanceledAt, subscriptionCurrentPeriodEndAt, isDemo, freeAccessExpiresAt, demoInfo, onTenantHost = false }: AppShellProps) {
+function ShellInner({ children, user, community, role, isUnitOwner, designation, features, resourceAccess, subscriptionStatus, subscriptionCanceledAt, subscriptionCurrentPeriodEndAt, isDemo, freeAccessExpiresAt, demoInfo, onTenantHost = false }: AppShellProps) {
   // `features` is NOT narrowed for a lapsed community — it is the full
   // type-and-plan set, same as any other state. The sidebar therefore cannot
   // infer the lapse from it and needs this flag: its type-gate filter reads raw
@@ -229,8 +214,6 @@ function ShellInner({ topNav = process.env.NEXT_PUBLIC_TOP_NAV_ENABLED === 'true
     plan: community?.plan ?? null,
     onTenantHost,
   };
-  // Tabs replace the rail at `lg`+ only in a flag-on build (DesktopNavSlot is null otherwise).
-  const tabsAtDesktop = topNav && DesktopNavSlot !== null;
   const desktopRail = portfolioPage ? null : (
     <div className="hidden lg:block">
       <AppSidebar hoverPeek {...sidebarProps} />
@@ -240,12 +223,7 @@ function ShellInner({ topNav = process.env.NEXT_PUBLIC_TOP_NAV_ENABLED === 'true
   return (
     <div data-app-shell className="flex h-screen overflow-hidden bg-surface-page">
       {/* Desktop sidebar */}
-      {topNav && DesktopNavSlot ? (
-        // Flag on: the tab row replaces the rail, except where it has nothing to list (R24).
-        <DesktopNavSlot hasCommunity={community != null}>{desktopRail}</DesktopNavSlot>
-      ) : (
-        desktopRail
-      )}
+      {desktopRail}
 
       {/* Mobile drawer overlay (none on the portfolio pages: nothing to list) */}
       {!portfolioPage && (
@@ -274,7 +252,7 @@ function ShellInner({ topNav = process.env.NEXT_PUBLIC_TOP_NAV_ENABLED === 'true
           userEmail={user?.email ?? null}
           communityId={community?.id ?? null}
           onSearchOpen={openSearch}
-          brandAtDesktop={tabsAtDesktop || portfolioPage}
+          brandAtDesktop={portfolioPage}
           brand={
             <ShellBrandSlot
               hasCommunity={community != null}
@@ -284,7 +262,6 @@ function ShellInner({ topNav = process.env.NEXT_PUBLIC_TOP_NAV_ENABLED === 'true
           }
         />
         <ShellTopNav
-          atDesktop={tabsAtDesktop}
           communityId={community?.id ?? null}
           communityType={community?.type ?? null}
           role={role}

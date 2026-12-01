@@ -120,6 +120,6 @@ describe('AppSidebar PM context', () => {
   });
 
   // The portfolio routes no longer mount this sidebar at all (AppShell; see
-  // app-shell-top-nav-flag.test.tsx), so the 4-item PM nav it used to swap in
+  // app-shell.test.tsx), so the 4-item PM nav it used to swap in
   // there is gone.
 });

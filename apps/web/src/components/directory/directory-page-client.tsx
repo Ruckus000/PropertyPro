@@ -80,7 +80,6 @@ import { ResidentsTable } from './residents-table';
 import { UnitDetailPanel } from './unit-detail-panel';
 import { UnitCards, UnitsByBuilding, UnitsSplitList } from './units-views';
 import type { DirectoryTab } from '@/lib/directory/directory-href';
-import { TOP_NAV_ENABLED } from '@/components/layout/top-nav-flag';
 
 // Rendered only on an empty directory or from "Continue setup".
 const DirectorySetup = dynamic(() => import('./directory-setup').then((m) => m.DirectorySetup), {
@@ -722,12 +721,8 @@ export function DirectoryPageClient({
   const showTabs = isAdmin && !inSetup;
   // Each alternative is a complete literal so Tailwind's scanner sees it.
   const splitHeightClass = showTabs
-    ? TOP_NAV_ENABLED
-      ? 'h-[calc(100dvh-25.5rem)]'
-      : 'h-[calc(100dvh-25.5rem)] lg:h-[calc(100dvh-22.5rem)]'
-    : TOP_NAV_ENABLED
-      ? 'h-[calc(100dvh-21.65rem)]'
-      : 'h-[calc(100dvh-21.65rem)] lg:h-[calc(100dvh-18.65rem)]';
+    ? 'h-[calc(100dvh-25.5rem)] lg:h-[calc(100dvh-22.5rem)]'
+    : 'h-[calc(100dvh-21.65rem)] lg:h-[calc(100dvh-18.65rem)]';
 
   return (
     <>

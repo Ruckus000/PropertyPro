@@ -26,7 +26,7 @@ interface AppTopBarProps {
   onSearchOpen?: () => void;
   /** Brand tile + community name (+ plan from `lg`), first in the row when the tabs are in scope. */
   brand?: ReactNode;
-  /** The top-nav flag is on: the brand also shows at `lg` and up (the rail's header is not rendered). */
+  /** Show the brand at `lg` and up too: on the PM portfolio pages, which have no rail header. */
   brandAtDesktop?: boolean;
 }
 

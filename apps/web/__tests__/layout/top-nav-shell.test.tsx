@@ -82,13 +82,6 @@ describe('ShellTopNav', () => {
     expect(wrapper.className).not.toContain('border-b');
   });
 
-  it('atDesktop shows the row at lg and up too (the flag swapped the rail for it)', () => {
-    const { container } = render(<ShellTopNav {...BASE} atDesktop />);
-
-    const wrapper = container.firstElementChild as HTMLElement;
-    expect(wrapper).not.toHaveClass('lg:hidden');
-  });
-
   it('badge counts reach the model links', () => {
     render(<ShellTopNav {...BASE} />);
     const links = allLinks(state.topNavProps!.model);
