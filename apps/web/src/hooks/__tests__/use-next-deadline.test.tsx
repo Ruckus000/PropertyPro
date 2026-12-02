@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 const fetchMock = vi.fn();
 vi.stubGlobal('fetch', fetchMock);
 
+import { makeQueryClient } from '@/components/providers/query-provider';
 import { useNextDeadline, useNextDeadlineFreshness } from '../use-next-deadline';
 import { COMPLIANCE_QUERY_KEY } from '../use-compliance-checklist';
 
@@ -77,6 +78,33 @@ describe('useNextDeadline: retry', () => {
     const { wrapper: w2 } = setup();
     const r2 = renderHook(() => useNextDeadline(7), { wrapper: w2 });
     await waitFor(() => expect(r2.result.current.isError).toBe(true), { timeout: 4000 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+// The shell holds two observers of the key, and a fetch takes its `retry` from
+// whichever of them set the query's options last.
+describe('two observers of the key', () => {
+  it('a failing navigation costs two requests: one retry, not the client default of three', async () => {
+    fetchMock.mockImplementation(async () => json({ error: { code: 'X', message: 'x' } }, 500));
+    // The app's own client, so a missing `retry` means what it means in production.
+    const qc = makeQueryClient();
+    qc.setDefaultOptions({ queries: { ...qc.getDefaultOptions().queries, retryDelay: 1 } });
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+    const { rerender } = renderHook(
+      ({ path }) => {
+        useNextDeadline(7);
+        useNextDeadlineFreshness(7, path);
+      },
+      { wrapper, initialProps: { path: '/dashboard' } },
+    );
+    await waitFor(() => expect(qc.isFetching()).toBe(0));
+
+    fetchMock.mockClear();
+    rerender({ path: '/documents' });
+    await waitFor(() => expect(qc.isFetching()).toBe(0));
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
