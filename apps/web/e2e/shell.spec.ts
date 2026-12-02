@@ -94,6 +94,8 @@ test.describe('shell', () => {
           await openShell(liveTab, width, 800, url);
           await waitForHydrated(liveTab.getByRole('button', { name: /^(Collapse|Expand) sidebar$/ }));
           const hydrated = await sidebarWidth(liveTab);
+          // The design's claim is "does not change width after first paint": the 2s lets any
+          // late effect (cookie rewrite, query-driven re-render) move the width before we read it.
           await liveTab.waitForTimeout(2000);
           const later = await sidebarWidth(liveTab);
 
@@ -229,6 +231,7 @@ test.describe('shell', () => {
       return {
         asideLeft: Math.round(a.left),
         asideTop: Math.round(a.top),
+        asideBottom: Math.round(a.bottom),
         columnRight: Math.round(c.right),
         columnTop: Math.round(c.top),
         cq: Math.round(cq.getBoundingClientRect().width),
@@ -287,8 +290,8 @@ test.describe('shell', () => {
       // cq-xl needs a 1280px box, which a 1280px viewport never has beside a sidebar.
       expect(m!.cq, `${scrollbar}px: the box is under 1280`).toBeLessThan(1280);
       expect(
-        m!.asideLeft >= m!.columnRight - 1 || m!.asideTop <= m!.columnTop + 1,
-        `${scrollbar}px scrollbar: the panel (x ${m!.asideLeft}, y ${m!.asideTop}) overlaps the content (ends x ${m!.columnRight}, starts y ${m!.columnTop})`,
+        m!.asideLeft >= m!.columnRight - 1 || m!.asideBottom <= m!.columnTop + 1,
+        `${scrollbar}px scrollbar: the panel (x ${m!.asideLeft}, y ${m!.asideTop}-${m!.asideBottom}) overlaps the content (ends x ${m!.columnRight}, starts y ${m!.columnTop})`,
       ).toBe(true);
     }
   });
@@ -316,7 +319,7 @@ test.describe('shell', () => {
       // non-admin's 48.4rem, so the admin is measured taller than the non-admin.
       const tallHeight = role === 'cam' ? 1300 : 900;
       const seen: Array<Record<string, number>> = [];
-      for (const [width, height] of [[1280, tallHeight], [1440, tallHeight], [1440, 900]] as const) {
+      for (const [width, height] of (role === 'cam' ? [[1280, tallHeight], [1440, tallHeight], [1440, 900]] : [[1280, 900], [1440, 900]]) as ReadonlyArray<readonly [number, number]>) {
         await openShell(page, width, height, `/dashboard/directory?communityId=${communityId}&tab=units`);
         const pane = page.locator('[class*="grid-cols-[300px"]');
         await expect(pane, `${role} @ ${width}x${height}: the split pane is drawn`).toBeVisible({ timeout: 60_000 });
@@ -427,7 +430,8 @@ test.describe('shell', () => {
     for (const role of ['owner', 'tenant'] as const) {
       const login = await loginAs(page, role, { communitySlug: 'sunset-condos', skipPortalNav: true });
       await openShell(page, 1440, 900, `/dashboard?communityId=${login.communityId}`);
-      await expect(page.locator(`${NAV} [data-nav-row]`).first()).toBeVisible({ timeout: 60_000 });
+      // A row that must exist, so an unrendered list cannot pass for "no Compliance row".
+      await expect(page.locator(`${NAV} a[data-nav-row="dashboard"]`), `${role}: the list rendered`).toBeVisible({ timeout: 60_000 });
       await expect(page.locator(`${NAV} [data-nav-row="compliance"]`), `${role} has no Compliance row`).toHaveCount(0);
     }
   });
