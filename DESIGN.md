@@ -82,7 +82,9 @@ The neutral story is two scales, not one: `--gray-*` for text and borders, and t
 - **Micro** (component internals): `inline` (horizontal gaps 4–24px), `stack` (vertical gaps 8–32px), `inset` (padding 8–24px)
 - **Macro** (layout composition): `section` (24–64px), `page` (48–80px)
 - Macro spacing is constant across viewports. Only micro spacing adapts by breakpoint.
-- **Container queries.** Components that must lay out by the width of their own box rather than the window's (the sidebar and top nav change how much of the viewport a page gets) use `cq` plus `cq-sm` / `cq-md` / `cq-lg:`, which apply from 480 / 720 / 960px of the nearest `.cq` ancestor (a container named `cq`; defined in `apps/web/tailwind.config.ts`). Touch heights stay on the viewport `md:` breakpoint.
+- **Container queries.** Components that must lay out by the width of their own box rather than the window's (the sidebar changes how much of the viewport a page gets) use `cq` plus `cq-sm` / `cq-md` / `cq-lg:`, which apply from 480 / 720 / 960px of the nearest `.cq` ancestor (a container named `cq`; defined in `apps/web/tailwind.config.ts`). Touch heights stay on the viewport `md:` breakpoint.
+- **Navigation (batch 6, 2026-12).** One sidebar component, three forms: the full sidebar (14.25rem) from 1280px by the user's saved choice, the rail (3.5rem) from 768 to 1279px with a menu button in the top bar that opens the drawer, and the drawer (18rem) below 768px. The saved choice and the folded groups live in the `pp_nav` cookie (`{ expanded, closed }`), so the server renders the right form on first paint. The form changes by CSS alone, through the `nav-full:` and `nav-rail:` Tailwind variants (`apps/web/tailwind.config.ts`); never branch on width in script. The selected item carries the ink place mark. The shell owns the sidebar, the top bar and the drawer; pages render none of them. There is no top tab row and no "More" menu. Web no longer uses `NavRail`, which stays for admin. The sidebar's width changes the `cq` box a page lays out in, so use `cq-*` rather than viewport breakpoints for layout inside the page. Spec: `docs/superpowers/specs/2026-11-30-shell-design.md`.
+- **Page weight: point a `@propertypro/ui` shim at the component's own file.** A web shim that re-exports from the package barrel makes any server component that imports it ship every `'use client'` export in the barrel. The shared Button shim points at `packages/ui/src/components/ui/button` for that reason; do the same for new shims.
 
 ### Token Enforcement
 
@@ -166,7 +168,7 @@ Four layers, each with a specific role:
 | Card | — | md (8px) | Flat at rest (no shadow). Padding 16px (header `p-4`, content/footer `p-4 pt-0`). E1 on hover only where a call site opts in |
 | Modal | — | lg (12px) | E3. Widths: 400/560/720/960px |
 | Badge | 20 / 24 / 28 | full | Status indicators |
-| NavRail item | 44 | md (8px) | Rail: 64px collapsed, 240px expanded |
+| NavRail item (admin only) | 44 | md (8px) | Rail: 64px collapsed, 240px expanded. Web's sidebar is its own component (see Navigation above) |
 | Table row | about 43 (body) / 32 (header) | — | Body cells `py-2` at `text-base` (owner decision 2026-11-23), header `h-8` at `text-sm`, cell padding 12px. Never set a smaller text size on `<Table>` or its cells (a few still do: Directory setup, the resident import) |
 
 Source: `packages/ui/src/tokens/components.ts` (Badge/Card/Modal/NavRail). Table dimensions live in `apps/web/src/components/ui/table.tsx`; the `table` block in `components.ts` still says 40 and nothing reads it. Button dimensions live in `packages/ui/src/components/ui/button.tsx`'s CVA. The deprecated `packages/ui` Button that kept the old 36/40/48 scale for admin is deleted — admin renders this same scale.
@@ -195,7 +197,7 @@ Source: `packages/tokens/src/static.ts` (elevation values); `packages/ui/src/tok
 ### Accent Scarcity
 
 - **One filled primary button per view region.** It sits in the page header, except on a form page (footer) and a settings page (section footer). Everything else in that region is `outline`, `ghost`, or `link`. A "region" is a card, modal, page header, or form footer. (Review-checklist rule — not lint-enforceable.)
-- Brand coral (the "Florida Modern" primary, matching the marketing landing page) appears only on the primary action, links and focus rings. Selected navigation, tabs, filters and the current step are ink. Still coral, and not to be copied: the phone tab row (batch 6 deletes it), `Badge`'s default variant, a switch that is on, and `QuickFilterTabs` without `tone="ink"` (its default). Per-community branding still overrides the primary via `--theme-primary`; the approved direction fixes it to coral in the signed-in app, and that is not built.
+- Brand coral (the "Florida Modern" primary, matching the marketing landing page) appears only on the primary action, links and focus rings. Selected navigation, tabs, filters and the current step are ink. Still coral, and not to be copied: `Badge`'s default variant, a switch that is on, and `QuickFilterTabs` without `tone="ink"` (its default). Per-community branding still overrides the primary via `--theme-primary`; the approved direction fixes it to coral in the signed-in app, and that is not built.
 - Ink, not black: `--text-primary` is deep slate (`#111827`) by design — never introduce pure-black text.
 - Data tables run close-set with tabular figures (`tabular-nums` is built into the canonical Table) while page chrome keeps generous macro-spacing.
 
