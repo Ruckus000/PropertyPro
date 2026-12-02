@@ -80,6 +80,16 @@ const scenarios: Scenario[] = [
     ],
   },
   {
+    name: 'HOA record missing on a product-default clock, notices not applicable',
+    communityType: 'hoa_720',
+    meetings: [],
+    checklist: [
+      row('720_governing_docs', { id: 19, deadlineDays: 20 }),
+      row('720_budget', { id: 20, doc: { receivedDays: -5, postedDays: -4 } }),
+      row('720_meeting_notices', { id: 21, applicable: false }),
+    ],
+  },
+  {
     name: 'SIRS missing, everything else posted',
     communityType: 'condo_718',
     meetings: [],

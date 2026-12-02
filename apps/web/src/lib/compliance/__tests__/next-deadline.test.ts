@@ -182,6 +182,16 @@ describe('findNextStatutoryDeadline', () => {
     expect(find(rows, [], 'hoa_720')).toEqual(QUIET);
   });
 
+  it('gives quiet for an HOA record missing on a product-default clock 20 days out, with nothing else unsettled', () => {
+    const missing = row('720_governing_docs', { id: 1, deadlineDays: 20 });
+    expect(missing).toMatchObject({ status: 'unsatisfied', clock: { state: 'open', basis: 'product_default' } });
+    const posted = row('720_budget', { id: 2, doc: { receivedDays: -5, postedDays: -4 } });
+    // Not unsatisfied, so it cannot be what quiets the result.
+    const notices = row('720_meeting_notices', { id: 3, applicable: false });
+    expect(notices.status).toBe('not_applicable');
+    expect(find([missing, posted, notices], [], 'hoa_720')).toEqual(QUIET);
+  });
+
   it.each(['718_sirs', '718_inspection_reports', '718_video_recordings', '718_bids', '718_monthly_statements', '720_monthly_statements'])(
     'gives quiet when %s is applicable and missing with no clock, everything else posted',
     (key) => {
