@@ -42,6 +42,13 @@ export function auditTrailQueryKey(communityId: number, state: AuditQueryState) 
   ] as const;
 }
 
+/**
+ * A page as cached. `readAt` is added here, client-side, to the FIRST page
+ * only (the API contract does not carry it): fetchNextPage never touches
+ * pages[0] and a refetch re-reads it, so it is when the top of the list was read.
+ */
+export type AuditPage = AuditPagePayload & { readAt?: number };
+
 export interface AuditTrailData {
   entries: AuditLogEntry[];
   users: Record<string, string>;
@@ -54,11 +61,12 @@ export function useAuditTrail(communityId: number, state: AuditQueryState) {
   const query = useInfiniteQuery({
     queryKey: auditTrailQueryKey(communityId, state),
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam, signal }) => {
+    queryFn: async ({ pageParam, signal }): Promise<AuditPage> => {
       const params = auditTrailParams(communityId, state);
       params.set('limit', String(PAGE_SIZE));
       if (pageParam) params.set('cursor', pageParam);
-      return requestJson<AuditPagePayload>(`/api/v1/audit-trail?${params.toString()}`, { signal });
+      const page = await requestJson<AuditPagePayload>(`/api/v1/audit-trail?${params.toString()}`, { signal });
+      return pageParam ? page : { ...page, readAt: Date.now() };
     },
     getNextPageParam: (last) => (last.pagination.hasMore ? last.pagination.nextCursor : null),
     staleTime: 60_000,

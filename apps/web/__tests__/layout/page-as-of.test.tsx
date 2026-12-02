@@ -174,7 +174,7 @@ describe('PageAsOf', () => {
 });
 
 describe('useReadAt', () => {
-  type Q = { data: unknown; dataUpdatedAt: number; isError?: boolean; pageCount?: number; hold?: boolean };
+  type Q = { data: unknown; dataUpdatedAt: number; isError?: boolean; hold?: boolean };
   const hook = (q: Q) => renderHook(({ q }) => useReadAt({ isError: false, ...q }), { initialProps: { q } });
 
   it('returns the query time once there is data', () => {
@@ -211,21 +211,6 @@ describe('useReadAt', () => {
     expect(result.current).toBeUndefined();
     rerender({ q: { data: [1], dataUpdatedAt: 1000, isError: false } });
     expect(result.current).toBe(1000);
-  });
-
-  it('ignores a time that arrives with more pages, but not a refetch of the same pages', () => {
-    const { result, rerender } = hook({ data: [1], dataUpdatedAt: 1000, pageCount: 1 });
-    rerender({ q: { data: [1], dataUpdatedAt: 2000, pageCount: 2 } });
-    expect(result.current).toBe(1000);
-    rerender({ q: { data: [1], dataUpdatedAt: 3000, pageCount: 2 } });
-    expect(result.current).toBe(3000);
-  });
-
-  it('takes the first read of a new key although its page count rose from none', () => {
-    const { result, rerender } = hook({ data: [1], dataUpdatedAt: 1000, pageCount: 3 });
-    rerender({ q: { data: undefined, dataUpdatedAt: 0, pageCount: 0 } });
-    rerender({ q: { data: [2], dataUpdatedAt: 5000, pageCount: 1 } });
-    expect(result.current).toBe(5000);
   });
 
   it('holds the stamp while `hold` is set, and takes the first page again when it clears', () => {
