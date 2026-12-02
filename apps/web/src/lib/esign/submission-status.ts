@@ -30,8 +30,10 @@ export interface EsignRequestSigner {
   role: string;
   status: string;
   sortOrder: number;
-  /** Present only for callers who may act on this signer. */
-  slug: string | null;
+  /** The signing path of the caller's own row; null for every other signer. */
+  ownSlug: string | null;
+  /** A manager let this signer through without the emailed code. */
+  codeWaived: boolean;
   completedAt: string | null;
   lastReminderAt: string | null;
   reminderCount: number;
@@ -46,6 +48,8 @@ export interface EsignRequest {
   /** `pending` past its expiry reads as `expired` without any row being written. */
   effectiveStatus: EsignSubmissionStatus;
   signingOrder: string;
+  /** Each signer must enter a code emailed to them before opening the document. */
+  requireCode: boolean;
   expiresAt: string | null;
   completedAt: string | null;
   createdAt: string;
@@ -149,8 +153,15 @@ export function isOpenSigner(request: EsignRequest, signer: EsignRequestSigner):
   return signer.status === 'pending' || signer.status === 'opened';
 }
 
+/** Declined, canceled, expired or finished: nobody can sign it any more. */
+export function isClosedRequest(request: { effectiveStatus: string }): boolean {
+  return ['declined', 'cancelled', 'expired', 'completed'].includes(request.effectiveStatus);
+}
+
 /**
- * There is a link, and handing it over would do something.
+ * Handing over a link would do something: the signer can sign and it is their
+ * turn. The page does not hold the link, so this says whether one can be asked
+ * for; it is not about having one.
  *
  * Separate from `canRemind` because the two differ by exactly one clause, and
  * `submission-detail.tsx` computed them as two overlapping inline predicates —
@@ -158,11 +169,7 @@ export function isOpenSigner(request: EsignRequest, signer: EsignRequestSigner):
  * come, on a URL the signing page then refuses.
  */
 export function canShareLink(request: EsignRequest, signer: EsignRequestSigner): boolean {
-  return (
-    isOpenSigner(request, signer) &&
-    signer.slug != null &&
-    blockingPriorSignerFor(request, signer) === null
-  );
+  return isOpenSigner(request, signer) && blockingPriorSignerFor(request, signer) === null;
 }
 
 /** Every gate `sendReminder` checks, so the button cannot promise what the API refuses. */
@@ -176,7 +183,10 @@ export interface OutstandingSigner {
 }
 
 /**
- * Every open signer across every pending request — the Waiting-on view.
+ * Every signer who can act right now across every pending request — the
+ * Waiting-on view. A signer whose turn has not come is left out: nothing is
+ * owed by them yet, and counting them tells the sender to chase someone who
+ * cannot sign.
  *
  * Ordered by how soon the request expires, then by signing position. A request
  * with no expiry sorts LAST: under a naive comparison a null date beats every
@@ -191,7 +201,7 @@ export function outstandingSigners(
 
   for (const request of requests) {
     for (const signer of request.signers) {
-      if (isOpenSigner(request, signer)) rows.push({ request, signer });
+      if (canShareLink(request, signer)) rows.push({ request, signer });
     }
   }
 
@@ -207,7 +217,7 @@ export function outstandingSigners(
 /**
  * The one request worth a strip above the table, or null.
  *
- * Pending only. An expired request cannot be chased — it has to be resent — and
+ * Pending only. An expired request cannot be chased until its expiration is moved, and
  * letting it hold this slot would push out the request someone can still act on.
  * It stays in the table below, badged Expired.
  */
@@ -279,7 +289,9 @@ export const ESIGN_STATUS_FILTERS = [
   ['pending', 'Pending'],
   ['processing', 'Processing'],
   ['completed', 'Completed'],
-  ['processing_failed', 'Processing Failed'],
+  ['processing_failed', 'Processing failed'],
+  ['declined', 'Declined'],
+  ['cancelled', 'Canceled'],
   ['expired', 'Expired'],
 ] as const;
 

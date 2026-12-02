@@ -10,6 +10,8 @@
 import { runRoute } from '@propertypro/api-contract';
 import { resolveClientIp } from '@/lib/api/client-ip';
 import { withErrorHandler } from '@/lib/api/error-handler';
+import { readAccessToken } from '@/lib/esign/access-cookie';
+import { refuseUnderSupportSession } from '@/lib/support/support-scope';
 import { createSignedCopyLink } from '@/lib/services/esign-service';
 import { esignSignDownloadContract } from './contract';
 
@@ -17,10 +19,16 @@ export const runtime = 'nodejs';
 
 // route-gate: public — external signer download; the externalId + slug pair is the credential, and the service refuses every signer who has not signed
 export const POST = withErrorHandler(
-  runRoute(esignSignDownloadContract, async ({ params, req }) =>
-    createSignedCopyLink(params.slug, params.submissionExternalId, {
-      ipAddress: resolveClientIp(req),
-      userAgent: req.headers.get('user-agent') ?? 'unknown',
-    }),
-  ),
+  runRoute(esignSignDownloadContract, async ({ params, req }) => {
+    refuseUnderSupportSession(req.headers);
+    return createSignedCopyLink(
+      params.slug,
+      params.submissionExternalId,
+      {
+        ipAddress: resolveClientIp(req),
+        userAgent: req.headers.get('user-agent') ?? 'unknown',
+      },
+      readAccessToken(req),
+    );
+  }),
 );

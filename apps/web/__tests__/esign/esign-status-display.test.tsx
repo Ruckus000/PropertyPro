@@ -17,6 +17,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/hooks/use-esign-submissions', () => ({
   useSendEsignReminder: () => ({ mutate: vi.fn(), isPending: false }),
+  useRevealEsignLink: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false }),
 }));
 vi.mock('@/hooks/use-esign-templates', () => ({
   useEsignTemplates: () => ({
@@ -39,7 +40,8 @@ vi.mock('@/hooks/use-esign-templates', () => ({
 
 import { RequestsView } from '@/components/esign/requests-view';
 import { TemplatesView } from '@/components/esign/templates-view';
-import { esignStatusGlyph } from '@/components/esign/esign-status-config';
+import { esignSignerGlyph, esignStatusGlyph } from '@/components/esign/esign-status-config';
+import userEvent from '@testing-library/user-event';
 import { describeRequestExpiry } from '@/components/esign/request-row';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -54,6 +56,7 @@ function request(over: Partial<EsignRequest> = {}): EsignRequest {
     status: 'pending',
     effectiveStatus: 'pending',
     signingOrder: 'parallel',
+    requireCode: false,
     expiresAt: new Date(now.getTime() + 9 * DAY).toISOString(),
     completedAt: null,
     createdAt: new Date(now.getTime() - 2 * DAY).toISOString(),
@@ -164,6 +167,103 @@ describe('the requests table', () => {
     expect(pills.className).not.toContain('w-max');
     expect(pills.className).toContain('flex-wrap');
     expect(search.closest('label')!.className).toContain('w-full');
+  });
+});
+
+describe('a signer on a closed request', () => {
+  it.each(['declined', 'cancelled', 'expired', 'completed'])(
+    'reads Not signed, not Pending, on a %s request',
+    (status) => {
+      expect(esignSignerGlyph(status, 'pending')).toEqual({ kind: 'not-started', label: 'Not signed' });
+      expect(esignSignerGlyph(status, 'opened').label).toBe('Not signed');
+    },
+  );
+
+  it('keeps Pending while the request is open, and keeps what a signer did', () => {
+    expect(esignSignerGlyph('pending', 'pending').label).toBe('Pending');
+    expect(esignSignerGlyph('cancelled', 'completed').label).toBe('Completed');
+    expect(esignSignerGlyph('cancelled', 'declined').label).toBe('Declined');
+  });
+
+  it('says so in the opened row', async () => {
+    const user = userEvent.setup();
+    renderRows([
+      request({
+        effectiveStatus: 'cancelled',
+        signers: [
+          {
+            id: 1,
+            userId: null,
+            name: 'Ann',
+            email: 'ann@test.com',
+            role: 'owner',
+            status: 'pending',
+            sortOrder: 0,
+            ownSlug: null,
+            codeWaived: false,
+            completedAt: null,
+            lastReminderAt: null,
+            reminderCount: 0,
+          },
+        ],
+      }),
+    ]);
+    await user.click(screen.getByRole('button', { name: /^Signers for/ }));
+    const list = within(screen.getByRole('group', { name: /^Signers for/ }));
+    expect(list.getByText('Not signed')).toBeDefined();
+    expect(list.queryByText('Pending')).toBeNull();
+  });
+});
+
+describe('the requests table, closed ones', () => {
+  it('calls the third column Expires or closed', () => {
+    renderRows([request()]);
+    expect(screen.getByRole('columnheader', { name: 'Expires or closed' })).toBeDefined();
+  });
+
+  it('offers Declined and Canceled filters with counts', () => {
+    renderRows([
+      request({ id: 1, effectiveStatus: 'declined' }),
+      request({ id: 2, effectiveStatus: 'cancelled' }),
+      request({ id: 3, effectiveStatus: 'cancelled' }),
+    ]);
+    expect(screen.getByRole('button', { name: /^Declined\s*1/ })).toBeDefined();
+    expect(screen.getByRole('button', { name: /^Canceled\s*2/ })).toBeDefined();
+    expect(screen.getByRole('button', { name: /^Processing failed/ })).toBeDefined();
+  });
+
+  it('paints a full bar green only for a completed request', () => {
+    const bar = (status: EsignRequest['effectiveStatus']) => {
+      const done = { ...request().signers[0] } as never;
+      const { container, unmount } = renderRows([
+        request({
+          effectiveStatus: status,
+          signers: [
+            {
+              id: 1,
+              userId: null,
+              name: 'Ann',
+              email: 'a@t.com',
+              role: 'owner',
+              status: 'completed',
+              sortOrder: 0,
+              ownSlug: null,
+              codeWaived: false,
+              completedAt: null,
+              lastReminderAt: null,
+              reminderCount: 0,
+            },
+          ],
+        }),
+      ]);
+      void done;
+      const cls = container.querySelector('[aria-hidden="true"] > div')!.className;
+      unmount();
+      return cls;
+    };
+    expect(bar('completed')).toContain('bg-status-success');
+    expect(bar('cancelled')).not.toContain('bg-status-success');
+    expect(bar('declined')).not.toContain('bg-status-success');
   });
 });
 

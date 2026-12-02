@@ -12,8 +12,7 @@
  *     → resolveEffectiveCommunityId(req, body.communityId)
  *     → assertNotDemoGrace                 (ASYNC)
  *     → requireCommunityMembership         (ASYNC)
- *     → requireEsignWritePermission        (ASYNC)
- *     → requirePlanFeature(communityId, 'hasEsign')  (ASYNC)
+ *     → requireEsignSend                   (ASYNC; permission, plan, subscription)
  *     → sendReminder(communityId, actorUserId, params.id, body.signerId, requestId)
  *       (with `requestId = req.headers.get('x-request-id')`, forwarded verbatim
  *       including the `null` value when the header is absent)
@@ -28,21 +27,21 @@ import { withErrorHandler } from '@/lib/api/error-handler';
 import { requireAuthenticatedUserId } from '@/lib/api/auth';
 import { requireCommunityMembership } from '@/lib/api/community-membership';
 import { resolveEffectiveCommunityId } from '@/lib/api/tenant-context';
-import { requireEsignWritePermission } from '@/lib/esign/esign-route-helpers';
+import { requireEsignSend } from '@/lib/esign/esign-route-helpers';
 import { assertNotDemoGrace } from '@/lib/middleware/demo-grace-guard';
-import { requirePlanFeature } from '@/lib/middleware/plan-guard';
+import { refuseUnderSupportSession } from '@/lib/support/support-scope';
 import { sendReminder } from '@/lib/services/esign-service';
 import { esignSubmissionRemindContract } from './contract';
 
 export const POST = withErrorHandler(
   runRoute(esignSubmissionRemindContract, async ({ params, body, req }) => {
     const actorUserId = await requireAuthenticatedUserId();
+    refuseUnderSupportSession(req.headers);
     const communityId = resolveEffectiveCommunityId(req, body.communityId);
     await assertNotDemoGrace(communityId);
     const membership = await requireCommunityMembership(communityId, actorUserId);
 
-    await requireEsignWritePermission(membership);
-    await requirePlanFeature(communityId, 'hasEsign');
+    await requireEsignSend(communityId, membership);
 
     const requestId = req.headers.get('x-request-id');
     await sendReminder(communityId, actorUserId, params.id, body.signerId, requestId);

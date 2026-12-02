@@ -24,11 +24,15 @@ import {
 
 export interface DashboardPendingSigner {
   signerId: number;
-  templateName: string;
-  messageSubject: string | null;
+  /** What the request is called: the sender's subject, else the template, else a plain label. */
+  title: string;
   expiresAt: string | null;
   submissionExternalId: string;
+  /** Null when it is not their turn, or under a support session. */
   slug: string | null;
+  canSign: boolean;
+  /** Who they are waiting for when `canSign` is false. */
+  waitingFor: string | null;
   createdAt: string;
 }
 
@@ -47,6 +51,8 @@ export async function loadDashboardData(
   communityId: number,
   userId: string,
   membership: CommunityMembership,
+  /** `support`: a support session acting as this person never gets a signing link. */
+  options?: { support?: boolean },
 ): Promise<DashboardData> {
   const scoped = createScopedClient(communityId);
   const features = getFeaturesForCommunity(membership.communityType);
@@ -56,14 +62,17 @@ export async function loadDashboardData(
       return [] as DashboardPendingSigner[];
     }
 
-    const raw = await listMyPendingSigners(communityId, userId, userLookup.email);
+    const raw = await listMyPendingSigners(communityId, userId, userLookup.email, {
+      support: options?.support === true,
+    });
     return raw.map((r) => ({
       signerId: r.signerId,
-      templateName: r.templateName,
-      messageSubject: r.messageSubject,
+      title: r.title,
       expiresAt: r.expiresAt?.toISOString() ?? null,
       submissionExternalId: r.submissionExternalId,
       slug: r.slug,
+      canSign: r.canSign,
+      waitingFor: r.waitingFor,
       createdAt: r.createdAt.toISOString(),
     }));
   });

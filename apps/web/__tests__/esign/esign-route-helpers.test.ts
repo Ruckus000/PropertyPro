@@ -14,17 +14,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommunityRole, CommunityType } from '@propertypro/shared';
 
-const { requirePlanFeatureMock } = vi.hoisted(() => ({
+const { requirePlanFeatureMock, requireActiveSubscriptionMock } = vi.hoisted(() => ({
   requirePlanFeatureMock: vi.fn(),
+  requireActiveSubscriptionMock: vi.fn(),
 }));
 
 vi.mock('@/lib/middleware/plan-guard', () => ({
   requirePlanFeature: requirePlanFeatureMock,
 }));
 
+vi.mock('@/lib/middleware/subscription-guard', () => ({
+  requireActiveSubscriptionForMutation: requireActiveSubscriptionMock,
+}));
+
+import { AppError } from '@/lib/api/errors';
 import {
+  canSendEsign,
   requireEsignManagementRead,
   requireEsignReadPermission,
+  requireEsignRecordRead,
+  requireEsignSend,
   requireEsignWritePermission,
 } from '@/lib/esign/esign-route-helpers';
 import type { CommunityMembership } from '@/lib/api/community-membership';
@@ -57,6 +66,7 @@ const ROOT_MANAGER = membership('root_manager');
 beforeEach(() => {
   vi.clearAllMocks();
   requirePlanFeatureMock.mockResolvedValue(undefined);
+  requireActiveSubscriptionMock.mockResolvedValue(undefined);
 });
 
 describe('requireEsignManagementRead', () => {
@@ -99,5 +109,60 @@ describe('requireEsignReadPermission', () => {
     // grants: a resident seeing their own pending signature.
     await expect(requireEsignReadPermission(OWNER)).resolves.toBeUndefined();
     await expect(requireEsignReadPermission(TENANT)).resolves.toBeUndefined();
+  });
+});
+
+describe('requireEsignRecordRead', () => {
+  it('admits managers and refuses residents, on the same row as the write permission', async () => {
+    await expect(requireEsignRecordRead(PROPERTY_MANAGER)).resolves.toBeUndefined();
+    await expect(requireEsignRecordRead(ROOT_MANAGER)).resolves.toBeUndefined();
+    await expect(requireEsignRecordRead(OWNER)).rejects.toThrow(/not permitted/i);
+    await expect(requireEsignRecordRead(TENANT)).rejects.toThrow(/not permitted/i);
+  });
+
+  it('never asks about the plan or the subscription, so a lapsed community can still read and close what it sent', async () => {
+    requirePlanFeatureMock.mockRejectedValue(new AppError('plan', 403, 'PLAN_UPGRADE_REQUIRED'));
+    requireActiveSubscriptionMock.mockRejectedValue(new AppError('sub', 403, 'SUBSCRIPTION_REQUIRED'));
+    await expect(requireEsignRecordRead(PROPERTY_MANAGER)).resolves.toBeUndefined();
+    expect(requirePlanFeatureMock).not.toHaveBeenCalled();
+    expect(requireActiveSubscriptionMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('requireEsignSend', () => {
+  it('needs the permission, then the plan, then a subscription that allows changes', async () => {
+    await expect(requireEsignSend(42, PROPERTY_MANAGER)).resolves.toBeUndefined();
+    expect(requirePlanFeatureMock).toHaveBeenCalledWith(42, 'hasEsign');
+    expect(requireActiveSubscriptionMock).toHaveBeenCalledWith(42);
+    await expect(requireEsignSend(42, OWNER)).rejects.toThrow(/not permitted/i);
+  });
+
+  it('refuses when the plan lost E-Sign', async () => {
+    requirePlanFeatureMock.mockRejectedValueOnce(new AppError('plan', 403, 'PLAN_UPGRADE_REQUIRED'));
+    await expect(requireEsignSend(42, PROPERTY_MANAGER)).rejects.toThrow('plan');
+    expect(requireActiveSubscriptionMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses when the subscription no longer allows changes', async () => {
+    requireActiveSubscriptionMock.mockRejectedValueOnce(new AppError('sub', 403, 'SUBSCRIPTION_REQUIRED'));
+    await expect(requireEsignSend(42, PROPERTY_MANAGER)).rejects.toThrow('sub');
+  });
+});
+
+describe('canSendEsign', () => {
+  it('is true when both checks pass', async () => {
+    await expect(canSendEsign(42)).resolves.toBe(true);
+  });
+
+  it('is false, without throwing, when either check refuses', async () => {
+    requirePlanFeatureMock.mockRejectedValueOnce(new AppError('plan', 403, 'PLAN_UPGRADE_REQUIRED'));
+    await expect(canSendEsign(42)).resolves.toBe(false);
+    requireActiveSubscriptionMock.mockRejectedValueOnce(new AppError('sub', 403, 'SUBSCRIPTION_REQUIRED'));
+    await expect(canSendEsign(42)).resolves.toBe(false);
+  });
+
+  it('still throws for a failure that is not a refusal', async () => {
+    requirePlanFeatureMock.mockRejectedValueOnce(new Error('database down'));
+    await expect(canSendEsign(42)).rejects.toThrow('database down');
   });
 });

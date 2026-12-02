@@ -14,6 +14,7 @@ const h = vi.hoisted(() => {
     unscopedRows: {} as Record<string, unknown[]>,
     /** What the signers query WITHOUT a limit returns: the earlier signers a sequential request checks. */
     priorSigners: [] as unknown[],
+    underLock: {} as Record<string, unknown>,
     logAuditEvent: vi.fn(),
     canEmbedPng: vi.fn(async () => true),
     findUnsupportedCharacters: vi.fn(async () => [] as string[]),
@@ -78,11 +79,13 @@ vi.mock('../../src/lib/services/esign-pdf-service', () => ({
   findUnsupportedCharacters: h.findUnsupportedCharacters,
 }));
 
+import crypto from 'node:crypto';
 import type { SubmitSignatureInput } from '../../src/lib/services/esign-service';
 import {
   cancelSubmission,
   declineSigning,
   finalizeSubmission,
+  getCancelReason,
   getSignerContext,
   submitSignature,
 } from '../../src/lib/services/esign-service';
@@ -140,7 +143,13 @@ function scopedStub(updates: unknown[][] = [], selects: unknown[][] = []): Scope
   const client = (): ClientStub => ({
     update: vi.fn(async () => updateQueue.shift() ?? [{ id: 1 }]),
     insert: vi.fn(async () => [{ id: 1 }]),
-    selectFrom: vi.fn(async () => selectQueue.shift() ?? []),
+    selectFrom: vi.fn(async (table?: unknown, _columns?: unknown, where?: unknown) =>
+      // The signer's own row, read again under the request's lock. `underLock`
+      // is what it has become since the page read it.
+      table === h.tables.esignSigners && (where as { column?: unknown })?.column === 'signers.id'
+        ? [{ ...(h.unscopedRows.esignSigners?.[0] as object), ...h.underLock }]
+        : (selectQueue.shift() ?? []),
+    ),
     logAudit: vi.fn(async (params: Record<string, unknown>) => h.logAuditEvent({ ...params, communityId: 7 })),
   });
   const tx = client();
@@ -154,6 +163,7 @@ function scopedStub(updates: unknown[][] = [], selects: unknown[][] = []): Scope
 }
 
 function givenRows(rows: { signer?: unknown; submission?: unknown; community?: unknown; prior?: unknown[] } = {}) {
+  h.underLock = {};
   h.priorSigners = rows.prior ?? [];
   h.unscopedRows = {
     esignSigners: [rows.signer ?? signerRow()],
@@ -279,7 +289,7 @@ describe('getSignerContext', () => {
 describe('who may act (signature, decline)', () => {
   it.each([
     ['declined', 'Another signer declined this request'],
-    ['processing', 'the document is being finalized'],
+    ['processing', 'the document is being finished'],
     ['processing_failed', 'The signed copy is still being prepared'],
     ['completed', 'already been fully signed'],
     ['cancelled', 'has been canceled'],
@@ -515,7 +525,7 @@ describe('declineSigning', () => {
 
   it('loses to a signature that completed the request first: 422 and no event', async () => {
     const scoped = scopedStub([[]], [[{ status: 'processing' }]]);
-    await expect(declineSigning('slug-1', undefined, 'sub-ext')).rejects.toThrow('being finalized');
+    await expect(declineSigning('slug-1', undefined, 'sub-ext')).rejects.toThrow('being finished');
     expect(scoped.tx.insert).not.toHaveBeenCalled();
   });
 });
@@ -830,5 +840,102 @@ describe('who the flow tells', () => {
     scopedStub([[]], [[{ id: 10, communityId: 7, status: 'pending', templateId: null }], [], []]);
     await expect(cancelSubmission(7, 'user-1', 10)).rejects.toThrow('can be canceled');
     expect(h.notify.notifyCanceled).not.toHaveBeenCalled();
+  });
+});
+
+describe('the emailed code', () => {
+  const token = 'the-browser-token';
+  const hash = (value: string) => crypto.createHash('sha256').update(value).digest('hex');
+  const verified = { accessTokenHash: hash(token), accessExpiresAt: new Date(Date.now() + 60_000) };
+  const coded = submissionRow({ requireCode: true });
+  const submit = (accessToken?: string | null) =>
+    submitSignature('slug-1', signInput(), '1.1.1.1', 'UA', 'sub-ext', accessToken);
+
+  it('is locked without the token, with a wrong one, and once the token has expired; open with it', async () => {
+    givenRows({ submission: coded, signer: signerRow(verified) });
+    expect((await getSignerContext('slug-1', 'sub-ext')).locked).toBe(true);
+    expect((await getSignerContext('slug-1', 'sub-ext', { accessToken: 'x' })).locked).toBe(true);
+    expect((await getSignerContext('slug-1', 'sub-ext', { accessToken: token })).locked).toBe(false);
+    givenRows({ submission: coded, signer: signerRow({ ...verified, accessExpiresAt: new Date(Date.now() - 1) }) });
+    expect((await getSignerContext('slug-1', 'sub-ext', { accessToken: token })).locked).toBe(true);
+  });
+
+  it('is never locked when the request asks no code or the person was let through', async () => {
+    expect((await getSignerContext('slug-1', 'sub-ext')).locked).toBe(false);
+    givenRows({ submission: coded, signer: signerRow({ codeWaivedAt: new Date() }) });
+    expect((await getSignerContext('slug-1', 'sub-ext')).locked).toBe(false);
+  });
+
+  it('does not record an open from someone who has not entered the code', async () => {
+    givenRows({ submission: coded, signer: signerRow({ status: 'pending' }) });
+    const scoped = scopedStub([[{ id: 1 }]]);
+    await getSignerContext('slug-1', 'sub-ext', { markOpened: { ipAddress: '1.1.1.1', userAgent: 'UA' } });
+    expect(scoped.tx.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses to sign or decline while locked, before anything is written', async () => {
+    givenRows({ submission: coded, signer: signerRow(verified) });
+    const scoped = scopedStub();
+    await expect(submit()).rejects.toMatchObject({ statusCode: 403, code: 'ESIGN_CODE_REQUIRED' });
+    await expect(declineSigning('slug-1', 'no', 'sub-ext')).rejects.toMatchObject({ code: 'ESIGN_CODE_REQUIRED' });
+    expect(scoped.transaction).not.toHaveBeenCalled();
+  });
+
+  it('refuses when the code was turned on between the page read and the lock', async () => {
+    givenRows({ signer: signerRow() }); // read: no code asked for
+    const scoped = scopedStub([[coded]]); // locked: it is
+    await expect(submit()).rejects.toMatchObject({ code: 'ESIGN_CODE_REQUIRED' });
+    expect(scoped.tx.update).toHaveBeenCalledTimes(1);
+    expect(scoped.tx.insert).not.toHaveBeenCalled();
+    const declining = scopedStub([[coded]]);
+    await expect(declineSigning('slug-1', 'no', 'sub-ext')).rejects.toMatchObject({ code: 'ESIGN_CODE_REQUIRED' });
+    expect(declining.tx.insert).not.toHaveBeenCalled();
+  });
+
+  it('refuses a link the sender replaced between the page read and the lock', async () => {
+    givenRows();
+    h.underLock = { slug: 'slug-2' };
+    const scoped = scopedStub();
+    await expect(submit()).rejects.toThrow('This signing link does not work');
+    expect(scoped.tx.insert).not.toHaveBeenCalled();
+    await expect(declineSigning('slug-1', 'no', 'sub-ext')).rejects.toThrow('This signing link does not work');
+  });
+
+  it('records an open only against the link that was opened: a corrected signer has opened nothing', async () => {
+    givenRows({ signer: signerRow({ status: 'pending' }) });
+    const scoped = scopedStub([[{ id: 1 }]]);
+    await getSignerContext('slug-1', 'sub-ext', { markOpened: { ipAddress: '1.1.1.1', userAgent: 'UA' } });
+    expect(scoped.tx.update.mock.calls[0]![2]).toMatchObject({
+      op: 'and',
+      parts: expect.arrayContaining([{ op: 'eq', column: 'signers.slug', value: 'slug-1' }]),
+    });
+  });
+
+  it('reads the cancel reason only for someone who may see it, on a canceled request', async () => {
+    const canceled = submissionRow({ status: 'cancelled' });
+    const context = (locked: boolean, submission = canceled) => ({ signer: signerRow(), submission, locked }) as never;
+    const read = () => scopedStub([], [[{ eventData: { cancelledBy: 'u', reason: ' Wrong unit ' } }]]);
+    read();
+    expect(await getCancelReason(context(false))).toBe('Wrong unit');
+    read();
+    expect(await getCancelReason(context(true))).toBeNull();
+    read();
+    expect(await getCancelReason(context(false, submissionRow()))).toBeNull();
+    scopedStub([], [[{ eventData: { cancelledBy: 'u' } }]]);
+    expect(await getCancelReason(context(false))).toBeNull();
+  });
+
+  it.each([
+    ['emailed_code', coded, verified],
+    ['code_waived', coded, { codeWaivedAt: new Date() }],
+    ['link', submissionRow(), {}],
+  ])('records on the signature how the signer was identified: %s', async (how, submission, over) => {
+    givenRows({ submission, signer: signerRow(over) });
+    const scoped = scopedStub([[submission]]);
+    await submit(token);
+    expect(scoped.tx.insert).toHaveBeenCalledWith(
+      h.tables.esignEvents,
+      expect.objectContaining({ eventType: 'signer_completed', eventData: expect.objectContaining({ identifiedBy: how }) }),
+    );
   });
 });

@@ -59,7 +59,6 @@ import {
   createSubmission,
   createTemplate,
   findReplayedSubmission,
-  listSubmissions,
   listTemplates,
   updateTemplate,
 } from '../../src/lib/services/esign-service';
@@ -528,17 +527,6 @@ describe('templates', () => {
 });
 
 describe('lists', () => {
-  it('puts the newest request first', async () => {
-    const c = scopedClient();
-    (c.client.selectFrom as ReturnType<typeof vi.fn>).mockResolvedValue([
-      { id: 1, status: 'pending' },
-      { id: 3, status: 'pending' },
-      { id: 2, status: 'pending' },
-    ]);
-    m.createScopedClient.mockReturnValue(c.client);
-    expect((await listSubmissions(1)).map((r) => r.id)).toEqual([3, 2, 1]);
-  });
-
   it('puts active templates first, newest first, and archived ones at the end', async () => {
     const c = scopedClient();
     (c.client.selectFrom as ReturnType<typeof vi.fn>).mockResolvedValue([

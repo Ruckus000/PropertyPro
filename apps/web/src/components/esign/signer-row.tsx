@@ -15,13 +15,13 @@
  * them; this is that bug's absence, not its accident.
  */
 
-import { Check, Clock, Copy, Send } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Clock, Copy, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { ESIGN_MAX_REMINDERS } from '@propertypro/shared';
 import { Button } from '@/components/ui/button';
 import { useSendEsignReminder } from '@/hooks/use-esign-submissions';
-import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { formatShortDate } from '@/lib/utils/format-date';
 import {
   canRemind,
@@ -31,12 +31,15 @@ import {
   type EsignRequestSigner,
 } from '@/lib/esign/submission-status';
 import { ESIGN_FIELD_COLORS } from './esign-field-colors';
-import { esignStatusGlyph } from './esign-status-config';
+import { esignSignerGlyph } from './esign-status-config';
+import { GetLinkDialog } from './request/get-link-dialog';
 
 export interface SignerRowProps {
   communityId: number;
   request: EsignRequest;
   signer: EsignRequestSigner;
+  /** False once the plan lost E-Sign: the row reads and nothing more. */
+  canManage?: boolean;
 }
 
 /** What has happened to this signer lately, in one line. */
@@ -46,14 +49,15 @@ function describeActivity(signer: EsignRequestSigner): string {
   return `${signer.reminderCount} of ${ESIGN_MAX_REMINDERS} reminders sent`;
 }
 
-export function SignerRow({ communityId, request, signer }: SignerRowProps) {
+export function SignerRow({ communityId, request, signer, canManage = true }: SignerRowProps) {
   const remind = useSendEsignReminder(communityId);
-  const { copy, copied } = useCopyToClipboard();
+  const [linkOpen, setLinkOpen] = useState(false);
+  const linkButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const blocker = blockingPriorSignerFor(request, signer);
-  const shareable = canShareLink(request, signer);
-  const remindable = canRemind(request, signer);
-  const status = esignStatusGlyph(signer.status, 'signer');
+  const shareable = canManage && canShareLink(request, signer);
+  const remindable = canManage && canRemind(request, signer);
+  const status = esignSignerGlyph(request.effectiveStatus, signer.status);
 
   // Colour is derived here, not passed in, so the two callers cannot disagree.
   // It keys on position, whereas the PDF overlay keys on signer ROLE — two
@@ -94,26 +98,29 @@ export function SignerRow({ communityId, request, signer }: SignerRowProps) {
           <StatusGlyph kind={status.kind} label={status.label} />
         )}
 
-        {shareable && signer.slug ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="min-h-11 sm:min-h-0"
-            onClick={() =>
-              void copy(
-                `${window.location.origin}/sign/${request.externalId}/${signer.slug}`,
-                `Signing link for ${signer.name ?? signer.email} copied.`,
-              )
-            }
-          >
-            {copied ? (
-              <Check aria-hidden="true" className="size-3.5" />
-            ) : (
+        {shareable ? (
+          <>
+            <Button
+              ref={linkButtonRef}
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="min-h-11 sm:min-h-0"
+              onClick={() => setLinkOpen(true)}
+            >
               <Copy aria-hidden="true" className="size-3.5" />
-            )}
-            {copied ? 'Copied' : 'Copy link'}
-          </Button>
+              Copy Link
+            </Button>
+            <GetLinkDialog
+              communityId={communityId}
+              submissionId={request.id}
+              signer={signer}
+              codeRequired={request.requireCode && !signer.codeWaived}
+              open={linkOpen}
+              onOpenChange={setLinkOpen}
+              returnFocusRef={linkButtonRef}
+            />
+          </>
         ) : null}
 
         {remindable ? (

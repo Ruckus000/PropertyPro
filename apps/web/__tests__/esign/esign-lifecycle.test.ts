@@ -841,7 +841,7 @@ describe('E-Sign Full Lifecycle', () => {
       createAdminClientMock.mockReturnValue(admin);
 
       await expect(getSignerContext('slug-bob', 'wrong-sub-ext')).rejects.toThrow(
-        'Invalid or expired signing link',
+        'This signing link does not work',
       );
     });
   });
@@ -881,6 +881,8 @@ describe('E-Sign Full Lifecycle', () => {
 
       // declineSigning now uses scoped client for mutations
       const scoped = makeScopedMock();
+      // The signer is re-read under the lock and still carries the link in hand.
+      scoped.selectFrom = vi.fn(async () => [{ id: 1, communityId: 1, slug: 'slug-decline', status: 'opened' }]);
       createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       const result = await declineSigning('slug-decline', 'I disagree with the terms');
@@ -1172,6 +1174,7 @@ describe('E-Sign Full Lifecycle', () => {
               communityId: 1,
               submissionId: 10,
               role: 'signer',
+              slug: 'slug-finalize-fail',
               status: 'completed',
               signedValues: {
                 f1: {
@@ -1271,7 +1274,7 @@ describe('E-Sign Full Lifecycle', () => {
       createScopedClientMock.mockReturnValue(withTransaction(scoped));
 
       await expect(sendReminder(1, 'user-1', 10, 1)).rejects.toThrow(
-        'Maximum of 3 reminders reached',
+        'sent 3 reminders, which is the most allowed',
       );
       expect(sendEmailMock).not.toHaveBeenCalled();
     });
@@ -1321,10 +1324,12 @@ describe('E-Sign Full Lifecycle', () => {
         }),
         selectFrom: vi.fn(async () => {
           selectFromCallCount++;
-          // First selectFrom: consent lookup (no existing consent)
-          if (selectFromCallCount === 1) return [];
-          // Second selectFrom: all signers for completion check
-          if (selectFromCallCount === 2) return [{ id: 1, communityId: 1, status: 'completed', submissionId: 10 }];
+          // First selectFrom: the signer, re-read under the lock
+          if (selectFromCallCount === 1) return [{ id: 1, communityId: 1, slug: 'slug-internal', status: 'opened' }];
+          // Second selectFrom: consent lookup (no existing consent)
+          if (selectFromCallCount === 2) return [];
+          // Third selectFrom: all signers for completion check
+          if (selectFromCallCount === 3) return [{ id: 1, communityId: 1, status: 'completed', submissionId: 10 }];
           return [];
         }),
       };
@@ -1389,7 +1394,7 @@ describe('E-Sign Full Lifecycle', () => {
         }),
         selectFrom: vi.fn(async () => {
           // All signers for completion check — one signer, completed
-          return [{ id: 1, communityId: 1, status: 'completed', submissionId: 10 }];
+          return [{ id: 1, communityId: 1, slug: 'slug-external', status: 'completed', submissionId: 10 }];
         }),
       };
       createScopedClientMock.mockReturnValue(withTransaction(scoped));
@@ -1726,7 +1731,7 @@ describe('E-Sign Full Lifecycle', () => {
         }),
       );
 
-      await expect(getSignerContext('slug-1')).rejects.toThrow(/not found/i);
+      await expect(getSignerContext('slug-1')).rejects.toThrow(/could not be found/i);
     });
   });
 });

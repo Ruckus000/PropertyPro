@@ -29,9 +29,9 @@
  *     → resolveEffectiveCommunityId(req, body?.communityId ?? query.communityId ?? null)
  *     → assertNotDemoGrace                 (ASYNC — awaited)
  *     → requireCommunityMembership         (ASYNC — awaited)
- *     → requireEsignWritePermission        (ASYNC — awaited)
- *     → requirePlanFeature(communityId, 'hasEsign')  (ASYNC — awaited)
- *     → cancelSubmission(communityId, actorUserId, params.id, x-request-id)
+ *     → requireEsignRecordRead             (type + permission; no plan or subscription,
+ *                                           so a community that lost E-Sign can still close what it sent)
+ *     → cancelSubmission(communityId, actorUserId, params.id, x-request-id, body.reason)
  *
  * Service arg order is `(communityId, actorUserId, id, requestId)` —
  * actorUserId is the SECOND positional arg (drain #22/#67 precedent for
@@ -73,6 +73,8 @@ export const esignSubmissionCancelContract = defineRoute({
     body: z
       .object({
         communityId: z.number().int().positive().optional(),
+        /** Why, in the sender's words. Signers are shown it. */
+        reason: z.string().max(1000).optional(),
       })
       .optional(),
   },

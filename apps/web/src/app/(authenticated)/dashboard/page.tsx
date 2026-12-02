@@ -130,7 +130,9 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   // immediately and the panels stream in when the data arrives.
   const now = new Date();
   const timeZone = resolveTimezone(membership.timezone);
-  const dataPromise = loadDashboardData(context.communityId, userId, membership);
+  const dataPromise = loadDashboardData(context.communityId, userId, membership, {
+    support: supportSession,
+  });
   const overviewPromise = loadDashboardOverview({
     communityId: context.communityId,
     userId,
@@ -243,6 +245,8 @@ async function DashboardPanels({
   const tiers = countByTier(attention ?? []);
   // The e-sign card gates on effective features too: a plan without e-sign shows none.
   const pendingSigners = features.hasEsign ? data.pendingSigners : [];
+  // A document someone else must sign first is shown, but is not the viewer's to sign yet.
+  const signaturesDue = pendingSigners.filter((item) => item.canSign).length;
   const nextMeeting = meetings30d.find((m) => new Date(m.startsAt).getTime() >= now.getTime());
   const nextMeetingSummary = nextMeeting
     ? { title: nextMeeting.title, startsAt: new Date(nextMeeting.startsAt).toISOString() }
@@ -252,7 +256,7 @@ async function DashboardPanels({
     audience,
     criticalCount: tiers.critical,
     urgentCount: tiers.urgent,
-    pendingSignatures: pendingSigners.length,
+    pendingSignatures: signaturesDue,
     readiness: checklist ? buildComplianceSummary(checklist, now).readiness : null,
     // undefined (read failed) omits the line; null says no meetings are scheduled.
     nextMeeting: overview.meetings30d.ok ? nextMeetingSummary : undefined,
@@ -310,7 +314,7 @@ async function DashboardPanels({
             communityId,
             features,
             canWriteAnnouncements,
-            pendingSignatures: pendingSigners.length,
+            pendingSignatures: signaturesDue,
             supportSession,
           })}
         />

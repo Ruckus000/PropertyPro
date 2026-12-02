@@ -2,7 +2,7 @@
  * Route unit tests — `POST /api/v1/esign/submissions/[id]/finalize`.
  *
  * The auth chain mirrors the cancel route: authenticated, demo grace, member,
- * esign write permission, plan feature, then the service.
+ * the record gate (type and permission, no plan or subscription), then the service.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
@@ -13,17 +13,15 @@ const {
   requireAuthenticatedUserIdMock,
   requireCommunityMembershipMock,
   resolveEffectiveCommunityIdMock,
-  requireEsignWritePermissionMock,
+  requireEsignRecordReadMock,
   assertNotDemoGraceMock,
-  requirePlanFeatureMock,
   finalizeSubmissionMock,
 } = vi.hoisted(() => ({
   requireAuthenticatedUserIdMock: vi.fn(),
   requireCommunityMembershipMock: vi.fn(),
   resolveEffectiveCommunityIdMock: vi.fn(),
-  requireEsignWritePermissionMock: vi.fn(),
+  requireEsignRecordReadMock: vi.fn(),
   assertNotDemoGraceMock: vi.fn(),
-  requirePlanFeatureMock: vi.fn(),
   finalizeSubmissionMock: vi.fn(),
 }));
 
@@ -40,16 +38,13 @@ vi.mock('@/lib/api/tenant-context', () => ({
 }));
 
 vi.mock('@/lib/esign/esign-route-helpers', () => ({
-  requireEsignWritePermission: requireEsignWritePermissionMock,
+  requireEsignRecordRead: requireEsignRecordReadMock,
 }));
 
 vi.mock('@/lib/middleware/demo-grace-guard', () => ({
   assertNotDemoGrace: assertNotDemoGraceMock,
 }));
 
-vi.mock('@/lib/middleware/plan-guard', () => ({
-  requirePlanFeature: requirePlanFeatureMock,
-}));
 
 vi.mock('@/lib/services/esign-service', () => ({
   finalizeSubmission: finalizeSubmissionMock,
@@ -101,8 +96,7 @@ describe('POST /api/v1/esign/submissions/[id]/finalize', () => {
     resolveEffectiveCommunityIdMock.mockReturnValue(42);
     assertNotDemoGraceMock.mockResolvedValue(undefined);
     requireCommunityMembershipMock.mockResolvedValue(ADMIN_MEMBERSHIP);
-    requireEsignWritePermissionMock.mockResolvedValue(undefined);
-    requirePlanFeatureMock.mockResolvedValue(undefined);
+    requireEsignRecordReadMock.mockResolvedValue(undefined);
     finalizeSubmissionMock.mockResolvedValue({ status: 'completed' });
   });
 
@@ -118,8 +112,7 @@ describe('POST /api/v1/esign/submissions/[id]/finalize', () => {
     expect(resolveEffectiveCommunityIdMock).toHaveBeenCalledWith(expect.anything(), 42);
     expect(assertNotDemoGraceMock).toHaveBeenCalledWith(42);
     expect(requireCommunityMembershipMock).toHaveBeenCalledWith(42, 'user-admin-1');
-    expect(requireEsignWritePermissionMock).toHaveBeenCalledWith(ADMIN_MEMBERSHIP);
-    expect(requirePlanFeatureMock).toHaveBeenCalledWith(42, 'hasEsign');
+    expect(requireEsignRecordReadMock).toHaveBeenCalledWith(ADMIN_MEMBERSHIP);
     expect(finalizeSubmissionMock).toHaveBeenCalledWith(42, 12, { userId: 'user-admin-1', requestId: 'req-abc' });
   });
 
@@ -191,8 +184,7 @@ describe('POST /api/v1/esign/submissions/[id]/finalize', () => {
 
     expect(res.status).toBe(403);
     expect(requireCommunityMembershipMock).not.toHaveBeenCalled();
-    expect(requireEsignWritePermissionMock).not.toHaveBeenCalled();
-    expect(requirePlanFeatureMock).not.toHaveBeenCalled();
+    expect(requireEsignRecordReadMock).not.toHaveBeenCalled();
     expect(finalizeSubmissionMock).not.toHaveBeenCalled();
   });
 
@@ -207,13 +199,12 @@ describe('POST /api/v1/esign/submissions/[id]/finalize', () => {
     );
 
     expect(res.status).toBe(403);
-    expect(requireEsignWritePermissionMock).not.toHaveBeenCalled();
-    expect(requirePlanFeatureMock).not.toHaveBeenCalled();
+    expect(requireEsignRecordReadMock).not.toHaveBeenCalled();
     expect(finalizeSubmissionMock).not.toHaveBeenCalled();
   });
 
-  it('returns 403 when esign write permission is denied; plan gate not called', async () => {
-    requireEsignWritePermissionMock.mockRejectedValueOnce(
+  it('returns 403 when esign write permission is denied', async () => {
+    requireEsignRecordReadMock.mockRejectedValueOnce(
       new ForbiddenError('E-Sign write permission required'),
     );
 
@@ -223,21 +214,7 @@ describe('POST /api/v1/esign/submissions/[id]/finalize', () => {
     );
 
     expect(res.status).toBe(403);
-    expect(requirePlanFeatureMock).not.toHaveBeenCalled();
     expect(finalizeSubmissionMock).not.toHaveBeenCalled();
   });
 
-  it('returns 403 when the plan feature gate denies hasEsign', async () => {
-    requirePlanFeatureMock.mockRejectedValueOnce(
-      new ForbiddenError('E-Sign not included in current plan'),
-    );
-
-    const res = await POST(
-      postReq(12, { body: { communityId: 42 } }),
-      routeCtx('12'),
-    );
-
-    expect(res.status).toBe(403);
-    expect(finalizeSubmissionMock).not.toHaveBeenCalled();
-  });
 });

@@ -347,3 +347,15 @@ describe('createSignedCopyLink', () => {
     expect(h.events[0]!.eventData).toEqual({});
   });
 });
+
+describe('the emailed code', () => {
+  it('hands over nothing, and records nothing, to a browser that has not entered it', async () => {
+    h.getSignerContext.mockResolvedValue({ ...context('completed'), locked: true });
+    await expect(createSignedCopyLink('slug-4', 'ext-10', META, 'tok')).rejects.toMatchObject({
+      statusCode: 403,
+      code: 'ESIGN_CODE_REQUIRED',
+    });
+    expect(h.order).toEqual([]);
+    expect(h.getSignerContext.mock.calls[0]![2]).toMatchObject({ accessToken: 'tok' });
+  });
+});

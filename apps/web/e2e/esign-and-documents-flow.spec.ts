@@ -206,15 +206,15 @@ test.describe('E-Sign send flow (CAM)', () => {
     const createJson = (await createResp.json()) as {
       data: {
         submission: { id: number; externalId: string };
-        signers: Array<{ slug: string | null }>;
+        signers: Array<{ id: number }>;
       };
     };
     const submissionId = createJson.data.submission.id;
     const externalId = createJson.data.submission.externalId;
-    const slug = createJson.data.signers[0]?.slug;
+    const signerId = createJson.data.signers[0]?.id;
     expect(submissionId).toBeTruthy();
     expect(externalId).toBeTruthy();
-    expect(slug).toBeTruthy();
+    expect(signerId).toBeTruthy();
 
     // Settle the client-side navigation Send-for-Signing kicked off BEFORE
     // navigating away. `page.goto` issued while another navigation is in flight
@@ -224,7 +224,23 @@ test.describe('E-Sign send flow (CAM)', () => {
       timeout: 30_000,
     });
 
-    await page.goto(`/sign/${externalId}/${slug}`, { waitUntil: 'domcontentloaded' });
+    // The link is not in any response but this one, which records that it was asked for.
+    const signingPath = await page.evaluate(
+      async ({ id, signer }) => {
+        const communityId = Number(new URLSearchParams(window.location.search).get('communityId'));
+        const response = await fetch(`/api/v1/esign/submissions/${id}/signers/${signer}/link`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ communityId }),
+        });
+        const { data } = (await response.json()) as { data: { url: string } };
+        return new URL(data.url).pathname;
+      },
+      { id: submissionId, signer: signerId as number },
+    );
+    expect(signingPath).toContain(`/sign/${externalId}/`);
+
+    await page.goto(signingPath, { waitUntil: 'domcontentloaded' });
 
     await assertPdfJsAssetsReachable(page);
     // `/sign/[externalId]/[slug]` is a route this run has not compiled yet, and

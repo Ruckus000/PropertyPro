@@ -59,7 +59,7 @@ export function UrgentRequestStrip({ communityId, request, now }: UrgentRequestS
           </p>
           <p className="truncate text-sm text-content-secondary">
             {outstanding} signature{outstanding === 1 ? '' : 's'} outstanding of{' '}
-            {progress.total} · after it expires the request has to be sent again
+            {progress.total} · after it expires nobody can sign until you change the expiration
           </p>
         </div>
         <Button asChild variant="outline" size="sm" className="min-h-11 shrink-0 sm:min-h-0">

@@ -8,9 +8,8 @@ import { parseCommunityIdFromBody } from '@/lib/finance/request';
 import { resolveEffectiveCommunityId } from '@/lib/api/tenant-context';
 import {
   requireEsignManagementRead,
-  requireEsignWritePermission,
+  requireEsignSend,
 } from '@/lib/esign/esign-route-helpers';
-import { requirePlanFeature } from '@/lib/middleware/plan-guard';
 import { requireEntitledForAdminRead } from '@/lib/middleware/read-entitlement-guard';
 import { assertNotDemoGrace } from '@/lib/middleware/demo-grace-guard';
 import {
@@ -90,8 +89,7 @@ export const POST = withErrorHandler(
     await assertNotDemoGrace(communityId);
     const membership = await requireCommunityMembership(communityId, actorUserId);
 
-    await requireEsignWritePermission(membership);
-    await requirePlanFeature(communityId, 'hasEsign');
+    await requireEsignSend(communityId, membership);
 
     // Reject storage paths that don't belong to this community. Without this
     // check a writer with esign permission for community A could supply a

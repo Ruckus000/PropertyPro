@@ -94,6 +94,11 @@ export const esignSubmissions = pgTable(
     externalId: text('external_id').notNull().unique(),
     status: text('status').notNull().default('pending'),
     sendEmail: boolean('send_email').notNull().default(false),
+    /**
+     * Each signer must enter a code emailed to their own address before they
+     * can read or sign. The manager turns it on or off per request (0108).
+     */
+    requireCode: boolean('require_code').notNull().default(false),
     expiresAt: timestamp('expires_at', { withTimezone: true }),
     completedAt: timestamp('completed_at', { withTimezone: true }),
     signedDocumentPath: text('signed_document_path'),
@@ -148,6 +153,21 @@ export const esignSigners = pgTable(
     prefilledFields: jsonb('prefilled_fields'),
     lastReminderAt: timestamp('last_reminder_at', { withTimezone: true }),
     reminderCount: integer('reminder_count').notNull().default(0),
+    // The emailed code (0108). Only hashes are kept. Nothing here may leave the
+    // server: send a projection of this row to a browser, never the row.
+    /** A manager let this person through without a code. */
+    codeWaivedAt: timestamp('code_waived_at', { withTimezone: true }),
+    codeHash: text('code_hash'),
+    codeExpiresAt: timestamp('code_expires_at', { withTimezone: true }),
+    codeSentAt: timestamp('code_sent_at', { withTimezone: true }),
+    /** Wrong tries at the code that is out now. */
+    codeAttempts: integer('code_attempts').notNull().default(0),
+    /** Codes the signer asked for, and wrong tries at any of them, since the last success or manager resend. */
+    codeSends: integer('code_sends').notNull().default(0),
+    codeFailures: integer('code_failures').notNull().default(0),
+    /** SHA-256 of the token in the browser that entered the right code. */
+    accessTokenHash: text('access_token_hash'),
+    accessExpiresAt: timestamp('access_expires_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),

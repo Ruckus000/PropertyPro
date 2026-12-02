@@ -6,11 +6,8 @@ import { requireCommunityMembership } from '@/lib/api/community-membership';
 import { ValidationError } from '@/lib/api/errors';
 import { parseCommunityIdFromBody } from '@/lib/finance/request';
 import { resolveEffectiveCommunityId } from '@/lib/api/tenant-context';
-import {
-  requireEsignManagementRead,
-  requireEsignWritePermission,
-} from '@/lib/esign/esign-route-helpers';
-import { requirePlanFeature } from '@/lib/middleware/plan-guard';
+import { requireEsignRecordRead, requireEsignSend } from '@/lib/esign/esign-route-helpers';
+import { getSupportScope } from '@/lib/support/support-scope';
 import { assertCommunityOwnedStoragePath } from '@/lib/services/storage-validators';
 import { requireEntitledForAdminRead } from '@/lib/middleware/read-entitlement-guard';
 import { assertNotDemoGrace } from '@/lib/middleware/demo-grace-guard';
@@ -18,7 +15,8 @@ import {
   createSubmission,
   findReplayedSubmission,
   getTemplate,
-  listSubmissionsWithSigners,
+  listSubmissionPage,
+  toDetailSigners,
 } from '@/lib/services/esign-service';
 import { assertFieldsOnPages, inspectStoredPdf } from '@/lib/services/esign/send-checks';
 import type { EsignSubmissionStatus } from '@propertypro/shared';
@@ -26,6 +24,11 @@ import {
   esignSubmissionsCreateContract,
   esignSubmissionsListContract,
 } from './contract';
+
+const pageQuerySchema = z.object({
+  cursor: z.string().min(1).max(256).optional(),
+  pageSize: z.coerce.number().int().positive().optional(),
+});
 
 const listStatusSchema = z.enum([
   'pending',
@@ -43,11 +46,17 @@ export const GET = withErrorHandler(
     const communityId = resolveEffectiveCommunityId(req, query.communityId);
     const membership = await requireCommunityMembership(communityId, actorUserId);
 
-    await requireEsignManagementRead(membership);
+    await requireEsignRecordRead(membership);
     // Lapsed communities lose admin reads (residents unaffected — guard short-circuits).
     await requireEntitledForAdminRead(communityId, membership);
 
     const { searchParams } = new URL(req.url);
+    // `||`, not `??`: an empty `?cursor=` is a missing one, not an invalid one.
+    const page = pageQuerySchema.safeParse({
+      cursor: searchParams.get('cursor') || undefined,
+      pageSize: searchParams.get('pageSize') || undefined,
+    });
+    if (!page.success) throw new ValidationError('Invalid query parameters');
     const rawStatus = searchParams.get('status');
 
     let status: EsignSubmissionStatus | undefined;
@@ -64,10 +73,14 @@ export const GET = withErrorHandler(
       status = parsed.data as EsignSubmissionStatus;
     }
 
-    // Signers ride along: the screen needs the progress column, the status
-    // counts, the Waiting-on view and a filter that matches on a signer's name
-    // or email — none of which a per-row fetch on expand could answer.
-    return listSubmissionsWithSigners(communityId, { status });
+    // Signers ride along: the screen needs the progress column and a filter
+    // that matches on a signer's name or email, which a per-row fetch could not answer.
+    const result = await listSubmissionPage(
+      communityId,
+      { ...page.data, status },
+      { userId: actorUserId, support: getSupportScope(req.headers) !== null },
+    );
+    return { data: result.data, pagination: result.pagination };
   }),
 );
 
@@ -78,8 +91,7 @@ export const POST = withErrorHandler(
     await assertNotDemoGrace(communityId);
     const membership = await requireCommunityMembership(communityId, actorUserId);
 
-    await requireEsignWritePermission(membership);
-    await requirePlanFeature(communityId, 'hasEsign');
+    await requireEsignSend(communityId, membership);
 
     // The same key again means the first press already made this request, so
     // hand it back before reading any PDF. A race between two presses is
@@ -87,7 +99,12 @@ export const POST = withErrorHandler(
     if (body.requestKey) {
       const existing = await findReplayedSubmission(communityId, actorUserId, body.requestKey);
       if (existing) {
-        return { submission: existing.submission, signers: existing.signers, delivery: null, replayed: true };
+        return {
+          submission: existing.submission,
+          signers: toDetailSigners(existing.signers, existing.submission),
+          delivery: null,
+          replayed: true,
+        };
       }
     }
 
@@ -123,7 +140,7 @@ export const POST = withErrorHandler(
     }
 
     const requestId = req.headers.get('x-request-id');
-    return createSubmission(
+    const created = await createSubmission(
       communityId,
       actorUserId,
       {
@@ -132,6 +149,7 @@ export const POST = withErrorHandler(
         signers: body.signers,
         signingOrder: body.signingOrder,
         sendEmail: body.sendEmail,
+        requireCode: body.requireCode,
         expiresAt: body.expiresAt,
         messageSubject: body.messageSubject,
         messageBody: body.messageBody,
@@ -141,5 +159,6 @@ export const POST = withErrorHandler(
       requestId,
       { template },
     );
+    return { ...created, signers: toDetailSigners(created.signers, created.submission) };
   }),
 );

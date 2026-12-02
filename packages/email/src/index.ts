@@ -102,6 +102,9 @@ export type { EsignCompletedEmailProps } from "./templates/esign-completed-email
 export { EsignUpdateEmail } from "./templates/esign-update-email";
 export type { EsignUpdateEmailProps, EsignUpdateKind } from "./templates/esign-update-email";
 
+export { EsignCodeEmail } from "./templates/esign-code-email";
+export type { EsignCodeEmailProps } from "./templates/esign-code-email";
+
 export { EsignReminderEmail } from "./templates/esign-reminder-email";
 export type { EsignReminderEmailProps } from "./templates/esign-reminder-email";
 

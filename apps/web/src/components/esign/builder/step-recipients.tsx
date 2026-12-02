@@ -349,8 +349,24 @@ export function StepRecipients({
               Email each recipient their link
               <span className="mt-0.5 block text-content-secondary">
                 {state.sendEmail
-                  ? 'Leave this off to copy the links yourself from the request.'
+                  ? 'Clear this box to copy the links yourself from the request.'
                   : 'No signer will be emailed about this request unless you send a reminder. Copy the links from the request to share them.'}
+              </span>
+            </span>
+          </label>
+          <label className="flex items-start gap-3 text-sm text-content">
+            <input
+              type="checkbox"
+              checked={state.requireCode}
+              onChange={(e) => onChange({ ...state, requireCode: e.target.checked })}
+              className="mt-0.5 size-4 rounded border-edge focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive"
+            />
+            <span>
+              Ask each signer for a code we email them
+              <span className="mt-0.5 block text-content-secondary">
+                A link alone will not open the document. Each person enters a code sent to their own
+                email address. You can turn this off, or let one person through, later.
+                {state.sendEmail ? '' : ' Codes are still emailed when a signer asks for one.'}
               </span>
             </span>
           </label>

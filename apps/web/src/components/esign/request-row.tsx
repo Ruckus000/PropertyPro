@@ -74,6 +74,18 @@ export function describeRequestExpiry(
   }
 }
 
+/**
+ * Green means the request is done. A full bar on a declined or canceled
+ * request would read as success, so closed ones are neutral.
+ */
+function progressBarTone(status: string): string {
+  if (status === 'completed') return 'bg-status-success';
+  if (status === 'declined' || status === 'cancelled' || status === 'expired') {
+    return 'bg-content-tertiary';
+  }
+  return 'bg-interactive';
+}
+
 export interface RequestRowProps {
   communityId: number;
   request: EsignRequest;
@@ -85,6 +97,7 @@ export interface RequestRowProps {
   /** Attached only to the open row, so Escape has one place to return focus. */
   disclosureRef?: RefObject<HTMLButtonElement | null>;
   onCollapse: () => void;
+  canManage?: boolean;
 }
 
 export function RequestRow({
@@ -96,6 +109,7 @@ export function RequestRow({
   columnCount,
   disclosureRef,
   onCollapse,
+  canManage = true,
 }: RequestRowProps) {
   const title = requestTitle(request);
   const progress = signatureProgress(request);
@@ -178,10 +192,7 @@ export function RequestRow({
             className="mb-1 h-1.5 w-full max-w-24 overflow-hidden rounded-full bg-surface-muted"
           >
             <div
-              className={cn(
-                'h-full rounded-full',
-                progress.percent === 100 ? 'bg-status-success' : 'bg-interactive',
-              )}
+              className={cn('h-full rounded-full', progressBarTone(request.effectiveStatus))}
               style={{ width: `${progress.percent}%` }}
             />
           </div>
@@ -232,6 +243,7 @@ export function RequestRow({
                     communityId={communityId}
                     request={request}
                     signer={signer}
+                    canManage={canManage}
                   />
                 ))}
               </ul>

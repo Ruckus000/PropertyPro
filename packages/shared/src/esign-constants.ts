@@ -74,7 +74,29 @@ export const ESIGN_EVENT_TYPES = [
   'notice_sent',
   'notice_failed',
   'signed_copy_downloaded',
+  // The emailed code
+  'code_required',
+  'code_not_required',
+  'code_sent',
+  'code_send_failed',
+  'code_failed',
+  'code_verified',
+  'code_waived',
+  'code_waiver_removed',
+  // What the sender can do to a request that is out
+  'signer_corrected',
+  'expiry_changed',
+  'link_revealed',
 ] as const;
+
+/** A code emailed to a signer is good for this long. */
+export const ESIGN_CODE_MINUTES = 10;
+
+/** The shortest time between two codes to one person. */
+export const ESIGN_CODE_RESEND_SECONDS = 60;
+
+/** Entering the right code opens the document in that browser for this long. */
+export const ESIGN_ACCESS_HOURS = 12;
 
 /** How long after completion a signer's own link still downloads the signed copy. */
 export const ESIGN_COPY_LINK_DAYS = 30;

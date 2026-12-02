@@ -8,7 +8,7 @@
  * email goes out, and when it stops working.
  */
 
-import { FileText, Mail, MailX } from 'lucide-react';
+import { FileText, KeyRound, Mail, MailX } from 'lucide-react';
 import { ESIGN_FIELD_COLORS } from '@/components/esign/esign-field-colors';
 import { fieldsForRecipient, type BuilderState } from '@/lib/esign/builder-state';
 
@@ -110,6 +110,17 @@ export function StepReview({ state }: StepReviewProps) {
                     links yourself.
                   </>
                 )}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-content-secondary">Code</dt>
+              <dd className="inline-flex items-center gap-2 text-content">
+                <KeyRound className="size-4 text-content-tertiary" aria-hidden="true" />
+                {state.requireCode
+                  ? state.sendEmail
+                    ? 'Each recipient enters a code emailed to them'
+                    : 'Each recipient enters a code emailed to them. Codes are still emailed when a signer asks for one.'
+                  : 'Not asked for'}
               </dd>
             </div>
           </dl>

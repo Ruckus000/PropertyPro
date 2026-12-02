@@ -37,6 +37,21 @@ export interface SigningContext {
   documentName: string;
   /** The signer's own copy of the signed document; `none` for anyone who did not sign. */
   copy: SignedCopyInfo;
+  /** Whether an emailed code stands between this link and the document. */
+  access?: SigningAccess;
+  /** Why the sender canceled, as they wrote it. Plain text. */
+  cancelReason?: string | null;
+}
+
+export interface SigningAccess {
+  required: boolean;
+  /** The signer's address with most of it hidden. */
+  sentTo: string | null;
+  /** A code has been sent and has not expired. */
+  codeOut: boolean;
+  /** Seconds before another code may be asked for. */
+  resendIn: number;
+  lockedOut: boolean;
 }
 
 export interface SignedCopyInfo {
@@ -52,6 +67,11 @@ export interface SignedCopyInfo {
 /** True when the server refused a second signature from a signer who already signed. */
 export function isAlreadySignedError(error: unknown): boolean {
   return error instanceof ApiRequestError && error.code === 'ESIGN_ALREADY_SIGNED';
+}
+
+/** True when the server wants an emailed code before it will act on this link. */
+export function isCodeRequiredError(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.code === 'ESIGN_CODE_REQUIRED';
 }
 
 export function useSigningContext(submissionExternalId: string, slug: string) {
@@ -114,6 +134,36 @@ export function useDownloadSignedCopy(submissionExternalId: string, slug: string
       requestJson<{ downloadUrl: string }>(
         `/api/v1/esign/sign/${submissionExternalId}/${slug}/download`,
         { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+      ),
+  });
+}
+
+/** Emails the signer a code. Nothing is sent until this is called. */
+export function useSendSigningCode(submissionExternalId: string, slug: string) {
+  return useMutation({
+    mutationFn: async () =>
+      requestJson<{ sentTo: string | null }>(
+        `/api/v1/esign/sign/${submissionExternalId}/${slug}/code`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'send' }),
+        },
+      ),
+  });
+}
+
+/** Trades a code for this browser's access cookie. The code is never kept anywhere. */
+export function useEnterSigningCode(submissionExternalId: string, slug: string) {
+  return useMutation({
+    mutationFn: async (code: string) =>
+      requestJson<{ sentTo: string | null }>(
+        `/api/v1/esign/sign/${submissionExternalId}/${slug}/code`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'enter', code }),
+        },
       ),
   });
 }

@@ -17,6 +17,12 @@ import {
   Download,
   Mail,
   MailX,
+  KeyRound,
+  ShieldCheck,
+  ShieldOff,
+  Pencil,
+  CalendarClock,
+  Link2,
 } from 'lucide-react';
 
 const STATUS_ICONS: Record<keyof typeof ESIGN_STATUS_CONFIG, typeof Clock> = {
@@ -65,6 +71,17 @@ export const EVENT_ICONS: Record<string, typeof Clock> = {
   notice_sent: Mail,
   notice_failed: MailX,
   signed_copy_downloaded: Download,
+  code_required: KeyRound,
+  code_not_required: ShieldOff,
+  code_sent: Mail,
+  code_send_failed: MailX,
+  code_failed: AlertTriangle,
+  code_verified: ShieldCheck,
+  code_waived: ShieldOff,
+  code_waiver_removed: KeyRound,
+  signer_corrected: Pencil,
+  expiry_changed: CalendarClock,
+  link_revealed: Link2,
 };
 
 /**
@@ -127,4 +144,19 @@ export function esignStatusGlyph(
     : status;
   const words = label.replace(/_/g, ' ').toLowerCase();
   return { kind, label: words.charAt(0).toUpperCase() + words.slice(1) };
+}
+
+/**
+ * A signer's word on a request. Once the request is closed, a signer who never
+ * acted did not "wait": "Pending" would say something is still owed.
+ */
+export function esignSignerGlyph(
+  requestStatus: string,
+  signerStatus: string,
+): { kind: EsignGlyphKind; label: string } {
+  const closed = ['declined', 'cancelled', 'expired', 'completed'].includes(requestStatus);
+  if (closed && (signerStatus === 'pending' || signerStatus === 'opened')) {
+    return { kind: 'not-started', label: 'Not signed' };
+  }
+  return esignStatusGlyph(signerStatus, 'signer');
 }

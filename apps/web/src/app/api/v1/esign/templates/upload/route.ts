@@ -11,8 +11,7 @@ import { withErrorHandler } from '@/lib/api/error-handler';
 import { requireAuthenticatedUserId } from '@/lib/api/auth';
 import { requireCommunityMembership } from '@/lib/api/community-membership';
 import { parseCommunityIdFromBody } from '@/lib/finance/request';
-import { requireEsignWritePermission } from '@/lib/esign/esign-route-helpers';
-import { requirePlanFeature } from '@/lib/middleware/plan-guard';
+import { requireEsignSend } from '@/lib/esign/esign-route-helpers';
 import { assertNotDemoGrace } from '@/lib/middleware/demo-grace-guard';
 import { sanitizeFilename } from '@/lib/utils/sanitize-filename';
 import { esignTemplateUploadContract } from './contract';
@@ -26,8 +25,7 @@ export const POST = withErrorHandler(
     await assertNotDemoGrace(communityId);
     const membership = await requireCommunityMembership(communityId, actorUserId);
 
-    await requireEsignWritePermission(membership);
-    await requirePlanFeature(communityId, 'hasEsign');
+    await requireEsignSend(communityId, membership);
 
     const safeFileName = sanitizeFilename(body.fileName);
     const storagePath = `communities/${communityId}/esign-templates/${crypto.randomUUID()}-${safeFileName}`;

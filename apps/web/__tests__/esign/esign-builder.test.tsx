@@ -17,6 +17,7 @@ const {
   fieldEditorSpy,
   pushMock,
   createSubmissionMock,
+  useEsignSubmissionMock,
   updateTemplateMock,
   createTemplateMock,
   toastSuccessMock,
@@ -28,6 +29,7 @@ const {
   fieldEditorSpy: vi.fn(),
   pushMock: vi.fn(),
   createSubmissionMock: vi.fn(),
+  useEsignSubmissionMock: vi.fn(),
   updateTemplateMock: vi.fn(),
   createTemplateMock: vi.fn(),
   toastSuccessMock: vi.fn(),
@@ -56,6 +58,7 @@ vi.mock('@/hooks/use-esign-template-pdf', () => ({
 
 vi.mock('@/hooks/use-esign-submissions', () => ({
   useCreateEsignSubmission: () => ({ mutateAsync: createSubmissionMock }),
+  useEsignSubmission: useEsignSubmissionMock,
 }));
 
 vi.mock('@/hooks/use-documents', () => ({
@@ -115,6 +118,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   useEsignTemplateMock.mockReturnValue({ data: undefined, isLoading: false });
   useEsignTemplatePdfUrlMock.mockReturnValue({ data: undefined });
+  useEsignSubmissionMock.mockReturnValue({ data: undefined, isLoading: false, isError: false });
   createSubmissionMock.mockResolvedValue({
     submission: { id: 149 },
     signers: [],
@@ -746,5 +750,193 @@ describe('EsignBuilder — saving an edited template', () => {
     const payload = updateTemplateMock.mock.calls[0]![0] as Record<string, unknown>;
     expect(payload).toMatchObject({ templateId: 5, templateType: 'proxy', description: null });
     expect('sourceDocumentPath' in payload).toBe(false);
+  });
+});
+
+
+describe('EsignBuilder — the emailed code', () => {
+  const ASK = /Ask each signer for a code we email them/;
+
+  it('is off by default, with its own words, and is sent as off', async () => {
+    const user = userEvent.setup();
+    await seededSend(user);
+    expect(screen.getByLabelText(ASK)).not.toBeChecked();
+    expect(
+      screen.getByText(/A link alone will not open the document\. Each person enters a code sent to their own email address\. You can turn this off, or let one person through, later\./),
+    ).toBeDefined();
+    await sendIt(user);
+    await waitFor(() => expect(createSubmissionMock).toHaveBeenCalled());
+    expect((createSubmissionMock.mock.calls[0]![0] as { requireCode: boolean }).requireCode).toBe(false);
+  });
+
+  it('is sent as on when ticked, and Review says so under Delivery', async () => {
+    const user = userEvent.setup();
+    await seededSend(user);
+    await user.click(screen.getByLabelText(ASK));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('Each recipient enters a code emailed to them')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: /Send for signing/ }));
+    await waitFor(() => expect(createSubmissionMock).toHaveBeenCalled());
+    expect((createSubmissionMock.mock.calls[0]![0] as { requireCode: boolean }).requireCode).toBe(true);
+  });
+
+  it('says codes are still emailed on request when email is off, in Step 2 and in Review', async () => {
+    const user = userEvent.setup();
+    await seededSend(user);
+    await user.click(screen.getByLabelText(/Email each recipient their link/));
+    await user.click(screen.getByLabelText(ASK));
+    expect(screen.getByText(/Codes are still emailed when a signer asks for one\./)).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(
+      screen.getByText('Each recipient enters a code emailed to them. Codes are still emailed when a signer asks for one.'),
+    ).toBeDefined();
+  });
+
+  it('is not offered when building a template', () => {
+    render(<EsignBuilder communityId={1} mode="template" />);
+    expect(screen.queryByLabelText(ASK)).toBeNull();
+  });
+});
+
+describe('EsignBuilder — send again from an earlier request', () => {
+  const REQUEST = {
+    submission: {
+      id: 31,
+      sourceDocumentPath: 'communities/1/esign-requests/roof.pdf',
+      fieldsSchema: SCHEMA,
+      messageSubject: 'Roof proxy',
+      messageBody: 'Please sign by Friday.',
+      signingOrder: 'sequential',
+      sendEmail: false,
+      requireCode: true,
+    },
+    // Out of order on purpose: the people go in signing order.
+    signers: [
+      { id: 2, name: 'Bob Brown', email: 'bob@example.com', role: 'witness', sortOrder: 1 },
+      { id: 1, name: 'Ann Alvarez', email: 'ann@example.com', role: 'owner', sortOrder: 0 },
+    ],
+    sourcePdfUrl: 'https://signed.example/roof.pdf',
+  };
+
+  it('opens on the people step with everything carried over, and waits for the data first', async () => {
+    useEsignSubmissionMock.mockReturnValue({ data: undefined, isLoading: true, isError: false });
+    const { rerender } = render(<EsignBuilder communityId={1} mode="send" fromRequestId={31} />);
+    expect(screen.getByRole('status', { name: 'Loading the earlier request' })).toBeDefined();
+    expect(screen.queryByLabelText(/^Name \*/)).toBeNull();
+
+    useEsignSubmissionMock.mockReturnValue({ data: REQUEST, isLoading: false, isError: false });
+    rerender(<EsignBuilder communityId={1} mode="send" fromRequestId={31} />);
+
+    expect(screen.getByRole('button', { name: 'Recipients' })).toHaveAttribute('aria-current', 'step');
+    expect((screen.getAllByLabelText(/^Name \*/) as HTMLInputElement[]).map((i) => i.value)).toEqual([
+      'Ann Alvarez',
+      'Bob Brown',
+    ]);
+    expect((screen.getAllByLabelText(/^Email \*/) as HTMLInputElement[]).map((i) => i.value)).toEqual([
+      'ann@example.com',
+      'bob@example.com',
+    ]);
+    expect((screen.getAllByLabelText(/^Role \*/) as HTMLInputElement[]).map((i) => i.value)).toEqual([
+      'owner',
+      'witness',
+    ]);
+    expect(screen.getByLabelText('Order')).toHaveValue('sequential');
+    expect(screen.getByLabelText('Email subject')).toHaveValue('Roof proxy');
+    expect(screen.getByLabelText('Message')).toHaveValue('Please sign by Friday.');
+    expect(screen.getByLabelText(/Email each recipient their link/)).not.toBeChecked();
+    expect(screen.getByLabelText(/Ask each signer for a code we email them/)).toBeChecked();
+  });
+
+  it('puts each field with the person who holds its role, and sends the request own document', async () => {
+    const user = userEvent.setup();
+    useEsignSubmissionMock.mockReturnValue({ data: REQUEST, isLoading: false, isError: false });
+    render(<EsignBuilder communityId={1} mode="send" fromRequestId={31} />);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    const editor = editorProps();
+    const ann = editor.signerRoles[0]!;
+    const bob = editor.signerRoles[1]!;
+    expect(editor.fields.find((f) => f.id === 'f-owner')!.signerRole).toBe(ann);
+    expect(editor.fields.find((f) => f.id === 'f-witness')!.signerRole).toBe(bob);
+    expect((fieldEditorSpy.mock.calls.at(-1)![0] as { pdfUrl: string }).pdfUrl).toBe(
+      'https://signed.example/roof.pdf',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: /Send for signing/ }));
+    await waitFor(() => expect(createSubmissionMock).toHaveBeenCalled());
+    const payload = createSubmissionMock.mock.calls[0]![0] as {
+      document: { name: string; sourceDocumentPath: string };
+      templateId?: number;
+      requireCode: boolean;
+      signers: Array<{ email: string; sortOrder: number }>;
+    };
+    expect(payload.document).toMatchObject({
+      name: 'Roof proxy',
+      sourceDocumentPath: 'communities/1/esign-requests/roof.pdf',
+    });
+    expect(payload.templateId).toBeUndefined();
+    expect(payload.requireCode).toBe(true);
+    expect(payload.signers.map((s) => [s.email, s.sortOrder])).toEqual([
+      ['ann@example.com', 0],
+      ['bob@example.com', 1],
+    ]);
+  });
+
+  it('seeds once: what the sender types is not overwritten when the request is read again', async () => {
+    const user = userEvent.setup();
+    useEsignSubmissionMock.mockReturnValue({ data: REQUEST, isLoading: false, isError: false });
+    const { rerender } = render(<EsignBuilder communityId={1} mode="send" fromRequestId={31} />);
+    const name = screen.getAllByLabelText(/^Name \*/)[0]!;
+    await user.clear(name);
+    await user.type(name, 'Anne');
+
+    useEsignSubmissionMock.mockReturnValue({
+      data: { ...REQUEST, signers: [...REQUEST.signers] },
+      isLoading: false,
+      isError: false,
+    });
+    rerender(<EsignBuilder communityId={1} mode="send" fromRequestId={31} />);
+    expect(screen.getAllByLabelText(/^Name \*/)[0]).toHaveValue('Anne');
+  });
+
+  it('does not warn about leaving until something is changed, and the code setting counts as a change', async () => {
+    const user = userEvent.setup();
+    const add = vi.spyOn(window, 'addEventListener');
+    useEsignSubmissionMock.mockReturnValue({ data: REQUEST, isLoading: false, isError: false });
+    render(<EsignBuilder communityId={1} mode="send" fromRequestId={31} />);
+    expect(add.mock.calls.some(([type]) => type === 'beforeunload')).toBe(false);
+    await user.click(screen.getByLabelText(/Ask each signer for a code we email them/));
+    expect(add.mock.calls.some(([type]) => type === 'beforeunload')).toBe(true);
+    add.mockRestore();
+  });
+
+  it.each([
+    ['cannot be read', { data: undefined, isLoading: false, isError: true }, /couldn't load that request/],
+    [
+      'has no saved layout',
+      { data: { ...REQUEST, submission: { ...REQUEST.submission, fieldsSchema: null } }, isLoading: false, isError: false },
+      /no saved document layout/,
+    ],
+    [
+      'has no saved document',
+      { data: { ...REQUEST, submission: { ...REQUEST.submission, sourceDocumentPath: null } }, isLoading: false, isError: false },
+      /no saved document layout/,
+    ],
+  ])('says so and starts from the first step when the request %s', (_name, query, message) => {
+    useEsignSubmissionMock.mockReturnValue(query);
+    render(<EsignBuilder communityId={1} mode="send" fromRequestId={31} />);
+    expect(screen.getByRole('alert').textContent).toMatch(message);
+    expect(screen.getByRole('button', { name: 'Document' })).toHaveAttribute('aria-current', 'step');
+    expect(document.querySelector('input[type="file"]')).not.toBeNull();
+  });
+
+  it('reads no earlier request when there is no id, or when building a template', () => {
+    render(<EsignBuilder communityId={1} mode="send" />);
+    expect(useEsignSubmissionMock).toHaveBeenLastCalledWith(1, null);
+    useEsignSubmissionMock.mockClear();
+    render(<EsignBuilder communityId={1} mode="template" fromRequestId={31} />);
+    expect(useEsignSubmissionMock).toHaveBeenLastCalledWith(1, null);
   });
 });

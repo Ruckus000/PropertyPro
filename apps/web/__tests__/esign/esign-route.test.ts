@@ -21,6 +21,8 @@ const {
   parseCommunityIdFromBodyMock,
   requireEsignReadPermissionMock,
   requireEsignWritePermissionMock,
+  requireEsignSendMock,
+  requireEsignRecordReadMock,
   getTemplateMock,
   getSignedCopyInfoMock,
   resolveRequestSenderMock,
@@ -40,6 +42,8 @@ const {
   parseCommunityIdFromBodyMock: vi.fn(),
   requireEsignReadPermissionMock: vi.fn(),
   requireEsignWritePermissionMock: vi.fn(),
+  requireEsignSendMock: vi.fn(),
+  requireEsignRecordReadMock: vi.fn(),
   getTemplateMock: vi.fn(),
   getSignedCopyInfoMock: vi.fn(),
   resolveRequestSenderMock: vi.fn(),
@@ -53,6 +57,9 @@ vi.mock('@/lib/services/esign-service', async () => ({
     '../../src/lib/services/esign/notifications',
   )).isLongClosed,
   getSignerContext: getSignerContextMock,
+  getCancelReason: vi.fn().mockResolvedValue(null),
+  getCodeState: vi.fn().mockReturnValue({ required: false, sentTo: 'a•••@test.com', codeOut: false, resendIn: 0, lockedOut: false }),
+  maskEmail: (email: string) => `•••${email.slice(email.lastIndexOf('@'))}`,
   signerContextCanAct: signerContextCanActMock,
   submitSignature: submitSignatureMock,
   declineSigning: declineSigningMock,
@@ -93,6 +100,8 @@ vi.mock('@/lib/finance/request', () => ({
 vi.mock('@/lib/esign/esign-route-helpers', () => ({
   requireEsignReadPermission: requireEsignReadPermissionMock,
   requireEsignWritePermission: requireEsignWritePermissionMock,
+  requireEsignSend: requireEsignSendMock,
+  requireEsignRecordRead: requireEsignRecordReadMock,
 }));
 
 // Mock error handler to pass through
@@ -251,6 +260,7 @@ describe('E-Sign Routes', () => {
       expect(json.data.pdfUrl).toBe(presignedUrl);
       expect(getSignerContextMock).toHaveBeenCalledWith('test-slug', 'sub-ext', {
         markOpened: { ipAddress: 'unknown', userAgent: 'unknown' },
+        accessToken: null,
       });
       expect(createPresignedDownloadUrlMock).toHaveBeenCalledWith(
         'documents',
@@ -552,6 +562,7 @@ describe('E-Sign Routes', () => {
         '192.168.1.1',
         'TestBrowser/1.0',
         'sub-ext',
+        null,
       );
     });
 
@@ -577,6 +588,7 @@ describe('E-Sign Routes', () => {
         'unknown',
         'unknown',
         'sub-ext',
+        null,
       );
     });
 
@@ -702,6 +714,7 @@ describe('E-Sign Routes', () => {
         'I do not agree with the terms',
         'sub-ext',
         { ipAddress: 'unknown', userAgent: 'unknown' },
+        null,
       );
       expect(submitSignatureMock).not.toHaveBeenCalled();
     });
@@ -761,7 +774,8 @@ describe('E-Sign Routes', () => {
       const json = await response.json();
 
       expect(json.data.success).toBe(true);
-      expect(cancelSubmissionMock).toHaveBeenCalledWith(1, 'user-1', 12, 'req-999');
+      expect(cancelSubmissionMock).toHaveBeenCalledWith(1, 'user-1', 12, 'req-999', undefined);
+      expect(requireEsignRecordReadMock).toHaveBeenCalledWith(defaultMembership);
     });
   });
 
@@ -802,7 +816,7 @@ describe('E-Sign Routes', () => {
 
       await remindPOST(req, context);
 
-      expect(requireEsignWritePermissionMock).toHaveBeenCalledWith(defaultMembership);
+      expect(requireEsignSendMock).toHaveBeenCalledWith(1, defaultMembership);
     });
 
     it('rejects invalid submission ID (NaN)', async () => {

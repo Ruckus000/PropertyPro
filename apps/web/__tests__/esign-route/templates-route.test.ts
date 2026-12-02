@@ -35,7 +35,7 @@ vi.mock('@/lib/finance/request', () => ({
 
 vi.mock('@/lib/esign/esign-route-helpers', () => ({
   requireEsignManagementRead: requireEsignManagementReadMock,
-  requireEsignWritePermission: vi.fn(),
+  requireEsignSend: vi.fn(),
 }));
 
 vi.mock('@/lib/services/esign-service', () => ({
@@ -57,9 +57,6 @@ vi.mock('@/lib/services/esign/send-checks', () => ({
   assertFieldsOnPages: vi.fn(),
 }));
 
-vi.mock('@/lib/middleware/plan-guard', () => ({
-  requirePlanFeature: vi.fn().mockResolvedValue(undefined),
-}));
 
 vi.mock('@/lib/middleware/demo-grace-guard', () => ({
   assertNotDemoGrace: vi.fn().mockResolvedValue(undefined),

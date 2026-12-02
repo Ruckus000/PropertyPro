@@ -1,28 +1,16 @@
 /**
  * Route contracts for `GET` and `POST /api/v1/esign/submissions`.
  *
- * Plan A1 drain #116. List + create e-sign submissions.
+ * GET: a page of requests, newest first, in the canonical `{ data, pagination }`
+ * envelope. `status` is parsed in the handler so a bad value answers with the
+ * field-level validation shape. A signing link is never in a row except the
+ * caller's own, as `ownSlug`.
  *
- * GET auth surface:
- *   requireAuthenticatedUserId
- *     → parseCommunityIdFromQuery (contract `communityId` only)
- *     → requireCommunityMembership
- *     → requireEsignReadPermission (async)
- *     → manual `status` enum parse in handler (NOT in Zod — invalid values
- *       must throw `ValidationError('Invalid status filter')` with #232 field
- *       message shape, not contract 400)
+ * POST: sends a request. Answers the request, its signers (as the detail shows
+ * them, never with a link) and how the invitations went.
  *
- * POST auth surface:
- *   body validated by contract
- *     → parseCommunityIdFromBody
- *     → assertNotDemoGrace
- *     → requireCommunityMembership
- *     → requireEsignWritePermission (async)
- *     → requirePlanFeature(communityId, 'hasEsign')
- *
- * Response: loose `z.unknown()` — submission rows may carry `Date` fields.
- *
- * `permission` metadata is illustrative; effective gates are esign helpers.
+ * Both answer loosely typed rows: they carry `Date` values the runner would
+ * refuse in a string schema before they are serialized.
  */
 import { defineRoute, z } from '@propertypro/api-contract';
 import { esignFieldsSchemaShape } from '@/lib/esign/fields-schema';
@@ -55,6 +43,8 @@ const createSubmissionBodySchema = z.object({
   ).min(1).max(50),
   signingOrder: z.enum(['parallel', 'sequential']),
   sendEmail: z.boolean(),
+  /** Ask every signer for a code emailed to their own address. */
+  requireCode: z.boolean().optional(),
   expiresAt: z.string().datetime().optional(),
   messageSubject: z.string().trim().max(200).optional(),
   messageBody: z.string().trim().max(4000).optional(),
@@ -75,10 +65,15 @@ export const esignSubmissionsListContract = defineRoute({
   request: {
     query: z.object({
       communityId: z.coerce.number().int().positive(),
+      cursor: z.string().max(256).optional(),
+      pageSize: z.string().max(10).optional(),
+      status: z.string().max(40).optional(),
     }),
   },
+  /** One row of the page. */
   response: z.unknown(),
-  permission: { resource: 'esign', action: 'read' },
+  paginated: true,
+  permission: { resource: 'esign', action: 'write' },
 });
 
 export const esignSubmissionsCreateContract = defineRoute({

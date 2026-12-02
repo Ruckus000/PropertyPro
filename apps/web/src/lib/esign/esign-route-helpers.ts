@@ -5,9 +5,10 @@
  */
 import { getFeaturesForCommunity } from '@propertypro/shared';
 import type { CommunityMembership } from '@/lib/api/community-membership';
-import { ForbiddenError } from '@/lib/api/errors';
+import { AppError, ForbiddenError } from '@/lib/api/errors';
 import { requirePermission } from '@/lib/db/access-control';
 import { requirePlanFeature } from '@/lib/middleware/plan-guard';
+import { requireActiveSubscriptionForMutation } from '@/lib/middleware/subscription-guard';
 
 export function requireEsignEnabled(membership: CommunityMembership): void {
   const features = getFeaturesForCommunity(membership.communityType);
@@ -52,4 +53,41 @@ export async function requireEsignWritePermission(membership: CommunityMembershi
   requireEsignEnabled(membership);
   await requirePlanFeature(membership.communityId, 'hasEsign');
   requirePermission(membership, 'esign', 'write');
+}
+
+/**
+ * Reading, downloading, canceling and finishing a request that already exists.
+ * Type and permission only: a community that has lost E-Sign (plan or lapsed
+ * subscription) must still be able to see and close what it already sent.
+ */
+export async function requireEsignRecordRead(membership: CommunityMembership): Promise<void> {
+  requireEsignEnabled(membership);
+  requirePermission(membership, 'esign', 'write');
+}
+
+/**
+ * Starting something new: sending a request, a reminder, a correction, a
+ * template. Needs the permission, a plan that includes E-Sign, and a
+ * subscription that allows changes.
+ */
+export async function requireEsignSend(
+  communityId: number,
+  membership: CommunityMembership,
+): Promise<void> {
+  requireEsignEnabled(membership);
+  requirePermission(membership, 'esign', 'write');
+  await requirePlanFeature(communityId, 'hasEsign');
+  await requireActiveSubscriptionForMutation(communityId);
+}
+
+/** True when `requireEsignSend`'s plan and subscription checks would pass. Never throws for a refusal. */
+export async function canSendEsign(communityId: number): Promise<boolean> {
+  try {
+    await requirePlanFeature(communityId, 'hasEsign');
+    await requireActiveSubscriptionForMutation(communityId);
+    return true;
+  } catch (error) {
+    if (error instanceof AppError && error.statusCode === 403) return false;
+    throw error;
+  }
 }

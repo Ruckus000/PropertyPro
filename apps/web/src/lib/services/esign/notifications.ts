@@ -27,6 +27,7 @@ import {
   communities,
   createScopedClient,
   esignEvents,
+  esignSigners,
   esignSubmissions,
   esignTemplates,
   userRoles,
@@ -195,7 +196,7 @@ function lookupFailed<T>(what: string, fallback: T) {
 }
 
 /** What this request is called in mail: the sender's subject, else the template, else a plain label. */
-async function requestDocumentName(
+export async function requestDocumentName(
   communityId: number,
   submission: Pick<EsignSubmissionRecord, 'messageSubject' | 'templateId'>,
 ): Promise<string> {
@@ -364,18 +365,38 @@ function isInvited(
   return findBlockingPriorSigner(signingOrder, signers, signer) === null;
 }
 
-/** The request is still open to signing right now. A read that fails counts as open: the signer's link says the rest. */
-async function isStillPending(communityId: number, submissionId: number): Promise<boolean> {
+/**
+ * Those of `invitees` whose invitation is still true right now: the request is
+ * open, they have not acted, and their link is the one about to be emailed. A
+ * correction committed since replaced the link and the address, and nobody at
+ * the old address may be sent the document's name. A read that fails keeps
+ * everyone: the signer's link says the rest.
+ */
+async function stillInvitable(
+  communityId: number,
+  submissionId: number,
+  invitees: EsignSignerRecord[],
+): Promise<EsignSignerRecord[]> {
   try {
-    const rows = (await createScopedClient(communityId).selectFrom(
+    const scoped = createScopedClient(communityId);
+    const rows = (await scoped.selectFrom(
       esignSubmissions,
       {},
       eq(esignSubmissions.id, submissionId),
     )) as EsignSubmissionRecord[];
-    return rows[0] !== undefined && withEffectiveStatus(rows[0]).effectiveStatus === 'pending';
+    if (rows[0] === undefined || withEffectiveStatus(rows[0]).effectiveStatus !== 'pending') return [];
+    const now = (await scoped.selectFrom(
+      esignSigners,
+      { id: esignSigners.id, slug: esignSigners.slug, status: esignSigners.status },
+      eq(esignSigners.submissionId, submissionId),
+    )) as Array<{ id: number; slug: string | null; status: string }>;
+    return invitees.filter((signer) => {
+      const fresh = now.find((row) => row.id === signer.id);
+      return fresh?.slug === signer.slug && (fresh?.status === 'pending' || fresh?.status === 'opened');
+    });
   } catch (error) {
     logFailure('[esign-notifications] could not re-read the request', error);
-    return true;
+    return invitees;
   }
 }
 
@@ -389,8 +410,10 @@ export interface InvitationOutcome {
 }
 
 /**
- * Invite these signers, as one batch. `kind` is `created` for a new request and
- * `turn` for a signer whose turn has just come. A turn invitation that could
+ * Invite these signers, as one batch. `kind` is `created` for a new request,
+ * `turn` for a signer whose turn has just come, `corrected` for a signer whose
+ * address was fixed, `reopened` for a request whose expiry was moved and
+ * `resent` for an invitation the sender sent again. A turn invitation that could
  * not be sent is also reported to the sender, who is not on the page; one for a
  * request that is no longer open sends and records nothing.
  */
@@ -400,22 +423,25 @@ export async function sendInvitations(args: {
   /** Every signer on the request, as they stand now. */
   signers: EsignSignerRecord[];
   inviteIds: number[];
-  kind: 'created' | 'turn';
+  kind: 'created' | 'turn' | 'corrected' | 'reopened' | 'resent';
   /** When the caller already knows what the request is called. */
   documentName?: string;
 }): Promise<InvitationOutcome[]> {
   const { communityId, submission, signers, inviteIds, kind } = args;
-  const invitees = signers.filter((signer) => inviteIds.includes(signer.id) && signer.slug);
+  let invitees = signers.filter((signer) => inviteIds.includes(signer.id) && signer.slug);
   const failedAll = (): InvitationOutcome[] =>
     invitees.map((signer) => ({ signerId: signer.id, sent: false }));
   if (invitees.length === 0) return [];
 
   return runNotice('invitations', failedAll(), async (budget) => {
     const context = await loadContext(communityId, submission, args.documentName);
-    // The request may have been canceled, declined or expired while this
-    // notice was being put together; a turn is only worth announcing if it is
-    // still open now.
-    if (kind === 'turn' && !(await isStillPending(communityId, submission.id))) return [];
+    // The request may have been canceled, declined or expired, or a signer
+    // corrected, while this notice was being put together. A request just made
+    // has had no time for any of it.
+    if (kind !== 'created') {
+      invitees = await stillInvitable(communityId, submission.id, invitees);
+      if (invitees.length === 0) return [];
+    }
 
     const messages: Outgoing[] = invitees.map((signer) => ({
       to: signer.email,
@@ -629,14 +655,17 @@ export async function notifyCanceled(args: {
   communityId: number;
   submission: NoticeSubmission;
   signers: EsignSignerRecord[];
+  /** What the sender wrote when they canceled. Shown to signers; a decline reason never is. */
+  reason?: string | null;
 }): Promise<void> {
   const { communityId, submission, signers } = args;
+  const reason = (args.reason ? cleanSignerText(args.reason) : '') || undefined;
   if (!submission.sendEmail) return;
   await runNotice('cancel notices', undefined, async (budget) => {
     const context = await loadContext(communityId, submission);
     const messages = signers
       .filter((signer) => isInvited(submission.signingOrder, signers, signer))
-      .map((signer) => signerClosedMessage(context, signer, 'canceled'));
+      .map((signer) => signerClosedMessage(context, signer, 'canceled', reason));
     await deliver(budget, communityId, submission.id, messages);
   });
 }
@@ -645,6 +674,7 @@ function signerClosedMessage(
   context: NoticeContext,
   signer: EsignSignerRecord,
   kind: 'declined' | 'canceled',
+  reason?: string,
 ): Outgoing {
   return {
     to: signer.email,
@@ -662,6 +692,7 @@ function signerClosedMessage(
         audience: 'signer',
         contact: context.contact,
         alreadySigned: signer.status === 'completed',
+        ...(kind === 'canceled' && reason ? { reason } : {}),
       }),
   };
 }

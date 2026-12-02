@@ -132,12 +132,17 @@ export async function createSignedCopyLink(
   slug: string,
   submissionExternalId: string,
   meta: { ipAddress: string; userAgent: string },
+  accessToken?: string | null,
 ): Promise<{ downloadUrl: string }> {
   const context = await getSignerContext(slug, submissionExternalId, {
+    accessToken,
     inactiveMessage: 'This association is no longer active, so the signed copy cannot be downloaded from this link.',
   });
   const reason = refusal(context);
   if (reason) throw new UnprocessableEntityError(reason);
+  if (context.locked) {
+    throw new AppError('Enter the code we email you to download your copy.', 403, 'ESIGN_CODE_REQUIRED');
+  }
 
   const path = context.submission.signedDocumentPath as string;
   const { communityId, submissionId, id: signerId } = context.signer;
