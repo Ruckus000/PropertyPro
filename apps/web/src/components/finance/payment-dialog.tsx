@@ -365,6 +365,11 @@ function CheckoutForm({
         options={{
           layout: 'tabs',
           paymentMethodOrder: ['card', 'us_bank_account'],
+          // Link is off: through it Stripe offers Klarna instalments, which the
+          // intent's card + bank types do not stop, and each association's own
+          // Stripe settings turn it back on. Dues are paid by card or bank
+          // (owner decision, 2026-12-02).
+          wallets: { link: 'never' },
         }}
       />
 

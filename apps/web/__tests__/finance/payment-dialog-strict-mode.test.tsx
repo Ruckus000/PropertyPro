@@ -10,10 +10,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
+const paymentElementOptions = vi.hoisted(() => ({ last: null as unknown }));
+
 vi.mock('@stripe/stripe-js', () => ({ loadStripe: vi.fn(() => Promise.resolve(null)) }));
 vi.mock('@stripe/react-stripe-js', () => ({
   Elements: ({ children }: { children: React.ReactNode }) => <div data-testid="elements">{children}</div>,
-  PaymentElement: () => <div>Payment element</div>,
+  PaymentElement: ({ options }: { options?: unknown }) => {
+    paymentElementOptions.last = options;
+    return <div>Payment element</div>;
+  },
   useStripe: () => null,
   useElements: () => null,
 }));
@@ -87,5 +92,7 @@ describe('payment form under strict mode', () => {
 
     expect(await screen.findByTestId('elements')).toBeInTheDocument();
     expect(createCalls(fetchMock)).toBe(1);
+    // Card and bank only: Link would offer Klarna instalments (owner decision, 2026-12-02).
+    expect(paymentElementOptions.last).toMatchObject({ wallets: { link: 'never' } });
   });
 });
