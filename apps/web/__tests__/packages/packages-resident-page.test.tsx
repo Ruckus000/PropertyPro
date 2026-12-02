@@ -12,6 +12,7 @@ vi.mock('@/hooks/use-packages', () => ({
   useMyPackages: useMyPackagesMock,
 }));
 
+import { PageAsOfProvider, usePageAsOf } from '@/components/layout/page-as-of';
 import { PackagesResidentPage } from '@/components/packages/packages-resident-page';
 import type { PackageListItem } from '@/hooks/use-packages';
 
@@ -109,5 +110,32 @@ describe('PackagesResidentPage', () => {
     const { container } = render(<PackagesResidentPage communityId={1} />);
     expect(container.querySelectorAll('li')).toHaveLength(2);
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+function StampProbe() {
+  const at = usePageAsOf();
+  return <p data-testid="as-of">{at ? at.toISOString() : 'none'}</p>;
+}
+
+describe('PackagesResidentPage running head', () => {
+  const stamped = (props: Record<string, unknown>) => {
+    useMyPackagesMock.mockReturnValue(result(props));
+    render(
+      <PageAsOfProvider>
+        <StampProbe />
+        <PackagesResidentPage communityId={1} />
+      </PageAsOfProvider>,
+    );
+  };
+
+  it('stamps the strip with when the list was read', () => {
+    stamped({ data: two, dataUpdatedAt: 1_790_000_000_000 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(1_790_000_000_000).toISOString());
+  });
+
+  it('has no stamp after a failed first load', () => {
+    stamped({ data: undefined, isError: true, dataUpdatedAt: 0 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });

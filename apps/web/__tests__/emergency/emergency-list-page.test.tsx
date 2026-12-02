@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { axe } from 'vitest-axe';
 import { describeAccess } from '@/lib/access/describe-access';
+import { PageAsOfProvider, usePageAsOf } from '@/components/layout/page-as-of';
 import { EmergencyListPage } from '@/components/emergency/emergency-list-page';
 
 const about = describeAccess('condo_718', 'emergency_broadcasts', 'sent-to-them')!;
@@ -375,5 +376,48 @@ describe('EmergencyListPage, recipient counts read as singular or plural', () =>
       }),
     ]);
     expect(item('Goes later')).toHaveTextContent(text);
+  });
+});
+
+function StampProbe() {
+  const at = usePageAsOf();
+  return <p data-testid="as-of">{at ? at.toISOString() : 'none'}</p>;
+}
+
+describe('EmergencyListPage running head', () => {
+  const READ_AT = '2026-03-02T15:00:00.000Z';
+  const stamped = (props: Record<string, unknown>) =>
+    render(
+      <PageAsOfProvider>
+        <StampProbe />
+        <EmergencyListPage
+          view="manager"
+          broadcasts={[row({ id: 1 })]}
+          canWrite
+          communityId={7}
+          timeZone="America/New_York"
+          {...props}
+        />
+      </PageAsOfProvider>,
+    );
+
+  it('stamps the strip with the time the server read the rows', () => {
+    stamped({ readAt: READ_AT });
+    expect(screen.getByTestId('as-of')).toHaveTextContent(READ_AT);
+  });
+
+  it('stamps the recipient view too', () => {
+    render(
+      <PageAsOfProvider>
+        <StampProbe />
+        <EmergencyListPage view="recipient" broadcasts={[]} communityId={7} timeZone="America/New_York" readAt={READ_AT} />
+      </PageAsOfProvider>,
+    );
+    expect(screen.getByTestId('as-of')).toHaveTextContent(READ_AT);
+  });
+
+  it('has no stamp when the server passes none', () => {
+    stamped({});
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });

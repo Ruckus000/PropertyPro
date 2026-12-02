@@ -5,6 +5,7 @@ import type { ColumnDef } from '@/components/shared/data-table-types';
 import { format, parseISO } from 'date-fns';
 import { failureMessage } from '@/lib/api/failure-message';
 import { toast } from 'sonner';
+import { PageAsOf } from '@/components/layout/page-as-of';
 import { Section, SectionError } from '@propertypro/ui/components/shared/section';
 import {
   useDeleteDeniedVisitor,
@@ -50,7 +51,7 @@ function toastError(fallback: string) {
 }
 
 export function DeniedVisitorsTab({ communityId }: DeniedVisitorsTabProps) {
-  const { data, isLoading, isError, refetch } = useDeniedVisitors(communityId);
+  const { data, dataUpdatedAt, isLoading, isError, refetch } = useDeniedVisitors(communityId);
   const updateDeniedVisitor = useUpdateDeniedVisitor(communityId);
   const deleteDeniedVisitor = useDeleteDeniedVisitor(communityId);
 
@@ -170,6 +171,7 @@ export function DeniedVisitorsTab({ communityId }: DeniedVisitorsTabProps) {
 
   return (
     <div className="space-y-4">
+      <PageAsOf at={data !== undefined ? dataUpdatedAt : undefined} />
       <div className="flex items-center justify-end">
         <Button
           onClick={() => {

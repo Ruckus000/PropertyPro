@@ -14,6 +14,7 @@ vi.mock('@/hooks/use-packages', () => ({
   useCreatePackage: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
+import { PageAsOfProvider, usePageAsOf } from '@/components/layout/page-as-of';
 import { PackagesStaffPage } from '@/components/packages/packages-staff-page';
 import type { PackageListItem } from '@/hooks/use-packages';
 
@@ -158,5 +159,37 @@ describe('PackagesStaffPage', () => {
       expect(cls).not.toContain('content-link');
       expect(cls).not.toContain('interactive');
     }
+  });
+});
+
+function StampProbe() {
+  const at = usePageAsOf();
+  return <p data-testid="as-of">{at ? at.toISOString() : 'none'}</p>;
+}
+
+describe('PackagesStaffPage running head', () => {
+  const stamped = (props: Record<string, unknown>) => {
+    usePackagesMock.mockReturnValue(result(props));
+    render(
+      <PageAsOfProvider>
+        <StampProbe />
+        <PackagesStaffPage communityId={1} about={ABOUT} />
+      </PageAsOfProvider>,
+    );
+  };
+
+  it('stamps the strip with when the list was read', () => {
+    stamped({ data: three, dataUpdatedAt: 1_790_000_000_000 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(1_790_000_000_000).toISOString());
+  });
+
+  it('keeps the old time while refetching', () => {
+    stamped({ data: three, dataUpdatedAt: 1_790_000_000_000, isFetching: true });
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(1_790_000_000_000).toISOString());
+  });
+
+  it('has no stamp after a failed first load', () => {
+    stamped({ data: undefined, isError: true, dataUpdatedAt: 0 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });

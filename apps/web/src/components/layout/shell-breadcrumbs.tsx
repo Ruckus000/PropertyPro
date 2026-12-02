@@ -32,10 +32,14 @@ import { isPmPortfolioPath, resolveDashboardHref } from './nav-config';
 import { resolveHomeDestination } from '@/lib/utils/home-destination';
 import { buildAutoTrail } from '@/lib/breadcrumbs/build-auto-trail';
 import { useUserCommunities } from '@/hooks/use-user-communities';
+import { PAGE_GUTTER_X } from './page-container';
+import { formatAsOf, usePageAsOf } from './page-as-of';
 
 interface ShellBreadcrumbsCommunity {
   id: number;
   name: string;
+  /** IANA zone the "As of" stamp is read in; without it there is no stamp. */
+  timezone?: string;
 }
 
 interface ShellBreadcrumbsProps {
@@ -87,6 +91,14 @@ export function ShellBreadcrumbs({ role, community, features }: ShellBreadcrumbs
   // Hostname is only needed for the rare tenant-less Home fallback. Default to
   // '/dashboard' on first render (server + hydration) to avoid a mismatch,
   // then refine after mount.
+  // The viewer's zone is read after mount so the first client render matches
+  // the server's (which has no stamp). A stamp only exists after mount anyway.
+  const asOf = usePageAsOf();
+  const [viewerTimeZone, setViewerTimeZone] = useState<string | null>(null);
+  useEffect(() => {
+    setViewerTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone || null);
+  }, []);
+
   const [homeFallbackHref, setHomeFallbackHref] = useState('/dashboard');
   useEffect(() => {
     setHomeFallbackHref(
@@ -130,8 +142,8 @@ export function ShellBreadcrumbs({ role, community, features }: ShellBreadcrumbs
   const trail = buildAutoTrail(pathname, community?.id ?? null);
   const h1Label = h1 && h1.path === pathname ? h1.label : null;
 
-  let items: BreadcrumbLink[];
-  let currentLabel: string;
+  let items: BreadcrumbLink[] = [];
+  let currentLabel = '';
 
   if (trail) {
     items = [...homeItems, ...trail.items];
@@ -141,9 +153,10 @@ export function ShellBreadcrumbs({ role, community, features }: ShellBreadcrumbs
   } else {
     // No URL trail: the deepest Home crumb becomes the current leaf.
     const leaf = homeItems[homeItems.length - 1];
-    if (!leaf) return null;
-    items = homeItems.slice(0, -1);
-    currentLabel = leaf.label;
+    if (leaf) {
+      items = homeItems.slice(0, -1);
+      currentLabel = leaf.label;
+    }
   }
 
   // A crumb that links to this very page repeats the leaf: on Communities the
@@ -155,40 +168,57 @@ export function ShellBreadcrumbs({ role, community, features }: ShellBreadcrumbs
   }
 
   // A lone crumb has nothing to navigate to (e.g. resident sitting on their
-  // own dashboard) — hide the strip entirely.
-  if (items.length === 0) return null;
+  // own dashboard), so there is no trail to show.
+  const hasTrail = items.length > 0;
+
+  const stamp =
+    asOf && community?.timezone && viewerTimeZone
+      ? formatAsOf(asOf, new Date(), community.timezone, viewerTimeZone)
+      : null;
+
+  // The strip appears if it has a trail or a stamp.
+  if (!hasTrail && !stamp) return null;
 
   return (
-    <nav
-      aria-label="Breadcrumb"
-      className="border-b border-edge bg-surface-page px-6 py-2 lg:px-8"
+    <div
+      className={`flex items-center justify-between gap-3 border-b border-edge bg-surface-page py-2 ${PAGE_GUTTER_X}`}
     >
-      <ol className="flex flex-wrap items-center gap-1.5 text-sm">
-        {items.map((item) => (
-          <Fragment key={item.href}>
-            <li>
-              <Link
-                href={item.href}
-                className="text-content-secondary hover:text-content transition-colors duration-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-sm"
+      {hasTrail ? (
+        <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
+          <ol className="flex flex-wrap items-center gap-1.5 text-sm">
+            {items.map((item) => (
+              <Fragment key={item.href}>
+                <li>
+                  <Link
+                    href={item.href}
+                    className="text-content-secondary hover:text-content transition-colors duration-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-sm"
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+                <li aria-hidden="true" className="text-content-tertiary">
+                  <ChevronRight size={14} />
+                </li>
+              </Fragment>
+            ))}
+            <li className="min-w-0">
+              <span
+                aria-current="page"
+                className="font-medium text-content-secondary truncate block max-w-full sm:max-w-[40ch]"
               >
-                {item.label}
-              </Link>
+                {currentLabel}
+              </span>
             </li>
-            <li aria-hidden="true" className="text-content-tertiary">
-              <ChevronRight size={14} />
-            </li>
-          </Fragment>
-        ))}
-        <li className="min-w-0">
-          <span
-            aria-current="page"
-            className="font-medium text-content-secondary truncate block max-w-full sm:max-w-[40ch]"
-          >
-            {currentLabel}
-          </span>
-        </li>
-      </ol>
-    </nav>
+          </ol>
+        </nav>
+      ) : null}
+      {stamp ? (
+        <p className="ml-auto whitespace-nowrap text-xs tabular-nums text-content-secondary">
+          <span className="md:hidden">{stamp.short}</span>
+          <span className="hidden md:inline">{stamp.full}</span>
+        </p>
+      ) : null}
+    </div>
   );
 }
 

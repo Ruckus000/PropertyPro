@@ -32,6 +32,7 @@ import { isPmPortfolioPath } from './nav-config';
 import { showsNextDeadline } from './sidebar-model';
 import { PageContainer, PAGE_GUTTER_X } from './page-container';
 import { ShellBreadcrumbs } from './shell-breadcrumbs';
+import { PageAsOfProvider } from './page-as-of';
 import type { NavState } from './nav-cookie';
 import { SidebarProvider, useSidebar } from './sidebar-context';
 import { HelpWidgetProvider } from '@/components/help/help-widget-provider';
@@ -361,7 +362,9 @@ export function AppShell(props: AppShellProps) {
   return (
     <SidebarProvider initialNav={props.initialNav}>
       <HelpWidgetProvider>
-        <ShellInner {...props} />
+        <PageAsOfProvider>
+          <ShellInner {...props} />
+        </PageAsOfProvider>
         <HelpWidget communityId={communityId} />
         {/* HelpDeepLinkHandler is gated on the same flag as HelpDocsModal —
             without it, a ?help=cat/slug deep link would call openArticle()
