@@ -189,7 +189,7 @@ describe('ResidentArcRequests running head', () => {
   });
 
   it('has no stamp when the load failed', () => {
-    stamped({ isError: true, dataUpdatedAt: 0 });
+    stamped({ isError: true, dataUpdatedAt: 1_790_000_000_000 });
     expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });

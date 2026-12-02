@@ -234,6 +234,7 @@ export function AuditTrailViewer({ communityId, timeZone, syncUrl = true, frame 
   if (frame) {
     return (
       <>
+        {/* Only the audit-trail page frames it; the compliance dialog does not and must not claim the strip. */}
         <PageAsOf at={readAt} />
         {frame(parts)}
       </>
@@ -242,7 +243,6 @@ export function AuditTrailViewer({ communityId, timeZone, syncUrl = true, frame 
 
   return (
     <div className="space-y-5">
-      <PageAsOf at={readAt} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
           {parts.subject !== null && (

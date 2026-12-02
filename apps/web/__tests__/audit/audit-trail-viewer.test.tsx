@@ -310,12 +310,18 @@ function StampProbe() {
 }
 
 describe('AuditTrailViewer running head', () => {
-  const stamped = () =>
+  const frame = (parts: { body: ReactNode }) => <div>{parts.body}</div>;
+  const mount = (framed: boolean) =>
     render(
       wrap(
         <PageAsOfProvider>
           <StampProbe />
-          <AuditTrailViewer communityId={42} timeZone="America/New_York" syncUrl={false} />
+          <AuditTrailViewer
+            communityId={42}
+            timeZone="America/New_York"
+            syncUrl={false}
+            frame={framed ? frame : undefined}
+          />
         </PageAsOfProvider>,
       ),
     );
@@ -325,39 +331,26 @@ describe('AuditTrailViewer running head', () => {
     fetchMock.mockImplementation(() => Promise.resolve(auditResponse()));
   });
 
-  it('stamps the strip with the time the page was read', async () => {
+  it('stamps the strip with the time the page was read (the framed audit-trail page)', async () => {
     auditResponse = () => payload(ENTRIES);
     const before = Date.now();
-    stamped();
+    mount(true);
     await screen.findByText('2025 Reserve Study.pdf');
     const stamp = Date.parse(screen.getByTestId('as-of').textContent ?? '');
     expect(stamp).toBeGreaterThanOrEqual(before);
     expect(stamp).toBeLessThanOrEqual(Date.now());
   });
 
-  it('stamps through a page frame too', async () => {
+  it('publishes none when unframed (the compliance dialog must not claim the strip)', async () => {
     auditResponse = () => payload(ENTRIES);
-    const before = Date.now();
-    render(
-      wrap(
-        <PageAsOfProvider>
-          <StampProbe />
-          <AuditTrailViewer
-            communityId={42}
-            timeZone="America/New_York"
-            syncUrl={false}
-            frame={(parts) => <div>{parts.body}</div>}
-          />
-        </PageAsOfProvider>,
-      ),
-    );
+    mount(false);
     await screen.findByText('2025 Reserve Study.pdf');
-    expect(Date.parse(screen.getByTestId('as-of').textContent ?? '')).toBeGreaterThanOrEqual(before);
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 
   it('has no stamp when the first load failed', async () => {
     auditResponse = () => new Response('{}', { status: 500 });
-    stamped();
+    mount(true);
     await screen.findByText('We couldn’t load the audit trail');
     expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });

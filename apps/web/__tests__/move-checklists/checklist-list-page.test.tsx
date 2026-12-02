@@ -71,7 +71,7 @@ vi.mock('@/hooks/use-move-checklists', () => ({
       data,
       isLoading: h.listState.isLoading,
       isError: h.listState.isError,
-      dataUpdatedAt: h.listState.isError ? 0 : 1_790_000_000_000,
+      dataUpdatedAt: 1_790_000_000_000,
       refetch: h.listRefetch,
     };
   },

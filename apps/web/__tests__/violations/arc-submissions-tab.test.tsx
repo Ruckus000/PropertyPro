@@ -162,7 +162,7 @@ describe('ArcSubmissionsTab running head', () => {
   });
 
   it('has no stamp when the list failed, even though the queue count loaded', () => {
-    stamped({ isError: true });
+    stamped({ isError: true, dataUpdatedAt: 1_790_000_000_000 });
     expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });

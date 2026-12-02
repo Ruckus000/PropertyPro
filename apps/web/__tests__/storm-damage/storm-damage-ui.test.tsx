@@ -338,7 +338,7 @@ describe('StormDamageSection running head', () => {
 
   it('has no stamp when the load failed', () => {
     useStormDamageReportsMock.mockReturnValue({
-      data: undefined, isLoading: false, isError: true, refetch: vi.fn(), dataUpdatedAt: 0,
+      data: undefined, isLoading: false, isError: true, refetch: vi.fn(), dataUpdatedAt: 1_790_000_000_000,
     });
     stamped({});
     expect(screen.getByTestId('as-of')).toHaveTextContent('none');

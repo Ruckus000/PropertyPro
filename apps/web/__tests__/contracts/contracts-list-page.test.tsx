@@ -270,7 +270,7 @@ describe('ContractsListPage running head', () => {
   });
 
   it('has no stamp when the first load failed', () => {
-    stamped({ isError: true, isSuccess: false, error: new Error('x'), dataUpdatedAt: 0 });
+    stamped({ isError: true, isSuccess: false, error: new Error('x'), dataUpdatedAt: 1_790_000_000_000 });
     expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });
