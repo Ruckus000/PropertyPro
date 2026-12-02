@@ -25,6 +25,7 @@ const {
   sendEmailMock,
   esignReminderEmailMock,
   esignInvitationEmailMock,
+  updateEmailMock,
   eqMock,
   andMock,
   isNullMock,
@@ -78,6 +79,7 @@ const {
   sendEmailMock: vi.fn(),
   esignReminderEmailMock: vi.fn(() => ({ type: 'EsignReminderEmail' })),
   esignInvitationEmailMock: vi.fn(() => ({ type: 'EsignInvitationEmail' })),
+  updateEmailMock: vi.fn((..._args: unknown[]) => ({ type: 'EsignUpdateEmail' })),
   eqMock: vi.fn((...args: unknown[]) => ({ type: 'eq', args })),
   andMock: vi.fn((...args: unknown[]) => ({ type: 'and', args })),
   isNullMock: vi.fn((...args: unknown[]) => ({ type: 'isNull', args })),
@@ -131,7 +133,7 @@ vi.mock('../../src/lib/services/esign-pdf-service', () => ({
 vi.mock('@propertypro/email', () => ({
   sendEmail: sendEmailMock,
   sendBulkEmail: sendBulkEmailMock,
-  EsignUpdateEmail: vi.fn(() => ({ type: 'EsignUpdateEmail' })),
+  EsignUpdateEmail: updateEmailMock,
   EsignCompletedEmail: vi.fn(() => ({ type: 'EsignCompletedEmail' })),
   EsignReminderEmail: esignReminderEmailMock,
   EsignInvitationEmail: esignInvitationEmailMock,
@@ -146,9 +148,8 @@ import {
   archiveTemplate,
   cloneTemplate,
   createSubmission,
-  listSubmissions,
-  listSubmissionsWithSigners,
   getSubmission,
+  hasAnyEsignRequest,
   cancelSubmission,
   sendReminder,
   submitSignature,
@@ -887,6 +888,61 @@ describe('esign-service', () => {
       expect(scoped.insert).toHaveBeenCalledTimes(3);
       expect(logAuditEventMock).toHaveBeenCalled();
     });
+
+    it('stores addresses lowercased and the code requirement, and records the requirement on the created event', async () => {
+      const insertCalls: Array<{ table: unknown; data: unknown }> = [];
+      const scoped = {
+        selectFrom: vi.fn(async () => [
+          { id: 1, communityId: 1, fieldsSchema: schemaForRoles(['signer']), sourceDocumentPath: 'test.pdf', status: 'active', name: 'Template' },
+        ]),
+        insert: vi.fn(async (table: unknown, data: unknown) => {
+          insertCalls.push({ table, data });
+          if (Array.isArray(data)) return data.map((item, i) => ({ id: i + 1, communityId: 1, ...(item as object) }));
+          return [{ id: insertCalls.length, communityId: 1, ...(data as object) }];
+        }),
+        update: vi.fn(async () => []),
+      };
+      createScopedClientMock.mockReturnValue(withTx(scoped));
+
+      await createSubmission(1, 'user-1', {
+        templateId: 1,
+        signers: [{ email: '  Alice@Test.COM ', name: 'Alice', role: 'signer', sortOrder: 0 }],
+        signingOrder: 'parallel',
+        sendEmail: false,
+        requireCode: true,
+      });
+
+      const submissionRow = insertCalls.find((c) => c.table === esignSubmissionsTable)?.data as Record<string, unknown>;
+      const signerRows = insertCalls.find((c) => c.table === esignSignersTable)?.data as Array<Record<string, unknown>>;
+      const created = insertCalls.find((c) => c.table === esignEventsTable)?.data as Record<string, unknown>;
+      expect(submissionRow.requireCode).toBe(true);
+      expect(signerRows[0]?.email).toBe('alice@test.com');
+      expect(created.eventData).toMatchObject({ requireCode: true, signerCount: 1 });
+    });
+
+    it('asks for no code unless the sender said so', async () => {
+      const insertCalls: Array<{ table: unknown; data: unknown }> = [];
+      const scoped = {
+        selectFrom: vi.fn(async () => [
+          { id: 1, communityId: 1, fieldsSchema: schemaForRoles(['signer']), sourceDocumentPath: 'test.pdf', status: 'active', name: 'Template' },
+        ]),
+        insert: vi.fn(async (table: unknown, data: unknown) => {
+          insertCalls.push({ table, data });
+          if (Array.isArray(data)) return data.map((item, i) => ({ id: i + 1, communityId: 1, ...(item as object) }));
+          return [{ id: insertCalls.length, communityId: 1, ...(data as object) }];
+        }),
+        update: vi.fn(async () => []),
+      };
+      createScopedClientMock.mockReturnValue(withTx(scoped));
+      await createSubmission(1, 'user-1', {
+        templateId: 1,
+        signers: [{ email: 'a@test.com', name: 'A', role: 'signer', sortOrder: 0 }],
+        signingOrder: 'parallel',
+        sendEmail: false,
+      });
+      const submissionRow = insertCalls.find((c) => c.table === esignSubmissionsTable)?.data as Record<string, unknown>;
+      expect(submissionRow.requireCode).toBe(false);
+    });
   });
 
   // =========================================================================
@@ -1122,85 +1178,21 @@ describe('esign-service', () => {
     });
   });
 
-  describe('listSubmissions', () => {
-    it('returns all submissions when no filter', async () => {
+  describe('hasAnyEsignRequest', () => {
+    it('is true when one request exists, reading one row and no more', async () => {
+      const limit = vi.fn(async () => [{ id: 4 }]);
       const scoped = makeScopedMock();
-      scoped.selectFrom = vi.fn(async () => [{ id: 1 }, { id: 2 }]);
+      scoped.selectFrom = vi.fn(() => ({ limit })) as never;
       createScopedClientMock.mockReturnValue(withTx(scoped));
-
-      const result = await listSubmissions(1);
-      expect(result).toHaveLength(2);
-      // No filter — selectFrom called with no WHERE condition (2 args only)
-      expect(scoped.selectFrom).toHaveBeenCalledWith(
-        esignSubmissionsTable,
-        {},
-      );
-      expect(scoped.selectFrom.mock.calls[0]).toHaveLength(2);
+      await expect(hasAnyEsignRequest(1)).resolves.toBe(true);
+      expect(limit).toHaveBeenCalledWith(1);
     });
 
-    it('pushes stored status filter to SQL WHERE clause', async () => {
+    it('is false when the community has never sent one', async () => {
       const scoped = makeScopedMock();
-      scoped.selectFrom = vi.fn(async () => [
-        { id: 3, communityId: 1, status: 'completed' },
-      ]);
+      scoped.selectFrom = vi.fn(() => ({ limit: async () => [] })) as never;
       createScopedClientMock.mockReturnValue(withTx(scoped));
-      eqMock.mockReturnValueOnce({ type: 'eq', args: [esignSubmissionsTable.status, 'completed'] });
-
-      const result = await listSubmissions(1, { status: 'completed' });
-      expect(result).toHaveLength(1);
-      expect(result[0]?.effectiveStatus).toBe('completed');
-      // WHERE condition passed as 3rd arg
-      expect(scoped.selectFrom.mock.calls[0]).toHaveLength(3);
-      expect(eqMock).toHaveBeenCalledWith(esignSubmissionsTable.status, 'completed');
-    });
-
-    it('filters expired in JS from pending SQL rows', async () => {
-      const scoped = makeScopedMock();
-      scoped.selectFrom = vi.fn(async () => [
-        { id: 1, communityId: 1, status: 'pending', expiresAt: null },
-        { id: 2, communityId: 1, status: 'pending', expiresAt: '2020-01-01T00:00:00.000Z' },
-      ]);
-      createScopedClientMock.mockReturnValue(withTx(scoped));
-      eqMock.mockReturnValueOnce({ type: 'eq', args: [esignSubmissionsTable.status, 'pending'] });
-
-      const result = await listSubmissions(1, { status: 'expired' });
-      // Only the row with a past expiresAt should be returned
-      expect(result).toHaveLength(1);
-      expect(result[0]?.id).toBe(2);
-      expect(result[0]?.effectiveStatus).toBe('expired');
-      // SQL WHERE pushed to pending
-      expect(scoped.selectFrom.mock.calls[0]).toHaveLength(3);
-      expect(eqMock).toHaveBeenCalledWith(esignSubmissionsTable.status, 'pending');
-    });
-
-    it('filters pending in JS to exclude expired rows', async () => {
-      const scoped = makeScopedMock();
-      scoped.selectFrom = vi.fn(async () => [
-        { id: 1, communityId: 1, status: 'pending', expiresAt: null },
-        { id: 2, communityId: 1, status: 'pending', expiresAt: '2020-01-01T00:00:00.000Z' },
-      ]);
-      createScopedClientMock.mockReturnValue(withTx(scoped));
-      eqMock.mockReturnValueOnce({ type: 'eq', args: [esignSubmissionsTable.status, 'pending'] });
-
-      const result = await listSubmissions(1, { status: 'pending' });
-      // Only non-expired pending row should be returned
-      expect(result).toHaveLength(1);
-      expect(result[0]?.id).toBe(1);
-      expect(result[0]?.effectiveStatus).toBe('pending');
-      // SQL WHERE pushed to pending
-      expect(scoped.selectFrom.mock.calls[0]).toHaveLength(3);
-    });
-
-    it('edge: pending row with null expiresAt is NOT in expired results', async () => {
-      const scoped = makeScopedMock();
-      scoped.selectFrom = vi.fn(async () => [
-        { id: 5, communityId: 1, status: 'pending', expiresAt: null },
-      ]);
-      createScopedClientMock.mockReturnValue(withTx(scoped));
-      eqMock.mockReturnValueOnce({ type: 'eq', args: [esignSubmissionsTable.status, 'pending'] });
-
-      const result = await listSubmissions(1, { status: 'expired' });
-      expect(result).toHaveLength(0);
+      await expect(hasAnyEsignRequest(1)).resolves.toBe(false);
     });
   });
 
@@ -1210,7 +1202,7 @@ describe('esign-service', () => {
       scoped.selectFrom = vi.fn(async () => []);
       createScopedClientMock.mockReturnValue(withTx(scoped));
 
-      await expect(getSubmission(1, 999)).rejects.toThrow('Submission not found');
+      await expect(getSubmission(1, 999)).rejects.toThrow('We could not find this request.');
     });
 
     it('returns submission, signers, and events', async () => {
@@ -1284,6 +1276,86 @@ describe('esign-service', () => {
     });
   });
 
+  describe('cancelSubmission — reason and expiry', () => {
+    function cancelScope(submission: Record<string, unknown>) {
+      const scoped = makeScopedMock();
+      let callCount = 0;
+      scoped.selectFrom = vi.fn(async () => {
+        callCount++;
+        return callCount === 1 ? [{ id: 1, communityId: 1, status: 'pending', ...submission }] : [];
+      });
+      createScopedClientMock.mockReturnValue(withTx(scoped));
+      return scoped;
+    }
+    const cancelledEvent = (scoped: ReturnType<typeof makeScopedMock>) =>
+      scoped.insert.mock.calls.find((call) => (call[1] as { eventType?: string }).eventType === 'cancelled')![1] as {
+        eventData: Record<string, unknown>;
+      };
+
+    it('records who canceled and why, with the reason cleaned', async () => {
+      const scoped = cancelScope({});
+      await cancelSubmission(1, 'user-1', 1, null, '  Wrong\u200b   unit\nlisted ');
+      expect(cancelledEvent(scoped).eventData).toEqual({ cancelledBy: 'user-1', reason: 'Wrong unit listed' });
+    });
+
+    it('records no reason as null, including a reason of nothing visible', async () => {
+      const scoped = cancelScope({});
+      await cancelSubmission(1, 'user-1', 1, null, '  \u200b  ');
+      expect(cancelledEvent(scoped).eventData).toEqual({ cancelledBy: 'user-1', reason: null });
+    });
+
+    it('refuses a reason over 1000 characters, and cancels nothing', async () => {
+      const scoped = cancelScope({});
+      await expect(cancelSubmission(1, 'user-1', 1, null, 'x'.repeat(1001))).rejects.toThrow(/1000/);
+      expect(scoped.update).not.toHaveBeenCalled();
+    });
+
+    it('can close a request that has run out', async () => {
+      const scoped = cancelScope({ expiresAt: new Date('2020-01-01T00:00:00Z') });
+      await cancelSubmission(1, 'user-1', 1);
+      expect(scoped.update).toHaveBeenCalledWith(
+        esignSubmissionsTable,
+        expect.objectContaining({ status: 'cancelled' }),
+        expect.anything(),
+      );
+    });
+
+    it('hands the reason to the signers who are told, in the email, and not to a request that is canceled without one', async () => {
+      const signers = [{ id: 1, communityId: 1, submissionId: 1, status: 'opened', sortOrder: 0, name: 'A', email: 'a@test.com', slug: 's1' }];
+      const scoped = makeScopedMock();
+      let callCount = 0;
+      scoped.selectFrom = vi.fn(async () => {
+        callCount++;
+        if (callCount === 1) return [{ id: 1, communityId: 1, status: 'pending', sendEmail: true, signingOrder: 'parallel' }];
+        // getSubmission reads the request, its signers and its events; the
+        // transaction then reads the signers again after the status change.
+        if (callCount === 2 || callCount === 4) return signers;
+        return [];
+      });
+      createScopedClientMock.mockReturnValue(withTx(scoped));
+      sendBulkEmailMock.mockResolvedValue({ results: [{ success: true }], successCount: 1, failureCount: 0 });
+      updateEmailMock.mockClear();
+
+      await cancelSubmission(1, 'user-1', 1, null, 'Wrong unit listed');
+      expect(updateEmailMock).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: 'canceled', audience: 'signer', reason: 'Wrong unit listed' }),
+      );
+
+      updateEmailMock.mockClear();
+      callCount = 0;
+      await cancelSubmission(1, 'user-1', 1);
+      expect(updateEmailMock).toHaveBeenCalledTimes(1);
+      expect(updateEmailMock.mock.calls[0]![0]).not.toHaveProperty('reason');
+    });
+
+    it('is refused when a signer finished first (the conditional update matches nothing)', async () => {
+      const scoped = cancelScope({});
+      scoped.update = vi.fn(async () => []);
+      await expect(cancelSubmission(1, 'user-1', 1, null, 'Changed my mind')).rejects.toThrow('can be canceled');
+      expect(scoped.insert).not.toHaveBeenCalledWith(esignEventsTable, expect.objectContaining({ eventType: 'cancelled' }));
+    });
+  });
+
   // =========================================================================
   // Reminder limits
   // =========================================================================
@@ -1305,7 +1377,7 @@ describe('esign-service', () => {
       createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await expect(sendReminder(1, 'user-1', 1, 1)).rejects.toThrow(
-        'Can only send reminders to pending or opened signers',
+        'already signed or declined',
       );
     });
 
@@ -1317,7 +1389,7 @@ describe('esign-service', () => {
       createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await expect(sendReminder(1, 'user-1', 1, 1)).rejects.toThrow(
-        'Can only send reminders to pending or opened signers',
+        'already signed or declined',
       );
     });
 
@@ -1329,7 +1401,7 @@ describe('esign-service', () => {
       createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await expect(sendReminder(1, 'user-1', 1, 1)).rejects.toThrow(
-        'Maximum of 3 reminders reached',
+        'sent 3 reminders, which is the most allowed',
       );
     });
 
@@ -1377,6 +1449,21 @@ describe('esign-service', () => {
       // A reply still reaches the manager who is here.
       expect(props.contact).toEqual({ name: 'Jane Admin', email: 'jane@test.com' });
       expect(sendEmailMock).toHaveBeenCalledWith(expect.objectContaining({ replyTo: 'jane@test.com' }));
+    });
+
+    it('counts a reminder only against the link it carried, and says so when that was replaced meanwhile', async () => {
+      const scoped = makeScopedMock();
+      queueReminderSelects(scoped, {
+        signer: makeReminderSigner({ reminderCount: 1 }),
+        signers: [makeReminderSigner({ reminderCount: 1 })],
+      });
+      scoped.update = vi.fn(async () => []);
+      createScopedClientMock.mockReturnValue(withTx(scoped));
+
+      await expect(sendReminder(1, 'user-1', 10, 1)).rejects.toThrow('it went to the old address');
+      expect(eqMock).toHaveBeenCalledWith(esignSignersTable.slug, makeReminderSigner({}).slug);
+      expect(scoped.insert).not.toHaveBeenCalled();
+      expect(logAuditEventMock).not.toHaveBeenCalled();
     });
 
     it('increments reminder count and logs event on success', async () => {
@@ -1626,6 +1713,8 @@ describe('esign-service', () => {
       // submitSignature now uses the scoped client for mutations.
       // The scoped client's .update() returns empty => atomic guard triggers double-sign error.
       const scoped = makeScopedMock();
+      // The signer row is re-read under the lock and still carries the link in hand.
+      scoped.selectFrom = vi.fn(async () => [signerRow]);
       // The submission lock is taken, then the signer row no longer matches.
       scoped.update = vi
         .fn()
@@ -1645,137 +1734,5 @@ describe('esign-service', () => {
         ),
       ).rejects.toThrow('You have already signed this document');
     });
-  });
-});
-
-/**
- * `listSubmissionsWithSigners` — the shape the E-Sign screen reads.
- *
- * Two properties are worth a test each because both are silently wrong when
- * they break: the query count (a per-row fetch still returns correct data, just
- * N times slower), and what is left OUT of a signer (`signedValues` holds a
- * base64 PNG of the person's handwritten signature).
- */
-describe('listSubmissionsWithSigners', () => {
-  function scopedFor(submissions: unknown[], signers: unknown[], templates: unknown[] = []) {
-    const calls: Array<{ table: unknown; where: unknown }> = [];
-    const selectFrom = vi.fn(async (table: unknown, _cols: unknown, where?: unknown) => {
-      calls.push({ table, where });
-      if (table === esignSubmissionsTable) return submissions;
-      if (table === esignSignersTable) return signers;
-      if (table === esignTemplatesTable) return templates;
-      return [];
-    });
-    return { calls, selectFrom, insert: vi.fn(), update: vi.fn() };
-  }
-
-  const signerRow = (over: Record<string, unknown> = {}) => ({
-    id: 1,
-    submissionId: 1,
-    userId: null,
-    name: 'Alice Owner',
-    email: 'alice@test.com',
-    role: 'owner',
-    status: 'pending',
-    sortOrder: 0,
-    slug: 'slug-alice',
-    completedAt: null,
-    lastReminderAt: null,
-    reminderCount: 0,
-    // Never rendered by any screen, and a signature field's value is a base64
-    // PNG of the person's actual handwriting.
-    signedValues: { f1: { value: 'data:image/png;base64,AAAA' } },
-    prefilledFields: { unit: '101' },
-    ...over,
-  });
-
-  it('fetches every signer in ONE query, however many submissions there are', async () => {
-    const submissions = [1, 2, 3, 4, 5].map((id) => ({ id, templateId: null, status: 'pending' }));
-    const scoped = scopedFor(
-      submissions,
-      submissions.map((s) => signerRow({ id: s.id * 10, submissionId: s.id })),
-    );
-    createScopedClientMock.mockReturnValue(withTx(scoped));
-
-    await listSubmissionsWithSigners(1);
-
-    const signerQueries = scoped.calls.filter((c) => c.table === esignSignersTable);
-    expect(signerQueries).toHaveLength(1);
-    expect(inArrayMock).toHaveBeenCalledWith(
-      esignSignersTable.submissionId,
-      [5, 4, 3, 2, 1],
-    );
-  });
-
-  it('never lets a signature image reach the caller', async () => {
-    const scoped = scopedFor([{ id: 1, templateId: null, status: 'pending' }], [signerRow()]);
-    createScopedClientMock.mockReturnValue(withTx(scoped));
-
-    const [row] = await listSubmissionsWithSigners(1);
-    const signer = row!.signers[0]!;
-
-    expect('signedValues' in signer).toBe(false);
-    expect('prefilledFields' in signer).toBe(false);
-    expect(signer.email).toBe('alice@test.com');
-    expect(signer.slug).toBe('slug-alice');
-  });
-
-  it('asks for nothing at all when there are no submissions', async () => {
-    // drizzle rejects `inArray(col, [])`, so the short-circuit is load-bearing,
-    // not an optimisation.
-    const scoped = scopedFor([], []);
-    createScopedClientMock.mockReturnValue(withTx(scoped));
-
-    await expect(listSubmissionsWithSigners(1)).resolves.toEqual([]);
-    expect(scoped.calls.filter((c) => c.table === esignSignersTable)).toHaveLength(0);
-  });
-
-  it('attaches each signer to its own request, in signing order', async () => {
-    const scoped = scopedFor(
-      [
-        { id: 1, templateId: null, status: 'pending' },
-        { id: 2, templateId: null, status: 'pending' },
-      ],
-      [
-        signerRow({ id: 12, submissionId: 1, sortOrder: 1, name: 'Second' }),
-        signerRow({ id: 21, submissionId: 2, sortOrder: 0, name: 'Other request' }),
-        signerRow({ id: 11, submissionId: 1, sortOrder: 0, name: 'First' }),
-      ],
-    );
-    createScopedClientMock.mockReturnValue(withTx(scoped));
-
-    const rows = await listSubmissionsWithSigners(1);
-
-    // Newest request first, so request 2 leads.
-    expect(rows[0]!.signers.map((s) => s.name)).toEqual(['Other request']);
-    expect(rows[1]!.signers.map((s) => s.name)).toEqual(['First', 'Second']);
-  });
-
-  it('names the template once per template, not once per request', async () => {
-    const scoped = scopedFor(
-      [
-        { id: 1, templateId: 7, status: 'pending' },
-        { id: 2, templateId: 7, status: 'pending' },
-      ],
-      [signerRow({ submissionId: 1 }), signerRow({ id: 2, submissionId: 2 })],
-      [{ id: 7, name: 'Proxy Designation Form' }],
-    );
-    createScopedClientMock.mockReturnValue(withTx(scoped));
-
-    const rows = await listSubmissionsWithSigners(1);
-
-    expect(rows.every((r) => r.templateName === 'Proxy Designation Form')).toBe(true);
-    expect(inArrayMock).toHaveBeenCalledWith(esignTemplatesTable.id, [7]);
-    expect(scoped.calls.filter((c) => c.table === esignTemplatesTable)).toHaveLength(1);
-  });
-
-  it('does not look up a template for a request that has none', async () => {
-    const scoped = scopedFor([{ id: 1, templateId: null, status: 'pending' }], [signerRow()]);
-    createScopedClientMock.mockReturnValue(withTx(scoped));
-
-    const [row] = await listSubmissionsWithSigners(1);
-
-    expect(row!.templateName).toBeNull();
-    expect(scoped.calls.filter((c) => c.table === esignTemplatesTable)).toHaveLength(0);
   });
 });

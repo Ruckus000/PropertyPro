@@ -5,7 +5,10 @@
  *
  * Route: /esign/submissions/[id]?communityId=X
  * Auth: admin roles only.
- * Feature gate: hasEsign must be true.
+ * Feature gate: hasEsign must be true, except that a community whose plan lost
+ * E-Sign but still has requests out reads them without it (see
+ * `resolveEsignPlanAccess`). The detail page then offers only view, download,
+ * finish and cancel.
  *
  * Two-column layout: PDF preview (left), status/signer cards/timeline (right).
  */
@@ -16,6 +19,7 @@ import { requirePageCommunityMembership as requireCommunityMembership } from '@/
 import { isAdminRole, getFeaturesForCommunity } from '@propertypro/shared';
 import { SubmissionDetail } from '@/components/esign/submission-detail';
 import { FeatureGate } from '@/components/billing/feature-gate';
+import { resolveEsignPlanAccess } from '@/lib/esign/plan-access';
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -58,6 +62,10 @@ export default async function SubmissionDetailPage({
 
   if (!isAdminRole(membership.role)) {
     redirect('/dashboard?reason=insufficient-permissions');
+  }
+
+  if ((await resolveEsignPlanAccess(membership, communityId)) === 'read') {
+    return <SubmissionDetail communityId={communityId} submissionId={submissionId} />;
   }
 
   return (

@@ -31,17 +31,15 @@ const {
   requireAuthenticatedUserIdMock,
   requireCommunityMembershipMock,
   resolveEffectiveCommunityIdMock,
-  requireEsignWritePermissionMock,
+  requireEsignRecordReadMock,
   assertNotDemoGraceMock,
-  requirePlanFeatureMock,
   cancelSubmissionMock,
 } = vi.hoisted(() => ({
   requireAuthenticatedUserIdMock: vi.fn(),
   requireCommunityMembershipMock: vi.fn(),
   resolveEffectiveCommunityIdMock: vi.fn(),
-  requireEsignWritePermissionMock: vi.fn(),
+  requireEsignRecordReadMock: vi.fn(),
   assertNotDemoGraceMock: vi.fn(),
-  requirePlanFeatureMock: vi.fn(),
   cancelSubmissionMock: vi.fn(),
 }));
 
@@ -58,16 +56,13 @@ vi.mock('@/lib/api/tenant-context', () => ({
 }));
 
 vi.mock('@/lib/esign/esign-route-helpers', () => ({
-  requireEsignWritePermission: requireEsignWritePermissionMock,
+  requireEsignRecordRead: requireEsignRecordReadMock,
 }));
 
 vi.mock('@/lib/middleware/demo-grace-guard', () => ({
   assertNotDemoGrace: assertNotDemoGraceMock,
 }));
 
-vi.mock('@/lib/middleware/plan-guard', () => ({
-  requirePlanFeature: requirePlanFeatureMock,
-}));
 
 vi.mock('@/lib/services/esign-service', () => ({
   cancelSubmission: cancelSubmissionMock,
@@ -119,8 +114,7 @@ describe('POST /api/v1/esign/submissions/[id]/cancel', () => {
     resolveEffectiveCommunityIdMock.mockReturnValue(42);
     assertNotDemoGraceMock.mockResolvedValue(undefined);
     requireCommunityMembershipMock.mockResolvedValue(ADMIN_MEMBERSHIP);
-    requireEsignWritePermissionMock.mockResolvedValue(undefined);
-    requirePlanFeatureMock.mockResolvedValue(undefined);
+    requireEsignRecordReadMock.mockResolvedValue(undefined);
     cancelSubmissionMock.mockResolvedValue(undefined);
   });
 
@@ -136,9 +130,25 @@ describe('POST /api/v1/esign/submissions/[id]/cancel', () => {
     expect(resolveEffectiveCommunityIdMock).toHaveBeenCalledWith(expect.anything(), 42);
     expect(assertNotDemoGraceMock).toHaveBeenCalledWith(42);
     expect(requireCommunityMembershipMock).toHaveBeenCalledWith(42, 'user-admin-1');
-    expect(requireEsignWritePermissionMock).toHaveBeenCalledWith(ADMIN_MEMBERSHIP);
-    expect(requirePlanFeatureMock).toHaveBeenCalledWith(42, 'hasEsign');
-    expect(cancelSubmissionMock).toHaveBeenCalledWith(42, 'user-admin-1', 12, 'req-abc');
+    expect(requireEsignRecordReadMock).toHaveBeenCalledWith(ADMIN_MEMBERSHIP);
+    expect(cancelSubmissionMock).toHaveBeenCalledWith(42, 'user-admin-1', 12, 'req-abc', undefined);
+  });
+
+  it('passes the sender reason on to the service, and refuses one over 1000 characters', async () => {
+    const ok = await POST(
+      postReq(12, { body: { communityId: 42, reason: 'Wrong unit listed' } }),
+      routeCtx('12'),
+    );
+    expect(ok.status).toBe(200);
+    expect(cancelSubmissionMock).toHaveBeenCalledWith(42, 'user-admin-1', 12, null, 'Wrong unit listed');
+
+    cancelSubmissionMock.mockClear();
+    const tooLong = await POST(
+      postReq(12, { body: { communityId: 42, reason: 'x'.repeat(1001) } }),
+      routeCtx('12'),
+    );
+    expect(tooLong.status).toBe(400);
+    expect(cancelSubmissionMock).not.toHaveBeenCalled();
   });
 
   it('falls back to communityId from the query when the body omits it', async () => {
@@ -150,7 +160,7 @@ describe('POST /api/v1/esign/submissions/[id]/cancel', () => {
     expect(res.status).toBe(200);
     // body.communityId is undefined → query.communityId (42) used
     expect(resolveEffectiveCommunityIdMock).toHaveBeenCalledWith(expect.anything(), 42);
-    expect(cancelSubmissionMock).toHaveBeenCalledWith(42, 'user-admin-1', 12, null);
+    expect(cancelSubmissionMock).toHaveBeenCalledWith(42, 'user-admin-1', 12, null, undefined);
   });
 
   it('forwards a null x-request-id when the header is absent', async () => {
@@ -162,6 +172,19 @@ describe('POST /api/v1/esign/submissions/[id]/cancel', () => {
     expect(res.status).toBe(200);
     const call = cancelSubmissionMock.mock.calls[0]!;
     expect(call[3]).toBeNull();
+  });
+
+  it('refuses a support session: its reason would reach signers as the association\'s words', async () => {
+    const res = await POST(
+      postReq(12, {
+        body: { communityId: 42, reason: 'Wrong unit' },
+        headers: { 'x-support-session-id': 'sess-1', 'x-support-community-id': '42' },
+      }),
+      routeCtx('12'),
+    );
+    expect(res.status).toBe(403);
+    expect(requireCommunityMembershipMock).not.toHaveBeenCalled();
+    expect(cancelSubmissionMock).not.toHaveBeenCalled();
   });
 
   it('returns 401 when unauthenticated; downstream gates not called', async () => {
@@ -213,8 +236,7 @@ describe('POST /api/v1/esign/submissions/[id]/cancel', () => {
 
     expect(res.status).toBe(403);
     expect(requireCommunityMembershipMock).not.toHaveBeenCalled();
-    expect(requireEsignWritePermissionMock).not.toHaveBeenCalled();
-    expect(requirePlanFeatureMock).not.toHaveBeenCalled();
+    expect(requireEsignRecordReadMock).not.toHaveBeenCalled();
     expect(cancelSubmissionMock).not.toHaveBeenCalled();
   });
 
@@ -229,13 +251,12 @@ describe('POST /api/v1/esign/submissions/[id]/cancel', () => {
     );
 
     expect(res.status).toBe(403);
-    expect(requireEsignWritePermissionMock).not.toHaveBeenCalled();
-    expect(requirePlanFeatureMock).not.toHaveBeenCalled();
+    expect(requireEsignRecordReadMock).not.toHaveBeenCalled();
     expect(cancelSubmissionMock).not.toHaveBeenCalled();
   });
 
-  it('returns 403 when esign write permission is denied; plan gate not called', async () => {
-    requireEsignWritePermissionMock.mockRejectedValueOnce(
+  it('returns 403 when esign write permission is denied', async () => {
+    requireEsignRecordReadMock.mockRejectedValueOnce(
       new ForbiddenError('E-Sign write permission required'),
     );
 
@@ -245,21 +266,7 @@ describe('POST /api/v1/esign/submissions/[id]/cancel', () => {
     );
 
     expect(res.status).toBe(403);
-    expect(requirePlanFeatureMock).not.toHaveBeenCalled();
     expect(cancelSubmissionMock).not.toHaveBeenCalled();
   });
 
-  it('returns 403 when the plan feature gate denies hasEsign', async () => {
-    requirePlanFeatureMock.mockRejectedValueOnce(
-      new ForbiddenError('E-Sign not included in current plan'),
-    );
-
-    const res = await POST(
-      postReq(12, { body: { communityId: 42 } }),
-      routeCtx('12'),
-    );
-
-    expect(res.status).toBe(403);
-    expect(cancelSubmissionMock).not.toHaveBeenCalled();
-  });
 });

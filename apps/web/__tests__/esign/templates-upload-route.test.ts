@@ -8,16 +8,14 @@ const {
   requireAuthenticatedUserIdMock,
   requireCommunityMembershipMock,
   parseCommunityIdFromBodyMock,
-  requireEsignWritePermissionMock,
-  requirePlanFeatureMock,
+  requireEsignSendMock,
   assertNotDemoGraceMock,
   createPresignedUploadUrlMock,
 } = vi.hoisted(() => ({
   requireAuthenticatedUserIdMock: vi.fn(),
   requireCommunityMembershipMock: vi.fn(),
   parseCommunityIdFromBodyMock: vi.fn(),
-  requireEsignWritePermissionMock: vi.fn(),
-  requirePlanFeatureMock: vi.fn(),
+  requireEsignSendMock: vi.fn(),
   assertNotDemoGraceMock: vi.fn(),
   createPresignedUploadUrlMock: vi.fn(),
 }));
@@ -35,12 +33,9 @@ vi.mock('@/lib/finance/request', () => ({
 }));
 
 vi.mock('@/lib/esign/esign-route-helpers', () => ({
-  requireEsignWritePermission: requireEsignWritePermissionMock,
+  requireEsignSend: requireEsignSendMock,
 }));
 
-vi.mock('@/lib/middleware/plan-guard', () => ({
-  requirePlanFeature: requirePlanFeatureMock,
-}));
 
 vi.mock('@/lib/middleware/demo-grace-guard', () => ({
   assertNotDemoGrace: assertNotDemoGraceMock,
@@ -77,8 +72,7 @@ describe('POST /api/v1/esign/templates/upload', () => {
     parseCommunityIdFromBodyMock.mockImplementation((_req: unknown, id: number) => id);
     assertNotDemoGraceMock.mockResolvedValue(undefined);
     requireCommunityMembershipMock.mockResolvedValue(MEMBERSHIP);
-    requireEsignWritePermissionMock.mockResolvedValue(undefined);
-    requirePlanFeatureMock.mockResolvedValue(undefined);
+    requireEsignSendMock.mockResolvedValue(undefined);
     createPresignedUploadUrlMock.mockResolvedValue({
       signedUrl: 'https://storage.example/upload',
       token: 'tok-1',
@@ -101,7 +95,7 @@ describe('POST /api/v1/esign/templates/upload', () => {
     expect(json.data.token).toBe('tok-1');
     expect(json.data.uploadUrl).toBe('https://storage.example/upload');
     expect(json.data.expiresIn).toBe(15 * 60);
-    expect(requirePlanFeatureMock).toHaveBeenCalledWith(10, 'hasEsign');
+    expect(requireEsignSendMock).toHaveBeenCalledWith(10, expect.anything());
   });
 
   it('returns 400 for invalid mime type', async () => {

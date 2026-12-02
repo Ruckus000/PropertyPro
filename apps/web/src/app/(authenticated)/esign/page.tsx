@@ -4,7 +4,9 @@
  *
  * Route: /esign?communityId=X
  * Auth: admin roles only.
- * Feature gate: hasEsign must be true.
+ * Feature gate: hasEsign must be true, except that a community whose plan lost
+ * E-Sign but still has requests out reads them without it (see
+ * `resolveEsignPlanAccess`).
  *
  * One screen, three URL-backed views: Requests / Waiting on / Templates.
  * Primary CTA follows the view.
@@ -16,6 +18,7 @@ import { requirePageCommunityMembership as requireCommunityMembership } from '@/
 import { getFeaturesForCommunity, isAdminRole } from '@propertypro/shared';
 import { EsignPageShell } from '@/components/esign/esign-page-shell';
 import { FeatureGate } from '@/components/billing/feature-gate';
+import { resolveEsignPlanAccess } from '@/lib/esign/plan-access';
 
 interface PageProps {
   searchParams: Promise<SearchParams>;
@@ -51,6 +54,18 @@ export default async function EsignPage({ searchParams }: PageProps) {
 
   if (!isAdminRole(membership.role)) {
     redirect('/dashboard?reason=insufficient-permissions');
+  }
+
+  const access = await resolveEsignPlanAccess(membership, communityId);
+  if (access === 'read') {
+    return (
+      <EsignPageShell
+        communityId={communityId}
+        viewerUserId={viewer.id}
+        viewerEmail={viewer.email}
+        canManage={false}
+      />
+    );
   }
 
   return (

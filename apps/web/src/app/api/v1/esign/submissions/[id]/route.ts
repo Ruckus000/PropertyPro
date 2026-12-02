@@ -1,21 +1,34 @@
 /**
- * E-Sign submission detail API — get submission with preview/download URLs.
+ * E-Sign submission detail API.
  *
- * GET /api/v1/esign/submissions/[id]
+ * GET   /api/v1/esign/submissions/[id]   the request, signers, history, PDFs
+ * PATCH /api/v1/esign/submissions/[id]   { communityId, requireCode?, expiresAt? }
  *
- * Plan A1 drain #118 — migrated to `runRoute(contract, handler)`;
- * see `./contract.ts` for schemas and auth-chain rationale.
+ * GET needs the permission only: a community that lost E-Sign can still read
+ * what it sent. PATCH is a sender action and needs the plan and subscription.
  */
 import { runRoute } from '@propertypro/api-contract';
 import { createPresignedDownloadUrl } from '@propertypro/db';
 import { withErrorHandler } from '@/lib/api/error-handler';
 import { requireAuthenticatedUserId } from '@/lib/api/auth';
 import { requireCommunityMembership } from '@/lib/api/community-membership';
+import { resolveEffectiveCommunityId } from '@/lib/api/tenant-context';
 import { parseCommunityIdFromQuery } from '@/lib/finance/request';
-import { requireEsignManagementRead } from '@/lib/esign/esign-route-helpers';
+import { canSendEsign, requireEsignRecordRead, requireEsignSend } from '@/lib/esign/esign-route-helpers';
+import { assertNotDemoGrace } from '@/lib/middleware/demo-grace-guard';
 import { requireEntitledForAdminRead } from '@/lib/middleware/read-entitlement-guard';
-import { getSubmission, getTemplate } from '@/lib/services/esign-service';
-import { esignSubmissionDetailContract } from './contract';
+import { refuseUnderSupportSession } from '@/lib/support/support-scope';
+import { changeExpiry, getSubmissionDetail, setCodeRequired } from '@/lib/services/esign-service';
+import { esignSubmissionDetailContract, esignSubmissionUpdateContract } from './contract';
+
+async function presign(path: string | null): Promise<string | null> {
+  if (!path) return null;
+  try {
+    return await createPresignedDownloadUrl('documents', path);
+  } catch {
+    return null;
+  }
+}
 
 export const GET = withErrorHandler(
   runRoute(esignSubmissionDetailContract, async ({ params, req }) => {
@@ -23,48 +36,45 @@ export const GET = withErrorHandler(
     const communityId = parseCommunityIdFromQuery(req);
     const membership = await requireCommunityMembership(communityId, actorUserId);
 
-    await requireEsignManagementRead(membership);
+    await requireEsignRecordRead(membership);
     // Lapsed communities lose admin reads (residents unaffected — guard short-circuits).
     await requireEntitledForAdminRead(communityId, membership);
 
-    const data = await getSubmission(communityId, params.id);
-    // A one-off send has no template; it carries its own source PDF.
-    const template =
-      data.submission.templateId != null
-        ? await getTemplate(communityId, data.submission.templateId)
-        : null;
+    const { sourceDocumentPath, ...detail } = await getSubmissionDetail(communityId, params.id);
+    const signedPath = detail.submission.signedDocumentPath;
 
-    const previewPath =
-      data.submission.signedDocumentPath ??
-      data.submission.sourceDocumentPath ??
-      template?.sourceDocumentPath ??
-      null;
+    const [previewPdfUrl, sourcePdfUrl, downloadUrl, canManage] = await Promise.all([
+      presign(signedPath ?? sourceDocumentPath),
+      presign(sourceDocumentPath),
+      presign(signedPath),
+      canSendEsign(communityId),
+    ]);
+    return { ...detail, previewPdfUrl, sourcePdfUrl, downloadUrl, canManage };
+  }),
+);
 
-    let previewPdfUrl: string | null = null;
-    if (previewPath) {
-      try {
-        previewPdfUrl = await createPresignedDownloadUrl('documents', previewPath);
-      } catch {
-        previewPdfUrl = null;
-      }
+export const PATCH = withErrorHandler(
+  runRoute(esignSubmissionUpdateContract, async ({ params, body, req }) => {
+    const actorUserId = await requireAuthenticatedUserId();
+    refuseUnderSupportSession(req.headers);
+    const communityId = resolveEffectiveCommunityId(req, body.communityId);
+    await assertNotDemoGrace(communityId);
+    const membership = await requireCommunityMembership(communityId, actorUserId);
+    await requireEsignSend(communityId, membership);
+
+    const requestId = req.headers.get('x-request-id');
+    if (body.requireCode !== undefined) {
+      await setCodeRequired(communityId, actorUserId, params.id, body.requireCode, requestId);
     }
-
-    let downloadUrl: string | null = null;
-    if (data.submission.signedDocumentPath) {
-      try {
-        downloadUrl = await createPresignedDownloadUrl(
-          'documents',
-          data.submission.signedDocumentPath,
-        );
-      } catch {
-        downloadUrl = null;
-      }
+    if (body.expiresAt !== undefined) {
+      await changeExpiry(
+        communityId,
+        actorUserId,
+        params.id,
+        body.expiresAt === null ? null : new Date(body.expiresAt),
+        requestId,
+      );
     }
-
-    return {
-      ...data,
-      previewPdfUrl,
-      downloadUrl,
-    };
+    return { success: true as const };
   }),
 );

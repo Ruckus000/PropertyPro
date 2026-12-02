@@ -81,6 +81,8 @@ export interface BuilderState {
   /** Days from now; 0 means the request does not expire. */
   expiryDays: number;
   sendEmail: boolean;
+  /** Each signer enters a code emailed to their own address before the document opens. */
+  requireCode: boolean;
   messageSubject: string;
   messageBody: string;
 }
@@ -151,6 +153,7 @@ export function createBuilderState(mode: BuilderMode): BuilderState {
     signingOrder: 'parallel',
     expiryDays: 14,
     sendEmail: true,
+    requireCode: false,
     messageSubject: '',
     messageBody: '',
   };
@@ -531,6 +534,7 @@ export function builderSnapshot(state: BuilderState): string {
       signingOrder: state.signingOrder,
       expiryDays: state.expiryDays,
       sendEmail: state.sendEmail,
+      requireCode: state.requireCode,
       messageSubject: state.messageSubject,
       messageBody: state.messageBody,
     }),

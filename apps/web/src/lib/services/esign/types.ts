@@ -51,6 +51,8 @@ export interface EsignSubmissionRecord {
   signingOrder: string;
   documentHash: string | null;
   sendEmail: boolean;
+  /** Each signer must enter an emailed code before reading or signing. */
+  requireCode?: boolean;
   expiresAt: Date | null;
   completedAt: Date | null;
   signedDocumentPath: string | null;
@@ -80,6 +82,16 @@ export interface EsignSignerRecord {
   signedValues: Record<string, unknown> | null;
   lastReminderAt: Date | null;
   reminderCount: number;
+  // The emailed code (`access.ts`). Server only: never part of a response.
+  codeWaivedAt?: Date | null;
+  codeHash?: string | null;
+  codeExpiresAt?: Date | null;
+  codeSentAt?: Date | null;
+  codeAttempts?: number;
+  codeSends?: number;
+  codeFailures?: number;
+  accessTokenHash?: string | null;
+  accessExpiresAt?: Date | null;
   createdAt: Date;
 }
 
@@ -142,6 +154,8 @@ export interface CreateSubmissionInput {
   }>;
   signingOrder: EsignSigningOrder;
   sendEmail: boolean;
+  /** Ask every signer for a code emailed to their own address. */
+  requireCode?: boolean;
   expiresAt?: string;
   messageSubject?: string;
   messageBody?: string;

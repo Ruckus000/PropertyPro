@@ -1,34 +1,48 @@
 /**
- * Route contract for `GET /api/v1/esign/submissions/[id]`.
+ * Route contracts for `/api/v1/esign/submissions/[id]`.
  *
- * Plan A1 drain #118. Submission detail with presigned preview/download URLs.
- * Sibling collection drained in #116.
+ * GET: the request, its signers, its history (each event with who did it, when
+ * a person did), the PDFs and `canManage`. A signer here never carries a
+ * signing link or anything they signed. Auth-first: the contract has no
+ * `communityId` query so a missing one does not 400 before authentication;
+ * the handler reads it with `parseCommunityIdFromQuery`.
  *
- * Auth-first GET: contract omits `communityId` query so invalid/missing
- * `communityId` does not 400 before `requireAuthenticatedUserId` (forum/threads
- * #117 precedent). `communityId` parsed in-handler via `parseCommunityIdFromQuery`.
+ * PATCH: change what is asked of the signers, or when the request runs out.
+ * At least one of `requireCode` and `expiresAt`; `expiresAt: null` clears it.
  *
- * Auth surface (handler order after runRoute validates params):
- *   requireAuthenticatedUserId
- *     → parseCommunityIdFromQuery
- *     → requireCommunityMembership
- *     → requireEsignReadPermission (async)
- *     → getSubmission + getTemplate + presigned URLs
- *
- * Response: loose `z.unknown()` — submission rows may carry `Date` fields.
- *
- * `permission` metadata is illustrative; effective gate is esign helper.
+ * Responses are loose where they carry `Date` values, which the runner would
+ * refuse in a string schema before they are serialized.
  */
 import { defineRoute, z } from '@propertypro/api-contract';
+
+const idParams = z.object({ id: z.coerce.number().int().positive() });
 
 export const esignSubmissionDetailContract = defineRoute({
   method: 'GET',
   path: '/api/v1/esign/submissions/[id]',
-  request: {
-    params: z.object({
-      id: z.coerce.number().int().positive(),
-    }),
-  },
+  request: { params: idParams },
   response: z.unknown(),
-  permission: { resource: 'esign', action: 'read' },
+  permission: { resource: 'esign', action: 'write' },
+});
+
+export const esignSubmissionUpdateContract = defineRoute({
+  method: 'PATCH',
+  path: '/api/v1/esign/submissions/[id]',
+  request: {
+    params: idParams,
+    body: z
+      .object({
+        communityId: z.number().int().positive(),
+        requireCode: z.boolean().optional(),
+        expiresAt: z.string().datetime().nullable().optional(),
+      })
+      // One change at a time: each is its own transaction, and a refusal of the
+      // second would leave the first done while the answer says nothing was.
+      .refine((body) => (body.requireCode !== undefined) !== (body.expiresAt !== undefined), {
+        message: 'Provide exactly one of requireCode or expiresAt',
+        path: ['requireCode'],
+      }),
+  },
+  response: z.object({ success: z.literal(true) }),
+  permission: { resource: 'esign', action: 'write' },
 });

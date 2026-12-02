@@ -495,7 +495,7 @@ describe('signing page', () => {
 
   it.each([
     ['declined', /another signer declined/],
-    ['cancelled', /sender canceled this request/],
+    ['cancelled', /this request was canceled/],
     ['expired', /expired before it was finished/],
   ])('tells a signer who signed that the request was then %s', async (status, message) => {
     renderPage(

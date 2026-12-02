@@ -73,8 +73,18 @@ describe('GET /api/v1/esign/my-pending', () => {
     expect(resolveEffectiveCommunityIdMock).toHaveBeenCalledWith(req, 42);
     expect(requireCommunityMembershipMock).toHaveBeenCalledWith(42, 'user-1');
     expect(requireEsignReadPermissionMock).toHaveBeenCalledWith({ communityId: 42 });
-    expect(listMyPendingForActorMock).toHaveBeenCalledWith(42, 'user-1');
+    expect(listMyPendingForActorMock).toHaveBeenCalledWith(42, 'user-1', { support: false });
     await expect(res.json()).resolves.toEqual({ data: pending });
+  });
+
+  it('tells the service when a support session is asking, so no link is handed over', async () => {
+    listMyPendingForActorMock.mockResolvedValue([]);
+    await GET(
+      new NextRequest('http://localhost:3000/api/v1/esign/my-pending?communityId=42', {
+        headers: { 'x-support-session-id': '4', 'x-support-community-id': '42' },
+      }),
+    );
+    expect(listMyPendingForActorMock).toHaveBeenCalledWith(42, 'user-1', { support: true });
   });
 
   it('returns empty array when the user has no pending requests', async () => {

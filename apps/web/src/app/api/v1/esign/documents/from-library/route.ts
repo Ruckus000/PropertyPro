@@ -17,8 +17,7 @@ import { requireAuthenticatedUserId } from '@/lib/api/auth';
 import { requireCommunityMembership } from '@/lib/api/community-membership';
 import { NotFoundError, ValidationError } from '@/lib/api/errors';
 import { parseCommunityIdFromBody } from '@/lib/finance/request';
-import { requireEsignWritePermission } from '@/lib/esign/esign-route-helpers';
-import { requirePlanFeature } from '@/lib/middleware/plan-guard';
+import { requireEsignSend } from '@/lib/esign/esign-route-helpers';
 import { assertNotDemoGrace } from '@/lib/middleware/demo-grace-guard';
 import { copyStorageObject } from '@/lib/site-assets/copy-object';
 import { inspectStoredPdf } from '@/lib/services/esign/send-checks';
@@ -32,8 +31,7 @@ export const POST = withErrorHandler(
     await assertNotDemoGrace(communityId);
     const membership = await requireCommunityMembership(communityId, actorUserId);
 
-    await requireEsignWritePermission(membership);
-    await requirePlanFeature(communityId, 'hasEsign');
+    await requireEsignSend(communityId, membership);
 
     // A caller may only copy a document they can already open. This is the
     // same gate the download route applies, and it is what keeps the

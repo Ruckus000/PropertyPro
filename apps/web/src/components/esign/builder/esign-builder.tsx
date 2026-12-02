@@ -55,7 +55,8 @@ import {
   useUpdateEsignTemplate,
 } from '@/hooks/use-esign-templates';
 import { useEsignTemplatePdfUrl } from '@/hooks/use-esign-template-pdf';
-import { useCreateEsignSubmission } from '@/hooks/use-esign-submissions';
+import { useCreateEsignSubmission, useEsignSubmission } from '@/hooks/use-esign-submissions';
+import { Skeleton } from '@/components/ui/skeleton';
 import { describeDelivery } from '@/lib/esign/delivery-message';
 import {
   addField,
@@ -97,6 +98,8 @@ export interface EsignBuilderProps {
   templateId?: number;
   /** Template mode only — an edit rather than a create. */
   isEdit?: boolean;
+  /** Send mode: start from this earlier request's document, people, layout and settings. */
+  fromRequestId?: number;
 }
 
 const SEND_LABELS: [string, string, string, string] = [
@@ -147,6 +150,7 @@ export function EsignBuilder({
   mode,
   templateId,
   isEdit = false,
+  fromRequestId,
 }: EsignBuilderProps) {
   const router = useRouter();
 
@@ -156,6 +160,8 @@ export function EsignBuilder({
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
   const seeded = useRef(false);
+  const requestSeeded = useRef(false);
+  const [requestSeedDone, setRequestSeedDone] = useState(false);
   // What the builder looked like before the author touched it: blank, or as
   // seeded. Anything different from it is work that leaving would lose.
   const baseline = useRef<string | null>(null);
@@ -237,6 +243,95 @@ export function EsignBuilder({
       return next;
     });
   }, [seedingFrom, seedTemplate, isEdit]);
+
+  // -------------------------------------------------------------------------
+  // Send again: seed from an earlier request, once
+  // -------------------------------------------------------------------------
+
+  const fromRequest = mode === 'send' && fromRequestId ? fromRequestId : null;
+  const requestQuery = useEsignSubmission(communityId, fromRequest);
+  const requestData = requestQuery.data;
+  const requestPath = requestData?.submission.sourceDocumentPath ?? null;
+  const requestSchema = requestData?.submission.fieldsSchema ?? null;
+  // What the page can say about the source: loading, usable, or why not.
+  const requestSeedReason: 'loading' | 'ready' | 'failed' | 'no-layout' | null = !fromRequest
+    ? null
+    : requestQuery.isLoading
+      ? 'loading'
+      : requestQuery.isError || !requestData
+        ? 'failed'
+        : !requestPath || !requestSchema
+          ? 'no-layout'
+          : 'ready';
+
+  useEffect(() => {
+    if (requestSeeded.current || requestSeedReason !== 'ready' || !requestData) return;
+    const schema = requestSchema as EsignFieldsSchema;
+    requestSeeded.current = true;
+
+    const people = [...requestData.signers].sort((a, b) => a.sortOrder - b.sortOrder);
+    const recipients: BuilderRecipient[] = people.map((signer) => ({
+      id: crypto.randomUUID(),
+      name: signer.name ?? '',
+      email: signer.email,
+      role: signer.role,
+    }));
+    const byRole = new Map<string, string>();
+    for (const r of recipients) if (!byRole.has(r.role)) byRole.set(r.role, r.id);
+    const first = recipients[0];
+
+    setState((prev) => {
+      const next: BuilderState = {
+        ...prev,
+        step: 2,
+        recipients: recipients.length > 0 ? recipients : prev.recipients,
+        fields: schema.fields.flatMap((f) => {
+          const recipientId = byRole.get(f.signerRole) ?? first?.id;
+          return recipientId
+            ? [
+                {
+                  id: f.id,
+                  recipientId,
+                  type: f.type,
+                  page: f.page,
+                  x: f.x,
+                  y: f.y,
+                  width: f.width,
+                  height: f.height,
+                  required: f.required,
+                  ...(f.label === undefined ? {} : { label: f.label }),
+                },
+              ]
+            : [];
+        }),
+        document: {
+          sourceDocumentPath: requestPath,
+          name: requestData.submission.messageSubject?.trim() || requestData.templateName?.trim() || 'Document',
+          pdfData: null,
+          pdfUrl: requestData.sourcePdfUrl,
+        },
+        signingOrder: requestData.submission.signingOrder === 'sequential' ? 'sequential' : 'parallel',
+        sendEmail: requestData.submission.sendEmail,
+        requireCode: requestData.submission.requireCode,
+        messageSubject: requestData.submission.messageSubject ?? '',
+        messageBody: requestData.submission.messageBody ?? '',
+      };
+      baseline.current = builderSnapshot(next);
+      return next;
+    });
+    setRequestSeedDone(true);
+  }, [requestSeedReason, requestData, requestSchema, requestPath]);
+
+  // A presigned link expires; take the fresh one when the request is read again.
+  const requestPdfUrl = requestData?.sourcePdfUrl ?? null;
+  useEffect(() => {
+    if (!requestPdfUrl) return;
+    setState((prev) =>
+      prev.document && prev.document.sourceDocumentPath === requestPath
+        ? { ...prev, document: { ...prev.document, pdfUrl: requestPdfUrl } }
+        : prev,
+    );
+  }, [requestPdfUrl, requestPath]);
 
   // The presigned URL arrives after the template does; fold it in when it lands.
   useEffect(() => {
@@ -404,6 +499,7 @@ export function EsignBuilder({
         signers: toSigners(state),
         signingOrder: state.signingOrder,
         sendEmail: state.sendEmail,
+        requireCode: state.requireCode,
         ...(toExpiresAt(state) ? { expiresAt: toExpiresAt(state) as string } : {}),
         ...(state.messageSubject.trim() ? { messageSubject: state.messageSubject.trim() } : {}),
         ...(state.messageBody.trim() ? { messageBody: state.messageBody.trim() } : {}),
@@ -579,6 +675,30 @@ export function EsignBuilder({
             </div>
           )}
 
+          {requestSeedReason === 'failed' || requestSeedReason === 'no-layout' ? (
+            <div
+              role="alert"
+              className="rounded-md border border-status-warning-border bg-status-warning-bg px-4 py-3 text-sm text-content"
+            >
+              {requestSeedReason === 'failed'
+                ? "We couldn't load that request, so you are starting from the first step."
+                : 'That request has no saved document layout to reuse, so you are starting from the first step.'}
+            </div>
+          ) : null}
+
+          {requestSeedDone ? (
+            <p role="status" className="text-sm text-content-secondary">
+              Started from an earlier request. Check the people and the document. It expires 14 days
+              after you send it unless you change that.
+            </p>
+          ) : null}
+
+          {requestSeedReason === 'loading' || (requestSeedReason === 'ready' && !requestSeedDone) ? (
+            <div className="space-y-3" role="status" aria-label="Loading the earlier request">
+              <Skeleton className="h-8 w-48" />
+              <Skeleton className="h-40 w-full" />
+            </div>
+          ) : (
           <div className={bodyWidth}>
             {state.step === 1 && (
               <StepDocument
@@ -599,7 +719,7 @@ export function EsignBuilder({
                 onAdd={() => setState((prev) => addRecipient(prev))}
                 onRemove={requestRemoveRecipient}
                 onMove={(id, direction) => setState((prev) => moveRecipient(prev, id, direction))}
-                showRole={isTemplate || Boolean(templateId)}
+                showRole={isTemplate || Boolean(templateId) || Boolean(fromRequest)}
                 onUpdate={(id, patch) => setState((prev) => updateRecipient(prev, id, patch))}
               />
             )}
@@ -620,6 +740,7 @@ export function EsignBuilder({
 
             {state.step === 4 && <StepReview state={state} />}
           </div>
+          )}
 
         <div className={cn('flex flex-wrap items-center justify-between gap-3 rounded-md border border-edge bg-surface-card px-4 py-3', bodyWidth)}>
           <Button

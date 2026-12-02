@@ -1,17 +1,14 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type {
-  EsignSubmissionRecord,
-  EsignSignerRecord,
-  EsignEventRecord,
-} from '@/lib/services/esign-service';
 import type { EsignFieldsSchema } from '@propertypro/shared';
-// The WIRE shape, not the service's. `listSubmissionsWithSigners` returns `Date`
-// objects; JSON delivers ISO strings, and `submission-status.ts` is written
-// against strings. Typing this with the service's row would compile and lie.
+// The WIRE shape, not the service's. The service returns `Date` objects and the
+// server-only columns; JSON delivers ISO strings and none of those, and
+// `submission-status.ts` is written against strings. Typing this with the
+// service's row would compile and lie.
 import type { EsignRequest } from '@/lib/esign/submission-status';
 import { requestJson } from '@/lib/api/request-json';
+import { walkPaginated } from '@/lib/api/walk-paginated';
 
 export const ESIGN_SUBMISSION_KEYS = {
   all: ['esign-submissions'] as const,
@@ -29,15 +26,80 @@ export function useEsignSubmissions(
     // Keep showing the previous page while a filter/page change refetches.
     placeholderData: keepPreviousData,
     queryKey: ESIGN_SUBMISSION_KEYS.list(communityId, filters as Record<string, string>),
-    queryFn: async () => {
-      const params = new URLSearchParams({ communityId: String(communityId) });
-      if (filters?.status) params.set('status', filters.status);
-      return requestJson<EsignRequest[]>(
-        `/api/v1/esign/submissions?${params.toString()}`,
-      );
-    },
+    // The pills carry counts over the whole set, so every page is read.
+    queryFn: async ({ signal }) =>
+      walkPaginated<EsignRequest>(
+        '/api/v1/esign/submissions',
+        {
+          communityId: String(communityId),
+          ...(filters?.status ? { status: filters.status } : {}),
+        },
+        { signal },
+      ),
     enabled: communityId > 0,
   });
+}
+
+/** One signer on the request page. No link, no code, no signed values: the page asks for a link when it needs one. */
+export interface EsignDetailSigner {
+  id: number;
+  userId: string | null;
+  name: string | null;
+  email: string;
+  role: string;
+  status: string;
+  sortOrder: number;
+  completedAt: string | null;
+  lastReminderAt: string | null;
+  reminderCount: number;
+  codeWaived: boolean;
+  codeState: 'none' | 'sent' | 'verified' | 'locked_out';
+}
+
+export interface EsignDetailEvent {
+  id: number;
+  signerId: number | null;
+  eventType: string;
+  eventData: Record<string, unknown> | null;
+  createdAt: string;
+  /** The manager behind an action they took; null when the row has no actor. */
+  actorName: string | null;
+  /** Who the row's signer was then, when a correction has changed them since. */
+  signerThen?: string | null;
+}
+
+export interface EsignDetailSubmission {
+  id: number;
+  externalId: string;
+  templateId: number | null;
+  fieldsSchema: EsignFieldsSchema | null;
+  sourceDocumentPath: string | null;
+  status: string;
+  /** `pending` past its expiry reads as `expired`. */
+  effectiveStatus?: string;
+  signingOrder: string;
+  sendEmail: boolean;
+  requireCode: boolean;
+  expiresAt: string | null;
+  completedAt: string | null;
+  messageSubject: string | null;
+  messageBody: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EsignSubmissionDetail {
+  submission: EsignDetailSubmission;
+  signers: EsignDetailSigner[];
+  events: EsignDetailEvent[];
+  /** What a request with no subject of its own is called. */
+  templateName?: string | null;
+  previewPdfUrl: string | null;
+  /** The PDF the request was sent with. */
+  sourcePdfUrl: string | null;
+  downloadUrl: string | null;
+  /** False once the plan lost E-Sign: view, download, cancel and finish remain. */
+  canManage: boolean;
 }
 
 export function useEsignSubmission(communityId: number, submissionId: number | null) {
@@ -46,13 +108,9 @@ export function useEsignSubmission(communityId: number, submissionId: number | n
       ? ESIGN_SUBMISSION_KEYS.detail(communityId, submissionId)
       : [...ESIGN_SUBMISSION_KEYS.all, 'detail', communityId, 'none'] as const,
     queryFn: async () =>
-      requestJson<{
-        submission: EsignSubmissionRecord;
-        signers: EsignSignerRecord[];
-        events: EsignEventRecord[];
-        previewPdfUrl: string | null;
-        downloadUrl: string | null;
-      }>(`/api/v1/esign/submissions/${submissionId}?communityId=${communityId}`),
+      requestJson<EsignSubmissionDetail>(
+        `/api/v1/esign/submissions/${submissionId}?communityId=${communityId}`,
+      ),
     enabled: communityId > 0 && submissionId !== null,
   });
 }
@@ -69,8 +127,8 @@ export interface EsignDelivery {
 }
 
 export interface CreateEsignSubmissionResult {
-  submission: EsignSubmissionRecord;
-  signers: EsignSignerRecord[];
+  submission: { id: number; sendEmail?: boolean; signingOrder?: string; status?: string };
+  signers: EsignDetailSigner[];
   delivery: EsignDelivery | null;
   /** True when this key had already created the request, so nothing new was sent. */
   replayed: boolean;
@@ -97,6 +155,8 @@ export function useCreateEsignSubmission(communityId: number) {
       }>;
       signingOrder: 'parallel' | 'sequential';
       sendEmail: boolean;
+      /** Each signer must enter a code emailed to them before opening the document. */
+      requireCode?: boolean;
       expiresAt?: string;
       messageSubject?: string;
       messageBody?: string;
@@ -121,12 +181,18 @@ export function useCreateEsignSubmission(communityId: number) {
 export function useCancelEsignSubmission(communityId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (submissionId: number) =>
-      requestJson<{ success: boolean }>(`/api/v1/esign/submissions/${submissionId}/cancel`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ communityId }),
-      }),
+    mutationFn: async (payload: { submissionId: number; reason?: string }) =>
+      requestJson<{ success: boolean }>(
+        `/api/v1/esign/submissions/${payload.submissionId}/cancel`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            communityId,
+            ...(payload.reason ? { reason: payload.reason } : {}),
+          }),
+        },
+      ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ESIGN_SUBMISSION_KEYS.all });
     },
@@ -165,4 +231,83 @@ export function useFinalizeEsignSubmission(communityId: number) {
       await queryClient.invalidateQueries({ queryKey: ESIGN_SUBMISSION_KEYS.all });
     },
   });
+}
+
+/** Posts a sender action on one request and refreshes every list and detail it touches. */
+function useSenderAction<TVars, TResult>(
+  communityId: number,
+  build: (vars: TVars) => { path: string; body: Record<string, unknown>; method?: 'POST' | 'PATCH' },
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: TVars) => {
+      const { path, body, method } = build(vars);
+      return requestJson<TResult>(path, {
+        method: method ?? 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ communityId, ...body }),
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ESIGN_SUBMISSION_KEYS.all });
+    },
+  });
+}
+
+/** Turn the emailed code on or off, or move the expiration. `expiresAt: null` removes it. */
+export function useUpdateEsignSubmission(communityId: number) {
+  return useSenderAction<
+    { submissionId: number; requireCode?: boolean; expiresAt?: string | null },
+    { success: boolean }
+  >(communityId, ({ submissionId, ...changes }) => ({
+    path: `/api/v1/esign/submissions/${submissionId}`,
+    method: 'PATCH',
+    body: changes,
+  }));
+}
+
+/** Fix a signer's name or email. `emailed` is null when no email was due. */
+export function useCorrectEsignSigner(communityId: number) {
+  return useSenderAction<
+    { submissionId: number; signerId: number; name?: string; email?: string },
+    { success: boolean; emailed: boolean | null }
+  >(communityId, ({ submissionId, signerId, ...changes }) => ({
+    path: `/api/v1/esign/submissions/${submissionId}/signers/${signerId}`,
+    method: 'PATCH',
+    body: changes,
+  }));
+}
+
+/** Ask for one signer's link. The server records that it was asked for before it answers. */
+export function useRevealEsignLink(communityId: number) {
+  return useSenderAction<{ submissionId: number; signerId: number }, { url: string }>(
+    communityId,
+    ({ submissionId, signerId }) => ({
+      path: `/api/v1/esign/submissions/${submissionId}/signers/${signerId}/link`,
+      body: {},
+    }),
+  );
+}
+
+export type EsignCodeAction = 'resend' | 'waive' | 'require';
+
+export function useEsignSignerCode(communityId: number) {
+  return useSenderAction<
+    { submissionId: number; signerId: number; action: EsignCodeAction; reason?: string },
+    { success: boolean; sentTo: string | null }
+  >(communityId, ({ submissionId, signerId, action, reason }) => ({
+    path: `/api/v1/esign/submissions/${submissionId}/signers/${signerId}/code`,
+    body: { action, ...(reason ? { reason } : {}) },
+  }));
+}
+
+/** Send the invitation again, for a signer whose last one failed or never went out. */
+export function useResendEsignInvitation(communityId: number) {
+  return useSenderAction<{ submissionId: number; signerId: number }, { success: boolean }>(
+    communityId,
+    ({ submissionId, signerId }) => ({
+      path: `/api/v1/esign/submissions/${submissionId}/signers/${signerId}/resend`,
+      body: {},
+    }),
+  );
 }

@@ -23,6 +23,7 @@ import {
 import { ESIGN_CONSENT_TEXT, type EsignFieldDefinition } from '@propertypro/shared';
 import {
   isAlreadySignedError,
+  isCodeRequiredError,
   useSigningContext,
   useSubmitSignature,
   useDeclineSigning,
@@ -49,6 +50,9 @@ import {
 } from '@/components/esign/sign/signing-model';
 import { SenderContact } from '@/components/esign/sign/sender-contact';
 import { SignedCopy } from '@/components/esign/sign/signed-copy';
+import { CodeGate } from '@/components/esign/sign/code-gate';
+import { ApiRequestError } from '@/lib/api/request-json';
+import { failureMessage } from '@/lib/api/failure-message';
 import { initialsFromName } from '@/lib/esign/signature-image';
 import { CheckCircle2, Clock, XCircle, AlertTriangle } from 'lucide-react';
 
@@ -63,6 +67,13 @@ interface CaptureRequest {
 const NO_COPY: SignedCopyInfo = { state: 'none', until: null, emailed: false, willEmail: false };
 
 const NETWORK_MESSAGE = 'We could not reach the server. Your answers are still here. Try again.';
+const CODE_AGAIN_FAILED =
+  'We need to check it is you again, but could not reach the server. Reload this page. Your answers are kept.';
+const UNLOCKED_NOT_LOADED =
+  'Your code was accepted, but we could not load the document. Reload this page.';
+const COOKIES_BLOCKED =
+  'Your code was accepted, but this browser did not save it. Allow cookies for this site, or open the link in another browser, then ask for a new code.';
+const CODE_AGAIN_RETRY = 'We checked it is you again. Choose Finish to continue.';
 
 function describeError(error: unknown, fallback: string): string {
   if (error instanceof Error && error.name === 'ApiRequestError') return error.message || fallback;
@@ -72,7 +83,7 @@ function describeError(error: unknown, fallback: string): string {
 /** What a signer who already signed is told when the request then ends without finishing. */
 const ENDED_AFTER_SIGNING: Record<string, string> = {
   declined: 'Your signature is saved, but another signer declined, so this request will not be completed.',
-  cancelled: 'Your signature is saved, but the sender canceled this request, so it will not be completed.',
+  cancelled: 'Your signature is saved, but this request was canceled, so it will not be completed.',
   expired: 'Your signature is saved, but this request expired before it was finished, so it will not be completed.',
 };
 
@@ -127,6 +138,9 @@ export default function SigningPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [restored, setRestored] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [focusAfterUnlock, setFocusAfterUnlock] = useState<'heading' | 'finish' | null>(null);
+  // Set when the server asked for a code while the signer was already filling in the page.
+  const interrupted = useRef(false);
 
   const consentRef = useRef<HTMLInputElement>(null);
 
@@ -155,8 +169,12 @@ export default function SigningPage() {
   // A manager other than the one who sent the request may be the one a reply reaches; only the requester is credited with asking.
   const requesterName = data?.sender?.isRequester ? senderName : undefined;
   const timeZone = data?.community?.timeZone ?? 'America/New_York';
+  // While a code is needed the server sends no fields and no PDF. Stored answers
+  // are filtered against known field ids, so nothing below may run in this state.
+  const locked = !!data?.access?.required;
   const isActive =
     !!data &&
+    !locked &&
     !!data.pdfUrl &&
     !data.isWaiting &&
     completionState === 'idle' &&
@@ -169,8 +187,9 @@ export default function SigningPage() {
 
   // ---- Page title ----
   useEffect(() => {
-    document.title = data ? `Sign ${documentName}` : 'Signing request';
-  }, [data, documentName]);
+    // A locked page must not say what the document is.
+    document.title = locked ? "Confirm it's you" : data ? `Sign ${documentName}` : 'Signing request';
+  }, [data, documentName, locked]);
 
   // ---- Keep answers across a reload, in this tab only ----
   useEffect(() => {
@@ -336,6 +355,36 @@ export default function SigningPage() {
     }
   }, [fields, signedValues, lastActiveId, consentChecked, goToField, focusConsent]);
 
+  // The server wants a code mid-signing: keep everything, show the code screen,
+  // and bring the signer back to Finish once it is entered.
+  const askForCodeAgain = useCallback(async () => {
+    interrupted.current = true;
+    const result = await refetch();
+    if (result.isError) setSubmitError(CODE_AGAIN_FAILED);
+    else if (!result.data?.access?.required) setSubmitError(CODE_AGAIN_RETRY);
+  }, [refetch]);
+
+  const handleUnlocked = useCallback(async () => {
+    const midSigning = interrupted.current;
+    const result = await refetch();
+    if (result.isError) return UNLOCKED_NOT_LOADED;
+    // The code was right, but the browser did not keep the proof of it.
+    if (result.data?.access?.required) return COOKIES_BLOCKED;
+    interrupted.current = false;
+    setFocusAfterUnlock(midSigning ? 'finish' : 'heading');
+    return null;
+  }, [refetch]);
+
+  useEffect(() => {
+    if (!focusAfterUnlock || locked) return;
+    if (isActive) {
+      document
+        .getElementById(focusAfterUnlock === 'finish' ? 'finish-signing' : 'signing-heading')
+        ?.focus();
+    }
+    setFocusAfterUnlock(null);
+  }, [focusAfterUnlock, locked, isActive]);
+
   const handleFinish = useCallback(async () => {
     if (submitMutation.isPending || !data) return;
     const missing = findMissing(fields, signedValues, consentChecked);
@@ -371,6 +420,10 @@ export default function SigningPage() {
         setCompletionState('completed');
       }
     } catch (err) {
+      if (isCodeRequiredError(err)) {
+        await askForCodeAgain();
+        return;
+      }
       if (isAlreadySignedError(err)) {
         writeStored(storageKey, null);
         setAlreadySigned(true);
@@ -390,6 +443,7 @@ export default function SigningPage() {
     focusConsent,
     storageKey,
     refetch,
+    askForCodeAgain,
   ]);
 
   const handleDecline = useCallback(async () => {
@@ -397,10 +451,16 @@ export default function SigningPage() {
       await declineMutation.mutateAsync(declineReason || undefined);
       writeStored(storageKey, null);
       setShowDecline(false);
-    } catch {
-      // The dialog shows the mutation's error.
+    } catch (err) {
+      if (isCodeRequiredError(err)) {
+        setShowDecline(false);
+        // Its refusal is about the code, and must not greet them when they come back.
+        declineMutation.reset();
+        await askForCodeAgain();
+      }
+      // Otherwise the dialog shows the mutation's error.
     }
-  }, [declineReason, declineMutation, storageKey]);
+  }, [declineReason, declineMutation, storageKey, askForCodeAgain]);
 
   const handleDocumentLoad = useCallback(({ totalPages }: { totalPages: number }) => {
     setPageCount(totalPages);
@@ -444,6 +504,18 @@ export default function SigningPage() {
     </>
   );
 
+  // Plain text only: it is the sender's words, never markup.
+  const cancelReason = data?.cancelReason ? (
+    <figure className="mt-4 text-left text-sm">
+      <figcaption className="font-medium text-content">
+        Reason given by {association ?? 'the sender'}
+      </figcaption>
+      <blockquote className="mt-1 whitespace-pre-wrap break-words rounded-md border-l-4 border-edge-strong bg-surface-hover p-3 text-content-secondary">
+        {data.cancelReason}
+      </blockquote>
+    </figure>
+  ) : null;
+
   if (isLoading) {
     return (
       <SigningShell>
@@ -454,17 +526,24 @@ export default function SigningPage() {
 
   // A failed refresh must not replace a page the signer is filling in.
   if (error && !data) {
-    return card(
-      'We could not open this signing request',
-      error instanceof Error && error.message
-        ? error.message
-        : 'This signing link is invalid or has expired.',
-      warn,
-      undefined,
-      <Button variant="outline" onClick={() => void refetch()}>
-        Try again
-      </Button>,
-    );
+    // A wrong or replaced link will not change by asking again. Everything else
+    // (too many requests, a server fault, no connection) is worth a retry.
+    const refused = error instanceof ApiRequestError && [400, 403, 404, 422].includes(error.status);
+    return refused
+      ? card(
+          error.status === 404 ? 'This link does not work' : 'We could not open this signing request',
+          error.message || 'Ask the sender for a new link.',
+          warn,
+        )
+      : card(
+          'We could not open this signing request',
+          failureMessage(error, 'We could not reach the server. Check your connection and try again.'),
+          warn,
+          undefined,
+          <Button variant="outline" onClick={() => void refetch()}>
+            Try again
+          </Button>,
+        );
   }
 
   if (!data) {
@@ -472,6 +551,21 @@ export default function SigningPage() {
   }
 
   const signed = data.signer.status === 'completed' || completionState !== 'idle' || alreadySigned;
+  if (locked && data.access) {
+    return (
+      <CodeGate
+        submissionExternalId={submissionExternalId}
+        slug={slug}
+        access={data.access}
+        association={association}
+        senderName={senderName}
+        senderEmail={data.sender?.email}
+        signed={signed}
+        interrupted={interrupted.current}
+        onUnlocked={handleUnlocked}
+      />
+    );
+  }
   if (signed) {
     // Once the request is completed, a "processing" answer kept from the moment of signing is stale.
     const finished = submissionStatus === 'completed';
@@ -496,7 +590,9 @@ export default function SigningPage() {
       ),
       ended ? contactAndFrom : `You can close this page.${from ? ` ${from}` : ''}`,
       undefined,
-      ended ? undefined : (
+      ended ? (
+        cancelReason
+      ) : (
         <SignedCopy
           submissionExternalId={submissionExternalId}
           slug={slug}
@@ -506,6 +602,7 @@ export default function SigningPage() {
           senderEmail={data.sender?.email}
           documentName={documentName}
           timeZone={timeZone}
+          onCodeRequired={() => void refetch()}
         />
       ),
     );
@@ -532,16 +629,23 @@ export default function SigningPage() {
   if (submissionStatus === 'cancelled') {
     return card(
       'This request was canceled',
-      'The sender canceled it, so it can no longer be signed.',
+      'It can no longer be signed.',
       <XCircle className="h-12 w-12 text-content-disabled" aria-hidden="true" />,
-      contactAndFrom,
+      data.cancelReason ? undefined : contactAndFrom,
+      undefined,
+      data.cancelReason ? (
+        <>
+          {cancelReason}
+          <p className="mt-2 text-sm text-content-secondary">{contactAndFrom}</p>
+        </>
+      ) : undefined,
     );
   }
 
   if (submissionStatus === 'expired') {
     return card(
       'This request has expired',
-      'Ask the sender for a new link.',
+      'Ask the sender to give you more time. If they do, this same link works again.',
       <Clock className="h-12 w-12 text-status-warning" aria-hidden="true" />,
       contactAndFrom,
     );
@@ -588,7 +692,9 @@ export default function SigningPage() {
     <header className="border-b bg-surface-card">
       <div className="mx-auto max-w-4xl px-4 py-3">
         {association && <p className="text-sm text-content-secondary">{association}</p>}
-        <h1 className="text-lg font-semibold text-content">{heading}</h1>
+        <h1 id="signing-heading" tabIndex={-1} className="text-lg font-semibold text-content outline-none">
+          {heading}
+        </h1>
         <p className="mt-1 text-sm text-content-secondary">
           Signing as <span className="font-medium">{data.signer.name ?? 'Signer'}</span>
           {' · '}
@@ -625,7 +731,7 @@ export default function SigningPage() {
           >
             Decline
           </Button>
-          <Button className="flex-1" loading={submitMutation.isPending} onClick={handleFinish}>
+          <Button id="finish-signing" className="flex-1" loading={submitMutation.isPending} onClick={handleFinish}>
             {submitMutation.isPending ? 'Submitting...' : 'Finish'}
           </Button>
         </div>

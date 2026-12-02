@@ -10,7 +10,7 @@ const {
   requireAuthenticatedUserIdMock,
   requireCommunityMembershipMock,
   requireEsignManagementReadMock,
-  requireEsignWritePermissionMock,
+  requireEsignSendMock,
   resolveEffectiveCommunityIdMock,
   parseCommunityIdFromBodyMock,
 } = vi.hoisted(() => ({
@@ -19,7 +19,7 @@ const {
   requireAuthenticatedUserIdMock: vi.fn(),
   requireCommunityMembershipMock: vi.fn(),
   requireEsignManagementReadMock: vi.fn(),
-  requireEsignWritePermissionMock: vi.fn(),
+  requireEsignSendMock: vi.fn(),
   resolveEffectiveCommunityIdMock: vi.fn(),
   parseCommunityIdFromBodyMock: vi.fn(),
 }));
@@ -43,7 +43,7 @@ vi.mock('@/lib/finance/request', () => ({
 
 vi.mock('@/lib/esign/esign-route-helpers', () => ({
   requireEsignManagementRead: requireEsignManagementReadMock,
-  requireEsignWritePermission: requireEsignWritePermissionMock,
+  requireEsignSend: requireEsignSendMock,
 }));
 
 vi.mock('@/lib/services/esign-service', () => ({
@@ -65,9 +65,6 @@ vi.mock('@/lib/services/esign/send-checks', () => ({
   assertFieldsOnPages: vi.fn(),
 }));
 
-vi.mock('@/lib/middleware/plan-guard', () => ({
-  requirePlanFeature: vi.fn().mockResolvedValue(undefined),
-}));
 
 vi.mock('@/lib/middleware/demo-grace-guard', () => ({
   assertNotDemoGrace: vi.fn().mockResolvedValue(undefined),
@@ -110,7 +107,7 @@ beforeEach(() => {
   parseCommunityIdFromBodyMock.mockReturnValue(COMMUNITY_ID);
   requireCommunityMembershipMock.mockResolvedValue(membership);
   requireEsignManagementReadMock.mockResolvedValue(undefined);
-  requireEsignWritePermissionMock.mockResolvedValue(undefined);
+  requireEsignSendMock.mockResolvedValue(undefined);
 });
 
 describe('GET /api/v1/esign/templates', () => {
@@ -190,6 +187,8 @@ describe('POST /api/v1/esign/templates', () => {
       `communities/${COMMUNITY_ID}/esign-templates/template.pdf`,
       { deleteIfNotPdf: true },
     );
+    // Saving a template needs the plan and a subscription that allows changes, not just the permission.
+    expect(requireEsignSendMock).toHaveBeenCalledWith(COMMUNITY_ID, membership);
     expect(createTemplateMock).toHaveBeenCalled();
   });
 

@@ -115,6 +115,8 @@ export const GATE_HELPERS: ReadonlyArray<GateHelper> = [
   { name: 'requireEsignReadPermission', file: 'apps/web/src/lib/esign/esign-route-helpers.ts' },
   { name: 'requireEsignManagementRead', file: 'apps/web/src/lib/esign/esign-route-helpers.ts' },
   { name: 'requireEsignWritePermission', file: 'apps/web/src/lib/esign/esign-route-helpers.ts' },
+  { name: 'requireEsignRecordRead', file: 'apps/web/src/lib/esign/esign-route-helpers.ts' },
+  { name: 'requireEsignSend', file: 'apps/web/src/lib/esign/esign-route-helpers.ts' },
   { name: 'requirePollReadPermission', file: 'apps/web/src/lib/polls/common.ts' },
   { name: 'requirePollWritePermission', file: 'apps/web/src/lib/polls/common.ts' },
   { name: 'requirePollCreatorRole', file: 'apps/web/src/lib/polls/common.ts' },

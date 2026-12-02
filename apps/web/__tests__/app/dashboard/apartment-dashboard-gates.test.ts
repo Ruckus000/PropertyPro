@@ -31,6 +31,9 @@ vi.mock('@/lib/tenant/community-resolution', () => ({ toUrlSearchParams: () => n
 vi.mock('@/lib/queries/apartment-metrics', () => ({
   loadApartmentMetrics: vi.fn(async () => ({ communityName: 'Sunset Ridge', firstName: 'Pat', announcements: [] })),
 }));
+// The apartment page reads requests waiting on the viewer; the service reaches the database at import.
+vi.mock('@/lib/services/esign-service', () => ({ listMyPendingForActor: vi.fn(async () => []) }));
+vi.mock('@/lib/services/esign/log', () => ({ logFailure: vi.fn() }));
 vi.mock('@/lib/dashboard/load-website-live-card', () => ({ loadWebsiteLiveCard: vi.fn(async () => null) }));
 vi.mock('@/components/website-home/website-live-card', () => ({ WebsiteLiveCard: () => null }));
 vi.mock('@/components/onboarding/onboarding-checklist', () => ({ OnboardingChecklist: () => null }));

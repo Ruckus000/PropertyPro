@@ -28,17 +28,15 @@ const {
   requireAuthenticatedUserIdMock,
   requireCommunityMembershipMock,
   resolveEffectiveCommunityIdMock,
-  requireEsignWritePermissionMock,
+  requireEsignSendMock,
   assertNotDemoGraceMock,
-  requirePlanFeatureMock,
   cloneTemplateMock,
 } = vi.hoisted(() => ({
   requireAuthenticatedUserIdMock: vi.fn(),
   requireCommunityMembershipMock: vi.fn(),
   resolveEffectiveCommunityIdMock: vi.fn(),
-  requireEsignWritePermissionMock: vi.fn(),
+  requireEsignSendMock: vi.fn(),
   assertNotDemoGraceMock: vi.fn(),
-  requirePlanFeatureMock: vi.fn(),
   cloneTemplateMock: vi.fn(),
 }));
 
@@ -55,16 +53,13 @@ vi.mock('@/lib/api/tenant-context', () => ({
 }));
 
 vi.mock('@/lib/esign/esign-route-helpers', () => ({
-  requireEsignWritePermission: requireEsignWritePermissionMock,
+  requireEsignSend: requireEsignSendMock,
 }));
 
 vi.mock('@/lib/middleware/demo-grace-guard', () => ({
   assertNotDemoGrace: assertNotDemoGraceMock,
 }));
 
-vi.mock('@/lib/middleware/plan-guard', () => ({
-  requirePlanFeature: requirePlanFeatureMock,
-}));
 
 vi.mock('@/lib/services/esign-service', () => ({
   cloneTemplate: cloneTemplateMock,
@@ -120,8 +115,7 @@ describe('POST /api/v1/esign/templates/[id]/clone', () => {
     resolveEffectiveCommunityIdMock.mockReturnValue(42);
     assertNotDemoGraceMock.mockResolvedValue(undefined);
     requireCommunityMembershipMock.mockResolvedValue(ADMIN_MEMBERSHIP);
-    requireEsignWritePermissionMock.mockResolvedValue(undefined);
-    requirePlanFeatureMock.mockResolvedValue(undefined);
+    requireEsignSendMock.mockResolvedValue(undefined);
     cloneTemplateMock.mockResolvedValue(CLONED_TEMPLATE);
   });
 
@@ -140,8 +134,7 @@ describe('POST /api/v1/esign/templates/[id]/clone', () => {
     expect(resolveEffectiveCommunityIdMock).toHaveBeenCalledWith(expect.anything(), 42);
     expect(assertNotDemoGraceMock).toHaveBeenCalledWith(42);
     expect(requireCommunityMembershipMock).toHaveBeenCalledWith(42, 'user-admin-1');
-    expect(requireEsignWritePermissionMock).toHaveBeenCalledWith(ADMIN_MEMBERSHIP);
-    expect(requirePlanFeatureMock).toHaveBeenCalledWith(42, 'hasEsign');
+    expect(requireEsignSendMock).toHaveBeenCalledWith(42, ADMIN_MEMBERSHIP);
     expect(cloneTemplateMock).toHaveBeenCalledWith(42, 'user-admin-1', 12, 'Copy of Lease', 'req-abc');
   });
 
@@ -252,8 +245,7 @@ describe('POST /api/v1/esign/templates/[id]/clone', () => {
 
     expect(res.status).toBe(403);
     expect(requireCommunityMembershipMock).not.toHaveBeenCalled();
-    expect(requireEsignWritePermissionMock).not.toHaveBeenCalled();
-    expect(requirePlanFeatureMock).not.toHaveBeenCalled();
+    expect(requireEsignSendMock).not.toHaveBeenCalled();
     expect(cloneTemplateMock).not.toHaveBeenCalled();
   });
 
@@ -268,13 +260,12 @@ describe('POST /api/v1/esign/templates/[id]/clone', () => {
     );
 
     expect(res.status).toBe(403);
-    expect(requireEsignWritePermissionMock).not.toHaveBeenCalled();
-    expect(requirePlanFeatureMock).not.toHaveBeenCalled();
+    expect(requireEsignSendMock).not.toHaveBeenCalled();
     expect(cloneTemplateMock).not.toHaveBeenCalled();
   });
 
   it('returns 403 when esign write permission is denied; plan gate not called', async () => {
-    requireEsignWritePermissionMock.mockRejectedValueOnce(
+    requireEsignSendMock.mockRejectedValueOnce(
       new ForbiddenError('E-Sign write permission required'),
     );
 
@@ -284,12 +275,11 @@ describe('POST /api/v1/esign/templates/[id]/clone', () => {
     );
 
     expect(res.status).toBe(403);
-    expect(requirePlanFeatureMock).not.toHaveBeenCalled();
     expect(cloneTemplateMock).not.toHaveBeenCalled();
   });
 
-  it('returns 403 when the plan feature gate denies hasEsign', async () => {
-    requirePlanFeatureMock.mockRejectedValueOnce(
+  it('returns 403 when the plan or subscription gate denies sending', async () => {
+    requireEsignSendMock.mockRejectedValueOnce(
       new ForbiddenError('E-Sign not included in current plan'),
     );
 

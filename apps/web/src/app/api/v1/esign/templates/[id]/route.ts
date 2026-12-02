@@ -5,9 +5,8 @@ import { requireCommunityMembership } from '@/lib/api/community-membership';
 import { parseCommunityIdFromBody, parseCommunityIdFromQuery } from '@/lib/finance/request';
 import {
   requireEsignManagementRead,
-  requireEsignWritePermission,
+  requireEsignSend,
 } from '@/lib/esign/esign-route-helpers';
-import { requirePlanFeature } from '@/lib/middleware/plan-guard';
 import { requireEntitledForAdminRead } from '@/lib/middleware/read-entitlement-guard';
 import { assertNotDemoGrace } from '@/lib/middleware/demo-grace-guard';
 import {
@@ -44,8 +43,7 @@ export const PATCH = withErrorHandler(
     await assertNotDemoGrace(communityId);
     const membership = await requireCommunityMembership(communityId, actorUserId);
 
-    await requireEsignWritePermission(membership);
-    await requirePlanFeature(communityId, 'hasEsign');
+    await requireEsignSend(communityId, membership);
 
     if (body.sourceDocumentPath) {
       assertCommunityOwnedStoragePath(body.sourceDocumentPath, communityId, 'esign-templates');
@@ -90,8 +88,7 @@ export const DELETE = withErrorHandler(
     await assertNotDemoGrace(communityId);
     const membership = await requireCommunityMembership(communityId, actorUserId);
 
-    await requireEsignWritePermission(membership);
-    await requirePlanFeature(communityId, 'hasEsign');
+    await requireEsignSend(communityId, membership);
 
     const requestId = req.headers.get('x-request-id');
     await archiveTemplate(communityId, actorUserId, params.id, requestId);

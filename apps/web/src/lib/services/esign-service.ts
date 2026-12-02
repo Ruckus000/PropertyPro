@@ -16,10 +16,14 @@
  *   esign/helpers.ts — Helpers shared by the other e-sign modules (module-private to the esign/ directory)
  *   esign/templates.ts — Template CRUD
  *   esign/submissions.ts — Submission lifecycle (incl. getSubmission / cancelSubmission / sendReminder, which sat below the my-pending banner in the monolith)
+ *   esign/views.ts — What the sender's screens read: list page, detail, and the projections that keep links and signatures out
+ *   esign/sender-actions.ts — Fix a signer, resend an invitation, move the expiry, the emailed code, copy a link
  *   esign/my-pending.ts — My-pending: user-scoped pending signers (dashboard widget / non-admin view)
  *   esign/signing.ts — Signing flow (token-authenticated)
  *   esign/completion.ts — Completion logic (only `finalizeSubmission` is re-exported)
  *   esign/signed-copy.ts — A signer's own download of the signed document
+ *   esign/access.ts — The emailed code: hashes, limits, the access token
+ *   esign/code.ts — Asking for a code and entering it, from a signing link
  *   esign/notifications.ts — Every email a request sends and the record of it (internal)
  *   esign/consent.ts — Consent management
  */
@@ -42,19 +46,31 @@ export {
   archiveTemplate,
   cloneTemplate,
 } from './esign/templates';
-export type {
-  EsignListSigner,
-  EsignSubmissionListRow,
-  SubmissionDelivery,
-} from './esign/submissions';
+export type { SubmissionDelivery } from './esign/submissions';
 export {
   createSubmission,
-  listSubmissions,
-  listSubmissionsWithSigners,
   getSubmission,
   cancelSubmission,
   findReplayedSubmission,
   sendReminder,
+} from './esign/submissions';
+export type { DetailSigner, ListRow, ListSigner } from './esign/views';
+export {
+  getSubmissionDetail,
+  listSubmissionPage,
+  toDetailSigners,
+} from './esign/views';
+export {
+  changeExpiry,
+  correctSigner,
+  resendCode,
+  resendInvitation,
+  revealLink,
+  setCodeRequired,
+  waiveCode,
+} from './esign/sender-actions';
+export {
+  hasAnyEsignRequest,
 } from './esign/submissions';
 export type {
   MyPendingSignerRecord,
@@ -64,11 +80,14 @@ export {
   listMyPendingForActor,
 } from './esign/my-pending';
 export {
+  getCancelReason,
   getSignerContext,
   signerContextCanAct,
   submitSignature,
   declineSigning,
 } from './esign/signing';
+export { enterSigningCode, getCodeState, requestSigningCode } from './esign/code';
+export { maskEmail } from './esign/access';
 export { createSignedCopyLink, getSignedCopyInfo } from './esign/signed-copy';
 export { isLongClosed, resolveRequestSender } from './esign/notifications';
 export { finalizeSubmission } from './esign/completion';

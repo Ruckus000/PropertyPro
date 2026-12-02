@@ -17,6 +17,7 @@ import {
   canRemind,
   canShareLink,
   countByStatus,
+  ESIGN_STATUS_FILTERS,
   daysLeft,
   describeExpiry,
   filterRequests,
@@ -29,6 +30,7 @@ import {
   type EsignRequest,
   type EsignRequestSigner,
 } from '@/lib/esign/submission-status';
+import { esignStatusGlyph } from '@/components/esign/esign-status-config';
 
 const NOW = new Date('2026-09-04T12:00:00.000Z');
 const DAY = 24 * 60 * 60 * 1000;
@@ -49,7 +51,8 @@ function signer(over: Partial<EsignRequestSigner> = {}): EsignRequestSigner {
     role: 'owner',
     status: 'pending',
     sortOrder: 0,
-    slug: 'slug-alice',
+    ownSlug: null,
+    codeWaived: false,
     completedAt: null,
     lastReminderAt: null,
     reminderCount: 0,
@@ -66,6 +69,7 @@ function request(over: Partial<EsignRequest> = {}): EsignRequest {
     status: 'pending',
     effectiveStatus: 'pending',
     signingOrder: 'parallel',
+    requireCode: false,
     expiresAt: at(10),
     completedAt: null,
     createdAt: at(-2),
@@ -183,9 +187,10 @@ describe('canShareLink', () => {
     expect(canShareLink(r, second)).toBe(false);
   });
 
-  it('withholds it when there is no link, or the request is closed', () => {
-    expect(canShareLink(request(), signer({ slug: null }))).toBe(false);
+  it('withholds it when the request is closed, and does not depend on holding a path', () => {
     expect(canShareLink(request({ effectiveStatus: 'expired' }), signer())).toBe(false);
+    // The page no longer holds anyone's link; it is asked for on demand.
+    expect(canShareLink(request(), signer({ ownSlug: null }))).toBe(true);
   });
 });
 
@@ -204,10 +209,6 @@ describe('canRemind', () => {
     const r = request({ signingOrder: 'sequential', signers: [first, second] });
     expect(canRemind(r, second)).toBe(false);
     expect(canRemind(r, first)).toBe(true);
-  });
-
-  it('refuses when there is no signing link to remind them about', () => {
-    expect(canRemind(request(), signer({ slug: null }))).toBe(false);
   });
 
   it('refuses on a request that is no longer pending', () => {
@@ -308,6 +309,41 @@ describe('outstandingSigners', () => {
   });
 });
 
+describe('outstandingSigners and blocked signers', () => {
+  it('leaves out a signer whose turn has not come, because nothing is owed by them yet', () => {
+    const first = signer({ id: 1, sortOrder: 0 });
+    const second = signer({ id: 2, sortOrder: 1 });
+    const r = request({ signingOrder: 'sequential', signers: [first, second] });
+    expect(outstandingSigners([r], NOW).map((o) => o.signer.id)).toEqual([1]);
+
+    const firstDone = { ...first, status: 'completed' };
+    const r2 = request({ signingOrder: 'sequential', signers: [firstDone, second] });
+    expect(outstandingSigners([r2], NOW).map((o) => o.signer.id)).toEqual([2]);
+  });
+});
+
+describe('the status filters', () => {
+  it('offers Declined and Canceled, in the words the status glyph uses', () => {
+    const labels = Object.fromEntries(ESIGN_STATUS_FILTERS);
+    expect(labels['declined']).toBe('Declined');
+    expect(labels['cancelled']).toBe('Canceled');
+    expect(labels['processing_failed']).toBe('Processing failed');
+    for (const [value, label] of ESIGN_STATUS_FILTERS) {
+      if (value) expect(label).toBe(esignStatusGlyph(value).label);
+    }
+  });
+
+  it('counts declined and canceled requests under their own pills', () => {
+    const counts = countByStatus([
+      request({ id: 1, effectiveStatus: 'declined' }),
+      request({ id: 2, effectiveStatus: 'cancelled' }),
+      request({ id: 3, effectiveStatus: 'cancelled' }),
+    ]);
+    expect(counts['declined']).toBe(1);
+    expect(counts['cancelled']).toBe(2);
+  });
+});
+
 describe('mostUrgentRequest', () => {
   it('returns the soonest-expiring outstanding request inside the window', () => {
     const soon = request({ id: 1, expiresAt: at(2) });
@@ -323,7 +359,7 @@ describe('mostUrgentRequest', () => {
 
   it('does not surface an already-expired request', () => {
     // The strip is for chasing a signature. An expired request cannot be
-    // chased — it has to be resent — and letting it sit at the top would push
+    // chased until its expiration is moved, and letting it sit at the top would push
     // out the request someone could actually still do something about. It is
     // still in the table below, badged Expired.
     const expired = request({ id: 7, effectiveStatus: 'expired', expiresAt: at(-1) });

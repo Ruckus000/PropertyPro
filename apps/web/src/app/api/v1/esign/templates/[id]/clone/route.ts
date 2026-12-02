@@ -12,8 +12,7 @@
  *     → resolveEffectiveCommunityId(req, body.communityId)
  *     → assertNotDemoGrace                 (ASYNC)
  *     → requireCommunityMembership         (ASYNC)
- *     → requireEsignWritePermission        (ASYNC)
- *     → requirePlanFeature(communityId, 'hasEsign')  (ASYNC)
+ *     → requireEsignSend                   (ASYNC)
  *     → cloneTemplate(communityId, actorUserId, params.id, body.name, requestId)
  *       (with `requestId = req.headers.get('x-request-id')`, forwarded verbatim
  *       including the `null` value when the header is absent)
@@ -28,9 +27,8 @@ import { withErrorHandler } from '@/lib/api/error-handler';
 import { requireAuthenticatedUserId } from '@/lib/api/auth';
 import { requireCommunityMembership } from '@/lib/api/community-membership';
 import { resolveEffectiveCommunityId } from '@/lib/api/tenant-context';
-import { requireEsignWritePermission } from '@/lib/esign/esign-route-helpers';
+import { requireEsignSend } from '@/lib/esign/esign-route-helpers';
 import { assertNotDemoGrace } from '@/lib/middleware/demo-grace-guard';
-import { requirePlanFeature } from '@/lib/middleware/plan-guard';
 import { cloneTemplate } from '@/lib/services/esign-service';
 import { esignTemplateCloneContract } from './contract';
 
@@ -41,8 +39,7 @@ export const POST = withErrorHandler(
     await assertNotDemoGrace(communityId);
     const membership = await requireCommunityMembership(communityId, actorUserId);
 
-    await requireEsignWritePermission(membership);
-    await requirePlanFeature(communityId, 'hasEsign');
+    await requireEsignSend(communityId, membership);
 
     const requestId = req.headers.get('x-request-id');
     return cloneTemplate(communityId, actorUserId, params.id, body.name, requestId);

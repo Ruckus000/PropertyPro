@@ -21,6 +21,7 @@ import { requireCommunityMembership } from '@/lib/api/community-membership';
 import { resolveEffectiveCommunityId } from '@/lib/api/tenant-context';
 import { requireEsignReadPermission } from '@/lib/esign/esign-route-helpers';
 import { requireEntitledForAdminRead } from '@/lib/middleware/read-entitlement-guard';
+import { getSupportScope } from '@/lib/support/support-scope';
 import { listMyPendingForActor } from '@/lib/services/esign-service';
 import { esignMyPendingContract } from './contract';
 
@@ -34,6 +35,9 @@ export const GET = withErrorHandler(
     // Lapsed communities lose admin reads (residents unaffected — guard short-circuits).
     await requireEntitledForAdminRead(communityId, membership);
 
-    return listMyPendingForActor(communityId, actorUserId);
+    // A support session may see that a request waits, never the link to it.
+    return listMyPendingForActor(communityId, actorUserId, {
+      support: getSupportScope(req.headers) !== null,
+    });
   }),
 );

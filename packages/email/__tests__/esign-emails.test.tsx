@@ -72,6 +72,23 @@ describe('update email', () => {
     expect(other).not.toContain('signature will not be used');
   });
 
+  it('canceled: a signer sees the sender reason, attributed; no reason, no quote', async () => {
+    const withReason = await text(
+      <E.EsignUpdateEmail {...base} kind="canceled" audience="signer" reason="Wrong unit listed" contact={contact} />,
+    );
+    expect(withReason).toContain('Wrong unit listed');
+    // The association's words: whoever canceled may not be the person a reply reaches.
+    expect(withReason).toContain(`— ${association.communityName}`);
+    expect(withReason).not.toMatch(/Wrong unit listed\W+— Dana Ruiz/);
+    const without = await text(<E.EsignUpdateEmail {...base} kind="canceled" audience="signer" contact={contact} />);
+    expect(without).not.toContain(`— ${association.communityName}`);
+    // A decline reason still never reaches a signer.
+    const declined = await text(
+      <E.EsignUpdateEmail {...base} kind="declined" audience="signer" reason="Wrong unit listed" />,
+    );
+    expect(declined).not.toContain('Wrong unit listed');
+  });
+
   it('finalize_failed and invitation_failed tell the sender what to do', async () => {
     const f = await text(<E.EsignUpdateEmail {...base} kind="finalize_failed" audience="sender" actionUrl="https://x.test/o" />);
     expect(f).toContain('signatures are saved, but the signed PDF could not be created');

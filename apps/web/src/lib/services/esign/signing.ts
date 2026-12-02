@@ -41,12 +41,17 @@ import {
   notifyFinalizeFailed,
   sendInvitations,
 } from './notifications';
+import { codeRequiredError, identifiedBy, isLockedFor } from './access';
 import { formatErrorForLog } from '@propertypro/shared/observability';
 import { cleanSignerText, clipUserAgent } from './text';
 
 // ---------------------------------------------------------------------------
 // Signing flow (token-authenticated — admin client for unscoped SELECTs, scoped client for mutations)
 // ---------------------------------------------------------------------------
+
+/** A link nobody holds: mistyped, cut off by an email program, or replaced when the sender corrected it. */
+const DEAD_LINK_MESSAGE =
+  'This signing link does not work. Parts of it may be missing, or the sender may have replaced it with a newer one. Open the link in the latest email you were sent, or ask the person who sent it.';
 
 export async function getSignerContext(
   slug: string,
@@ -63,6 +68,8 @@ export async function getSignerContext(
      * to someone about to sign; a caller with another purpose supplies its own.
      */
     inactiveMessage?: string;
+    /** The token this browser was given for the right code, when it has one. */
+    accessToken?: string | null;
   },
 ): Promise<{
   signer: EsignSignerRecord;
@@ -88,6 +95,11 @@ export async function getSignerContext(
    * be told apart from a request that expired unfinished without it.
    */
   unsignedCount?: number;
+  /**
+   * The request asks for an emailed code and this browser has not entered it.
+   * The caller must not show the document, its name or who it is for.
+   */
+  locked: boolean;
 }> {
   // Authorization contract: this unauthenticated public read is gated by
   // possession of the signing-link token pair (submissionExternalId + slug).
@@ -102,7 +114,7 @@ export async function getSignerContext(
     .limit(1);
 
   if (signerRows.length === 0) {
-    throw new NotFoundError('Invalid or expired signing link');
+    throw new NotFoundError(DEAD_LINK_MESSAGE);
   }
 
   const signer = { ...(signerRows[0] as EsignSignerRecord) };
@@ -114,7 +126,7 @@ export async function getSignerContext(
     .limit(1);
 
   if (subRows.length === 0) {
-    throw new NotFoundError('Submission not found');
+    throw new NotFoundError(DEAD_LINK_MESSAGE);
   }
 
   const submission = withEffectiveStatus({
@@ -125,7 +137,7 @@ export async function getSignerContext(
     expectedSubmissionExternalId &&
     submission.externalId !== expectedSubmissionExternalId
   ) {
-    throw new NotFoundError('Invalid or expired signing link');
+    throw new NotFoundError(DEAD_LINK_MESSAGE);
   }
 
   const tplRows =
@@ -174,7 +186,7 @@ export async function getSignerContext(
   // A link with nothing to render: no snapshot, and the template it pointed at
   // is gone. Signing cannot proceed, and saying so beats a blank document.
   if (!fieldsSchema) {
-    throw new NotFoundError('Template not found');
+    throw new NotFoundError("This request's document could not be found. Ask the person who sent it for a new link.");
   }
 
   // Check sequential signing
@@ -229,8 +241,12 @@ export async function getSignerContext(
     unsignedCount = rows.filter((row) => row.status !== 'completed').length;
   }
 
+  const locked = isLockedFor(submission, signer, options?.accessToken);
+
   if (
     options?.markOpened &&
+    // Someone who has not entered the code has not seen the document.
+    !locked &&
     !isWaiting &&
     submission.effectiveStatus === 'pending' &&
     signer.status === 'pending'
@@ -240,7 +256,9 @@ export async function getSignerContext(
       const changed = await tx.update(
         esignSigners,
         { status: 'opened', openedAt: new Date() },
-        and(eq(esignSigners.id, signer.id), eq(esignSigners.status, 'pending')),
+        // The link too: the sender may have corrected this signer since the read
+        // above, and the new person has opened nothing.
+        and(eq(esignSigners.id, signer.id), eq(esignSigners.status, 'pending'), eq(esignSigners.slug, slug)),
       );
       if (changed.length === 0) return false;
       await tx.insert(esignEvents, {
@@ -268,7 +286,22 @@ export async function getSignerContext(
     community,
     documentName,
     unsignedCount,
+    locked,
   };
+}
+
+/** Why the sender canceled, in their words, when they gave a reason. */
+export async function getCancelReason(
+  context: Pick<Awaited<ReturnType<typeof getSignerContext>>, 'signer' | 'submission' | 'locked'>,
+): Promise<string | null> {
+  if (context.locked || context.submission.status !== 'cancelled') return null;
+  const rows = (await createScopedClient(context.signer.communityId).selectFrom(
+    esignEvents,
+    {},
+    and(eq(esignEvents.submissionId, context.submission.id), eq(esignEvents.eventType, 'cancelled')),
+  )) as Array<{ eventData: { reason?: unknown } | null }>;
+  const reason = rows[0]?.eventData?.reason;
+  return typeof reason === 'string' && reason.trim() ? reason.trim() : null;
 }
 
 /** The sentence for a request that is no longer open to signing, by its status. */
@@ -281,7 +314,7 @@ function closedRequestMessage(status: string): string {
     case 'declined':
       return 'Another signer declined this request, so it can no longer be signed';
     case 'processing':
-      return 'Everyone has signed and the document is being finalized. Nothing more is needed from you';
+      return 'Everyone has signed and the document is being finished. Nothing more is needed from you';
     case 'processing_failed':
       return 'Everyone has signed. The signed copy is still being prepared, so there is nothing more to sign';
     case 'completed':
@@ -327,6 +360,26 @@ function assertSignerContextCanAct(
       'This signing request is waiting for a previous signer to complete first',
     );
   }
+  if (context.locked) throw codeRequiredError();
+}
+
+/**
+ * The same rules once more, on rows read under the submission's lock. Between
+ * the page's read and this moment the sender may have corrected the address
+ * (the link in hand is dead) or turned the code on.
+ */
+async function assertLinkStillOpens(
+  tx: Pick<ReturnType<typeof createScopedClient>, 'selectFrom'>,
+  submission: EsignSubmissionRecord,
+  signerId: number,
+  slug: string,
+  accessToken: string | null | undefined,
+): Promise<EsignSignerRecord> {
+  const rows = (await tx.selectFrom(esignSigners, {}, eq(esignSigners.id, signerId))) as EsignSignerRecord[];
+  const fresh = rows[0];
+  if (!fresh || fresh.slug !== slug) throw new NotFoundError(DEAD_LINK_MESSAGE);
+  if (isLockedFor(submission, fresh, accessToken)) throw codeRequiredError();
+  return fresh;
 }
 
 /** Fitting text to a box costs more the longer it is, and anyone with a link can send it. */
@@ -383,12 +436,10 @@ export async function submitSignature(
   ipAddress: string,
   rawUserAgent: string,
   expectedSubmissionExternalId?: string,
+  accessToken?: string | null,
 ): Promise<SubmitSignatureResult> {
   const userAgent = clipUserAgent(rawUserAgent);
-  const context = await getSignerContext(
-    slug,
-    expectedSubmissionExternalId,
-  );
+  const context = await getSignerContext(slug, expectedSubmissionExternalId, { accessToken });
   assertSignerContextCanAct(context);
   const { signer, fieldsSchema, community } = context;
 
@@ -422,6 +473,9 @@ export async function submitSignature(
       );
     }
 
+    const requestNow = open[0] as EsignSubmissionRecord;
+    const signerNow = await assertLinkStillOpens(tx, requestNow, signer.id, slug, accessToken);
+
     // Atomic guard: only proceed if signer is still pending/opened (prevents double-sign race)
     const updated = await tx.update(
       esignSigners,
@@ -440,7 +494,10 @@ export async function submitSignature(
       submissionId: signer.submissionId,
       signerId: signer.id,
       eventType: 'signer_completed',
-      eventData: { fieldCount: Object.keys(signedValues).length },
+      eventData: {
+        fieldCount: Object.keys(signedValues).length,
+        identifiedBy: identifiedBy(requestNow, signerNow),
+      },
       ipAddress,
       userAgent,
     });
@@ -550,7 +607,7 @@ export async function submitSignature(
       success: true,
       signerStatus: 'completed',
       submissionStatus: completionStatus,
-      message: 'Your signature is saved and the signed document is being finalized.',
+      message: 'Your signature is saved and the signed document is being finished.',
     };
   }
 
@@ -566,8 +623,9 @@ export async function declineSigning(
   reason?: string,
   expectedSubmissionExternalId?: string,
   meta?: { ipAddress: string; userAgent: string },
+  accessToken?: string | null,
 ): Promise<{ success: boolean }> {
-  const context = await getSignerContext(slug, expectedSubmissionExternalId);
+  const context = await getSignerContext(slug, expectedSubmissionExternalId, { accessToken });
   assertSignerContextCanAct(context);
   const { signer } = context;
   // The same text is stored and emailed: no control or invisible character
@@ -594,6 +652,8 @@ export async function declineSigning(
         closedRequestMessage(String((current[0] as { status?: string } | undefined)?.status ?? '')),
       );
     }
+
+    await assertLinkStillOpens(tx, closed[0] as EsignSubmissionRecord, signer.id, slug, accessToken);
 
     // Read before the decliner's own row changes, so who had been invited is
     // judged as it stood when they declined.

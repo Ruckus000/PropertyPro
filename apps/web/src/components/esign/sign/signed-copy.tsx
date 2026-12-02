@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { failureMessage } from '@/lib/api/failure-message';
-import { useDownloadSignedCopy, type SignedCopyInfo } from '@/hooks/use-esign-signing';
+import { isCodeRequiredError, useDownloadSignedCopy, type SignedCopyInfo } from '@/hooks/use-esign-signing';
 import { formatCopyUntil } from '@/lib/esign/sender-contact';
 import { AddressTail } from './sender-contact';
 
@@ -22,6 +22,7 @@ export function SignedCopy({
   senderEmail,
   documentName,
   timeZone,
+  onCodeRequired,
 }: {
   submissionExternalId: string;
   slug: string;
@@ -31,6 +32,8 @@ export function SignedCopy({
   senderEmail: string | null | undefined;
   documentName: string;
   timeZone: string;
+  /** The server wants a code first; the page refetches so the code screen shows. */
+  onCodeRequired?: () => void;
 }) {
   const download = useDownloadSignedCopy(submissionExternalId, slug);
   const [failure, setFailure] = useState<string | null>(null);
@@ -49,6 +52,10 @@ export function SignedCopy({
       const { downloadUrl } = await download.mutateAsync();
       window.location.assign(downloadUrl);
     } catch (error) {
+      if (isCodeRequiredError(error) && onCodeRequired) {
+        onCodeRequired();
+        return;
+      }
       setFailure(failureMessage(error, 'We could not prepare your copy. Try again.'));
     }
   };

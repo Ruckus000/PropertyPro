@@ -35,6 +35,7 @@ import { RequestsView } from './requests-view';
 import { TemplatesView } from './templates-view';
 import { UrgentRequestStrip } from './urgent-request-strip';
 import { WaitingView } from './waiting-view';
+import { PlanLostBanner } from './request/plan-lost-banner';
 
 type EsignView = 'requests' | 'waiting' | 'templates';
 
@@ -65,18 +66,30 @@ function coerceEsignView(value: string | null): EsignView {
   }
 }
 
+/** Without E-Sign on the plan there is nothing to template, so that view is not offered. */
+function coerceReadOnlyView(value: EsignView): EsignView {
+  return value === 'templates' ? 'requests' : value;
+}
+
 export interface EsignPageShellProps {
   communityId: number;
   viewerUserId: string;
   viewerEmail: string | null;
+  /**
+   * False once the plan lost E-Sign but requests are still out: the page reads,
+   * and offers no way to send or to make a template.
+   */
+  canManage?: boolean;
 }
 
 export function EsignPageShell({
   communityId,
   viewerUserId,
   viewerEmail,
+  canManage = true,
 }: EsignPageShellProps) {
-  const { view, setView } = useUrlView<EsignView>('view', coerceEsignView);
+  const { view: urlView, setView } = useUrlView<EsignView>('view', coerceEsignView);
+  const view = canManage ? urlView : coerceReadOnlyView(urlView);
 
   // One query for both Requests and Waiting on — the same key, so React Query
   // serves them from one cache entry and a reminder invalidates both at once.
@@ -98,8 +111,7 @@ export function EsignPageShell({
     void submissionsQuery.refetch();
   }, [submissionsQuery]);
 
-  const primaryAction =
-    view === 'templates' ? (
+  const primaryAction = !canManage ? undefined : view === 'templates' ? (
       <Button asChild>
         <Link href={`/esign/templates/new?communityId=${communityId}`}>
           <Plus aria-hidden="true" className="size-4" />
@@ -117,16 +129,19 @@ export function EsignPageShell({
 
   const tabs = (
     <TabsList aria-label="View" className={TABS_LIST}>
-      {VIEWS.map((option) => (
+      {VIEWS.filter((option) => canManage || option.value !== 'templates').map((option) => (
         <TabsTrigger key={option.value} value={option.value} className={TAB_TRIGGER}>
           {option.label}
           {option.value === 'waiting' && owed > 0 ? (
             <>
               {' '}
-              <span className="rounded-full bg-status-warning-subtle px-1.5 text-xs font-semibold text-status-warning">
+              <span
+                role="img"
+                aria-label={owed === 1 ? '1 person to sign' : `${owed} people to sign`}
+                className="rounded-full bg-status-warning-subtle px-1.5 text-xs font-semibold text-status-warning"
+              >
                 {owed}
               </span>
-              <span className="sr-only"> outstanding</span>
             </>
           ) : null}
         </TabsTrigger>
@@ -141,6 +156,7 @@ export function EsignPageShell({
       <PageLayout
         template="list"
         records="table"
+        banner={canManage ? undefined : <PlanLostBanner />}
         header={<PageHeader title="E-Sign" icon={<FileSignature />} actions={primaryAction} />}
         tabs={tabs}
       >
@@ -167,6 +183,7 @@ export function EsignPageShell({
               isLoading={submissionsQuery.isLoading}
               isError={submissionsQuery.isError}
               onRetry={onRetry}
+              canManage={canManage}
             />
           </div>
         </TabsContent>
@@ -179,12 +196,15 @@ export function EsignPageShell({
             isLoading={submissionsQuery.isLoading}
             isError={submissionsQuery.isError}
             onRetry={onRetry}
+            canManage={canManage}
           />
         </TabsContent>
 
-        <TabsContent value="templates" className="mt-0">
-          <TemplatesView communityId={communityId} />
-        </TabsContent>
+        {canManage ? (
+          <TabsContent value="templates" className="mt-0">
+            <TemplatesView communityId={communityId} />
+          </TabsContent>
+        ) : null}
       </PageLayout>
     </Tabs>
   );

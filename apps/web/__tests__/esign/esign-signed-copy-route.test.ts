@@ -30,13 +30,22 @@ beforeEach(() => vi.clearAllMocks());
 describe('POST /api/v1/esign/sign/[ext]/[slug]/download', () => {
   it('answers { data: { downloadUrl } } and passes the link pair, the address and the agent', async () => {
     h.createSignedCopyLink.mockResolvedValue({ downloadUrl: 'https://storage.example.test/x' });
-    const response = await post({ 'user-agent': 'UA/1', 'x-forwarded-for': '203.0.113.9' });
+    const response = await post({ 'user-agent': 'UA/1', 'x-forwarded-for': '203.0.113.9', cookie: 'esign_access=tok' });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ data: { downloadUrl: 'https://storage.example.test/x' } });
     expect(h.createSignedCopyLink).toHaveBeenCalledWith('slug-4', 'ext-10', {
       ipAddress: expect.any(String),
       userAgent: 'UA/1',
-    });
+    }, 'tok');
+  });
+
+  it('refuses a support session, and hands no token on when there is none', async () => {
+    const refused = await post({ 'x-support-session-id': '4' });
+    expect(refused.status).toBe(403);
+    expect(h.createSignedCopyLink).not.toHaveBeenCalled();
+    h.createSignedCopyLink.mockResolvedValue({ downloadUrl: 'https://storage.example.test/x' });
+    await post();
+    expect(h.createSignedCopyLink.mock.calls[0]![3]).toBeNull();
   });
 
   it("is a 422 with the service's sentence when the copy is not available", async () => {

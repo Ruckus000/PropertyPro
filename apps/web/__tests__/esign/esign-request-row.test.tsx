@@ -15,9 +15,10 @@ import type { EsignRequest, EsignRequestSigner } from '@/lib/esign/submission-st
 
 // `vi.mock` factories are hoisted above every top-level binding, so anything
 // they close over has to come from `vi.hoisted`.
-const { routerPush, remindMutate, toastSuccess, toastError } = vi.hoisted(() => ({
+const { routerPush, remindMutate, revealMutate, toastSuccess, toastError } = vi.hoisted(() => ({
   routerPush: vi.fn(),
   remindMutate: vi.fn(),
+  revealMutate: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
 }));
@@ -30,6 +31,7 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/hooks/use-esign-submissions', () => ({
   useSendEsignReminder: () => ({ mutate: remindMutate, isPending: false }),
+  useRevealEsignLink: () => ({ mutate: revealMutate, reset: vi.fn(), isPending: false }),
 }));
 
 vi.mock('sonner', () => ({
@@ -49,7 +51,8 @@ function signer(over: Partial<EsignRequestSigner> = {}): EsignRequestSigner {
     role: 'owner',
     status: 'pending',
     sortOrder: 0,
-    slug: 'slug-alice',
+    ownSlug: null,
+    codeWaived: false,
     completedAt: null,
     lastReminderAt: null,
     reminderCount: 0,
@@ -66,6 +69,7 @@ function request(over: Partial<EsignRequest> = {}): EsignRequest {
     status: 'pending',
     effectiveStatus: 'pending',
     signingOrder: 'parallel',
+    requireCode: false,
     expiresAt: new Date(Date.now() + 30 * DAY).toISOString(),
     completedAt: null,
     createdAt: new Date(Date.now() - 2 * DAY).toISOString(),
@@ -193,7 +197,7 @@ describe('the disclosure', () => {
     const disclosure = screen.getByRole('button', { name: /^Signers for/ });
 
     await user.click(disclosure);
-    const copy = screen.getByRole('button', { name: /Copy link/i });
+    const copy = screen.getByRole('button', { name: /Copy Link/i });
     copy.focus();
 
     await user.keyboard('{Escape}');
@@ -236,10 +240,10 @@ describe('what a signer row offers', () => {
     // Absent, not disabled — so the button and the API cannot disagree.
     expect(screen.queryByRole('button', { name: /Remind/i })).toBeNull();
     // Running out of reminders does not stop you sending the link yourself.
-    expect(screen.getByRole('button', { name: /Copy link/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /Copy Link/i })).toBeDefined();
   });
 
-  it('copies the signing link and confirms it', async () => {
+  it('asks before it gets the link, then shows it and copies it on a second click', async () => {
     // `userEvent.setup()` installs its own clipboard stub, so the mock has to
     // go in AFTER it or it is silently replaced and writeText is never called.
     const user = userEvent.setup();
@@ -248,15 +252,52 @@ describe('what a signer row offers', () => {
       value: { writeText },
       configurable: true,
     });
+    revealMutate.mockImplementation((_vars, options) =>
+      options.onSuccess({ url: 'https://app.test/sign/ext-abc/abc123' }),
+    );
 
     renderTable([request()]);
     await user.click(screen.getByRole('button', { name: /^Signers for/ }));
-    await user.click(screen.getByRole('button', { name: /Copy link/i }));
+    await user.click(screen.getByRole('button', { name: 'Copy Link' }));
 
-    expect(writeText).toHaveBeenCalledWith(
-      `${window.location.origin}/sign/ext-abc/slug-alice`,
+    // Nothing is requested, or copied, until the sender confirms.
+    expect(screen.getByRole('dialog', { name: "Get Alice Owner's signing link?" })).toBeDefined();
+    expect(revealMutate).not.toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Get Link' }));
+    expect(revealMutate).toHaveBeenCalledWith(
+      { submissionId: 7, signerId: 1 },
+      expect.any(Object),
     );
+    const field = screen.getByRole('textbox', { name: 'Signing link for Alice Owner' });
+    expect(field).toHaveValue('https://app.test/sign/ext-abc/abc123');
+    expect(field).toHaveAttribute('readonly');
+    // The copy is its own click: Safari refuses one that follows a network wait.
+    expect(writeText).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(writeText).toHaveBeenCalledWith('https://app.test/sign/ext-abc/abc123');
     expect(toastSuccess).toHaveBeenCalled();
+  });
+
+  it('withholds Copy Link and Remind from every row once the plan lost E-Sign', async () => {
+    const user = userEvent.setup();
+    render(
+      <RequestsView
+        communityId={3}
+        requests={[request()]}
+        now={new Date()}
+        isLoading={false}
+        isError={false}
+        onRetry={vi.fn()}
+        canManage={false}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: /^Signers for/ }));
+    expect(screen.getByText(/alice@test\.com/)).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Copy Link/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Remind/i })).toBeNull();
   });
 
   it('sends a reminder for the signer whose button was pressed', async () => {

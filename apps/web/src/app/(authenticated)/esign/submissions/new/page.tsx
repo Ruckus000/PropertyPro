@@ -7,7 +7,10 @@
  * the builder is seeded from that template and opens on the recipients step,
  * since the names and emails are what a template cannot supply.
  *
- * Route: /esign/submissions/new?communityId=X[&templateId=Y]
+ * "Send Again" on a finished request links here with `fromRequestId`, which
+ * starts from that request's document, people, layout and settings.
+ *
+ * Route: /esign/submissions/new?communityId=X[&templateId=Y][&fromRequestId=Z]
  * Auth: admin roles only.
  * Feature gate: hasEsign must be true.
  */
@@ -39,6 +42,11 @@ export default async function NewSubmissionPage({ searchParams }: PageProps) {
   const initialTemplateId =
     Number.isInteger(rawTemplateId) && rawTemplateId > 0 ? rawTemplateId : undefined;
 
+  // A request to send again wins over a template. Same rule: malformed is ignored.
+  const rawFromRequestId = Number(params['fromRequestId']);
+  const fromRequestId =
+    Number.isInteger(rawFromRequestId) && rawFromRequestId > 0 ? rawFromRequestId : undefined;
+
   let userId: string;
 
   try {
@@ -63,7 +71,11 @@ export default async function NewSubmissionPage({ searchParams }: PageProps) {
       <EsignBuilder
         communityId={communityId}
         mode="send"
-        {...(initialTemplateId === undefined ? {} : { templateId: initialTemplateId })}
+        {...(fromRequestId !== undefined
+          ? { fromRequestId }
+          : initialTemplateId === undefined
+            ? {}
+            : { templateId: initialTemplateId })}
       />
     </FeatureGate>
   );

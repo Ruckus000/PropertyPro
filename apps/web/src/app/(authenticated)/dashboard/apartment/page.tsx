@@ -9,7 +9,15 @@
 import { Suspense } from 'react';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { getFeaturesForCommunity } from '@propertypro/shared';
+import {
+  getEffectiveFeatures,
+  getFeaturesForCommunity,
+  resolvePlanId,
+} from '@propertypro/shared';
+import { getSupportScope } from '@/lib/support/support-scope';
+import { listMyPendingForActor } from '@/lib/services/esign-service';
+import { logFailure } from '@/lib/services/esign/log';
+import type { EsignPendingItem } from '@/components/dashboard/dashboard-esign-pending';
 import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/lib/request/page-auth-context';
 import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
 import { checkPermissionV2 } from '@/lib/db/access-control';
@@ -27,6 +35,32 @@ import { loadWebsiteLiveCard } from '@/lib/dashboard/load-website-live-card';
 import { ApartmentDashboard } from '@/components/dashboard/apartment-dashboard';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/shared/page-header';
+
+/**
+ * Requests waiting on the viewer, for the card. A failed read leaves the card
+ * out rather than blanking the dashboard around it.
+ */
+async function loadPendingSigners(
+  communityId: number,
+  userId: string,
+  support: boolean,
+): Promise<EsignPendingItem[]> {
+  try {
+    const rows = await listMyPendingForActor(communityId, userId, { support });
+    return rows.map((r) => ({
+      signerId: r.signerId,
+      title: r.title,
+      expiresAt: r.expiresAt?.toISOString() ?? null,
+      submissionExternalId: r.submissionExternalId,
+      slug: r.slug,
+      canSign: r.canSign,
+      waitingFor: r.waitingFor,
+    }));
+  } catch (error) {
+    logFailure('apartment dashboard: could not read requests waiting on the viewer', error);
+    return [];
+  }
+}
 
 interface ApartmentDashboardPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -83,6 +117,14 @@ export default async function ApartmentDashboardPage({
   // Started (not awaited) so the metrics resolve inside the Suspense
   // boundary — the route shell flushes immediately and panels stream in.
   const metricsPromise = loadApartmentMetrics(context.communityId, userId, membership);
+  // The plan decides, not the community type: a plan without e-sign shows no card.
+  const effective = getEffectiveFeatures(
+    membership.communityType,
+    resolvePlanId(membership.subscriptionPlan),
+  );
+  const pendingPromise: Promise<EsignPendingItem[]> = effective.hasEsign
+    ? loadPendingSigners(context.communityId, userId, getSupportScope(requestHeaders) !== null)
+    : Promise.resolve([]);
   // Null unless a manager's website setup is not done (D18); resolves with the page.
   const websiteCardPromise = loadWebsiteLiveCard(context.communityId, membership.role, features);
 
@@ -94,6 +136,7 @@ export default async function ApartmentDashboardPage({
       <Suspense fallback={<ApartmentDashboardSkeleton />}>
         <ApartmentDashboardPanels
           metricsPromise={metricsPromise}
+          pendingPromise={pendingPromise}
           websiteCardPromise={websiteCardPromise}
           communityId={context.communityId}
           userId={userId}
@@ -121,6 +164,7 @@ function ApartmentDashboardSkeleton() {
 
 interface ApartmentDashboardPanelsProps {
   metricsPromise: ReturnType<typeof loadApartmentMetrics>;
+  pendingPromise: Promise<EsignPendingItem[]>;
   websiteCardPromise: ReturnType<typeof loadWebsiteLiveCard>;
   communityId: number;
   userId: string;
@@ -131,6 +175,7 @@ interface ApartmentDashboardPanelsProps {
 
 async function ApartmentDashboardPanels({
   metricsPromise,
+  pendingPromise,
   websiteCardPromise,
   communityId,
   userId,
@@ -138,7 +183,11 @@ async function ApartmentDashboardPanels({
   canWriteAnnouncements,
   canManageResidents,
 }: ApartmentDashboardPanelsProps) {
-  const [metrics, websiteCard] = await Promise.all([metricsPromise, websiteCardPromise]);
+  const [metrics, pendingSigners, websiteCard] = await Promise.all([
+    metricsPromise,
+    pendingPromise,
+    websiteCardPromise,
+  ]);
 
   return (
     <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
@@ -149,6 +198,7 @@ async function ApartmentDashboardPanels({
           communityId={communityId}
           canWriteAnnouncements={canWriteAnnouncements}
           canManageResidents={canManageResidents}
+          pendingSigners={pendingSigners}
         />
       </div>
       {/* Setup rail, after the main content in the DOM so the reading and tab

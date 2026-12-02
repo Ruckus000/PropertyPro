@@ -7,6 +7,13 @@ export interface TimelineEvent {
   eventType: string;
   eventData: Record<string, unknown> | null;
   createdAt: Date | string;
+  /**
+   * Who this row was about when it happened, when that is not who the signer is
+   * now: their name, or name and address, was corrected since.
+   */
+  signerThen?: string | null;
+  /** The manager behind an action they took; null when the row has no actor. */
+  actorName?: string | null;
 }
 
 export interface TimelineSigner {
@@ -47,11 +54,45 @@ const NOTICE_FAILED: Record<string, (to: string) => string> = {
 const OWN = (table: Record<string, unknown>, key: string | null): key is string =>
   key !== null && Object.prototype.hasOwnProperty.call(table, key);
 
+function text(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function pair(value: unknown): { name: string | null; email: string | null } {
+  const o = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+  return { name: text(o.name), email: text(o.email) };
+}
+
+function shortDate(value: unknown): string | null {
+  const iso = text(value);
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? null
+    : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+/** What a changed signer reads as: "name to Anne", "email from a@x to b@y", joined. */
+function describeCorrection(event: TimelineEvent, actor: string, who: string | null): string {
+  const from = pair(event.eventData?.from);
+  const to = pair(event.eventData?.to);
+  const owner = from.name ?? who ?? from.email ?? 'a signer';
+  const parts: string[] = [];
+  if (from.name !== to.name && to.name) parts.push(`name to ${to.name}`);
+  if (from.email !== to.email && to.email) {
+    parts.push(from.email ? `email from ${from.email} to ${to.email}` : `email to ${to.email}`);
+  }
+  const changed = parts.length > 0 ? ` ${parts.join(' and ')}` : ' details';
+  const link = event.eventData?.newLink === true ? ' and gave them a new link' : '';
+  return `${actor} changed ${owner}'s${changed}${link}`;
+}
+
 /** One readable line for an activity row, naming the signer where the row has one. */
 export function describeEvent(event: TimelineEvent, signers: TimelineSigner[]): string {
   const signer = event.signerId === null ? undefined : signers.find((s) => s.id === event.signerId);
-  const who = signer ? (signer.name ?? signer.email) : null;
+  const who = text(event.signerThen) ?? (signer ? (signer.name ?? signer.email) : null);
   const kind = kindOf(event);
+  const actor = text(event.actorName) ?? 'A manager';
 
   switch (event.eventType) {
     case 'invitation_sent':
@@ -70,27 +111,97 @@ export function describeEvent(event: TimelineEvent, signers: TimelineSigner[]): 
     case 'opened':
       return who ? `Opened by ${who}` : 'Opened';
     case 'signed':
-    case 'signer_completed':
-      return who ? `Signed by ${who}` : titleCase(event.eventType);
+    case 'signer_completed': {
+      if (!who) return titleCase(event.eventType);
+      const identified = event.eventData?.identifiedBy;
+      const how =
+        identified === 'emailed_code'
+          ? ' after entering an emailed code'
+          : identified === 'code_waived'
+            ? ' without a code, let through by a manager'
+            : '';
+      return `Signed by ${who}${how}`;
+    }
     case 'declined':
       return who ? `Declined by ${who}` : 'Declined';
     case 'reminder_sent':
       return who ? `Reminder sent to ${who}` : 'Reminder sent';
+    case 'cancelled':
+      return text(event.actorName) ? `${actor} canceled the request` : 'Request canceled';
+    case 'code_required':
+      return `${actor} turned on the emailed code`;
+    case 'code_not_required':
+      return `${actor} turned off the emailed code`;
+    case 'code_sent':
+      if (text(event.actorName)) return who ? `${actor} sent a new code to ${who}` : `${actor} sent a new code`;
+      return who ? `Code sent to ${who}` : 'A code was sent';
+    case 'code_send_failed':
+      return who ? `A code to ${who} may not have been sent` : 'A code may not have been sent';
+    case 'code_failed':
+      return who ? `Wrong code entered for ${who}` : 'Wrong code entered';
+    case 'code_verified':
+      return who ? `${who} entered the emailed code` : 'An emailed code was entered';
+    case 'code_waived':
+      return who ? `${actor} let ${who} through without a code` : `${actor} let a signer through without a code`;
+    case 'code_waiver_removed':
+      return who ? `${actor} asked ${who} for a code again` : `${actor} asked a signer for a code again`;
+    case 'signer_corrected':
+      return describeCorrection(event, actor, who);
+    case 'expiry_changed': {
+      const from = shortDate(event.eventData?.from);
+      const to = shortDate(event.eventData?.to);
+      if (!to) return `${actor} removed the expiration`;
+      return from
+        ? `${actor} changed the expiration from ${from} to ${to}`
+        : `${actor} set the expiration to ${to}`;
+    }
+    case 'link_revealed':
+      return who ? `${actor} got ${who}'s signing link` : `${actor} got a signing link`;
     default:
       return who ? `${titleCase(event.eventType)}: ${who}` : titleCase(event.eventType);
   }
 }
 
-/** A decline reason, when the row carries one; shown as quoted text. */
+/** A decline, cancel or waiver reason, when the row carries one; shown as quoted text. */
 export function declineReason(event: TimelineEvent): string | null {
-  if (event.eventType !== 'declined') return null;
-  const reason = event.eventData?.reason;
-  return typeof reason === 'string' && reason.trim() ? reason.trim() : null;
+  if (event.eventType !== 'declined' && event.eventType !== 'cancelled' && event.eventType !== 'code_waived') {
+    return null;
+  }
+  return text(event.eventData?.reason);
 }
 
 function stamp(event: TimelineEvent): number {
   const t = new Date(event.createdAt).getTime();
   return Number.isNaN(t) ? 0 : t;
+}
+
+/**
+ * For each row, who its signer was at the time. A correction changes the signer
+ * in place, so without this everything the old person did (opened it, entered a
+ * code) would read as done by the new one. `events` in the order they happened.
+ */
+export function signersThen(events: ReadonlyArray<Pick<TimelineEvent, 'signerId' | 'eventType' | 'eventData'>>): Array<string | null> {
+  const then = new Map<number, string>();
+  const labels: Array<string | null> = new Array(events.length).fill(null);
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const event = events[i]!;
+    if (event.signerId === null) continue;
+    labels[i] = then.get(event.signerId) ?? null;
+    if (event.eventType !== 'signer_corrected') continue;
+    const from = pair(event.eventData?.from);
+    const name = from.name ?? from.email ?? 'A signer';
+    then.set(event.signerId, event.eventData?.newLink === true && from.email && from.name ? `${name} (${from.email})` : name);
+  }
+  return labels;
+}
+
+/** This signer's rows since their link was last replaced: the ones about the address they have now. */
+export function sinceLastNewLink<T extends TimelineEvent>(signerId: number, events: readonly T[]): T[] {
+  const mine = events
+    .filter((event) => event.signerId === signerId)
+    .sort((a, b) => stamp(a) - stamp(b) || a.id - b.id);
+  const last = mine.map((event) => event.eventType === 'signer_corrected' && event.eventData?.newLink === true).lastIndexOf(true);
+  return mine.slice(last + 1).filter((event) => event.eventType !== 'signer_corrected');
 }
 
 /**
@@ -100,8 +211,7 @@ function stamp(event: TimelineEvent): number {
  */
 export function invitationFailed(signerId: number, events: TimelineEvent[]): boolean {
   let latest: TimelineEvent | null = null;
-  for (const event of events) {
-    if (event.signerId !== signerId) continue;
+  for (const event of sinceLastNewLink(signerId, events)) {
     if (
       event.eventType !== 'invitation_failed' &&
       event.eventType !== 'invitation_sent' &&

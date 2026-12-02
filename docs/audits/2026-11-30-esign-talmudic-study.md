@@ -21,6 +21,16 @@ independent review found 25 more problems (3 P1), all fixed except one half of o
 request sent before this change invites its later signers a second time at their turn. Not proven: delivery
 through the real Resend service, and bounces, which nothing reads.
 
+**Slice 5 built 2026-12-01 (C21, C24, C27, C43, C44, C63, C65, C66; teiku answer 2).** An optional code,
+emailed to each signer's own address, now stands between a link and the document; the manager turns it on
+or off per request, sends a new one, or lets a named person through, and each is recorded. The manager no
+longer holds anyone's link: getting one is a recorded step. A signer can be corrected (the old link dies),
+an invitation resent, the expiration moved (an expired request reopens), and a request canceled with a
+reason or sent again. The list pages and has Declined and Canceled. After a downgrade a request can still be
+read, finished and canceled. A resident's card names the document and the person they wait for, on the
+apartment dashboard too, and a support session gets no link. Needs migration 0108. Two independent reviews
+found 2 P1 and 6 P2 in security and 14 in wording and access; all were fixed, one UX finding was wrong.
+
 ## Verdict
 
 **No. On core jobs it is not close, and the reason is not the design.** The manager pages are

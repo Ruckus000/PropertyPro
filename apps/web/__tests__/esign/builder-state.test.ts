@@ -414,3 +414,11 @@ describe('builderSnapshot', () => {
     );
   });
 });
+
+describe('the emailed code setting', () => {
+  it('starts off, and a change to it is a change the author made', () => {
+    const state = createBuilderState('send');
+    expect(state.requireCode).toBe(false);
+    expect(builderSnapshot({ ...state, requireCode: true })).not.toBe(builderSnapshot(state));
+  });
+});

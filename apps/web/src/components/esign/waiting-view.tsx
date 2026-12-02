@@ -31,6 +31,7 @@ export interface WaitingViewProps {
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
+  canManage?: boolean;
 }
 
 export function WaitingView({
@@ -40,6 +41,7 @@ export function WaitingView({
   isLoading,
   isError,
   onRetry,
+  canManage = true,
 }: WaitingViewProps) {
   if (isError) {
     return (
@@ -116,6 +118,7 @@ export function WaitingView({
                     communityId={communityId}
                     request={request}
                     signer={signer}
+                    canManage={canManage}
                   />
                 ))}
               </ul>

@@ -12,9 +12,8 @@ const {
   parseCommunityIdFromQueryMock,
   parseCommunityIdFromBodyMock,
   requireEsignManagementReadMock,
-  requireEsignWritePermissionMock,
+  requireEsignSendMock,
   assertNotDemoGraceMock,
-  requirePlanFeatureMock,
   getTemplateMock,
   updateTemplateMock,
   archiveTemplateMock,
@@ -24,9 +23,8 @@ const {
   parseCommunityIdFromQueryMock: vi.fn(),
   parseCommunityIdFromBodyMock: vi.fn(),
   requireEsignManagementReadMock: vi.fn(),
-  requireEsignWritePermissionMock: vi.fn(),
+  requireEsignSendMock: vi.fn(),
   assertNotDemoGraceMock: vi.fn(),
-  requirePlanFeatureMock: vi.fn(),
   getTemplateMock: vi.fn(),
   updateTemplateMock: vi.fn(),
   archiveTemplateMock: vi.fn(),
@@ -47,7 +45,7 @@ vi.mock('@/lib/finance/request', () => ({
 
 vi.mock('@/lib/esign/esign-route-helpers', () => ({
   requireEsignManagementRead: requireEsignManagementReadMock,
-  requireEsignWritePermission: requireEsignWritePermissionMock,
+  requireEsignSend: requireEsignSendMock,
 }));
 
 vi.mock('@/lib/middleware/demo-grace-guard', () => ({
@@ -65,9 +63,6 @@ vi.mock('@/lib/services/esign/send-checks', () => ({
   assertFieldsOnPages: vi.fn(),
 }));
 
-vi.mock('@/lib/middleware/plan-guard', () => ({
-  requirePlanFeature: requirePlanFeatureMock,
-}));
 
 vi.mock('@/lib/services/esign-service', () => ({
   getTemplate: getTemplateMock,
@@ -107,9 +102,8 @@ describe('/api/v1/esign/templates/[id]', () => {
     parseCommunityIdFromQueryMock.mockReturnValue(42);
     parseCommunityIdFromBodyMock.mockReturnValue(42);
     requireEsignManagementReadMock.mockResolvedValue(undefined);
-    requireEsignWritePermissionMock.mockResolvedValue(undefined);
+    requireEsignSendMock.mockResolvedValue(undefined);
     assertNotDemoGraceMock.mockResolvedValue(undefined);
-    requirePlanFeatureMock.mockResolvedValue(undefined);
     getTemplateMock.mockResolvedValue(TEMPLATE);
     updateTemplateMock.mockResolvedValue(TEMPLATE);
     archiveTemplateMock.mockResolvedValue(undefined);
@@ -166,6 +160,7 @@ describe('/api/v1/esign/templates/[id]', () => {
       );
 
       expect(res.status).toBe(200);
+      expect(requireEsignSendMock).toHaveBeenCalledWith(42, MEMBERSHIP);
       expect(updateTemplateMock).toHaveBeenCalledWith(
         42,
         'user-staff',
@@ -228,7 +223,7 @@ describe('/api/v1/esign/templates/[id]', () => {
     });
 
     it('returns 403 when esign write denied', async () => {
-      requireEsignWritePermissionMock.mockRejectedValueOnce(new ForbiddenError());
+      requireEsignSendMock.mockRejectedValueOnce(new ForbiddenError());
 
       const res = await PATCH(
         new NextRequest('http://localhost:3000/api/v1/esign/templates/7', {

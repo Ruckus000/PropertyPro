@@ -19,8 +19,10 @@ import {
   inArray,
   isNull,
   or,
+  sql,
 } from '@propertypro/db/filters';
-import { type EsignSubmissionRecord, type EsignTemplateRecord } from './types';
+import { findBlockingPriorSigner } from '@/lib/esign/submission-status';
+import { type EsignSubmissionRecord } from './types';
 
 // ---------------------------------------------------------------------------
 // My-pending: user-scoped pending signers (for dashboard widget / non-admin view)
@@ -32,41 +34,63 @@ export interface MyPendingSignerRecord {
   submissionId: number;
   submissionExternalId: string;
   messageSubject: string | null;
-  templateName: string;
+  /** What to call it: the sender's subject, else the template's name, else a plain label. */
+  title: string;
   templateType: string | null;
   expiresAt: Date | null;
   createdAt: Date;
+  /** Their signing link; null when it is not their turn, or under a support session. */
   slug: string | null;
+  /** Nobody ahead of them is unfinished. */
+  canSign: boolean;
+  /** Who they are waiting for, when `canSign` is false. */
+  waitingFor: string | null;
 }
 
+type Row = Record<string, unknown>;
+
 /**
- * Returns pending signing requests for a specific user (by userId or email).
- * Used by the dashboard "Documents to Sign" widget and the /api/v1/esign/my-pending endpoint.
+ * Returns the open signing requests waiting on a specific user (by userId or
+ * email), newest first, at most ten. Used by the dashboard "Documents to Sign"
+ * widget and the /api/v1/esign/my-pending endpoint.
+ *
+ * `support` is a support session acting as this person: it may see that a
+ * request exists, never the link.
  */
 export async function listMyPendingSigners(
   communityId: number,
   userId: string,
   userEmail: string,
+  options: { support?: boolean } = {},
 ): Promise<MyPendingSignerRecord[]> {
   const scoped = createScopedClient(communityId);
+  const email = userEmail.trim().toLowerCase();
 
-  // 1. Find signers matching the user that are still pending/opened
-  const signerRows = await scoped.selectFrom(
+  // 1. Signers matching the user that are still pending/opened. The address is
+  //    compared lowercased on both sides, so a row written in another case still matches.
+  const signerRows = (await scoped.selectFrom(
     esignSigners,
-    {},
+    {
+      id: esignSigners.id,
+      submissionId: esignSigners.submissionId,
+      status: esignSigners.status,
+      slug: esignSigners.slug,
+      sortOrder: esignSigners.sortOrder,
+      createdAt: esignSigners.createdAt,
+    },
     and(
-      or(eq(esignSigners.userId, userId), eq(esignSigners.email, userEmail.toLowerCase())),
+      email
+        ? or(eq(esignSigners.userId, userId), eq(sql`lower(${esignSigners.email})`, email))
+        : eq(esignSigners.userId, userId),
       or(eq(esignSigners.status, 'pending'), eq(esignSigners.status, 'opened')),
       isNull(esignSigners.deletedAt),
     ),
-  );
+  )) as Row[];
 
   if (signerRows.length === 0) return [];
 
-  // 2. Get associated submissions that are still pending and not expired
-  const submissionIds = [
-    ...new Set(signerRows.map((r) => r['submissionId'] as number)),
-  ];
+  // 2. Their submissions that are still open and not expired
+  const submissionIds = [...new Set(signerRows.map((r) => r['submissionId'] as number))];
   const subRows = await scoped.selectFrom(
     esignSubmissions,
     {},
@@ -87,20 +111,44 @@ export async function listMyPendingSigners(
     subRows.map((r) => [r['id'] as number, r as EsignSubmissionRecord]),
   );
 
-  // 3. Get template names for those submissions
+  // 3. Template names, for requests sent from a template
   const templateIds = [
-    ...new Set(subRows.map((r) => r['templateId'] as number)),
+    ...new Set(
+      subRows
+        .map((r) => r['templateId'])
+        .filter((id): id is number => typeof id === 'number'),
+    ),
   ];
-  const templateRows = await scoped.selectFrom(
-    esignTemplates,
-    {},
-    inArray(esignTemplates.id, templateIds),
-  );
-  const templatesById = new Map(
-    templateRows.map((r) => [r['id'] as number, r as EsignTemplateRecord]),
-  );
+  const templatesById = new Map<number, Row>();
+  if (templateIds.length > 0) {
+    const templateRows = (await scoped.selectFrom(
+      esignTemplates,
+      { id: esignTemplates.id, name: esignTemplates.name, templateType: esignTemplates.templateType },
+      inArray(esignTemplates.id, templateIds),
+    )) as Row[];
+    for (const row of templateRows) templatesById.set(row['id'] as number, row);
+  }
 
-  // 4. Map, filter to valid submissions, sort, limit
+  // 4. Everyone on those requests, in one read: whose turn it is
+  const siblings = (await scoped.selectFrom(
+    esignSigners,
+    {
+      id: esignSigners.id,
+      submissionId: esignSigners.submissionId,
+      sortOrder: esignSigners.sortOrder,
+      status: esignSigners.status,
+      name: esignSigners.name,
+    },
+    inArray(esignSigners.submissionId, [...subsById.keys()]),
+  )) as Array<{ id: number; submissionId: number; sortOrder: number; status: string; name: string | null }>;
+  const siblingsBySubmission = new Map<number, typeof siblings>();
+  for (const sibling of siblings) {
+    const list = siblingsBySubmission.get(sibling.submissionId) ?? [];
+    list.push(sibling);
+    siblingsBySubmission.set(sibling.submissionId, list);
+  }
+
+  // 5. Map, sort, limit
   const results: MyPendingSignerRecord[] = [];
   for (const signer of signerRows) {
     const subId = signer['submissionId'] as number;
@@ -108,17 +156,26 @@ export async function listMyPendingSigners(
     if (!sub) continue; // submission was filtered out (expired/cancelled/deleted)
 
     const template = sub.templateId != null ? templatesById.get(sub.templateId) : undefined;
+    const group = siblingsBySubmission.get(subId) ?? [];
+    const self = group.find((candidate) => candidate.id === signer['id']);
+    const blocking = self ? findBlockingPriorSigner(sub.signingOrder, group, self) : null;
+    const canSign = blocking === null;
     results.push({
       signerId: signer['id'] as number,
       signerStatus: signer['status'] as string,
       submissionId: subId,
       submissionExternalId: sub.externalId,
       messageSubject: sub.messageSubject,
-      templateName: template?.name ?? 'Unknown Template',
-      templateType: template?.templateType ?? null,
+      title:
+        sub.messageSubject?.trim() ||
+        (typeof template?.['name'] === 'string' ? template['name'] : '') ||
+        'Document for signature',
+      templateType: (template?.['templateType'] as string | undefined) ?? null,
       expiresAt: sub.expiresAt ? new Date(sub.expiresAt as unknown as string) : null,
       createdAt: new Date(signer['createdAt'] as unknown as string),
-      slug: (signer['slug'] as string) ?? null,
+      slug: canSign && !options.support ? ((signer['slug'] as string) ?? null) : null,
+      canSign,
+      waitingFor: canSign ? null : blocking?.name?.trim() || 'another signer',
     });
   }
 
@@ -141,6 +198,7 @@ export async function listMyPendingSigners(
 export async function listMyPendingForActor(
   communityId: number,
   actorUserId: string,
+  options: { support?: boolean } = {},
 ): Promise<MyPendingSignerRecord[]> {
   const scoped = createScopedClient(communityId);
   // Targeted single-row lookup (eq on PK + limit 1). Pre-#244 this was
@@ -155,5 +213,5 @@ export async function listMyPendingForActor(
     .limit(1);
   const userEmail = typeof userRows[0]?.email === 'string' ? userRows[0].email : '';
 
-  return listMyPendingSigners(communityId, actorUserId, userEmail);
+  return listMyPendingSigners(communityId, actorUserId, userEmail, options);
 }

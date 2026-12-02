@@ -73,6 +73,9 @@ vi.mock('@/lib/queries/apartment-metrics', () => ({
 }));
 // The page tests drive the card's data through this mock; the loader's own tests
 // reach the real function with `vi.importActual` below.
+// The apartment page reads requests waiting on the viewer; the service reaches the database at import.
+vi.mock('@/lib/services/esign-service', () => ({ listMyPendingForActor: vi.fn(async () => []) }));
+vi.mock('@/lib/services/esign/log', () => ({ logFailure: vi.fn() }));
 vi.mock('@/lib/dashboard/load-website-live-card', () => ({
   loadWebsiteLiveCard: (...args: unknown[]) => loadCardMock(...args),
 }));

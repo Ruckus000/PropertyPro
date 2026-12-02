@@ -13,12 +13,12 @@ import {
   esignEvents,
   esignSigners,
   esignSubmissions,
-  esignTemplates,
   logAuditEvent,
+  users,
 } from '@propertypro/db';
 import { and, eq, inArray, lt, or } from '@propertypro/db/filters';
-import { ESIGN_MAX_REMINDERS, type EsignFieldsSchema, type EsignSubmissionStatus } from '@propertypro/shared';
-import { AppError, BadRequestError, ConflictError, NotFoundError, UnprocessableEntityError } from '@/lib/api/errors';
+import { ESIGN_MAX_REMINDERS, type EsignFieldsSchema } from '@propertypro/shared';
+import { AppError, BadRequestError, ConflictError, NotFoundError, UnprocessableEntityError, ValidationError } from '@/lib/api/errors';
 import { isNamedUniqueViolation } from '@/lib/db/postgres-error';
 import { findBlockingPriorSigner } from '@/lib/esign/submission-status';
 import { formatErrorForLog } from '@propertypro/shared/observability';
@@ -41,6 +41,7 @@ import {
   withEffectiveStatus,
 } from './helpers';
 import { getTemplate } from './templates';
+import { cleanSignerText } from './text';
 import {
   assertEveryFieldRoleHasASigner,
   assertEverySignerHasAField,
@@ -153,6 +154,7 @@ export async function createSubmission(
   assertNotPastExpiry(input.expiresAt);
 
   const scoped = createScopedClient(communityId);
+  const addressOf = await addressesOfAccounts(scoped, input.signers);
   const submissionExternalId = input.requestKey
     ? externalIdForRequestKey(communityId, userId, input.requestKey)
     : generateExternalId();
@@ -176,6 +178,7 @@ export async function createSubmission(
         status: 'pending',
         signingOrder: input.signingOrder,
         sendEmail: input.sendEmail,
+        requireCode: input.requireCode === true,
         expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
         // A one-off has no template to name it, so the document's own name is its title.
         messageSubject: input.messageSubject ?? (template ? null : documentName),
@@ -189,8 +192,12 @@ export async function createSubmission(
         communityId,
         submissionId: row.id,
         externalId: generateExternalId(),
-        userId: signerInput.userId ?? null,
-        email: signerInput.email,
+        userId:
+          signerInput.userId && addressOf.get(signerInput.userId) === signerInput.email.trim().toLowerCase()
+            ? signerInput.userId
+            : null,
+        // Stored lowercased: the signer's own sign-in and `my-pending` match on it.
+        email: signerInput.email.trim().toLowerCase(),
         name: signerInput.name,
         role: signerInput.role,
         slug: generateSigningSlug(),
@@ -205,7 +212,11 @@ export async function createSubmission(
         communityId,
         submissionId: row.id,
         eventType: 'created',
-        eventData: { templateName: documentName, signerCount: records.length },
+        eventData: {
+          templateName: documentName,
+          signerCount: records.length,
+          requireCode: input.requireCode === true,
+        },
       });
 
       // The audit row commits with the request it records. Written after the
@@ -241,6 +252,26 @@ export async function createSubmission(
 
   const delivery = await inviteNewRequest(communityId, submission, signerRecords, input.sendEmail, documentName);
   return { submission, signers: signerRecords, delivery, replayed: false };
+}
+
+/**
+ * The address of each account these signers name. A signer is tied to an
+ * account only when the two agree: a signer tied to an account sees their own link when signed in, so a
+ * request naming someone else's address and the sender's own account would hand
+ * the sender that person's link with no record of it.
+ */
+async function addressesOfAccounts(
+  scoped: ReturnType<typeof createScopedClient>,
+  signers: CreateSubmissionInput['signers'],
+): Promise<Map<string, string>> {
+  const ids = signers.map((signer) => signer.userId).filter((id): id is string => typeof id === 'string');
+  if (ids.length === 0) return new Map();
+  const rows = (await scoped.selectFrom(
+    users,
+    { id: users.id, email: users.email },
+    inArray(users.id, ids),
+  )) as Array<{ id: string; email: string | null }>;
+  return new Map(rows.map((row) => [row.id, row.email?.trim().toLowerCase() ?? '']));
 }
 
 /**
@@ -310,162 +341,6 @@ async function inviteNewRequest(
   };
 }
 
-/** Newest first: ids only grow, so this is also creation order, reversed. */
-function newestFirst<T extends { id: number }>(rows: T[]): T[] {
-  return [...rows].sort((a, b) => b.id - a.id);
-}
-
-export async function listSubmissions(
-  communityId: number,
-  filters?: { status?: EsignSubmissionStatus },
-): Promise<EsignSubmissionRecord[]> {
-  const scoped = createScopedClient(communityId);
-
-  // 'expired' and 'pending' are computed from 'pending' rows in the DB.
-  if (filters?.status === 'expired' || filters?.status === 'pending') {
-    const rows = (await scoped.selectFrom(
-      esignSubmissions,
-      {},
-      eq(esignSubmissions.status, 'pending'),
-    )) as EsignSubmissionRecord[];
-    return newestFirst(
-      rows
-        .map((row) => withEffectiveStatus(row))
-        .filter((row) => row.effectiveStatus === filters.status),
-    );
-  }
-
-  // Stored statuses — push directly to SQL
-  if (filters?.status) {
-    const rows = (await scoped.selectFrom(
-      esignSubmissions,
-      {},
-      eq(esignSubmissions.status, filters.status),
-    )) as EsignSubmissionRecord[];
-    return newestFirst(rows.map((row) => withEffectiveStatus(row)));
-  }
-
-  // No filter — fetch all, compute effectiveStatus
-  const rows = (await scoped.selectFrom(esignSubmissions, {})) as EsignSubmissionRecord[];
-  return newestFirst(rows.map((row) => withEffectiveStatus(row)));
-}
-
-/**
- * A signer as the E-Sign screen sees one.
- *
- * Deliberately NOT the raw row. `esign_signers.signed_values` holds what each
- * person entered, and for a signature field that is a base64 PNG of their
- * actual handwriting (see `esign-pdf-service.ts`, which decodes it to embed in
- * the PDF). The screen renders none of it, so it does not travel.
- */
-export interface EsignListSigner {
-  id: number;
-  userId: string | null;
-  name: string | null;
-  email: string;
-  role: string;
-  status: string;
-  sortOrder: number;
-  slug: string | null;
-  completedAt: Date | null;
-  lastReminderAt: Date | null;
-  reminderCount: number;
-}
-
-export interface EsignSubmissionListRow extends EsignSubmissionRecord {
-  /** Null for a one-off send, which has no template to name. */
-  templateName: string | null;
-  signers: EsignListSigner[];
-}
-
-function toListSigner(row: EsignSignerRecord): EsignListSigner {
-  return {
-    id: row.id,
-    userId: row.userId,
-    name: row.name,
-    email: row.email,
-    role: row.role,
-    status: row.status,
-    sortOrder: row.sortOrder,
-    slug: row.slug ?? null,
-    completedAt: row.completedAt ?? null,
-    lastReminderAt: row.lastReminderAt ?? null,
-    reminderCount: row.reminderCount ?? 0,
-  };
-}
-
-/**
- * The submissions list with every signer attached, plus the template's name.
- *
- * The E-Sign screen needs all of it before a row is expanded: the progress
- * column, the status counts, the Waiting-on view and its tab badge, and a text
- * filter that matches on a signer's name or email. Fetching signers per row on
- * expand would answer none of those.
- *
- * Two queries regardless of how many submissions come back — one for the
- * signers, one for the template names. Never one per row.
- */
-export async function listSubmissionsWithSigners(
-  communityId: number,
-  filters?: { status?: EsignSubmissionStatus },
-): Promise<EsignSubmissionListRow[]> {
-  const submissions = await listSubmissions(communityId, filters);
-  if (submissions.length === 0) {
-    // drizzle rejects `inArray(col, [])`, and there is nothing to look up.
-    return [];
-  }
-
-  const scoped = createScopedClient(communityId);
-
-  const signerRows = (await scoped.selectFrom(
-    esignSigners,
-    {},
-    inArray(
-      esignSigners.submissionId,
-      submissions.map((s) => s.id),
-    ),
-  )) as EsignSignerRecord[];
-
-  const signersBySubmission = new Map<number, EsignListSigner[]>();
-  for (const row of signerRows) {
-    const list = signersBySubmission.get(row.submissionId) ?? [];
-    list.push(toListSigner(row));
-    signersBySubmission.set(row.submissionId, list);
-  }
-  for (const list of signersBySubmission.values()) {
-    list.sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
-  }
-
-  const templateIds = [
-    ...new Set(
-      submissions
-        .map((s) => s.templateId)
-        .filter((id): id is number => typeof id === 'number'),
-    ),
-  ];
-
-  const namesByTemplate = new Map<number, string>();
-  if (templateIds.length > 0) {
-    const templateRows = (await scoped.selectFrom(
-      esignTemplates,
-      {},
-      inArray(esignTemplates.id, templateIds),
-    )) as EsignTemplateRecord[];
-    for (const row of templateRows) {
-      namesByTemplate.set(row.id, row.name);
-    }
-  }
-
-  return submissions.map((submission) => ({
-    ...submission,
-    templateName:
-      submission.templateId == null
-        ? null
-        : namesByTemplate.get(submission.templateId) ?? null,
-    signers: signersBySubmission.get(submission.id) ?? [],
-  }));
-}
-
 export async function getSubmission(
   communityId: number,
   submissionId: number,
@@ -482,7 +357,7 @@ export async function getSubmission(
     eq(esignSubmissions.id, submissionId),
   );
   if (subRows.length === 0) {
-    throw new NotFoundError('Submission not found');
+    throw new NotFoundError('We could not find this request.');
   }
   const submission = withEffectiveStatus(subRows[0] as EsignSubmissionRecord);
 
@@ -516,12 +391,22 @@ export async function getSubmission(
  * could only be retried, never closed.
  */
 function canBeCancelled(submission: Pick<EsignSubmissionRecord, 'status' | 'effectiveStatus' | 'updatedAt'>): boolean {
-  if (submission.effectiveStatus === 'pending' || submission.status === 'processing_failed') return true;
+  // A request that ran out is still stored as pending, and is still the
+  // sender's to close.
+  if (
+    submission.effectiveStatus === 'pending' ||
+    submission.effectiveStatus === 'expired' ||
+    submission.status === 'processing_failed'
+  ) {
+    return true;
+  }
   return (
     submission.status === 'processing' &&
     new Date(submission.updatedAt).getTime() < Date.now() - STALE_PROCESSING_MS
   );
 }
+
+const MAX_CANCEL_REASON_CHARS = 1000;
 
 const NOT_CANCELLABLE_MESSAGE =
   'Only open requests, or ones that could not be finished, can be canceled';
@@ -531,7 +416,13 @@ export async function cancelSubmission(
   userId: string,
   submissionId: number,
   requestId?: string | null,
+  /** Why, in the sender's words. Signers are shown it. */
+  reason?: string | null,
 ): Promise<void> {
+  const cleanedReason = (reason ? cleanSignerText(reason) : '') || null;
+  if (cleanedReason && cleanedReason.length > MAX_CANCEL_REASON_CHARS) {
+    throw new ValidationError(`Keep the reason under ${MAX_CANCEL_REASON_CHARS} characters.`);
+  }
   const { submission } = await getSubmission(communityId, submissionId);
 
   if (!canBeCancelled(submission)) {
@@ -566,7 +457,7 @@ export async function cancelSubmission(
       communityId,
       submissionId,
       eventType: 'cancelled',
-      eventData: { cancelledBy: userId },
+      eventData: { cancelledBy: userId, reason: cleanedReason },
     });
 
     await tx.logAudit({
@@ -586,7 +477,7 @@ export async function cancelSubmission(
     )) as EsignSignerRecord[];
   });
 
-  await notifyCanceled({ communityId, submission, signers });
+  await notifyCanceled({ communityId, submission, signers, reason: cleanedReason });
 }
 
 export async function sendReminder(
@@ -615,16 +506,16 @@ export async function sendReminder(
       : null;
 
   if (signer.status !== 'pending' && signer.status !== 'opened') {
-    throw new UnprocessableEntityError('Can only send reminders to pending or opened signers');
+    throw new UnprocessableEntityError('This person has already signed or declined, so there is nothing to remind them of.');
   }
   if (signer.reminderCount >= ESIGN_MAX_REMINDERS) {
     throw new UnprocessableEntityError(
-      `Maximum of ${ESIGN_MAX_REMINDERS} reminders reached for this signer`,
+      `This person has been sent ${ESIGN_MAX_REMINDERS} reminders, which is the most allowed.`,
     );
   }
 
   if (submission.effectiveStatus !== 'pending') {
-    throw new UnprocessableEntityError('Can only send reminders for pending submissions');
+    throw new UnprocessableEntityError('This request is no longer open, so no reminder was sent.');
   }
   if (!signer.slug) {
     throw new UnprocessableEntityError('Signer does not have a public signing link');
@@ -640,7 +531,7 @@ export async function sendReminder(
 
     if (blockedByPriorSigner) {
       throw new UnprocessableEntityError(
-        'Can only send reminders to signers whose turn is currently active',
+        'It is not their turn yet. They are emailed when it is.',
       );
     }
   }
@@ -695,15 +586,23 @@ export async function sendReminder(
     );
   }
 
-  await scoped.update(
+  // Counted only against the link that was sent. A correction committed while
+  // the email was on its way started this signer over, and a reminder to the
+  // old address is not one of theirs.
+  const counted = await scoped.update(
     esignSigners,
     {
       reminderCount: reminderNumber,
       lastReminderAt: new Date(),
       updatedAt: new Date(),
     },
-    eq(esignSigners.id, signerId),
+    and(eq(esignSigners.id, signerId), eq(esignSigners.slug, signer.slug)),
   );
+  if (counted.length === 0) {
+    throw new UnprocessableEntityError(
+      "This signer's details were corrected while the reminder was being sent, so it went to the old address. Reload the page.",
+    );
+  }
 
   await scoped.insert(esignEvents, {
     communityId,
@@ -721,4 +620,12 @@ export async function sendReminder(
     communityId,
     metadata: { reminderNumber, requestId: requestId ?? null },
   });
+}
+
+/** Has this community ever sent a signature request? One row is read. */
+export async function hasAnyEsignRequest(communityId: number): Promise<boolean> {
+  const rows = await createScopedClient(communityId)
+    .selectFrom(esignSubmissions, { id: esignSubmissions.id })
+    .limit(1);
+  return rows.length > 0;
 }

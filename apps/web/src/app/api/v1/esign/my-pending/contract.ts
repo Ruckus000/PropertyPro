@@ -11,14 +11,10 @@
  * Response modeling: loose z.array(z.unknown()) — the service returns esign
  * submission rows whose internal shape (envelope/payload metadata, Date
  * fields like `createdAt`/`updatedAt`) may evolve. The runner's safeParse
- * runs BEFORE NextResponse.json serializes (drain #9/#14 lesson), so Date
- * values would fail z.string() schemas. No UI consumer in the repo today;
- * forward-compat preserved via loose modeling.
- *
- * Note: pre-migration used parseCommunityIdFromQuery which already
- * delegates to resolveEffectiveCommunityId (drain #10 lesson). The
- * x-community-id header / query mismatch → 404 behavior is preserved
- * verbatim — no behavior change.
+ * runs BEFORE NextResponse.json serializes, so Date
+ * values would fail z.string() schemas. The dashboard's "Documents to Sign"
+ * card reads the same service directly; this route serves the same list.
+ * A query `communityId` that disagrees with the x-community-id header is a 404.
  */
 import { defineRoute, z } from '@propertypro/api-contract';
 

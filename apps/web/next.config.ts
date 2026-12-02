@@ -95,6 +95,16 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_HELP_DOCS_MODAL_ENABLED:
       process.env.NEXT_PUBLIC_HELP_DOCS_MODAL_ENABLED === "true" ? "true" : "false",
   },
+  async headers() {
+    // These answers carry a signing link, or a document opened with one. Nothing
+    // between the signer and us may keep a copy.
+    return [
+      {
+        source: '/api/v1/esign/:path*',
+        headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
+      },
+    ];
+  },
   async redirects() {
     return [
       {

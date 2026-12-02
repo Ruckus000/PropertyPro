@@ -15,8 +15,7 @@ const {
   requireAuthenticatedUserIdMock,
   requireCommunityMembershipMock,
   parseCommunityIdFromBodyMock,
-  requireEsignWritePermissionMock,
-  requirePlanFeatureMock,
+  requireEsignSendMock,
   assertNotDemoGraceMock,
   getDocumentWithAccessCheckMock,
   logAuditEventMock,
@@ -28,8 +27,7 @@ const {
   requireAuthenticatedUserIdMock: vi.fn(),
   requireCommunityMembershipMock: vi.fn(),
   parseCommunityIdFromBodyMock: vi.fn(),
-  requireEsignWritePermissionMock: vi.fn(),
-  requirePlanFeatureMock: vi.fn(),
+  requireEsignSendMock: vi.fn(),
   assertNotDemoGraceMock: vi.fn(),
   getDocumentWithAccessCheckMock: vi.fn(),
   logAuditEventMock: vi.fn(),
@@ -49,10 +47,7 @@ vi.mock('@/lib/finance/request', () => ({
   parseCommunityIdFromBody: parseCommunityIdFromBodyMock,
 }));
 vi.mock('@/lib/esign/esign-route-helpers', () => ({
-  requireEsignWritePermission: requireEsignWritePermissionMock,
-}));
-vi.mock('@/lib/middleware/plan-guard', () => ({
-  requirePlanFeature: requirePlanFeatureMock,
+  requireEsignSend: requireEsignSendMock,
 }));
 vi.mock('@/lib/middleware/demo-grace-guard', () => ({
   assertNotDemoGrace: assertNotDemoGraceMock,
@@ -109,8 +104,7 @@ beforeEach(() => {
   requireAuthenticatedUserIdMock.mockResolvedValue('user-staff');
   parseCommunityIdFromBodyMock.mockReturnValue(COMMUNITY_ID);
   requireCommunityMembershipMock.mockResolvedValue(membership);
-  requireEsignWritePermissionMock.mockResolvedValue(undefined);
-  requirePlanFeatureMock.mockResolvedValue(undefined);
+  requireEsignSendMock.mockResolvedValue(undefined);
   assertNotDemoGraceMock.mockResolvedValue(undefined);
   getDocumentWithAccessCheckMock.mockResolvedValue(libraryDocument);
   copyStorageObjectMock.mockResolvedValue(1024);

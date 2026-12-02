@@ -26,7 +26,7 @@ import {
 } from '@/lib/esign/submission-status';
 import { RequestRow } from './request-row';
 
-const COLUMNS = ['Document', 'Signatures', 'Expires', 'Status'] as const;
+const COLUMNS = ['Document', 'Signatures', 'Expires or closed', 'Status'] as const;
 
 export interface RequestsViewProps {
   communityId: number;
@@ -35,6 +35,8 @@ export interface RequestsViewProps {
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
+  /** False once the plan lost E-Sign: no sending from here, and rows only read. */
+  canManage?: boolean;
 }
 
 export function RequestsView({
@@ -44,6 +46,7 @@ export function RequestsView({
   isLoading,
   isError,
   onRetry,
+  canManage = true,
 }: RequestsViewProps) {
   const [status, setStatus] = useState('');
   const [query, setQuery] = useState('');
@@ -152,11 +155,13 @@ export function RequestsView({
               illustration={<DocumentsScene size="section" />}
               preset="no_esign_requests"
               action={
-                <Button asChild>
-                  <Link href={`/esign/submissions/new?communityId=${communityId}`}>
-                    Send Document
-                  </Link>
-                </Button>
+                canManage ? (
+                  <Button asChild>
+                    <Link href={`/esign/submissions/new?communityId=${communityId}`}>
+                      Send Document
+                    </Link>
+                  </Button>
+                ) : undefined
               }
             />
           )}
@@ -203,6 +208,7 @@ export function RequestsView({
                   columnCount={COLUMNS.length}
                   {...(expandedId === request.id ? { disclosureRef: openDisclosure } : {})}
                   onCollapse={collapseAndRestoreFocus}
+                  canManage={canManage}
                 />
               ))}
             </tbody>

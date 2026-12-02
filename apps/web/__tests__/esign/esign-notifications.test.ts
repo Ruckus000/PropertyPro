@@ -14,6 +14,7 @@ const h = vi.hoisted(() => {
     esignTemplates: { id: 'templates.id' },
     esignEvents: { id: 'events.id' },
     esignSubmissions: { id: 'submissions.id' },
+    esignSigners: { id: 'signers.id', slug: 'signers.slug', status: 'signers.status' },
   };
   return {
     tables,
@@ -29,6 +30,8 @@ const h = vi.hoisted(() => {
     lookupFails: new Set<string>(),
     rolesGate: null as Promise<void> | null,
     submissionReadFails: false,
+    /** The signers as the re-read before an invitation sees them; null leaves them as they were. */
+    signersNow: null as Array<Record<string, unknown>> | null,
     buildFails: null as null | 'invitation' | 'completed' | 'update',
     inserts: [] as Array<{ table: unknown; data: Array<Record<string, unknown>> }>,
     insertFails: false,
@@ -58,6 +61,9 @@ vi.mock('@propertypro/db', () => ({
       if (table === h.tables.esignSubmissions) {
         if (h.submissionReadFails) throw new Error('submissions table down');
         return h.data.submission ? [h.data.submission] : [];
+      }
+      if (table === h.tables.esignSigners) {
+        return h.signersNow ?? Array.from({ length: 20 }, (_, i) => ({ id: i + 1, slug: `slug-${i + 1}`, status: 'pending' }));
       }
       if (table === h.tables.communities) return h.data.community ? [h.data.community] : [];
       if (table === h.tables.esignTemplates) {
@@ -312,6 +318,28 @@ describe('sendInvitations', () => {
     expect(eventsWritten().every((e) => (e.eventData as { kind: string }).kind === 'created')).toBe(true);
     // One array insert for all three events, not three writes.
     expect(h.inserts).toHaveLength(1);
+  });
+
+  it.each(['corrected', 'reopened', 'resent'] as const)(
+    'a %s invitation is an invitation: same email, recorded under its own kind, nothing about codes',
+    async (kind) => {
+      const outcomes = await invite({ inviteIds: [2], kind });
+      expect(outcomes).toEqual([{ signerId: 2, sent: true }]);
+      expect(sent()).toHaveLength(1);
+      expect(sent()[0]!.react.kind).toBe('invitation');
+      expect(sent()[0]!.subject).toBe('Signature requested: Proxy form');
+      expect(JSON.stringify(sent()[0]!.react.props).toLowerCase()).not.toContain('code');
+      expect(eventsWritten().map((e) => [e.eventType, (e.eventData as { kind: string }).kind])).toEqual([
+        ['invitation_sent', kind],
+      ]);
+    },
+  );
+
+  it('a corrected invitation that is refused does not also email the sender', async () => {
+    h.sendBulk.mockResolvedValueOnce({ results: [{ success: false, error: 'bad' }], successCount: 0, failureCount: 1 });
+    const outcomes = await invite({ inviteIds: [1], kind: 'corrected' });
+    expect(outcomes).toEqual([{ signerId: 1, sent: false }]);
+    expect(h.sendBulk).toHaveBeenCalledTimes(1);
   });
 
   it('one refused address of three stops nobody else, and says which one', async () => {
@@ -737,6 +765,20 @@ describe('notifyCanceled', () => {
     expect(sent().every((m) => m.react.props.alreadySigned === true)).toBe(true);
   });
 
+  it('gives every signer the sender reason, cleaned, and nobody a reason that was not given', async () => {
+    await notifyCanceled({
+      communityId: COMMUNITY,
+      submission: submission({ signingOrder: 'parallel' }),
+      signers: [signer(1, 0, 'completed'), signer(2, 0, 'opened')],
+      reason: '  Wrong\u200b   unit\nlisted ',
+    });
+    expect(sent().map((m) => m.react.props.reason)).toEqual(['Wrong unit listed', 'Wrong unit listed']);
+
+    h.sendBulk.mockClear();
+    await cancel([signer(1, 0, 'opened')]);
+    expect('reason' in sent()[0]!.react.props).toBe(false);
+  });
+
   it('tells nobody when the links are shared by hand', async () => {
     await cancel([signer(1, 0, 'opened')], { sendEmail: false });
     expect(h.sendBulk).not.toHaveBeenCalled();
@@ -805,7 +847,7 @@ describe('who an email says it is from', () => {
 // ---------------------------------------------------------------------------
 
 describe('sendInvitations for a signer whose turn has come', () => {
-  const turn = (kind: 'turn' | 'created' = 'turn') =>
+  const turn = (kind: 'turn' | 'created' | 'corrected' | 'reopened' | 'resent' = 'turn') =>
     sendInvitations({
       communityId: COMMUNITY,
       submission: submission({ signingOrder: 'sequential' }),
@@ -830,6 +872,20 @@ describe('sendInvitations for a signer whose turn has come', () => {
     expect(h.sendBulk).not.toHaveBeenCalled();
     expect(h.inserts).toHaveLength(0);
   });
+
+  it.each(['turn', 'corrected', 'reopened', 'resent'] as const)(
+    '%s: nobody is emailed at an address or link that has since been replaced, or after they signed',
+    async (kind) => {
+      for (const now of [{ slug: 'slug-new', status: 'pending' }, { slug: 'slug-2', status: 'completed' }]) {
+        h.signersNow = [{ id: 1, slug: 'slug-1', status: 'completed' }, { id: 2, ...now }];
+        expect(await turn(kind)).toEqual([]);
+      }
+      expect(h.sendBulk).not.toHaveBeenCalled();
+      h.signersNow = [{ id: 2, slug: 'slug-2', status: 'opened' }];
+      expect(await turn(kind)).toEqual([{ signerId: 2, sent: true }]);
+      h.signersNow = null;
+    },
+  );
 
   it('does not re-read a brand new request: it was only just made', async () => {
     h.data.submission = { id: 10, status: 'cancelled', expiresAt: null };

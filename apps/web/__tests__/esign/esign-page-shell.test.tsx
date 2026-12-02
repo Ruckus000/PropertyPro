@@ -33,6 +33,7 @@ vi.mock('@/hooks/use-esign-submissions', () => ({
     refetch,
   }),
   useSendEsignReminder: () => ({ mutate: vi.fn(), isPending: false }),
+  useRevealEsignLink: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false }),
 }));
 
 const templatesViewSpy = vi.fn();
@@ -56,7 +57,8 @@ function signer(over: Partial<EsignRequestSigner> = {}): EsignRequestSigner {
     role: 'owner',
     status: 'pending',
     sortOrder: 0,
-    slug: 'slug-alice',
+    ownSlug: null,
+    codeWaived: false,
     completedAt: null,
     lastReminderAt: null,
     reminderCount: 0,
@@ -73,6 +75,7 @@ function request(over: Partial<EsignRequest> = {}): EsignRequest {
     status: 'pending',
     effectiveStatus: 'pending',
     signingOrder: 'parallel',
+    requireCode: false,
     expiresAt: new Date(Date.now() + 30 * DAY).toISOString(),
     completedAt: null,
     createdAt: new Date(Date.now() - 2 * DAY).toISOString(),
@@ -82,12 +85,16 @@ function request(over: Partial<EsignRequest> = {}): EsignRequest {
   };
 }
 
-function renderShell(viewer = { id: 'user-manager', email: 'cam@sunset.local' }) {
+function renderShell(
+  viewer = { id: 'user-manager', email: 'cam@sunset.local' },
+  canManage = true,
+) {
   return render(
     <EsignPageShell
       communityId={3}
       viewerUserId={viewer.id}
       viewerEmail={viewer.email}
+      canManage={canManage}
     />,
   );
 }
@@ -191,7 +198,24 @@ describe('the Waiting-on count', () => {
     const tab = screen.getByRole('tab', { name: /Waiting on/ });
     expect(tab.textContent).toContain('2');
     // A bare number beside a label reads as ambiguous without this.
-    expect(tab.textContent).toContain('outstanding');
+    expect(screen.getByLabelText('2 people to sign')).toBeDefined();
+  });
+
+  it('counts only the people who can sign now, not those still waiting their turn', () => {
+    requests = [
+      request({
+        id: 1,
+        signingOrder: 'sequential',
+        signers: [
+          signer({ id: 11, sortOrder: 0 }),
+          signer({ id: 12, sortOrder: 1 }),
+          signer({ id: 13, sortOrder: 2 }),
+        ],
+      }),
+    ];
+    renderShell();
+    expect(screen.getByLabelText('1 person to sign')).toBeDefined();
+    expect(screen.queryByLabelText(/3 people to sign/)).toBeNull();
   });
 
   it('shows nothing at zero rather than a 0', () => {
@@ -221,7 +245,7 @@ describe('cross-view context', () => {
     requests = [
       request({
         expiresAt: new Date(Date.now() + 2 * DAY).toISOString(),
-        signers: [signer({ userId: 'user-manager' })],
+        signers: [signer({ userId: 'user-manager', ownSlug: 'slug-mine' })],
       }),
     ];
     renderShell();
@@ -237,8 +261,22 @@ describe('cross-view context', () => {
     expect(screen.queryByRole('region', { name: 'Awaiting your signature' })).toBeNull();
   });
 
+  it('offers Sign now only where the server gave the viewer their own path', () => {
+    requests = [request({ signers: [signer({ userId: 'user-manager', ownSlug: null })] })];
+    const { unmount } = renderShell();
+    expect(screen.queryByRole('region', { name: 'Awaiting your signature' })).toBeNull();
+    unmount();
+
+    requests = [request({ signers: [signer({ userId: 'user-manager', ownSlug: 'slug-mine' })] })];
+    renderShell();
+    expect(screen.getByRole('link', { name: /Sign now/ })).toHaveAttribute(
+      'href',
+      '/sign/sub-ext-10/slug-mine',
+    );
+  });
+
   it('matches the viewer by email when the signer has no user id', () => {
-    requests = [request({ signers: [signer({ userId: null, email: 'CAM@Sunset.local' })] })];
+    requests = [request({ signers: [signer({ userId: null, email: 'CAM@Sunset.local', ownSlug: 'slug-mine' })] })];
     renderShell();
 
     expect(screen.getByRole('region', { name: 'Awaiting your signature' })).toBeDefined();
@@ -325,5 +363,32 @@ describe('every tab points at its panel', () => {
       expect(other).toBeEmptyDOMElement();
     }
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+
+describe('when the plan lost E-Sign', () => {
+  it('offers no way to send or to make a template, and says why', () => {
+    renderShell(undefined, false);
+    expect(screen.queryByRole('link', { name: /Send Document/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: /New Template/i })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /Templates/ })).toBeNull();
+    expect(screen.getByText(/E-Sign is not part of your current plan/)).toBeDefined();
+    // The requests that are out stay readable.
+    expect(screen.getByRole('region', { name: 'Signature requests' })).toBeDefined();
+  });
+
+  it('does not open the templates view from a link to it', () => {
+    search = new URLSearchParams('communityId=3&view=templates');
+    renderShell(undefined, false);
+    expect(templatesViewSpy).not.toHaveBeenCalled();
+    expect(screen.getByRole('tab', { name: /Requests/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('keeps Send Document and Templates for a plan that has E-Sign', () => {
+    renderShell();
+    expect(screen.getByRole('link', { name: /Send Document/i })).toBeDefined();
+    expect(screen.getByRole('tab', { name: /Templates/ })).toBeDefined();
+    expect(screen.queryByText(/E-Sign is not part of your current plan/)).toBeNull();
   });
 });

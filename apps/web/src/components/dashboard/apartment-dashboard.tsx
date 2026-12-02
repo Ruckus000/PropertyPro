@@ -9,6 +9,7 @@ import { directoryHref } from '@/lib/directory/directory-href';
 import { operationsHubHref } from '@/lib/operations/routes';
 import { ApartmentMetricsCards } from './apartment-metrics';
 import { DashboardAnnouncements } from './dashboard-announcements';
+import { DashboardEsignPending, type EsignPendingItem } from './dashboard-esign-pending';
 
 interface ApartmentDashboardProps {
   metrics: ApartmentMetrics;
@@ -16,6 +17,8 @@ interface ApartmentDashboardProps {
   canWriteAnnouncements: boolean;
   /** residents:write. Tenants see the dashboard too and cannot add anyone. */
   canManageResidents: boolean;
+  /** Requests waiting on the viewer. Empty or absent when none, or the plan has no e-sign. */
+  pendingSigners?: EsignPendingItem[];
 }
 
 interface QuickActionsProps {
@@ -69,10 +72,13 @@ export function ApartmentDashboard({
   communityId,
   canWriteAnnouncements,
   canManageResidents,
+  pendingSigners = [],
 }: ApartmentDashboardProps) {
   return (
     <div className="space-y-6">
       <ApartmentMetricsCards metrics={metrics} />
+      {/* Same place as on the condo dashboard: only when something waits. */}
+      {pendingSigners.length > 0 ? <DashboardEsignPending items={pendingSigners} /> : null}
       <div className="grid gap-6 lg:grid-cols-2">
         <DashboardAnnouncements
           items={metrics.announcements}

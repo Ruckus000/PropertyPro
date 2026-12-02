@@ -9,8 +9,7 @@
  *     → resolveEffectiveCommunityId(req, body.communityId)
  *     → assertNotDemoGrace                 (ASYNC — awaited)
  *     → requireCommunityMembership         (ASYNC — awaited)
- *     → requireEsignWritePermission        (ASYNC — awaited)
- *     → requirePlanFeature(communityId, 'hasEsign')  (ASYNC — awaited)
+ *     → requireEsignSend                   (ASYNC — awaited)
  *     → sendReminder(communityId, actorUserId, params.id, body.signerId, x-request-id)
  *
  * Service arg order: `(communityId, actorUserId, id, signerId, requestId)` —

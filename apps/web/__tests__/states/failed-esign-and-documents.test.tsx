@@ -85,12 +85,13 @@ describe('a signing request', () => {
         submission: {
           id: 7, externalId: 'ext', messageSubject: 'Proxy', status: 'pending', effectiveStatus: 'pending',
           signingOrder: 'parallel', createdAt: '2026-11-01T12:00:00Z', expiresAt: null, completedAt: null,
+          sendEmail: true, requireCode: false, updatedAt: '2026-11-01T12:00:00Z',
         },
         signers: [{
-          id: 3, name: 'Olivia', email: 'o@x.test', role: 'owner', status: 'pending', slug: 's', sortOrder: 0,
+          id: 3, name: 'Olivia', email: 'o@x.test', role: 'owner', status: 'pending', codeWaived: false, codeState: 'none', sortOrder: 0,
           reminderCount: 0, lastReminderAt: null, completedAt: null,
         }],
-        events: [], previewPdfUrl: null, downloadUrl: null,
+        events: [], previewPdfUrl: null, sourcePdfUrl: null, downloadUrl: null, canManage: true,
       },
     });
   });
@@ -110,13 +111,14 @@ describe('a signing request', () => {
     await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Reminder sent to Olivia.'));
   });
 
-  it('says a cancel was refused', async () => {
+  it('says a cancel was refused, inside the dialog, which stays open', async () => {
     on((c) => c.method !== 'GET', 409, refusal);
     detail();
     await userEvent.click(await screen.findByRole('button', { name: /cancel request/i }));
     const buttons = await screen.findAllByRole('button', { name: /cancel request/i });
     await userEvent.click(buttons.at(-1)!);
-    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Refused.'));
+    expect((await screen.findByRole('alert')).textContent).toBe('Refused.');
+    expect(screen.getByRole('alertdialog')).toBeDefined();
   });
 });
 

@@ -5,11 +5,11 @@ section: manager
 category: esign
 slug: send-for-signature
 order: 1
-keywords: ["esign","send","document","signature","signers","recipients","order","reminder","cancel","expire","track","download","signed","link"]
+keywords: ["esign","send","document","signature","signers","recipients","order","reminder","cancel","expire","track","download","signed","link","code","correct","resend"]
 relatedArticles: ["esign-template"]
 featureGates: [hasEsign]
 contextPaths: ["/esign", "/esign/submissions/*"]
-updatedAt: "2026-11-30"
+updatedAt: "2026-12-01"
 ---
 
 <StepByStep>
@@ -34,7 +34,7 @@ Enter each recipient’s **Name**, **Email** and **Role**, including people outs
 
 <Step title="Add a message and expiry" shot="snd-exp">
 
-The **Email subject** and **Message** go in the email. **Expires after** is 7, 14 or 30 days (14 by default), or **Does not expire**. Clear **Email each recipient their link** if you would rather copy the links yourself; then no signer is emailed about the request unless you send a reminder. You are still emailed when something happens to it.
+The **Email subject** and **Message** go in the email. **Expires after** is 7, 14 or 30 days (14 by default), or **Does not expire**. Clear **Email each recipient their link** if you would rather copy the links yourself; then no signer is emailed about the request unless you send a reminder. You are still emailed when something happens to it. Tick **Ask each signer for a code we email them** if a link alone should not open the document: each person enters a code sent to their own email address first. It is off unless you turn it on.
 
 </Step>
 
@@ -48,12 +48,30 @@ On **Place fields**, give every recipient at least one field. On **Review**, che
 
 ## Track and follow up
 
-Open a request from the **Requests** tab. Each signer shows **Pending**, **Opened**, **Completed** or **Declined**. Select **Send reminder** to email a signer again (up to 3 per signer), or **Copy signing link** to share it yourself. **Waiting on** lists everyone who still has to sign. If an invitation may not have reached a signer, that signer shows a note to copy their link or send a reminder. When everyone has signed, you are emailed, and so is each signer when the request sends email. You can select **Download Signed Document**. Each signer can also download their own copy from their link for 30 days.
+Open a request from the **Requests** tab. Each signer shows **Pending**, **Opened**, **Completed** or **Declined**; once a request is closed, a signer who never acted shows **Not signed**. When everyone has signed, you are emailed, and so is each signer when the request sends email. You can select **Download Signed Document**. Each signer can also download their own copy from their link for 30 days.
+
+On each signer, the buttons that apply are shown and the rest are under **More actions**:
+
+- **Send Reminder** emails a signer again (up to 3 per signer). If the first email to them failed, the button reads **Resend Invitation** instead.
+- **Copy Link** asks first, then shows the link with a **Copy** button. Anyone with the link can open the document and sign as that person, so getting it is recorded on the request, and the history says who got it.
+- **Correct Details** fixes a name or email. A new email address stops the old link from working. When it is that person's turn and the request sends email, we email a new link to the new address. Otherwise nobody is emailed: copy the new link and send it yourself.
 
 <Figure shot="snd-track" alt="Request with its signers and their status" />
 
+**Waiting on** lists everyone who can sign now. If an invitation may not have reached a signer, that signer shows a note to copy their link or send a reminder.
+
+## The emailed code
+
+When **Emailed code** is **On**, a signer must enter a code we email to their own address before they can open the document. Use the switch to turn it on or off for people who have not signed yet. For one person, use **Send New Code** to send another, or **Let Through Without Code** when they cannot receive email; you can add a reason, and it is kept on the request. **Ask for Code Again** undoes that. A person who enters too many wrong codes is locked out until you send them a new one, including from their signed copy. Anyone who signed before you turned the code on is not asked for it.
+
+## Change the expiration, cancel, or send again
+
+Select **Change Expiration** to pick a new date or choose **Does not expire**. On an expired request this is the way to reopen it; signers whose turn it is are emailed when the request sends email.
+
+Select **Cancel Request** to stop a request. You can add a reason, which signers are shown. A declined, canceled or expired request has **Send Again**, which opens a new request with the same document, signers and message. Check the expiration before you send it: it starts again at 14 days.
+
 <Callout type="warning" title="Canceling">
 
-**Cancel Request** voids every pending signature and cannot be undone. When the request sends email, signers whose turn has come are emailed that it was canceled. There is no bulk send yet, so send one request per owner for community-wide forms.
+After **Cancel Request** nobody can sign, signatures already given are not used, and it cannot be undone. When the request sends email, signers whose turn has come are emailed that it was canceled, with your reason if you gave one. There is no bulk send yet, so send one request per owner for community-wide forms.
 
 </Callout>

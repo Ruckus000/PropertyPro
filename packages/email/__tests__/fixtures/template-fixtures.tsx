@@ -274,6 +274,12 @@ export const FIXTURES: Record<string, TemplateFixture> = {
     minimal: () => <E.EsignCompletedEmail branding={association} recipientName="Dana Ruiz" documentName="2026 Amended Rules & Regulations" completedAt="September 19, 2026" signerCount={4} audience="sender" actionUrl={url('esign/1')} />,
     rich: () => <E.EsignCompletedEmail branding={association} recipientName="Marisol Reyes" documentName="2026 Amended Rules & Regulations" completedAt="September 19, 2026" signerCount={4} audience="signer" actionUrl={url('sign/1')} copyAvailableUntil="October 19, 2026" contact={contact} />,
   },
+  'esign-code-email': {
+    accent: 'violet',
+    sender: 'association',
+    minimal: () => <E.EsignCodeEmail branding={association} signerName="Marisol Reyes" documentName="Proxy form" code="048213" minutes={10} />,
+    rich: () => <E.EsignCodeEmail branding={association} signerName="Marisol Reyes" documentName="2026 Amended Rules & Regulations" code="048213" minutes={10} />,
+  },
   'esign-update-email': {
     accent: 'red',
     sender: 'association',

@@ -7,33 +7,33 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const {
-  listSubmissionsMock,
+  listSubmissionPageMock,
   createSubmissionMock,
   requireAuthenticatedUserIdMock,
   requireCommunityMembershipMock,
-  requireEsignManagementReadMock,
-  requireEsignWritePermissionMock,
+  requireEsignRecordReadMock,
+  requireEsignSendMock,
   resolveEffectiveCommunityIdMock,
   parseCommunityIdFromBodyMock,
   assertNotDemoGraceMock,
-  requirePlanFeatureMock,
   assertCommunityOwnedStoragePathMock,
   getTemplateMock,
   findReplayedSubmissionMock,
+  toDetailSignersMock,
 } = vi.hoisted(() => ({
+  toDetailSignersMock: vi.fn(),
   findReplayedSubmissionMock: vi.fn(),
   assertCommunityOwnedStoragePathMock: vi.fn(),
   getTemplateMock: vi.fn(),
-  listSubmissionsMock: vi.fn(),
+  listSubmissionPageMock: vi.fn(),
   createSubmissionMock: vi.fn(),
   requireAuthenticatedUserIdMock: vi.fn(),
   requireCommunityMembershipMock: vi.fn(),
-  requireEsignManagementReadMock: vi.fn(),
-  requireEsignWritePermissionMock: vi.fn(),
+  requireEsignRecordReadMock: vi.fn(),
+  requireEsignSendMock: vi.fn(),
   resolveEffectiveCommunityIdMock: vi.fn(),
   parseCommunityIdFromBodyMock: vi.fn(),
   assertNotDemoGraceMock: vi.fn(),
-  requirePlanFeatureMock: vi.fn(),
 }));
 
 vi.mock('@/lib/api/auth', () => ({
@@ -53,15 +53,16 @@ vi.mock('@/lib/finance/request', () => ({
 }));
 
 vi.mock('@/lib/esign/esign-route-helpers', () => ({
-  requireEsignManagementRead: requireEsignManagementReadMock,
-  requireEsignWritePermission: requireEsignWritePermissionMock,
+  requireEsignRecordRead: requireEsignRecordReadMock,
+  requireEsignSend: requireEsignSendMock,
 }));
 
 vi.mock('@/lib/services/esign-service', () => ({
   getTemplate: getTemplateMock,
   createSubmission: createSubmissionMock,
   findReplayedSubmission: findReplayedSubmissionMock,
-  listSubmissionsWithSigners: listSubmissionsMock,
+  listSubmissionPage: listSubmissionPageMock,
+  toDetailSigners: toDetailSignersMock,
 }));
 
 // The PDF file checks have their own suite (esign-send-checks.test.ts); the route
@@ -69,10 +70,6 @@ vi.mock('@/lib/services/esign-service', () => ({
 vi.mock('@/lib/services/esign/send-checks', () => ({
   inspectStoredPdf: vi.fn().mockResolvedValue({ pageCount: 10 }),
   assertFieldsOnPages: vi.fn(),
-}));
-
-vi.mock('@/lib/middleware/plan-guard', () => ({
-  requirePlanFeature: requirePlanFeatureMock,
 }));
 
 vi.mock('@/lib/middleware/demo-grace-guard', () => ({
@@ -119,40 +116,74 @@ beforeEach(() => {
   resolveEffectiveCommunityIdMock.mockReturnValue(COMMUNITY_ID);
   parseCommunityIdFromBodyMock.mockReturnValue(COMMUNITY_ID);
   requireCommunityMembershipMock.mockResolvedValue(membership);
-  requireEsignManagementReadMock.mockResolvedValue(undefined);
-  requireEsignWritePermissionMock.mockResolvedValue(undefined);
+  requireEsignRecordReadMock.mockResolvedValue(undefined);
+  requireEsignSendMock.mockResolvedValue(undefined);
   assertNotDemoGraceMock.mockResolvedValue(undefined);
-  requirePlanFeatureMock.mockResolvedValue(undefined);
   assertCommunityOwnedStoragePathMock.mockReturnValue(undefined);
   getTemplateMock.mockResolvedValue(TEMPLATE);
   findReplayedSubmissionMock.mockResolvedValue(null);
+  // Stands in for the real projection (views.test.ts): keeps only the id.
+  toDetailSignersMock.mockImplementation((rows: Array<{ id: number }>) => rows.map((row) => ({ id: row.id, projected: true })));
 });
 
 describe('GET /api/v1/esign/submissions', () => {
-  it('returns the listSubmissions result wrapped in { data }', async () => {
+  const PAGE = { nextCursor: null, hasMore: false, pageSize: 50 };
+
+  it('returns one page in the canonical envelope, and asks for it as the signed-in user', async () => {
     const rows = [{ id: 1, status: 'pending' }, { id: 2, status: 'completed' }];
-    listSubmissionsMock.mockResolvedValueOnce(rows);
+    listSubmissionPageMock.mockResolvedValueOnce({ data: rows, pagination: PAGE });
 
     const response = await GET(makeRequest(`/api/v1/esign/submissions?communityId=${COMMUNITY_ID}`));
     const json = await response.json();
 
     expect(response.status).toBe(200);
-    expect(json).toEqual({ data: rows });
-    expect(listSubmissionsMock).toHaveBeenCalledWith(COMMUNITY_ID, { status: undefined });
-    // The gate this route runs is the management one, not `esign:read`,
-    // which residents also hold. `esign-route-helpers.test.ts` proves what
-    // that gate refuses; this proves the route actually reaches it.
-    expect(requireEsignManagementReadMock).toHaveBeenCalledWith(membership);
+    expect(json).toEqual({ data: { data: rows, pagination: PAGE } });
+    expect(listSubmissionPageMock).toHaveBeenCalledWith(
+      COMMUNITY_ID,
+      { status: undefined },
+      { userId: 'user-staff', support: false },
+    );
+    // The gate is the record gate (type + manager permission), not `esign:read`,
+    // which residents also hold. `esign-route-helpers.test.ts` proves what it refuses.
+    expect(requireEsignRecordReadMock).toHaveBeenCalledWith(membership);
   });
 
-  it('passes a valid status filter through to listSubmissions', async () => {
-    listSubmissionsMock.mockResolvedValueOnce([]);
+  it('passes the cursor, page size and a valid status through; an empty cursor counts as none', async () => {
+    listSubmissionPageMock.mockResolvedValue({ data: [], pagination: PAGE });
 
     await GET(
-      makeRequest(`/api/v1/esign/submissions?communityId=${COMMUNITY_ID}&status=pending`),
+      makeRequest(`/api/v1/esign/submissions?communityId=${COMMUNITY_ID}&status=pending&cursor=abc&pageSize=20`),
+    );
+    expect(listSubmissionPageMock).toHaveBeenLastCalledWith(
+      COMMUNITY_ID,
+      { status: 'pending', cursor: 'abc', pageSize: 20 },
+      expect.anything(),
     );
 
-    expect(listSubmissionsMock).toHaveBeenCalledWith(COMMUNITY_ID, { status: 'pending' });
+    await GET(makeRequest(`/api/v1/esign/submissions?communityId=${COMMUNITY_ID}&cursor=&pageSize=`));
+    expect(listSubmissionPageMock).toHaveBeenLastCalledWith(COMMUNITY_ID, { status: undefined }, expect.anything());
+  });
+
+  it('refuses a page size that is not a positive whole number', async () => {
+    const response = await GET(
+      makeRequest(`/api/v1/esign/submissions?communityId=${COMMUNITY_ID}&pageSize=-3`),
+    );
+    expect(response.status).toBe(400);
+    expect(listSubmissionPageMock).not.toHaveBeenCalled();
+  });
+
+  it('tells the service when a support session is looking, so no signing link is shown', async () => {
+    listSubmissionPageMock.mockResolvedValueOnce({ data: [], pagination: PAGE });
+    await GET(
+      new NextRequest(`http://localhost:3000/api/v1/esign/submissions?communityId=${COMMUNITY_ID}`, {
+        headers: { 'x-support-session-id': 'sess-1', 'x-support-community-id': String(COMMUNITY_ID) },
+      }),
+    );
+    expect(listSubmissionPageMock).toHaveBeenCalledWith(
+      COMMUNITY_ID,
+      { status: undefined },
+      { userId: 'user-staff', support: true },
+    );
   });
 
   it('rejects an invalid status with ValidationError (400, not 500) — #232 contract', async () => {
@@ -162,7 +193,7 @@ describe('GET /api/v1/esign/submissions', () => {
     expect(response.status).toBe(400);
     const json = await response.json();
     expect(json.error.message).toBe('Invalid status filter');
-    expect(listSubmissionsMock).not.toHaveBeenCalled();
+    expect(listSubmissionPageMock).not.toHaveBeenCalled();
   });
 
   it('lists all accepted status values in the ValidationError details — #232 contract', async () => {
@@ -195,6 +226,25 @@ const CREATE_RESULT = {
   submission: { id: 12, status: 'pending' },
   signers: [{ id: 1, email: 'signer@example.com' }],
 };
+const CREATE_ANSWER = { submission: CREATE_RESULT.submission, signers: [{ id: 1, projected: true }] };
+
+/** What the service really returns: whole rows, with a link, a signature and the code hashes on them. */
+const RAW_SIGNER = {
+  id: 1,
+  userId: null,
+  name: 'Signer',
+  email: 'signer@example.com',
+  role: 'owner',
+  status: 'pending',
+  sortOrder: 0,
+  completedAt: null,
+  lastReminderAt: null,
+  reminderCount: 0,
+  slug: 'SECRET-SLUG',
+  signedValues: { f1: { value: 'data:image/png;base64,SECRET-SIGNATURE' } },
+  codeHash: 'SECRET-CODE-HASH',
+  accessTokenHash: 'SECRET-ACCESS-HASH',
+};
 
 describe('POST /api/v1/esign/submissions', () => {
   beforeEach(() => {
@@ -211,10 +261,10 @@ describe('POST /api/v1/esign/submissions', () => {
     const json = await response.json();
 
     expect(response.status).toBe(200);
-    expect(json).toEqual({ data: CREATE_RESULT });
+    expect(json).toEqual({ data: CREATE_ANSWER });
+    expect(toDetailSignersMock).toHaveBeenCalledWith(CREATE_RESULT.signers, CREATE_RESULT.submission);
     expect(assertNotDemoGraceMock).toHaveBeenCalledWith(COMMUNITY_ID);
-    expect(requireEsignWritePermissionMock).toHaveBeenCalledWith(membership);
-    expect(requirePlanFeatureMock).toHaveBeenCalledWith(COMMUNITY_ID, 'hasEsign');
+    expect(requireEsignSendMock).toHaveBeenCalledWith(COMMUNITY_ID, membership);
     expect(createSubmissionMock).toHaveBeenCalledWith(
       COMMUNITY_ID,
       'user-staff',
@@ -236,7 +286,7 @@ describe('POST /api/v1/esign/submissions', () => {
     const response = await POST(req);
 
     expect(response.status).toBe(200);
-    expect((await response.json()).data).toEqual(answer);
+    expect((await response.json()).data).toEqual({ ...answer, signers: CREATE_ANSWER.signers });
     expect(createSubmissionMock).toHaveBeenCalledWith(
       COMMUNITY_ID,
       'user-staff',
@@ -244,6 +294,28 @@ describe('POST /api/v1/esign/submissions', () => {
       'req-2',
       { template: TEMPLATE },
     );
+  });
+
+  it('passes requireCode on to the service, and refuses one that is not true or false', async () => {
+    const send = (requireCode: unknown) =>
+      POST(
+        new NextRequest('http://localhost:3000/api/v1/esign/submissions', {
+          method: 'POST',
+          body: JSON.stringify({ ...CREATE_BODY, requireCode }),
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+    expect((await send(true)).status).toBe(200);
+    expect(createSubmissionMock).toHaveBeenCalledWith(
+      COMMUNITY_ID,
+      'user-staff',
+      expect.objectContaining({ requireCode: true }),
+      null,
+      { template: TEMPLATE },
+    );
+    createSubmissionMock.mockClear();
+    expect((await send('yes')).status).toBe(400);
+    expect(createSubmissionMock).not.toHaveBeenCalled();
   });
 
   describe('a repeat of the same request key', () => {
@@ -262,7 +334,7 @@ describe('POST /api/v1/esign/submissions', () => {
       const response = await post();
 
       expect(response.status).toBe(200);
-      expect((await response.json()).data).toEqual({ ...CREATE_RESULT, delivery: null, replayed: true });
+      expect((await response.json()).data).toEqual({ ...CREATE_ANSWER, delivery: null, replayed: true });
       expect(findReplayedSubmissionMock).toHaveBeenCalledWith(COMMUNITY_ID, 'user-staff', KEY);
       expect(createSubmissionMock).not.toHaveBeenCalled();
       expect(getTemplateMock).not.toHaveBeenCalled();
@@ -271,10 +343,10 @@ describe('POST /api/v1/esign/submissions', () => {
     });
 
     it('is asked only after the caller is allowed to send, so a key tells a stranger nothing', async () => {
-      requirePlanFeatureMock.mockRejectedValueOnce(new ValidationError('plan'));
+      requireEsignSendMock.mockRejectedValueOnce(new ValidationError('plan'));
       await post();
       expect(findReplayedSubmissionMock).not.toHaveBeenCalled();
-      expect(requireEsignWritePermissionMock).toHaveBeenCalled();
+      expect(requireEsignSendMock).toHaveBeenCalledWith(COMMUNITY_ID, membership);
     });
 
     it('goes on to send when nothing was made under that key, and is not asked without a key', async () => {
@@ -316,7 +388,6 @@ describe('POST /api/v1/esign/submissions', () => {
     expect(response.status).toBe(400);
     expect(createSubmissionMock).not.toHaveBeenCalled();
     expect(assertNotDemoGraceMock).not.toHaveBeenCalled();
-    expect(requirePlanFeatureMock).not.toHaveBeenCalled();
   });
 });
 

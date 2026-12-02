@@ -15,7 +15,7 @@ export interface EsignUpdateEmailProps extends BaseEmailProps {
   audience: 'sender' | 'signer';
   /** Who declined, or whose invitation failed. Never shown to a signer. */
   actorName?: string;
-  /** The decline reason. Never shown to a signer. */
+  /** The decline reason (sender only), or what the sender wrote when they canceled (signers see this one). */
   reason?: string;
   /** Where the button goes (the request, for the sender). */
   actionUrl?: string;
@@ -110,6 +110,12 @@ export function EsignUpdateEmail({
       <Headline lede={<>Hi <Wrap>{recipientName}</Wrap> — {lede}</>}>{copy.title}</Headline>
       {forSender && kind === 'declined' && reason && (
         <Quote attribution={actorName ? <>— <Wrap>{actorName}</Wrap></> : undefined}>
+          <Wrap>{reason}</Wrap>
+        </Quote>
+      )}
+      {/* Signed by the association: any manager may cancel, and `contact` may be someone standing in. */}
+      {!forSender && kind === 'canceled' && reason && (
+        <Quote attribution={<>— {branding.communityName}</>}>
           <Wrap>{reason}</Wrap>
         </Quote>
       )}

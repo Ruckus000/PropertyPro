@@ -51,6 +51,9 @@ export function awaitingViewer(
         signer.userId === viewerUserId ||
         (email !== null && signer.email.trim().toLowerCase() === email);
       if (!isViewer) continue;
+      // The server hands a signing path only for the caller's own row, and not
+      // at all under a support session, which must not sign as someone.
+      if (signer.ownSlug === null) continue;
       if (!isOpenSigner(request, signer)) continue;
       if (!canShareLink(request, signer)) continue;
       out.push({ request, signer });
@@ -99,7 +102,7 @@ export function AwaitingYouPanel({
                   </Link>
                 </Button>
                 <Button asChild size="sm" className="min-h-11 sm:min-h-0">
-                  <Link href={`/sign/${request.externalId}/${signer.slug}`}>
+                  <Link href={`/sign/${request.externalId}/${signer.ownSlug}`}>
                     <ExternalLink aria-hidden="true" className="size-3.5" />
                     Sign now
                   </Link>
