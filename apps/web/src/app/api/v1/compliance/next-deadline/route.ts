@@ -25,8 +25,10 @@ export const GET = withErrorHandler(
       throw new ForbiddenError('Compliance features are only available for condo/HOA communities');
     }
     requirePermission(membership, 'compliance', 'read');
-    // Managers, and unit owners who hold a board seat. Not a general permission:
-    // the same audience the dashboard's checklist is shown to.
+    // Managers, and unit owners who hold a board seat. This matches the
+    // dashboard's checklist audience only through the RBAC matrix (tenants lack
+    // compliance:read); the route is deliberately the narrower one, per the
+    // design: a board seat held by a non-owner does not qualify.
     if (!isAdminRole(membership.role) && !(membership.isUnitOwner && hasBoardDesignation(membership.designation))) {
       throw new ForbiddenError('Only managers and board members can see the next deadline');
     }

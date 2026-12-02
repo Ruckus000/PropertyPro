@@ -171,6 +171,11 @@ describe('GET /api/v1/compliance/next-deadline', () => {
         item: { ...ITEM_PAYLOAD.item, href: `/communities/${COMMUNITY_ID}/compliance` },
       },
     });
+    expect(requirePermissionMock).toHaveBeenCalledWith(
+      expect.objectContaining(membership(over)),
+      'compliance',
+      'read',
+    );
     expect(requireEntitledMock).toHaveBeenCalledWith(COMMUNITY_ID, expect.anything());
     expect(loadNextDeadlineMock).toHaveBeenCalledWith(
       expect.objectContaining({

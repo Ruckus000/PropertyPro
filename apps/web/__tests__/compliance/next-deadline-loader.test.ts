@@ -1,24 +1,37 @@
-/** loadNextDeadline: the size-threshold short-circuit and read-failure behaviour. */
+/**
+ * loadNextDeadline: the size-threshold short-circuit, read-failure behaviour and
+ * read-only-ness. The REAL loadChecklistWithStatus runs; only its service reads
+ * are mocked.
+ */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { unitCountMock, checklistMock, meetingsMock } = vi.hoisted(() => ({
+const {
+  unitCountMock,
+  listChecklistMock,
+  linkedStatesMock,
+  scoringMeetingsMock,
+  meetingsMock,
+  tryAutoCompleteMock,
+} = vi.hoisted(() => ({
   unitCountMock: vi.fn(),
-  checklistMock: vi.fn(),
+  listChecklistMock: vi.fn(),
+  linkedStatesMock: vi.fn(),
+  scoringMeetingsMock: vi.fn(),
   meetingsMock: vi.fn(),
+  tryAutoCompleteMock: vi.fn(),
 }));
 
-// The dashboard module (home of the meeting window) imports db-backed modules
-// at load; none is called here.
-vi.mock('@propertypro/db', () => ({ createScopedClient: vi.fn() }));
-vi.mock('@/lib/middleware/read-entitlement-guard', () => ({ requireEntitledForAdminRead: vi.fn() }));
-vi.mock('@/lib/dashboard/dashboard-queries', () => ({ listDashboardUpcomingHearings: vi.fn() }));
-vi.mock('@/lib/violations/common', () => ({ getViolationReadUnitIds: vi.fn() }));
 vi.mock('@/lib/services/community-profile-service', () => ({ getCommunityUnitCount: unitCountMock }));
-vi.mock('@/lib/compliance/load-checklist-with-status', () => ({
-  loadChecklistWithStatus: checklistMock,
+vi.mock('@/lib/services/compliance-service', () => ({ listComplianceChecklistItems: listChecklistMock }));
+vi.mock('@/lib/services/documents-service', () => ({ getLinkedDocumentStatesByIds: linkedStatesMock }));
+vi.mock('@/lib/services/meeting-service', () => ({
+  listMeetingsForComplianceScoring: scoringMeetingsMock,
 }));
 vi.mock('@/lib/services/calendar-data-service', () => ({
   listCommunityCalendarMeetings: meetingsMock,
+}));
+vi.mock('@/lib/services/onboarding-checklist-service', () => ({
+  tryAutoComplete: tryAutoCompleteMock,
 }));
 
 import { loadNextDeadline } from '../../src/lib/compliance/load-next-deadline';
@@ -28,7 +41,9 @@ const args = { communityId: 1, communityType: 'condo_718' as const, timeZone: 'A
 
 beforeEach(() => {
   vi.clearAllMocks();
-  checklistMock.mockResolvedValue([]);
+  listChecklistMock.mockResolvedValue([]);
+  linkedStatesMock.mockResolvedValue(new Map());
+  scoringMeetingsMock.mockResolvedValue([]);
   meetingsMock.mockResolvedValue([]);
 });
 
@@ -36,7 +51,7 @@ describe('loadNextDeadline', () => {
   it('below the size threshold: applies false, and neither the checklist nor the meetings are read', async () => {
     unitCountMock.mockResolvedValue(10);
     expect(await loadNextDeadline(args)).toEqual({ applies: false, state: 'quiet', more: 0, item: null });
-    expect(checklistMock).not.toHaveBeenCalled();
+    expect(listChecklistMock).not.toHaveBeenCalled();
     expect(meetingsMock).not.toHaveBeenCalled();
   });
 
@@ -45,7 +60,7 @@ describe('loadNextDeadline', () => {
     const res = await loadNextDeadline(args);
     expect(res.applies).toBe(true);
     expect(res.state).toBe('quiet'); // an empty checklist never reads as nothing_due
-    expect(checklistMock).toHaveBeenCalledWith(1, 'condo_718');
+    expect(listChecklistMock).toHaveBeenCalledWith(1);
     const bounds = meetingsMock.mock.calls[0]![1];
     expect(bounds.startUtc).toBeInstanceOf(Date);
     expect(bounds.endUtcExclusive.getTime()).toBeGreaterThan(bounds.startUtc.getTime());
@@ -64,7 +79,16 @@ describe('loadNextDeadline', () => {
 
   it('a checklist read failure throws', async () => {
     unitCountMock.mockResolvedValue(30);
-    checklistMock.mockRejectedValue(new Error('boom'));
+    listChecklistMock.mockRejectedValue(new Error('boom'));
     await expect(loadNextDeadline(args)).rejects.toThrow('boom');
+  });
+
+  it('is read-only: it never completes an onboarding step, even with rows present', async () => {
+    unitCountMock.mockResolvedValue(30);
+    listChecklistMock.mockResolvedValue([
+      { id: 1, templateKey: 'budget', title: 'Budget', documentId: null, isApplicable: true },
+    ]);
+    await loadNextDeadline(args);
+    expect(tryAutoCompleteMock).not.toHaveBeenCalled();
   });
 });

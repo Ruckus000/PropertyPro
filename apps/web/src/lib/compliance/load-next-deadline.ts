@@ -8,7 +8,7 @@
  */
 import { postingClockApplies, type CommunityType } from '@propertypro/shared';
 import type { ChecklistItemData } from '@/components/compliance/compliance-checklist-item';
-import { dashboardMeetingBounds } from '@/lib/dashboard/load-dashboard-overview';
+import { dashboardMeetingBounds } from '@/lib/meetings/meeting-window';
 import { getCommunityUnitCount } from '@/lib/services/community-profile-service';
 import { listCommunityCalendarMeetings } from '@/lib/services/calendar-data-service';
 import { loadChecklistWithStatus } from './load-checklist-with-status';
@@ -26,6 +26,9 @@ export async function loadNextDeadline(args: {
 
   // Below the statute's size threshold the posting clock does not run, so
   // there is nothing to read.
+  // ponytail: the unit count is read here and again inside loadChecklistWithStatus,
+  // one cheap indexed read twice per request. Trigger: this route's p95 shows the
+  // second read, or loadChecklistWithStatus takes the count as an argument.
   const unitCount = await getCommunityUnitCount(communityId);
   if (!postingClockApplies({ communityType, unitCount })) {
     return { applies: false, state: 'quiet', more: 0, item: null };
