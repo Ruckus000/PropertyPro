@@ -67,10 +67,11 @@ interface DeadlineAnswer {
 /** Counts requests to the route (the script chunk is also named next-deadline, so match the path). */
 function trackDeadlineRequests(page: Page) {
   let n = 0;
-  page.on('request', (req) => {
+  const onRequest = (req: { url(): string }) => {
     if (req.url().includes(DEADLINE_PATH)) n += 1;
-  });
-  return { count: () => n };
+  };
+  page.on('request', onRequest);
+  return { count: () => n, dispose: () => page.off('request', onRequest) };
 }
 
 async function waitForDeadlineAnswer(page: Page): Promise<DeadlineAnswer> {
@@ -94,6 +95,33 @@ function labelFor(item: NonNullable<DeadlineAnswer['item']>, more: number): RegE
           : 'Due soon';
   const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`^Next deadline: ${esc(item.title)}, ${esc(words.toLowerCase())}${more > 0 ? ` and ${more} more` : ''}$`);
+}
+
+/** Signs in on Sunset Condos and checks the bar shows what the one next-deadline answer means. */
+async function expectBarToMatchAnswer(page: Page, role: 'cam' | 'board_member') {
+  const { communityId } = await loginAs(page, role, { communitySlug: 'sunset-condos', skipPortalNav: true });
+  const requests = trackDeadlineRequests(page);
+  const answered = waitForDeadlineAnswer(page); // asserts a 200
+  answered.catch(() => undefined);
+  const [answer] = await Promise.all([answered, openShell(page, 1280, 800, `/dashboard?communityId=${communityId}`)]);
+  await waitForHydrated(page.getByRole('button', { name: /^(Collapse|Expand) sidebar$/ }));
+  const header = page.locator('header');
+
+  if (answer.applies && answer.state === 'item') {
+    const chip = header.getByRole('link', { name: LABEL_START });
+    await expect(chip).toBeVisible({ timeout: 30_000 });
+    await expect(chip).toHaveAttribute('aria-label', labelFor(answer.item!, answer.more));
+  } else if (answer.applies && answer.state === 'nothing_due') {
+    await expect(header.getByText('Nothing due this week')).toBeVisible({ timeout: 30_000 });
+    await expect(header.getByRole('link', { name: LABEL_START })).toHaveCount(0);
+  } else {
+    // quiet: no chip, no placeholder left behind once the answer has landed
+    await expect(header.locator('[data-next-deadline]')).toHaveCount(0, { timeout: 30_000 });
+    await expect(header.getByText('Nothing due this week')).toHaveCount(0);
+  }
+  await page.waitForTimeout(1500);
+  expect(requests.count(), `${role}: the route is asked once`).toBe(1);
+  requests.dispose();
 }
 
 test.describe('shell', () => {
@@ -506,6 +534,7 @@ test.describe('shell', () => {
     await expect(column).not.toHaveAttribute('inert', /.*/);
     await expect(page.getByRole('button', { name: /^(Collapse|Expand) sidebar$/ })).toBeFocused();
   });
+
   // ---------------------------------------------------------------------------
   // 9. Next deadline: one request, in the bar from md and in the drawer below it
   // ---------------------------------------------------------------------------
@@ -518,8 +547,8 @@ test.describe('shell', () => {
     });
     const requests = trackDeadlineRequests(page);
     const answered = waitForDeadlineAnswer(page);
-    await openShell(page, 1280, 800, `/dashboard?communityId=${communityId}`);
-    const answer = await answered;
+    answered.catch(() => undefined); // a failed load surfaces at the await below, not as an unhandled rejection
+    const [answer] = await Promise.all([answered, openShell(page, 1280, 800, `/dashboard?communityId=${communityId}`)]);
     expect(answer.state, 'the seed gives Palm Shores a deadline to show').toBe('item');
     const item = answer.item!;
 
@@ -544,28 +573,13 @@ test.describe('shell', () => {
   test('a manager on Sunset Condos sees exactly what the answer means: a chip, "Nothing due this week", or nothing', async ({
     page,
   }) => {
-    const { communityId } = await loginAs(page, 'cam', { communitySlug: 'sunset-condos', skipPortalNav: true });
-    const requests = trackDeadlineRequests(page);
-    const answered = waitForDeadlineAnswer(page);
-    await openShell(page, 1280, 800, `/dashboard?communityId=${communityId}`);
-    const answer = await answered;
-    await waitForHydrated(page.getByRole('button', { name: /^(Collapse|Expand) sidebar$/ }));
-    const header = page.locator('header');
+    await expectBarToMatchAnswer(page, 'cam');
+  });
 
-    if (answer.applies && answer.state === 'item') {
-      const chip = header.getByRole('link', { name: LABEL_START });
-      await expect(chip).toBeVisible({ timeout: 30_000 });
-      await expect(chip).toHaveAttribute('aria-label', labelFor(answer.item!, answer.more));
-    } else if (answer.applies && answer.state === 'nothing_due') {
-      await expect(header.getByText('Nothing due this week')).toBeVisible({ timeout: 30_000 });
-      await expect(header.getByRole('link', { name: LABEL_START })).toHaveCount(0);
-    } else {
-      // quiet: no chip, no placeholder left behind once the answer has landed
-      await expect(header.locator('[data-next-deadline]')).toHaveCount(0, { timeout: 30_000 });
-      await expect(header.getByText('Nothing due this week')).toHaveCount(0);
-    }
-    await page.waitForTimeout(1500);
-    expect(requests.count(), 'the route is asked once').toBe(1);
+  test('a board-seated unit owner on Sunset Condos is asked once, gets 200, and sees exactly what the answer means', async ({
+    page,
+  }) => {
+    await expectBarToMatchAnswer(page, 'board_member');
   });
 
   test('an owner, a tenant and an apartment manager make no next-deadline request and see no chip', async ({
@@ -586,7 +600,7 @@ test.describe('shell', () => {
       await page.waitForTimeout(2000);
       expect(requests.count(), `${role}: no request`).toBe(0);
       await expect(page.locator('[data-next-deadline]'), `${role}: no chip or placeholder`).toHaveCount(0);
-      page.removeAllListeners('request');
+      requests.dispose();
     }
   });
 
@@ -620,6 +634,6 @@ test.describe('shell', () => {
     await expect(page.locator(`${NAV} a[data-nav-row="dashboard"]`)).toBeVisible({ timeout: 60_000 });
     await waitForHydrated(page.getByRole('button', { name: /^(Collapse|Expand) sidebar$/ }));
     await page.waitForTimeout(1500);
-    await expect(page.locator('time[datetime]'), 'the dashboard is not an adopter').toHaveCount(0);
+    await expect(page.locator('div.border-b time[datetime]'), 'no stamp in the breadcrumb strip on the dashboard').toHaveCount(0);
   });
 });

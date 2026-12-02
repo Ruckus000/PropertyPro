@@ -184,6 +184,10 @@
     "on the dashboard. MEASURED against the agent sandbox: 4/4 green, each block reddens alone",
     "under its own probe (commit message). `--list` on playwright.ci.config.ts gives 97 chromium.",
     "",
+    "2026-12-01, fix round: one more block in `shell.spec.ts` (a board-seated unit owner,",
+    "`board_member` on Sunset Condos, is asked once and the bar matches the answer), so",
+    "expectedTestCount goes 97 -> 98 (`--list` on playwright.ci.config.ts: 98 chromium).",
+    "",
     "Deliberately absent:",
     "  - signup-trialing / signup-failure-paths / signup-trial-end — self-skip without",
     "    Stripe secrets and are owned by stripe-e2e.yml. A skip here would be a green",
@@ -210,5 +214,5 @@
     "design-direction-pilot.spec.ts",
     "shell.spec.ts"
   ],
-  "expectedTestCount": 97
+  "expectedTestCount": 98
 }

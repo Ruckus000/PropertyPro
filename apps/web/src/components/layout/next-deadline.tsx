@@ -82,7 +82,10 @@ export function NextDeadline({ variant, communityId, now }: NextDeadlineProps) {
       <span className="hidden shrink-0 lg:inline">Next deadline</span>
       <Pips tone={red ? 'danger' : 'warning'} />
       <span className={cn('shrink-0 font-semibold', red ? 'text-status-danger' : 'text-status-warning')}>{words}</span>
-      <span className="min-w-0 truncate text-content" title={item.title}>
+      <span
+        className={cn('min-w-0 text-content', drawer ? 'line-clamp-2 break-words' : 'truncate')}
+        title={item.title}
+      >
         {item.title}
       </span>
       {more > 0 ? <span className="hidden shrink-0 xl:inline">{`+${more}`}</span> : null}

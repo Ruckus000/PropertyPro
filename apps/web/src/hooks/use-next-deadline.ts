@@ -26,5 +26,7 @@ export function useNextDeadline(communityId: number, options: { enabled: boolean
     enabled: options.enabled && communityId > 0,
     staleTime: FIVE_MINUTES_MS,
     refetchOnWindowFocus: false,
+    // One retry (about 2s to "Deadlines unavailable"); the default's three took about 9s.
+    retry: 1,
   });
 }

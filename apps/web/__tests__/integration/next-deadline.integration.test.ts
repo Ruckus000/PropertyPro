@@ -16,6 +16,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BOARD_DESIGNATIONS } from '@propertypro/shared';
+import { eq } from '@propertypro/db/filters';
 import { MULTI_TENANT_COMMUNITIES } from '../fixtures/multi-tenant-communities';
 import { MULTI_TENANT_USERS, type MultiTenantUserFixture } from '../fixtures/multi-tenant-users';
 import {
@@ -77,6 +78,20 @@ async function checkComplianceCompletedAt(userKey: 'residentA'): Promise<Date | 
   return row ? row.completedAt : 'no-row';
 }
 
+/** Polls for the step's completion for up to `ms`; returns the Date, or null if it stayed open the whole time. */
+async function completionWithin(ms: number): Promise<Date | null> {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const at = await checkComplianceCompletedAt('residentA');
+    if (at instanceof Date) return at;
+    if (Date.now() >= deadline) return null;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+const STEP_WINDOW_MS = 5000;
+// Community A has 30 units and no checklist yet when these run, so the read path runs end to end.
+const STATE_BEFORE_CHECKLIST = 'quiet';
+
 describeDb('next deadline route (db-backed integration)', () => {
   beforeAll(async () => {
     if (!process.env.DATABASE_URL) return;
@@ -86,6 +101,15 @@ describeDb('next deadline route (db-backed integration)', () => {
     const communityB = MULTI_TENANT_COMMUNITIES.find((c) => c.key === 'communityB');
     if (!communityA || !communityB) throw new Error('Required community fixtures not found');
     await seedCommunities(state, [communityA, communityB]);
+
+    // Communities are seeded with unit_count NULL; set explicit counts so the full read path
+    // runs for A (30 units, above the condo threshold) and the quiet branch for B (3 units).
+    for (const [key, unitCount] of [['communityA', 30], ['communityB', 3]] as const) {
+      await state.db
+        .update(state.dbModule.communities)
+        .set({ unitCount })
+        .where(eq(state.dbModule.communities.id, requireCommunity(state, key).id));
+    }
 
     const needed = new Set(['actorA', 'actorB', 'tenantA']);
     await seedUsers(state, [
@@ -124,6 +148,7 @@ describeDb('next deadline route (db-backed integration)', () => {
     );
     const parsed = nextDeadlineResponseSchema.safeParse(json.data);
     expect(parsed.success, JSON.stringify(json)).toBe(true);
+    expect(json.data).toMatchObject({ applies: true, state: STATE_BEFORE_CHECKLIST });
   });
 
   it('answers a board-seated unit owner with 200 and a body that matches the contract', async () => {
@@ -138,6 +163,18 @@ describeDb('next deadline route (db-backed integration)', () => {
       '../../src/app/api/v1/compliance/next-deadline/contract'
     );
     expect(nextDeadlineResponseSchema.safeParse(json.data).success, JSON.stringify(json)).toBe(true);
+    expect(json.data).toMatchObject({ applies: true, state: STATE_BEFORE_CHECKLIST });
+  });
+
+  it('says applies: false for a community below the statute threshold (3 units)', async () => {
+    const kit = requireState();
+    setActor(kit, 'actorB');
+    const communityB = requireCommunity(kit, 'communityB');
+
+    const res = await nextDeadlineRoute!.GET(ask(communityB.id));
+    expect(res.status).toBe(200);
+    const json = await parseJson<{ data: unknown }>(res);
+    expect(json.data).toEqual({ applies: false, state: 'quiet', more: 0, item: null });
   });
 
   it('refuses a member of community A who asks for community B', async () => {
@@ -175,21 +212,15 @@ describeDb('next deadline route (db-backed integration)', () => {
     setActor(kit, 'residentA');
     const res = await nextDeadlineRoute!.GET(ask(communityA.id));
     expect(res.status).toBe(200);
-    // The completion elsewhere is fire-and-forget; give any such write time to land.
-    await new Promise((r) => setTimeout(r, 750));
-    const after = await checkComplianceCompletedAt('residentA');
-    expect(after, 'next-deadline leaves check_compliance open').toBeNull();
+    // Completion elsewhere is fire-and-forget: watch for the same window the control gets.
+    expect(await completionWithin(STEP_WINDOW_MS), 'next-deadline leaves check_compliance open').toBeNull();
 
     // Positive control: the sibling route completes it, so the read above can see a change.
     const list = await complianceRoute!.GET(
       new NextRequest(apiUrl(`/api/v1/compliance?communityId=${communityA.id}`)),
     );
     expect(list.status).toBe(200);
-    let completed: Date | null | 'no-row' = null;
-    for (let i = 0; i < 20 && completed === null; i++) {
-      await new Promise((r) => setTimeout(r, 250));
-      completed = await checkComplianceCompletedAt('residentA');
-    }
+    const completed = await completionWithin(STEP_WINDOW_MS);
     expect(completed, 'GET /compliance completes the step').toBeInstanceOf(Date);
   });
 });

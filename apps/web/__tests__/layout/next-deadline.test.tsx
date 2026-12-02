@@ -71,6 +71,19 @@ describe('NextDeadline: words', () => {
     expect(screen.getByText('+19')).toHaveClass('hidden', 'xl:inline');
   });
 
+  it('the drawer shows the whole name on up to two lines; the bar truncates it', async () => {
+    mount(item('overdue', ago(3 * D + H)), { variant: 'drawer' });
+    await screen.findByRole('link');
+    const drawerName = screen.getByText('Insurance certificate');
+    expect(drawerName).toHaveClass('line-clamp-2', 'break-words');
+    expect(drawerName).not.toHaveClass('truncate');
+    cleanup();
+    qc.clear();
+    mount(item('overdue', ago(3 * D + H)), { variant: 'bar' });
+    await screen.findByRole('link');
+    expect(screen.getByText('Insurance certificate')).toHaveClass('truncate');
+  });
+
   it('owed now is red with words; due is amber with words', async () => {
     mount(item('owed_now', null));
     expect(await screen.findByText('Owed now')).toHaveClass('text-status-danger');
@@ -123,8 +136,14 @@ describe('NextDeadline: loading and error', () => {
 
   it('could not load: "Deadlines unavailable", a link to Compliance', async () => {
     mount('fail');
-    const link = await screen.findByRole('link', { name: 'Deadlines unavailable' });
+    const link = await screen.findByRole('link', { name: 'Deadlines unavailable' }, { timeout: 4000 });
     expect(link).toHaveAttribute('href', '/communities/7/compliance');
+  });
+
+  it('a failed read is retried once, not three times, before the error shows', async () => {
+    mount('fail');
+    await screen.findByRole('link', { name: 'Deadlines unavailable' }, { timeout: 4000 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('cached data plus a failed refetch shows the error, not the old item', async () => {
@@ -136,7 +155,7 @@ describe('NextDeadline: loading and error', () => {
         <NextDeadline variant="bar" communityId={7} now={NOW} />
       </QueryClientProvider>,
     );
-    expect(await screen.findByRole('link', { name: 'Deadlines unavailable' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Deadlines unavailable' }, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.queryByText('Insurance certificate')).toBeNull();
   });
 
