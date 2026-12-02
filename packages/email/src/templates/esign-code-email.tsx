@@ -30,7 +30,7 @@ export function EsignCodeEmail({ branding, previewText, signerName, documentName
       <Headline
         lede={
           <>
-            Hi <Wrap>{signerName}</Wrap> — enter this code on the signing page to open{' '}
+            Hi <Wrap>{signerName}</Wrap>, enter this code on the signing page to open{' '}
             <Strong><Wrap>{documentName}</Wrap></Strong> from {branding.communityName}.
           </>
         }

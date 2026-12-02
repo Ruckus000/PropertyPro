@@ -67,11 +67,13 @@ function Form({
 }) {
   const current = submission.expiresAt ? toDateInput(new Date(submission.expiresAt)) : null;
   const tomorrow = toDateInput(new Date(Date.now() + DAY_MS));
+  // The server allows up to 365 days from now; the end of day 364 is the last whole day inside that.
+  const latest = toDateInput(new Date(Date.now() + 364 * DAY_MS));
   const [date, setDate] = useState(current && current >= tomorrow ? current : '');
   const [never, setNever] = useState(submission.expiresAt === null);
   const [error, setError] = useState<string | null>(null);
 
-  const valid = never || (date !== '' && date >= tomorrow);
+  const valid = never || (date !== '' && date >= tomorrow && date <= latest);
   const changed = never ? current !== null : date !== current;
   const canSave = valid && (changed || expired) && !update.isPending;
 
@@ -99,6 +101,7 @@ function Form({
             id="esign-expiry-date"
             type="date"
             min={tomorrow}
+            max={latest}
             value={date}
             disabled={never}
             onChange={(event) => setDate(event.target.value)}

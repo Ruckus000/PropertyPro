@@ -65,6 +65,8 @@ export function GetLinkDialog({
   }, [link]);
 
   const change = (next: boolean) => {
+    // Getting the link is recorded the moment the server answers, so stay until it does.
+    if (!next && reveal.isPending) return;
     if (!next) {
       // A link still on its way must not appear in the next dialog.
       reveal.reset();
@@ -141,7 +143,12 @@ export function GetLinkDialog({
             </Button>
           ) : (
             <>
-              <Button type="button" variant="outline" onClick={() => change(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => change(false)}
+                disabled={reveal.isPending}
+              >
                 Go Back
               </Button>
               <Button type="button" onClick={getLink} disabled={reveal.isPending}>

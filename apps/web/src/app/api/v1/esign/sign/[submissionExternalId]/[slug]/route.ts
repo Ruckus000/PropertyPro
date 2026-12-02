@@ -8,7 +8,7 @@ import { runRoute } from '@propertypro/api-contract';
 import { resolveClientIp } from '@/lib/api/client-ip';
 import { withErrorHandler } from '@/lib/api/error-handler';
 import { createPresignedDownloadUrl } from '@propertypro/db';
-import { readAccessToken } from '@/lib/esign/access-cookie';
+import { readAccessToken, refuseCrossOrigin } from '@/lib/esign/access-cookie';
 import { refuseUnderSupportSession } from '@/lib/support/support-scope';
 import type { SubmitSignatureInput } from '@/lib/services/esign-service';
 import {
@@ -137,6 +137,7 @@ export const GET = withErrorHandler(
 export const POST = withErrorHandler(
   runRoute(esignSignPostContract, async ({ params, body, req }) => {
     refuseUnderSupportSession(req.headers);
+    refuseCrossOrigin(req);
     const accessToken = readAccessToken(req);
     const ipAddress = resolveClientIp(req);
     const userAgent = req.headers.get('user-agent') ?? 'unknown';

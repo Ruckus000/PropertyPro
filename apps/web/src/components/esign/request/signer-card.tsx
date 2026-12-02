@@ -12,7 +12,7 @@ import { useRef, useState } from 'react';
 import { AlertTriangle, Copy, MoreHorizontal, Send, User } from 'lucide-react';
 import { toast } from 'sonner';
 import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
-import { ESIGN_MAX_REMINDERS } from '@propertypro/shared';
+import { ESIGN_COPY_LINK_DAYS, ESIGN_MAX_REMINDERS } from '@propertypro/shared';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -104,7 +104,11 @@ export function RequestSignerCard({
 
   const codeApplies = submission.requireCode;
   // The code guards a signer's own copy too, so someone who signed may still be stuck behind it.
-  const copyOut = effective === 'completed' && signer.status === 'completed';
+  // Only while their copy can still be downloaded: after that the server refuses either action.
+  const copyUntil = submission.completedAt
+    ? new Date(submission.completedAt).getTime() + ESIGN_COPY_LINK_DAYS * 24 * 60 * 60 * 1000
+    : 0;
+  const copyOut = effective === 'completed' && signer.status === 'completed' && Date.now() < copyUntil;
   const codeAsked = codeApplies && !signer.codeWaived && (open || copyOut);
   const showCodeState = codeApplies && (itsTurn || (copyOut && signer.codeState === 'locked_out'));
   const canSendCode = canManage && codeAsked && (itsTurn || copyOut);

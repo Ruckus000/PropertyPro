@@ -130,11 +130,15 @@ describe('asking for a code', () => {
     expect(h.events.at(-1)).toMatchObject({ eventType: 'code_sent', eventData: { by: 'mgr' }, ipAddress: null });
   });
 
-  it('a code that could not be emailed is withdrawn, not counted, and can be asked for again at once', async () => {
+  it('a code that could not be emailed is withdrawn and not counted, but the minute still applies', async () => {
     h.sendWithDeadline.mockResolvedValueOnce(false);
     await expect(ask()).rejects.toMatchObject({ statusCode: 502, code: 'ESIGN_CODE_NOT_SENT' });
-    expect(h.row).toMatchObject({ codeHash: null, codeSentAt: null, codeSends: 0 });
+    expect(h.row).toMatchObject({ codeHash: null, codeSends: 0 });
+    // A slow provider may still deliver it, so a failure is no way around the wait.
+    expect(h.row.codeSentAt).not.toBeNull();
     expect(types()).toEqual(['code_send_failed']);
+    await expect(ask()).rejects.toMatchObject({ code: 'ESIGN_CODE_TOO_SOON' });
+    advance(61);
     await ask();
   });
 

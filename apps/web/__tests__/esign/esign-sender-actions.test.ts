@@ -412,7 +412,7 @@ describe('resendInvitation', () => {
 
   it('refuses a second attempt within a minute of the last one', async () => {
     given({ events: [invitationEvent('invitation_failed', 20_000)] });
-    await refuse(resend(), /just sent/);
+    await refuse(resend(), /just tried to send/);
     expect(h.sendInvitations).not.toHaveBeenCalled();
   });
 

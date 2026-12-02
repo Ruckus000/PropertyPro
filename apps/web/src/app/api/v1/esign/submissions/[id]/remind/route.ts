@@ -4,13 +4,11 @@
  * POST /api/v1/esign/submissions/[id]/remind
  * Body: { communityId, signerId }
  *
- * Plan A1 drain #82. Migrated to `runRoute(contract, handler)`; see
- * `./contract.ts` for the schema rationale.
- *
- * Authorization invariants (preserved verbatim from pre-migration handler):
+ * Authorization:
  *   requireAuthenticatedUserId
  *     → resolveEffectiveCommunityId(req, body.communityId)
  *     → assertNotDemoGrace                 (ASYNC)
+ *     → refuseUnderSupportSession
  *     → requireCommunityMembership         (ASYNC)
  *     → requireEsignSend                   (ASYNC; permission, plan, subscription)
  *     → sendReminder(communityId, actorUserId, params.id, body.signerId, requestId)
@@ -20,7 +18,7 @@
  * Service arg order: `(communityId, actorUserId, id, signerId, requestId)` —
  * actorUserId is the SECOND positional arg.
  *
- * Response shape: `{ data: { success: true } }` — byte-identical to pre-migration.
+ * Response shape: `{ data: { success: true } }`.
  */
 import { runRoute } from '@propertypro/api-contract';
 import { withErrorHandler } from '@/lib/api/error-handler';

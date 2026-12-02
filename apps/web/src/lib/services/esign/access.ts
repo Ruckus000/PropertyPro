@@ -254,14 +254,15 @@ export async function issueCode(
         {
           codeHash: null,
           codeExpiresAt: null,
-          codeSentAt: null,
+          // codeSentAt stays: it is the 60-second wait, and a slow provider may still deliver
+          // this email, so a failure must not let a link holder send another at once.
           // A code nobody received is not one of the signer's.
           ...(by.kind === 'signer' ? { codeSends: fresh.codeSends ?? 0 } : {}),
         },
         and(eq(esignSigners.id, signer.id), eq(esignSigners.codeHash, hashCode(fresh, code))),
       )
       .catch((error: unknown) => logFailure('[esign-service] could not withdraw an unsent code', error));
-    throw new AppError('The code could not be emailed. Try again in a moment.', 502, 'ESIGN_CODE_NOT_SENT');
+    throw new AppError('The code could not be emailed. Try again in a minute.', 502, 'ESIGN_CODE_NOT_SENT');
   }
   return { sentTo: maskEmail(fresh.email) };
 }

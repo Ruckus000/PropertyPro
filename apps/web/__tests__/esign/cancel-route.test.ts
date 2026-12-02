@@ -174,6 +174,19 @@ describe('POST /api/v1/esign/submissions/[id]/cancel', () => {
     expect(call[3]).toBeNull();
   });
 
+  it('refuses a support session: its reason would reach signers as the association\'s words', async () => {
+    const res = await POST(
+      postReq(12, {
+        body: { communityId: 42, reason: 'Wrong unit' },
+        headers: { 'x-support-session-id': 'sess-1', 'x-support-community-id': '42' },
+      }),
+      routeCtx('12'),
+    );
+    expect(res.status).toBe(403);
+    expect(requireCommunityMembershipMock).not.toHaveBeenCalled();
+    expect(cancelSubmissionMock).not.toHaveBeenCalled();
+  });
+
   it('returns 401 when unauthenticated; downstream gates not called', async () => {
     requireAuthenticatedUserIdMock.mockRejectedValueOnce(new UnauthorizedError());
 

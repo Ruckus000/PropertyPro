@@ -269,7 +269,7 @@ export async function resendInvitation(
   }
   const lastAttempt = Math.max(0, ...events.map((event) => new Date(event.createdAt).getTime()));
   if (Date.now() - lastAttempt < RESEND_INVITATION_SECONDS * 1000) {
-    throw new UnprocessableEntityError('An invitation was just sent. Try again in a minute.');
+    throw new UnprocessableEntityError('We just tried to send their invitation. Try again in a minute.');
   }
 
   const outcomes = await sendInvitations({

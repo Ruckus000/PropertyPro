@@ -9,7 +9,7 @@ import { runRoute } from '@propertypro/api-contract';
 import { resolveClientIp } from '@/lib/api/client-ip';
 import { withErrorHandler } from '@/lib/api/error-handler';
 import { UnprocessableEntityError } from '@/lib/api/errors';
-import { storeAccessToken } from '@/lib/esign/access-cookie';
+import { refuseCrossOrigin, storeAccessToken } from '@/lib/esign/access-cookie';
 import { refuseUnderSupportSession } from '@/lib/support/support-scope';
 import { enterSigningCode, requestSigningCode } from '@/lib/services/esign-service';
 import { esignSignCodeContract } from './contract';
@@ -20,6 +20,7 @@ export const runtime = 'nodejs';
 export const POST = withErrorHandler(
   runRoute(esignSignCodeContract, async ({ params, body, req }) => {
     refuseUnderSupportSession(req.headers);
+    refuseCrossOrigin(req);
     const meta = {
       ipAddress: resolveClientIp(req),
       userAgent: req.headers.get('user-agent') ?? 'unknown',

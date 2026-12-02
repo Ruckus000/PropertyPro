@@ -11,8 +11,10 @@
 -- production BEFORE the code that reads them: the deploy's schema check refuses
 -- a commit whose columns production lacks. No policy or grant changes: 0077
 -- revoked both tables from anon and authenticated, so the hashes have no Data
--- API reader.
+-- API reader. The request table is altered before the signer table, the order the
+-- app locks them in, so a signing in flight cannot deadlock with this.
 SET LOCAL lock_timeout = '5s';--> statement-breakpoint
+ALTER TABLE "esign_submissions" ADD COLUMN "require_code" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "esign_signers" ADD COLUMN "code_waived_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "esign_signers" ADD COLUMN "code_hash" text;--> statement-breakpoint
 ALTER TABLE "esign_signers" ADD COLUMN "code_expires_at" timestamp with time zone;--> statement-breakpoint
@@ -21,5 +23,4 @@ ALTER TABLE "esign_signers" ADD COLUMN "code_attempts" integer DEFAULT 0 NOT NUL
 ALTER TABLE "esign_signers" ADD COLUMN "code_sends" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "esign_signers" ADD COLUMN "code_failures" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "esign_signers" ADD COLUMN "access_token_hash" text;--> statement-breakpoint
-ALTER TABLE "esign_signers" ADD COLUMN "access_expires_at" timestamp with time zone;--> statement-breakpoint
-ALTER TABLE "esign_submissions" ADD COLUMN "require_code" boolean DEFAULT false NOT NULL;
+ALTER TABLE "esign_signers" ADD COLUMN "access_expires_at" timestamp with time zone;

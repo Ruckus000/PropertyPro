@@ -647,15 +647,24 @@ describe('the request details', () => {
     const input = screen.getByLabelText('Expires at the end of') as HTMLInputElement;
     const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
     const pad = (n: number) => String(n).padStart(2, '0');
-    expect(input.min).toBe(`${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`);
+    const asInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    expect(input.min).toBe(asInput(tomorrow));
+    // The server refuses more than 365 days out, and the end of day 364 is the last whole day inside it.
+    expect(input.max).toBe(asInput(new Date(Date.now() + 364 * 24 * 60 * 60 * 1000)));
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
 
     // A request with no expiration starts with "Does not expire" ticked.
     await user.click(screen.getByRole('checkbox', { name: 'Does not expire' }));
-    fireEvent.change(input, { target: { value: '2031-03-09' } });
+    fireEvent.change(input, { target: { value: asInput(new Date(Date.now() + 400 * 24 * 60 * 60 * 1000)) } });
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    const chosen = new Date(Date.now() + 100 * 24 * 60 * 60 * 1000);
+    fireEvent.change(input, { target: { value: asInput(chosen) } });
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(mocks.requestJson).toHaveBeenCalled());
-    expect(lastCall().body).toEqual({ communityId: 3, expiresAt: new Date(2031, 2, 9, 23, 59, 59, 999).toISOString() });
+    expect(lastCall().body).toEqual({
+      communityId: 3,
+      expiresAt: new Date(chosen.getFullYear(), chosen.getMonth(), chosen.getDate(), 23, 59, 59, 999).toISOString(),
+    });
   });
 
   it('removes the expiration with Does not expire', async () => {
@@ -748,6 +757,7 @@ describe('someone who signed and is locked out of their copy', () => {
     const user = userEvent.setup();
     withPeople([signer(1, 'Ann', { status: 'completed', codeState: 'locked_out' })], [], {
       requireCode: true, status: 'completed', effectiveStatus: 'completed',
+      completedAt: new Date(Date.now() - 29 * 86_400_000).toISOString(),
     });
     renderDetail();
     expect(screen.getByText('Locked after too many tries')).toBeDefined();
@@ -755,6 +765,16 @@ describe('someone who signed and is locked out of their copy', () => {
     expect(screen.getByRole('menuitem', { name: 'Send New Code' })).toBeDefined();
     expect(screen.getByRole('menuitem', { name: 'Let Through Without Code' })).toBeDefined();
     expect(screen.queryByRole('menuitem', { name: 'Correct Details' })).toBeNull();
+  });
+
+  it('is offered nothing once the 30 days for their copy are over, since the server would refuse', () => {
+    withPeople([signer(1, 'Ann', { status: 'completed', codeState: 'locked_out' })], [], {
+      requireCode: true, status: 'completed', effectiveStatus: 'completed',
+      completedAt: new Date(Date.now() - 31 * 86_400_000).toISOString(),
+    });
+    renderDetail();
+    expect(screen.queryByText('Locked after too many tries')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions for Ann' })).toBeNull();
   });
 });
 
@@ -781,6 +801,9 @@ describe('while an answer is on its way', () => {
     }],
     ['waive', 'More actions for Ann', 'dialog', async (user: ReturnType<typeof userEvent.setup>) =>
       user.click(screen.getByRole('button', { name: 'Let Through' }))],
+    // Getting a link is recorded when the server answers, so the manager stays to see it.
+    ['link', 'Copy Link', 'dialog', async (user: ReturnType<typeof userEvent.setup>) =>
+      user.click(screen.getByRole('button', { name: 'Get Link' }))],
     ['expiry', 'Change Expiration', 'dialog', async (user: ReturnType<typeof userEvent.setup>) => {
       await user.click(screen.getByRole('checkbox', { name: 'Does not expire' }));
       await user.click(screen.getByRole('button', { name: 'Save' }));
