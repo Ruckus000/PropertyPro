@@ -5,7 +5,12 @@
  * row going in (id, title, deadline, linked document id), which is what the
  * database holds.
  */
-import { withDerivedStatus, type LinkedDocumentState } from '@propertypro/shared';
+import {
+  summarizeMeetingNotices,
+  withDerivedStatus,
+  type CommunityType,
+  type LinkedDocumentState,
+} from '@propertypro/shared';
 import type { ChecklistItemData } from '@/components/compliance/compliance-checklist-item';
 import type { CalendarMeetingRecord } from '@/lib/services/calendar-data-service';
 
@@ -84,4 +89,35 @@ export function meeting(over: Partial<MeetingFixture> & { id: number }): Meeting
  */
 export function ownerMeetingWithPostBy(id: number, postByDays: number): MeetingFixture {
   return meeting({ id, meetingType: 'annual', startsAt: inDays(postByDays + 14) });
+}
+
+/**
+ * A `*_meeting_notices` row scored the way the loaders score it: from a past
+ * meeting whose notice was never recorded, so `withDerivedStatus` gives it the
+ * overdue clock it really has (status overdue, clock overdue, deadline = the
+ * missed post-by), with no stored setup deadline.
+ */
+export function missedNoticeRow(
+  id: number,
+  templateKey = '718_meeting_notices',
+  communityType: CommunityType = 'condo_718',
+): ChecklistItemData {
+  const past: MeetingFixture = meeting({ id: 900 + id, meetingType: 'board', startsAt: inDays(-40) });
+  const notices = summarizeMeetingNotices([past], communityType, NOW);
+  const stored = {
+    id,
+    templateKey,
+    title: `Record ${id}`,
+    category: 'meeting_records',
+    deadline: null,
+    rollingWindow: null,
+    isApplicable: true,
+    documentId: null,
+  };
+  return withDerivedStatus(stored, new Map(), true, { notices, minutes: null }, NOW) as unknown as ChecklistItemData;
+}
+
+/** A board meeting (48-hour notice) starting `hours` from NOW. */
+export function boardMeetingInHours(id: number, hours: number): MeetingFixture {
+  return meeting({ id, meetingType: 'board', startsAt: new Date(NOW.getTime() + hours * 3_600_000) });
 }

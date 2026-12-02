@@ -11,7 +11,9 @@ import { findNextStatutoryDeadline, type NextDeadlineItem } from '../next-deadli
 import {
   ownerMeetingWithPostBy,
   inDays,
+  boardMeetingInHours,
   meeting,
+  missedNoticeRow,
   NOW,
   row,
   rowAtMs,
@@ -55,7 +57,40 @@ const scenarios: Scenario[] = [
     checklist: [row('720_budget', { id: 8, deadlineDays: -4 })],
   },
   { name: 'posted late', communityType: 'condo_718', meetings: [], checklist: [row('718_a', { id: 9, doc: { receivedDays: -60, postedDays: -20 } })] },
-  { name: 'missed notice row', communityType: 'condo_718', meetings: [], checklist: [row('718_meeting_notices', { id: 10, deadlineDays: -40 })] },
+  { name: 'missed notice row', communityType: 'condo_718', meetings: [], checklist: [missedNoticeRow(10)] },
+  {
+    name: 'condo board meeting in 24 hours, no notice',
+    communityType: 'condo_718',
+    meetings: [boardMeetingInHours(12, 24)],
+    checklist: [row('718_a', { id: 1, doc: { receivedDays: -3, postedDays: -2 } })],
+  },
+  {
+    name: 'HOA board meeting in 24 hours, no notice',
+    communityType: 'hoa_720',
+    meetings: [boardMeetingInHours(13, 24)],
+    checklist: [row('720_a', { id: 1, doc: { receivedDays: -3, postedDays: -2 } })],
+  },
+  {
+    name: 'HOA fresh checklist, every record missing',
+    communityType: 'hoa_720',
+    meetings: [],
+    checklist: [
+      row('720_governing_docs', { id: 14, deadlineDays: 20 }),
+      row('720_meeting_notices', { id: 15 }),
+    ],
+  },
+  {
+    name: 'SIRS missing, everything else posted',
+    communityType: 'condo_718',
+    meetings: [],
+    checklist: [row('718_sirs', { id: 16 }), row('718_a', { id: 17, doc: { receivedDays: -3, postedDays: -2 } })],
+  },
+  {
+    name: 'record 8 days out',
+    communityType: 'condo_718',
+    meetings: [],
+    checklist: [row('718_a', { id: 18, deadlineDays: 8 })],
+  },
   { name: 'all satisfied', communityType: 'condo_718', meetings: [], checklist: [row('718_a', { id: 11, doc: { receivedDays: -3, postedDays: -2 } })] },
   { name: 'empty', communityType: 'condo_718', meetings: [], checklist: [] },
 ];
@@ -74,26 +109,50 @@ function queueIds(s: Scenario, audience: 'manager' | 'board') {
   });
 }
 
-const seen = new Set<string>();
-
 describe('findNextStatutoryDeadline agrees with the dashboard and Compliance page', () => {
   for (const scenario of scenarios) {
     it(scenario.name, () => {
       const result = findNextStatutoryDeadline({ ...scenario, now: NOW });
-      if (result.state !== 'item') return;
-      const item: NextDeadlineItem = result.item;
-      seen.add(item.state);
-      const queueId = item.kind === 'record' ? `compliance:${item.id}` : `meeting_notice:${item.id}`;
-      for (const audience of ['manager', 'board'] as const) {
-        const hit = queueIds(scenario, audience).find((q) => q.id === queueId);
-        expect(hit, `${audience} queue holds ${queueId}`).toBeDefined();
-        expect(hit?.title).toBe(item.title);
+
+      if (result.state === 'item') {
+        const item: NextDeadlineItem = result.item;
+        const queueId = item.kind === 'record' ? `compliance:${item.id}` : `meeting_notice:${item.id}`;
+        for (const audience of ['manager', 'board'] as const) {
+          const hit = queueIds(scenario, audience).find((q) => q.id === queueId);
+          expect(hit, `${audience} queue holds ${queueId}`).toBeDefined();
+          expect(hit?.title).toBe(item.title);
+        }
+        if (item.kind === 'record') {
+          const source = scenario.checklist.find((c) => c.id === item.id)!;
+          expect(needsAttention(source, NOW)).toBe(true);
+          if (item.state === 'overdue') expect(source.status).toBe('overdue');
+        }
+        return;
       }
-      if (item.kind === 'record') {
-        const source = scenario.checklist.find((c) => c.id === item.id)!;
-        expect(needsAttention(source, NOW)).toBe(true);
-        if (item.state === 'overdue') expect(source.status).toBe('overdue');
+
+      if (result.state === 'nothing_due') {
+        // The converse: the bar says "Nothing due" only when the dashboard
+        // would hold nothing owed either.
+        const queue = queueIds(scenario, 'manager');
+        expect(queue.filter((q) => q.kind === 'compliance')).toEqual([]);
+        expect(
+          queue.filter((q) => q.kind === 'meeting_notice' && (q.tier === 'critical' || q.tier === 'urgent')),
+        ).toEqual([]);
+        expect(scenario.checklist.some((c) => needsAttention(c, NOW))).toBe(false);
+        return;
       }
+
+      // quiet: something is unsettled, or there is nothing to judge.
+      const unsettled = scenario.checklist.some(
+        (c) =>
+          needsAttention(c, NOW) ||
+          !(
+            c.status === 'not_applicable' ||
+            c.status === 'satisfied' ||
+            (c.clock?.basis === 'statute' && c.clock.state === 'open')
+          ),
+      );
+      expect(unsettled || scenario.checklist.length === 0).toBe(true);
     });
   }
 
@@ -105,6 +164,9 @@ describe('findNextStatutoryDeadline agrees with the dashboard and Compliance pag
       }),
     );
     expect([...states].sort()).toEqual(['due', 'overdue', 'owed_now']);
+    // and the other two answers
+    const answers = new Set(scenarios.map((s) => findNextStatutoryDeadline({ ...s, now: NOW }).state));
+    expect([...answers].sort()).toEqual(['item', 'nothing_due', 'quiet']);
     // and both kinds
     const kinds = new Set(
       scenarios.flatMap((s) => {

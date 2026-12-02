@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { findNextStatutoryDeadline } from '../next-deadline';
 import {
+  boardMeetingInHours,
+  missedNoticeRow,
   ownerMeetingWithPostBy,
   DAY_MS,
   inDays,
@@ -127,19 +129,74 @@ describe('findNextStatutoryDeadline', () => {
   });
 
   it('gives quiet for a missed meeting-notice checklist row', () => {
-    const missed = row('718_meeting_notices', { id: 1, deadlineDays: -40 });
+    const missed = missedNoticeRow(1);
     expect(missed).toMatchObject({ status: 'overdue', clock: { state: 'overdue', basis: 'statute' } });
     expect(find([missed])).toEqual(QUIET);
   });
 
   it('ignores a meeting that has already started with no notice', () => {
     const started = meeting({ id: 3, startsAt: inDays(-1) });
-    expect(find([row('718_a', { id: 1, doc: { receivedDays: -2, postedDays: -1 } })], [started])).toEqual(NOTHING);
+    const satisfied = row('718_a', { id: 1, doc: { receivedDays: -2, postedDays: -1 } });
+    expect(find([satisfied], [started])).toEqual(NOTHING);
+    // with the notice row in the list the real outcome is quiet, never an item
+    expect(find([satisfied, missedNoticeRow(2)], [started])).toEqual(QUIET);
   });
 
   it('ignores a meeting whose notice is posted', () => {
     const posted = meeting({ id: 3, startsAt: inDays(1), noticePostedAt: inDays(-3) });
     expect(find([row('718_a', { id: 1, doc: { receivedDays: -2, postedDays: -1 } })], [posted])).toEqual(NOTHING);
+  });
+
+  it('names a board meeting starting in 24 hours with no notice as overdue, condo and HOA', () => {
+    for (const type of ['condo_718', 'hoa_720'] as const) {
+      const result = find([], [boardMeetingInHours(4, 24)], type);
+      expect(result.item).toMatchObject({
+        kind: 'meeting_notice',
+        id: 4,
+        state: 'overdue',
+        dueAt: new Date(NOW.getTime() - 24 * 3_600_000).toISOString(),
+      });
+    }
+  });
+
+  it('counts a notice exactly at its post-by as due, one millisecond later as overdue', () => {
+    const atPostBy = find([], [boardMeetingInHours(4, 48)]);
+    expect(atPostBy.item).toMatchObject({ id: 4, state: 'due' });
+    const after = findNextStatutoryDeadline({
+      checklist: [],
+      meetings: [boardMeetingInHours(4, 48)],
+      communityType: 'condo_718',
+      now: new Date(NOW.getTime() + 1),
+    });
+    expect(after.item).toMatchObject({ id: 4, state: 'overdue' });
+  });
+
+  it('gives quiet when an HOA checklist was just generated and every record is missing', () => {
+    // Product-default clocks 20 days out, and the notice row has no clock at all.
+    const rows = [
+      row('720_governing_docs', { id: 1, deadlineDays: 20 }),
+      row('720_budget', { id: 2, deadlineDays: 20 }),
+      row('720_meeting_notices', { id: 3 }),
+    ];
+    expect(rows[2]!.clock?.state).toBe('no_clock');
+    expect(find(rows, [], 'hoa_720')).toEqual(QUIET);
+  });
+
+  it.each(['718_sirs', '718_inspection_reports', '718_video_recordings', '718_bids', '718_monthly_statements', '720_monthly_statements'])(
+    'gives quiet when %s is applicable and missing with no clock, everything else posted',
+    (key) => {
+      const missing = row(key, { id: 1 });
+      expect(missing).toMatchObject({ status: 'unsatisfied', clock: { state: 'no_clock' } });
+      const posted = row('718_bylaws', { id: 2, doc: { receivedDays: -5, postedDays: -4 } });
+      expect(find([missing, posted], [], key.startsWith('720') ? 'hoa_720' : 'condo_718')).toEqual(QUIET);
+    },
+  );
+
+  it('gives quiet for a meeting-notices row with no clock, everything else posted', () => {
+    const notices = row('718_meeting_notices', { id: 1 });
+    expect(notices.clock?.state).toBe('no_clock');
+    const posted = row('718_bylaws', { id: 2, doc: { receivedDays: -5, postedDays: -4 } });
+    expect(find([notices, posted])).toEqual(QUIET);
   });
 
   it('gives quiet for a board action with no date', () => {

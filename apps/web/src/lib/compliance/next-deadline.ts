@@ -89,7 +89,6 @@ export function findNextStatutoryDeadline(args: {
   }
 
   // A meeting that has not started and has no posted notice owes one.
-  let meetingPastPostBy = false;
   for (const meeting of meetings) {
     if (meeting.noticePostedAt !== null) continue;
     if (meeting.startsAt.getTime() <= nowMs) continue;
@@ -105,8 +104,9 @@ export function findNextStatutoryDeadline(args: {
       title: `Post notice for ${meeting.title}`,
       dueAt: noticePostBy,
     };
-    if (postByMs <= nowMs) {
-      meetingPastPostBy = true;
+    // Strictly past: a notice posted at its post-by is on time, so at that
+    // instant the notice is still due, not overdue.
+    if (postByMs < nowMs) {
       overdue.push({ ...item, state: 'overdue' });
     } else if (postByMs - nowMs <= SEVEN_DAYS_MS) {
       due.push({ ...item, state: 'due' });
@@ -117,9 +117,20 @@ export function findNextStatutoryDeadline(args: {
     pick(overdue, byDueThenTitleThenId) ?? pick(owedNow, byTitleThenId) ?? pick(due, byDueThenTitleThenId);
   if (found) return found;
 
+  // Silent unless nothing is owed. "Nothing due" is a claim about every row, so
+  // each one must be not applicable, satisfied, or a statute clock still open
+  // beyond 7 days. A missing record with no clock (SIRS, meeting notices, a
+  // fresh HOA checklist on product-default clocks) is owed with no date, and
+  // needsAttention alone does not see it. Meeting-notice rows get no exemption:
+  // a community that held no meeting in 12 months stays quiet, the safe side.
   const calm =
     checklist.length > 0 &&
-    !meetingPastPostBy &&
+    checklist.every(
+      (row) =>
+        row.status === 'not_applicable' ||
+        row.status === 'satisfied' ||
+        (row.clock?.basis === 'statute' && row.clock.state === 'open'),
+    ) &&
     !checklist.some((row) => needsAttention(row, now));
   return calm ? NOTHING_DUE : QUIET;
 }
