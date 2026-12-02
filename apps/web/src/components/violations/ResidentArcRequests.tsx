@@ -30,6 +30,7 @@ import {
   SectionFirstRun,
 } from '@propertypro/ui/components/shared/section';
 import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
+import { PageAsOf, useReadAt } from '@/components/layout/page-as-of';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -49,7 +50,8 @@ interface ResidentArcRequestsProps {
 }
 
 export function ResidentArcRequests({ communityId, userId }: ResidentArcRequestsProps) {
-  const { data: submissions, isLoading, isError, refetch } = useArcSubmissions(communityId);
+  const { data: submissions, dataUpdatedAt, isLoading, isError, refetch } = useArcSubmissions(communityId);
+  const readAt = useReadAt({ data: submissions, dataUpdatedAt });
   const withdrawMutation = useWithdrawArcSubmission(communityId);
   const [pendingId, setPendingId] = useState<number | null>(null);
 
@@ -207,6 +209,7 @@ export function ResidentArcRequests({ communityId, userId }: ResidentArcRequests
         />
       }
     >
+      <PageAsOf at={readAt} />
       {/* Cards carry their own borders, so the section draws none; the states keep the box. */}
       <Section bare={hasCards} aria-busy={isLoading}>
         {body}

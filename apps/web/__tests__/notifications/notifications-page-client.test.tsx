@@ -25,6 +25,7 @@ vi.mock('sonner', () => ({ toast: { error: toastError } }));
 
 import { NotificationsPageClient } from '@/components/notifications/notifications-page-client';
 import type { NotificationFilters, NotificationItem } from '@/hooks/use-notifications';
+import { PageAsOfProvider, usePageAsOf } from '@/components/layout/page-as-of';
 
 function item(id: number, over: Partial<NotificationItem> = {}): NotificationItem {
   return {
@@ -406,5 +407,33 @@ describe('NotificationsPageClient', () => {
     const { container } = render(<NotificationsPageClient communityId={4} />);
     expect(screen.getByRole('heading', { level: 2 })).toBeVisible();
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+function StampProbe() {
+  const at = usePageAsOf();
+  return <p data-testid="as-of">{at ? at.toISOString() : 'none'}</p>;
+}
+
+describe('NotificationsPageClient running head', () => {
+  const stamped = (over: Record<string, unknown>) => {
+    useNotificationsMock.mockReturnValue(result(over));
+    useMarkReadMock.mockReturnValue({ mutate, isPending: false });
+    render(
+      <PageAsOfProvider>
+        <StampProbe />
+        <NotificationsPageClient communityId={4} />
+      </PageAsOfProvider>,
+    );
+  };
+
+  it('stamps the strip with when the page was read', () => {
+    stamped({ data: page(two), dataUpdatedAt: 1_790_000_000_000 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(1_790_000_000_000).toISOString());
+  });
+
+  it('has no stamp when the load failed', () => {
+    stamped({ isError: true, dataUpdatedAt: 0 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });

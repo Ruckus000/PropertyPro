@@ -71,6 +71,7 @@ vi.mock('@/hooks/use-move-checklists', () => ({
       data,
       isLoading: h.listState.isLoading,
       isError: h.listState.isError,
+      dataUpdatedAt: h.listState.isError ? 0 : 1_790_000_000_000,
       refetch: h.listRefetch,
     };
   },
@@ -88,6 +89,7 @@ vi.mock('@/hooks/use-move-checklists', () => ({
 }));
 
 import { ChecklistListPage } from '@/components/move-checklists/ChecklistListPage';
+import { PageAsOfProvider, usePageAsOf } from '@/components/layout/page-as-of';
 
 function row(id: number, type: Row['type'], extra: Partial<Row> = {}): Row {
   return {
@@ -347,5 +349,31 @@ describe('Move In/Out open checklist address', () => {
     fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
     expect(h.detailRefetch).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Back to checklists' })).toBeInTheDocument();
+  });
+});
+
+function StampProbe() {
+  const at = usePageAsOf();
+  return <p data-testid="as-of">{at ? at.toISOString() : 'none'}</p>;
+}
+
+describe('ChecklistListPage running head', () => {
+  const stamped = () =>
+    render(
+      <PageAsOfProvider>
+        <StampProbe />
+        <ChecklistListPage communityId={42} />
+      </PageAsOfProvider>,
+    );
+
+  it('stamps the strip with when the list was read', () => {
+    stamped();
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(1_790_000_000_000).toISOString());
+  });
+
+  it('has no stamp when the load failed', () => {
+    h.listState.isError = true;
+    stamped();
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });

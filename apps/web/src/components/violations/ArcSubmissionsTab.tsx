@@ -18,6 +18,7 @@ import {
 import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PageAsOf, useReadAt } from '@/components/layout/page-as-of';
 import { PageHeader } from '@/components/shared/page-header';
 import { QuickFilterTabs } from '@/components/shared/quick-filter-tabs';
 import { SlideOverPanel } from '@/components/shared/slide-over-panel';
@@ -75,10 +76,12 @@ export function ArcSubmissionsTab({ communityId }: ArcSubmissionsTabProps) {
   // "Approved" rows reported 0 Submitted while requests were waiting. Under "All"
   // this is the same query. Not known yet (or failed) means no counts, not zeros.
   const { data: queue } = useArcSubmissions(communityId);
-  const { data: submissions, isLoading, isError, refetch } = useArcSubmissions(
+  const { data: submissions, dataUpdatedAt, isLoading, isError, refetch } = useArcSubmissions(
     communityId,
     apiFilter,
   );
+  // The filtered list is what the page shows; the queue above only supplies counts.
+  const readAt = useReadAt({ data: submissions, dataUpdatedAt });
 
   const filterTabs = useMemo(() => {
     if (!queue) return STATUS_TABS;
@@ -197,6 +200,7 @@ export function ArcSubmissionsTab({ communityId }: ArcSubmissionsTabProps) {
         />
       }
     >
+      <PageAsOf at={readAt} />
       <Section aria-busy={isLoading}>{body}</Section>
 
       {/* Detail Slide-Over */}

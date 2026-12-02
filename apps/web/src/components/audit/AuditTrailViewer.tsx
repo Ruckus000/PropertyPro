@@ -14,6 +14,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { Download, EyeOff, Lock, Printer } from 'lucide-react';
+import { PageAsOf, useReadAt } from '@/components/layout/page-as-of';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AlertBanner } from '@/components/shared/alert-banner';
@@ -125,10 +126,9 @@ export function AuditTrailViewer({ communityId, timeZone, syncUrl = true, frame 
   // The label of a scope picked from search, until the server's arrives.
   const [pickedLabel, setPickedLabel] = useState<string | null>(null);
 
-  const { auditData, isPending, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useAuditTrail(
-    communityId,
-    state,
-  );
+  const { auditData, dataUpdatedAt, isPending, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
+    useAuditTrail(communityId, state);
+  const readAt = useReadAt({ data: auditData ?? undefined, dataUpdatedAt });
 
   const setView = (view: AuditView) => navigate({ ...state, view });
   const setPeriod = (period: AuditPeriod) => navigate({ ...state, period });
@@ -231,10 +231,18 @@ export function AuditTrailViewer({ communityId, timeZone, syncUrl = true, frame 
     ),
   };
 
-  if (frame) return <>{frame(parts)}</>;
+  if (frame) {
+    return (
+      <>
+        <PageAsOf at={readAt} />
+        {frame(parts)}
+      </>
+    );
+  }
 
   return (
     <div className="space-y-5">
+      <PageAsOf at={readAt} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
           {parts.subject !== null && (

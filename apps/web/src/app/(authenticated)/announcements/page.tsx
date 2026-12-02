@@ -71,6 +71,9 @@ export default async function AnnouncementsPage({ searchParams }: PageProps) {
   const showDeleted =
     membership.isAdmin && resolvedSearchParams['includeDeleted'] === 'true';
 
+  // Stamped next to the read, which streams in just below.
+  const readAt = new Date().toISOString();
+
   /* The list query resolves inside the boundary so the header flushes
      immediately and the rows stream in. */
   const records = (
@@ -89,7 +92,7 @@ export default async function AnnouncementsPage({ searchParams }: PageProps) {
   // resident one, which has no actions and no panel.
   if (!membership.isAdmin && !canWriteAnnouncements) {
     return (
-      <AnnouncementsListPage view="resident" communityId={context.communityId}>
+      <AnnouncementsListPage view="resident" communityId={context.communityId} readAt={readAt}>
         {records}
       </AnnouncementsListPage>
     );
@@ -99,6 +102,7 @@ export default async function AnnouncementsPage({ searchParams }: PageProps) {
     <AnnouncementsListPage
       view="staff"
       communityId={context.communityId}
+      readAt={readAt}
       canWrite={canWriteAnnouncements}
       deletedToggle={
         membership.isAdmin

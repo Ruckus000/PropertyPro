@@ -17,6 +17,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReserveAssetCard, ReserveTransparencySection, rulBadge } from '@/components/reserves/reserve-transparency-section';
 import type { ReserveAssetRecord, ReserveAssetRulBand } from '@/components/reserves/types';
 import { STATUS_CONFIG } from '@/lib/constants/status';
+import { PageAsOfProvider, usePageAsOf } from '@/components/layout/page-as-of';
 import {
   RESERVE_FUNDING_FIGURES_DISCLAIMER,
   RESERVE_TRANSPARENCY_DISCLAIMER,
@@ -150,5 +151,34 @@ describe('ReserveTransparencySection — page frame', () => {
   it('resident: no Add Asset anywhere', () => {
     renderSection({ data: [ASSET] }, false);
     expect(screen.queryByRole('button', { name: 'Add Asset' })).toBeNull();
+  });
+});
+
+function StampProbe() {
+  const at = usePageAsOf();
+  return <p data-testid="as-of">{at ? at.toISOString() : 'none'}</p>;
+}
+
+describe('ReserveTransparencySection running head', () => {
+  const stamped = (state: Record<string, unknown>) => {
+    useReserveAssetsMock.mockReturnValue({ data: undefined, isLoading: false, isError: false, refetch: vi.fn(), ...state });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <PageAsOfProvider>
+          <StampProbe />
+          <ReserveTransparencySection communityId={1} canManage />
+        </PageAsOfProvider>
+      </QueryClientProvider>,
+    );
+  };
+
+  it('stamps the strip with when the register was read', () => {
+    stamped({ data: [ASSET], dataUpdatedAt: 1_790_000_000_000 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(1_790_000_000_000).toISOString());
+  });
+
+  it('has no stamp when the load failed', () => {
+    stamped({ isError: true, dataUpdatedAt: 0 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });

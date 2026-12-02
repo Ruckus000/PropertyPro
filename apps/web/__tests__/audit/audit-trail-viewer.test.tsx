@@ -19,6 +19,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(navState.search),
 }));
 
+import { PageAsOfProvider, usePageAsOf } from '@/components/layout/page-as-of';
 import { AuditTrailViewer } from '../../src/components/audit/AuditTrailViewer';
 
 const MARIA = '11111111-1111-1111-1111-111111111111';
@@ -300,5 +301,64 @@ describe('AuditTrailViewer', () => {
       await screen.findByText('2025 Reserve Study.pdf');
       expect(lastAuditUrl().searchParams.get('view')).toBe('important');
     });
+  });
+});
+
+function StampProbe() {
+  const at = usePageAsOf();
+  return <p data-testid="as-of">{at ? at.toISOString() : 'none'}</p>;
+}
+
+describe('AuditTrailViewer running head', () => {
+  const stamped = () =>
+    render(
+      wrap(
+        <PageAsOfProvider>
+          <StampProbe />
+          <AuditTrailViewer communityId={42} timeZone="America/New_York" syncUrl={false} />
+        </PageAsOfProvider>,
+      ),
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fetchMock.mockImplementation(() => Promise.resolve(auditResponse()));
+  });
+
+  it('stamps the strip with the time the page was read', async () => {
+    auditResponse = () => payload(ENTRIES);
+    const before = Date.now();
+    stamped();
+    await screen.findByText('2025 Reserve Study.pdf');
+    const stamp = Date.parse(screen.getByTestId('as-of').textContent ?? '');
+    expect(stamp).toBeGreaterThanOrEqual(before);
+    expect(stamp).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('stamps through a page frame too', async () => {
+    auditResponse = () => payload(ENTRIES);
+    const before = Date.now();
+    render(
+      wrap(
+        <PageAsOfProvider>
+          <StampProbe />
+          <AuditTrailViewer
+            communityId={42}
+            timeZone="America/New_York"
+            syncUrl={false}
+            frame={(parts) => <div>{parts.body}</div>}
+          />
+        </PageAsOfProvider>,
+      ),
+    );
+    await screen.findByText('2025 Reserve Study.pdf');
+    expect(Date.parse(screen.getByTestId('as-of').textContent ?? '')).toBeGreaterThanOrEqual(before);
+  });
+
+  it('has no stamp when the first load failed', async () => {
+    auditResponse = () => new Response('{}', { status: 500 });
+    stamped();
+    await screen.findByText('We couldn’t load the audit trail');
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });

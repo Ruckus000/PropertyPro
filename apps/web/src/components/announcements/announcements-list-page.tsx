@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { Megaphone } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import type { AccessSentence } from '@propertypro/ui/components/shared/side-panel';
+import { PageAsOf } from '@/components/layout/page-as-of';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 
@@ -27,6 +28,8 @@ type Props = (
   | { view: 'resident' }
 ) & {
   communityId: number;
+  /** When the server read the rows (ISO): the running head's "As of" stamp. */
+  readAt?: string;
   /** The records: `AnnouncementList`, usually inside a Suspense boundary. */
   children: ReactNode;
 };
@@ -79,6 +82,7 @@ export function AnnouncementsListPage(props: Props) {
       }
       panel={staff ? { template: 'list', about: staff.about } : undefined}
     >
+      <PageAsOf at={props.readAt} />
       {children}
     </PageLayout>
   );

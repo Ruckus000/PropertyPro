@@ -9,6 +9,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { describeAccess } from '@/lib/access/describe-access';
+import { PageAsOfProvider, usePageAsOf } from '@/components/layout/page-as-of';
 import { AnnouncementList } from '../../src/components/announcements/announcement-list';
 import {
   AnnouncementsListPage,
@@ -230,5 +231,33 @@ describe('AnnouncementsListPage', () => {
     expect(screen.queryByText(about)).not.toBeInTheDocument();
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
     expect(screen.getByText('records')).toBeInTheDocument();
+  });
+});
+
+function StampProbe() {
+  const at = usePageAsOf();
+  return <p data-testid="as-of">{at ? at.toISOString() : 'none'}</p>;
+}
+
+describe('AnnouncementsListPage running head', () => {
+  const READ_AT = '2026-03-02T15:00:00.000Z';
+  const mount = (readAt?: string) =>
+    render(
+      <PageAsOfProvider>
+        <StampProbe />
+        <AnnouncementsListPage view="resident" communityId={42} readAt={readAt}>
+          <p>records</p>
+        </AnnouncementsListPage>
+      </PageAsOfProvider>,
+    );
+
+  it('stamps the strip with the time the server read the rows', () => {
+    mount(READ_AT);
+    expect(screen.getByTestId('as-of')).toHaveTextContent(READ_AT);
+  });
+
+  it('has no stamp when the server passes none', () => {
+    mount();
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });
