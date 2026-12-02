@@ -14,6 +14,7 @@ import {
 import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
 import { useVisitors } from '@/hooks/use-visitors';
 import type { VisitorStatus } from '@/lib/visitors/visitor-logic';
+import { PageAsOf, useReadAt } from '@/components/layout/page-as-of';
 import { DataTable } from '@/components/shared/data-table';
 import { PageHeader } from '@/components/shared/page-header';
 import { QuickFilterTabs } from '@/components/shared/quick-filter-tabs';
@@ -78,10 +79,12 @@ export function VisitorsStaffPage({ communityId, about }: VisitorsStaffPageProps
   const [guestTypeFilter, setGuestTypeFilter] = useState('all');
   const [registerOpen, setRegisterOpen] = useState(false);
 
-  const { data: visitors, isLoading, isError, refetch } = useVisitors(
+  const visitorsQuery = useVisitors(
     communityId,
     guestTypeFilter === 'all' ? undefined : { guestType: guestTypeFilter },
   );
+  const { data: visitors, isLoading, isError, refetch } = visitorsQuery;
+  const readAt = useReadAt(visitorsQuery);
   // The guest type is filtered by the server, so an empty answer under one says
   // nothing about the community's other visitors.
   const filtersHideRows = guestTypeFilter !== 'all' || (visitors?.length ?? 0) > 0;
@@ -151,6 +154,8 @@ export function VisitorsStaffPage({ communityId, about }: VisitorsStaffPageProps
           panel={{ template: 'list', about }}
         >
           <TabsContent value="visitors" className="mt-0">
+            {/* Only the open tab's query stamps the page (inactive tabs unmount). */}
+            <PageAsOf at={readAt} />
             <Section aria-busy={isLoading} data-testid="visitors-section">
               {isError ? null : (
                 <SectionToolbar

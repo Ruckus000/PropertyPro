@@ -19,7 +19,7 @@ import { Badge } from '@propertypro/ui';
 import { EmptyState } from '@/components/shared/empty-state';
 import { ContextLinks, ContextSection } from '@/components/shared/setup-guide';
 import { BOARD_ACTION_TEMPLATE_KEYS } from '@/lib/utils/compliance-calculator';
-import { daysUntil, groupFirstRun, type FirstRunItem } from '@/lib/compliance/first-run';
+import { firstRunChip, groupFirstRun, type FirstRunItem } from '@/lib/compliance/first-run';
 import type { ChecklistItemData } from './compliance-checklist-item';
 
 interface ComplianceFirstRunProps {
@@ -64,6 +64,7 @@ export function ComplianceFirstRun({
   const formatDate = (iso: string) =>
     new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone }).format(new Date(iso));
   const dueDate = groups.firstDeadline ? formatDate(groups.firstDeadline) : null;
+  const chip = !clockOff && groups.firstDeadline ? firstRunChip(groups.firstDeadline, now) : null;
   // Required records only: a conditional board record may not apply at all.
   const boardActions = items.filter(
     (i) => BOARD_ACTION_TEMPLATE_KEYS.has(i.templateKey) && i.isApplicable !== false && !i.isConditional,
@@ -149,9 +150,9 @@ export function ComplianceFirstRun({
                   <b className="font-semibold tabular-nums text-content">0 of {groups.required}</b> required posted
                 </span>
               </li>
-              {!clockOff && groups.firstDeadline && (
+              {chip && (
                 <li className="inline-flex min-h-8 items-center rounded-full border border-edge px-3 text-xs text-content">
-                  {count(daysUntil(groups.firstDeadline, now), 'day', 'days')} left
+                  {chip}
                 </li>
               )}
               {groups.conditional.length > 0 && (

@@ -10,6 +10,7 @@ import { getBrandingForCommunity } from '@/lib/api/branding';
 import { getMembershipResourceAccess, type ResourceAccessMap } from '@/lib/db/access-control';
 import { getOptionalPageCommunityId, requirePageCommunityMembership } from './page-community-context';
 import { getOptionalPageAuthenticatedUser } from './page-auth-context';
+import { resolveTimezone } from '@/lib/utils/timezone';
 
 export interface PageShellUser {
   id: string;
@@ -22,6 +23,8 @@ export interface PageShellCommunity {
   name: string;
   type: CommunityType;
   plan: string | null;
+  /** IANA zone the community's dates are read in (`resolveTimezone`; Eastern when unset or invalid). */
+  timezone: string;
 }
 
 export interface PageShellContext {
@@ -74,6 +77,7 @@ const getPageActiveCommunityShellContextCached = cache(
           name: membership.communityName,
           type: membership.communityType as CommunityType,
           plan: membership.subscriptionPlan,
+          timezone: resolveTimezone(membership.timezone),
         },
         role: membership.role as CommunityRole,
         isUnitOwner: membership.isUnitOwner,

@@ -10,7 +10,7 @@
  * communities confirm there is more than one to choose from.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 
 const nav = vi.hoisted(() => ({ pathname: '/pm/dashboard/communities' }));
 const communities = vi.hoisted(() => ({ data: undefined as { id: number; role: string }[] | undefined, enabled: [] as boolean[] }));
@@ -23,6 +23,8 @@ vi.mock('@/hooks/use-user-communities', () => ({
 }));
 
 import { ShellBreadcrumbs } from '../../src/components/layout/shell-breadcrumbs';
+import { PageAsOf, PageAsOfProvider } from '../../src/components/layout/page-as-of';
+import { PAGE_GUTTER_X, PAGE_MAX_WIDTH } from '../../src/components/layout/page-container';
 
 const SUNSET = { id: 7, name: 'Sunset Towers' };
 
@@ -110,5 +112,137 @@ describe('ShellBreadcrumbs on a community page', () => {
 
     expect(communities.enabled.every((e) => e === false)).toBe(true);
     expect(screen.queryByRole('link', { name: 'Communities' })).toBeNull();
+  });
+});
+
+describe('ShellBreadcrumbs running head', () => {
+  const AT = new Date('2026-11-30T14:41:00Z'); // 9:41 AM in New York
+  const NY_SUNSET = { ...SUNSET, timezone: 'America/New_York' };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T20:00:00Z'));
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+      timeZone: 'America/New_York',
+    } as Intl.ResolvedDateTimeFormatOptions);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function renderStrip(
+    path: string,
+    at: Date | null,
+    community: { id: number; name: string; timezone?: string } | null = NY_SUNSET,
+  ) {
+    nav.pathname = path;
+    return render(
+      <PageAsOfProvider>
+        <ShellBreadcrumbs role="resident" community={community} features={null} />
+        <PageAsOf at={at} />
+      </PageAsOfProvider>,
+    );
+  }
+
+  it('shows a trail with no stamp when the page supplies none', () => {
+    renderStrip('/documents', null);
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeInTheDocument();
+    expect(screen.queryByText(/As of/)).toBeNull();
+  });
+
+  it('shows the stamp beside the trail', () => {
+    renderStrip('/documents', AT);
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeInTheDocument();
+    expect(screen.getAllByText('As of Nov 30, 9:41 AM')).toHaveLength(2); // short and full read alike on another day
+  });
+
+  it('shows a stamp-only strip where there is no trail', () => {
+    renderStrip('/pm/dashboard/communities', AT);
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
+    expect(screen.getAllByText('As of Nov 30, 9:41 AM')).toHaveLength(2); // short and full read alike on another day
+  });
+
+  it('shows no strip with neither a trail nor a stamp', () => {
+    const { container } = renderStrip('/pm/dashboard/communities', null);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('stays hidden on /select-community and /welcome even with a stamp', () => {
+    for (const path of ['/select-community', '/welcome']) {
+      const { container, unmount } = renderStrip(path, AT);
+      expect(container).toBeEmptyDOMElement();
+      unmount();
+    }
+  });
+
+  it('has no stamp without a community time zone', () => {
+    renderStrip('/documents', AT, SUNSET);
+    expect(screen.queryByText(/As of/)).toBeNull();
+    cleanup();
+    renderStrip('/pm/reports', AT, null);
+    expect(screen.queryByText(/As of/)).toBeNull();
+  });
+
+  it('names the community zone when the viewer is elsewhere', () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+      timeZone: 'America/Los_Angeles',
+    } as Intl.ResolvedDateTimeFormatOptions);
+    renderStrip('/documents', AT);
+    expect(screen.getAllByText('As of Nov 30, 9:41 AM EST')).toHaveLength(2);
+  });
+
+  it('uses the short wording below md and the full wording from md up', () => {
+    vi.setSystemTime(new Date('2026-11-30T20:00:00Z'));
+    renderStrip('/documents', AT);
+    expect(screen.getByText('As of 9:41 AM')).toHaveClass('md:hidden');
+    expect(screen.getByText('As of Nov 30, 9:41 AM')).toHaveClass('hidden', 'md:inline');
+  });
+
+  it('clears the stamp when the page value goes bad', () => {
+    const view = renderStrip('/documents', AT);
+    expect(screen.getAllByText('As of Nov 30, 9:41 AM')).toHaveLength(2); // short and full read alike on another day
+    act(() => {
+      view.rerender(
+        <PageAsOfProvider>
+          <ShellBreadcrumbs role="resident" community={NY_SUNSET} features={null} />
+          <PageAsOf at={undefined} />
+        </PageAsOfProvider>,
+      );
+    });
+    expect(screen.queryByText(/As of/)).toBeNull();
+  });
+
+  it('lines the stamp up with the page: gutter and max width on one centred element', () => {
+    renderStrip('/documents', AT);
+    const inner = screen.getByRole('navigation', { name: 'Breadcrumb' }).parentElement!;
+    for (const cls of [...PAGE_GUTTER_X.split(' '), ...PAGE_MAX_WIDTH.split(' '), 'mx-auto', 'w-full']) {
+      expect(inner).toHaveClass(cls);
+    }
+    expect(inner.parentElement).toHaveClass('border-b', 'bg-surface-page');
+    expect(inner.parentElement).not.toHaveClass('mx-auto');
+  });
+
+  it('renders the time in a <time> element with the instant', () => {
+    renderStrip('/documents', AT);
+    for (const el of screen.getAllByText('As of Nov 30, 9:41 AM')) {
+      expect(el.tagName).toBe('TIME');
+      expect(el).toHaveAttribute('datetime', AT.toISOString());
+    }
+  });
+
+  it('renders no stamp, and keeps the trail, for an invalid time zone', () => {
+    renderStrip('/documents', AT, { ...SUNSET, timezone: 'Mars/Phobos' });
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeInTheDocument();
+    expect(screen.queryByText(/As of/)).toBeNull();
+  });
+
+  it('renders no stamp for an invalid viewer zone', () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+      timeZone: 'Mars/Phobos',
+    } as Intl.ResolvedDateTimeFormatOptions);
+    renderStrip('/documents', AT);
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeInTheDocument();
+    expect(screen.queryByText(/As of/)).toBeNull();
   });
 });

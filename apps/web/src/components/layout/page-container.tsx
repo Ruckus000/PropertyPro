@@ -18,9 +18,12 @@ import { cn } from '@/lib/utils';
  * container-query vocabulary — see `cq` in `tailwind.config.ts`.
  */
 
+/** The page's max width — single-sourced so the running head can match it. */
+export const PAGE_MAX_WIDTH = 'max-w-[1600px]';
+
 const WIDTHS = {
   /** Full app width — standard for dashboards, lists, hubs. */
-  default: 'max-w-[1600px]',
+  default: PAGE_MAX_WIDTH,
 } as const;
 
 export type PageContainerWidth = keyof typeof WIDTHS;

@@ -99,7 +99,7 @@ describe('meetingNoticeStatus', () => {
     expect(meetingNoticeStatus(summary, NOW)?.status).toBe('overdue');
   });
 
-  // The row's deadline drives "Nd overdue" on the Compliance page and the date
+  // The row's deadline drives "N days overdue" on the Compliance page and the date
   // in the daily alert email. An overdue row must carry a deadline that has
   // passed — the missed one — never the next meeting's future post-by.
   it('carries the most recent missed deadline when overdue, not the next upcoming one', () => {

@@ -198,7 +198,7 @@ describe('drawer — axe', () => {
     return render(
       <AppShell
         user={{ id: 'u1', fullName: 'Pat Manager', email: 'pat@example.test' }}
-        community={{ id: 7, name: 'Sunset Condos', type, plan }}
+        community={{ id: 7, name: 'Sunset Condos', type, plan, timezone: 'America/New_York' }}
         role="property_manager"
         features={getEffectiveFeatures(type, plan as never)}
         resourceAccess={null}

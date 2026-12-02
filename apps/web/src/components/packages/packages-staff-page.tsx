@@ -16,6 +16,7 @@ import { usePackages, type PackageListItem } from '@/hooks/use-packages';
 import { Table } from '@/components/ui/table';
 import { DataTable } from '@/components/shared/data-table';
 import { PageHeader } from '@/components/shared/page-header';
+import { PageAsOf, useReadAt } from '@/components/layout/page-as-of';
 import { QuickFilterTabs } from '@/components/shared/quick-filter-tabs';
 import { Button } from '@/components/ui/button';
 import { getPackageColumns } from './package-columns';
@@ -87,7 +88,9 @@ export function PackagesStaffPage({ communityId, about }: PackagesStaffPageProps
   const [logOpen, setLogOpen] = useState(false);
   const [pickupPkg, setPickupPkg] = useState<PackageListItem | null>(null);
 
-  const { data: packages, isLoading, isError, refetch } = usePackages(communityId);
+  const query = usePackages(communityId);
+  const { data: packages, isLoading, isError, refetch } = query;
+  const readAt = useReadAt(query);
 
   const baseColumns = useMemo(
     () => getPackageColumns({ onMarkPickedUp: (pkg) => setPickupPkg(pkg) }, { renderStatus }),
@@ -177,6 +180,8 @@ export function PackagesStaffPage({ communityId, about }: PackagesStaffPageProps
 
   return (
     <>
+      {/* The old time stays while it refetches; a failed first load has none. */}
+      <PageAsOf at={readAt} />
       <PageLayout
         template="list"
         records="table"

@@ -2,6 +2,7 @@
 
 import React, { useState, type ReactNode } from "react";
 import { Badge } from "@propertypro/ui";
+import { formatTimeLeft, SEVEN_DAYS_MS } from "@propertypro/shared";
 import { ChevronDown, ChevronRight, Info } from "lucide-react";
 import type { ChecklistClock, ComplianceStatus } from "@/lib/utils/compliance-calculator";
 import type { MeetingNoticeSummary } from "@/lib/compliance/meeting-notice-status";
@@ -61,12 +62,6 @@ function formatDate(iso: string | null | undefined): string | null {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-function daysUntil(isoDate: string): number {
-  const now = new Date();
-  const target = new Date(isoDate);
-  return Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-}
-
 function statusDotColor(status: ComplianceStatus): string {
   switch (status) {
     case "satisfied": return "bg-[var(--status-success)]";
@@ -76,23 +71,26 @@ function statusDotColor(status: ComplianceStatus): string {
   }
 }
 
-function deadlineLabel(item: ChecklistItemData): string | null {
+function deadlineLabel(item: ChecklistItemData, now: Date): string | null {
   if (item.status === "satisfied") return "Satisfied";
   if (item.status === "not_applicable") return "N/A";
+  // An aged-out record is owed again now, matching the top bar; no duration is counted.
+  if (item.clock?.state === "out_of_window") return "Owed now";
   if (!item.deadline) return null;
-  const days = daysUntil(item.deadline);
-  if (days < 0) return `${Math.abs(days)}d overdue`;
-  if (days === 0) return "Due today";
-  return `${days}d remaining`;
+  try {
+    return formatTimeLeft(item.deadline, now, { overdue: item.status === "overdue" });
+  } catch {
+    return null; // a malformed date shows no label rather than throwing the page down
+  }
 }
 
-function deadlineLabelColor(item: ChecklistItemData): string {
+function deadlineLabelColor(item: ChecklistItemData, now: Date): string {
   if (item.status === "satisfied") return "text-status-success";
   if (item.status === "not_applicable") return "text-[var(--status-neutral)]";
+  if (item.clock?.state === "out_of_window") return "text-status-danger";
   if (!item.deadline) return "text-content-tertiary";
-  const days = daysUntil(item.deadline);
-  if (days < 0) return "text-status-danger";
-  if (days <= 7) return "text-status-warning";
+  if (item.status === "overdue") return "text-status-danger";
+  if (Date.parse(item.deadline) - now.getTime() <= SEVEN_DAYS_MS) return "text-status-warning";
   return "text-content-tertiary";
 }
 
@@ -126,7 +124,8 @@ export interface ComplianceChecklistItemProps {
 export function ComplianceChecklistItem({ item, actions }: ComplianceChecklistItemProps) {
   const [expanded, setExpanded] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
-  const label = deadlineLabel(item);
+  const now = new Date();
+  const label = deadlineLabel(item, now);
   const posted = formatDate(item.documentPostedAt ?? null);
   const deadlineFormatted = formatDate(item.deadline ?? null);
 
@@ -161,7 +160,7 @@ export function ComplianceChecklistItem({ item, actions }: ComplianceChecklistIt
 
         {/* Deadline/status label */}
         {label && (
-          <span className={`text-xs font-medium tabular-nums shrink-0 ${deadlineLabelColor(item)}`}>
+          <span className={`text-xs font-medium tabular-nums shrink-0 ${deadlineLabelColor(item, now)}`}>
             {label}
           </span>
         )}

@@ -36,6 +36,7 @@ vi.mock('@/hooks/use-denied-visitors', () => ({
         isActive: true,
       },
     ],
+    dataUpdatedAt: 1_790_000_500_000,
     isLoading: false,
   }),
   useUpdateDeniedVisitor: mutation,
@@ -44,6 +45,7 @@ vi.mock('@/hooks/use-denied-visitors', () => ({
   fetchDeniedMatches: fetchMatches,
 }));
 
+import { PageAsOfProvider, usePageAsOf } from '@/components/layout/page-as-of';
 import { VisitorsStaffPage } from '@/components/visitors/visitors-staff-page';
 import type { VisitorListItem } from '@/hooks/use-visitors';
 
@@ -379,5 +381,40 @@ describe('VisitorsStaffPage', () => {
     const { container } = mount();
     expect(container.querySelectorAll('tbody tr').length).toBeGreaterThan(0);
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+function StampProbe() {
+  const at = usePageAsOf();
+  return <p data-testid="as-of">{at ? at.toISOString() : 'none'}</p>;
+}
+
+describe('VisitorsStaffPage running head', () => {
+  const stamped = () =>
+    render(
+      <PageAsOfProvider>
+        <StampProbe />
+        <VisitorsStaffPage communityId={1} about={ABOUT} />
+      </PageAsOfProvider>,
+    );
+
+  it('stamps with the visitors query while that tab is open', () => {
+    useVisitorsMock.mockReturnValue(result({ data: [visitor(1)], dataUpdatedAt: 1_790_000_000_000 }));
+    stamped();
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(1_790_000_000_000).toISOString());
+  });
+
+  it('stamps with the denied list query on the denied tab', () => {
+    useVisitorsMock.mockReturnValue(result({ data: [visitor(1)], dataUpdatedAt: 1_790_000_000_000 }));
+    searchParamsRef.current = new URLSearchParams('tab=denied');
+    stamped();
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(1_790_000_500_000).toISOString());
+    searchParamsRef.current = new URLSearchParams();
+  });
+
+  it('has no stamp after a failed first load', () => {
+    useVisitorsMock.mockReturnValue(result({ data: undefined, isError: true, dataUpdatedAt: 0 }));
+    stamped();
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });

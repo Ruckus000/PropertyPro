@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysUntil, firstRunGroup, groupFirstRun, isComplianceFirstRun, type FirstRunItem } from '@/lib/compliance/first-run';
+import { firstRunChip, firstRunGroup, groupFirstRun, isComplianceFirstRun, type FirstRunItem } from '@/lib/compliance/first-run';
 
 const item = (over: Partial<FirstRunItem>): FirstRunItem => ({
   id: 1,
@@ -47,11 +47,15 @@ describe('groupFirstRun', () => {
   });
 });
 
-describe('daysUntil', () => {
-  it('rounds up partial days and never goes below zero', () => {
-    const now = new Date('2026-11-20T12:00:00Z');
-    expect(daysUntil('2026-12-20T12:00:00Z', now)).toBe(30);
-    expect(daysUntil('2026-11-21T00:00:00Z', now)).toBe(1);
-    expect(daysUntil('2026-11-01T00:00:00Z', now)).toBe(0);
+describe('firstRunChip', () => {
+  const now = new Date('2026-11-20T12:00:00Z');
+  it('counts exact elapsed time and never rounds up', () => {
+    expect(firstRunChip('2026-12-20T12:00:00Z', now)).toBe('30 days left');
+    expect(firstRunChip('2026-12-20T11:59:59Z', now)).toBe('29 days left');
+    expect(firstRunChip('2026-11-21T00:00:00Z', now)).toBe('12 hours left');
+  });
+  it('never goes negative or reads overdue', () => {
+    expect(firstRunChip('2026-11-01T00:00:00Z', now)).toBe('less than 1 hour left');
+    expect(firstRunChip('not-a-date', now)).toBeNull();
   });
 });

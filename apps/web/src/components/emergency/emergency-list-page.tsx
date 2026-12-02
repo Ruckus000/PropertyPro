@@ -34,6 +34,7 @@ import {
   sendOutcomeReasonText,
 } from '@/components/emergency/broadcast-status';
 import { PageHeader } from '@/components/shared/page-header';
+import { PageAsOf } from '@/components/layout/page-as-of';
 import { Button } from '@/components/ui/button';
 
 type Row = {
@@ -61,8 +62,10 @@ type Props =
       communityId: number;
       timeZone: string;
       about?: AccessSentence;
+      /** ISO time the server read these rows; the running head says "As of" it. */
+      readAt?: string;
     }
-  | { view: 'recipient'; broadcasts: Row[]; communityId: number; timeZone: string };
+  | { view: 'recipient'; broadcasts: Row[]; communityId: number; timeZone: string; readAt?: string };
 
 function EmergencyRow({
   b,
@@ -161,6 +164,8 @@ export function EmergencyListPage(props: Props) {
   );
 
   return (
+    <>
+    <PageAsOf at={props.readAt} />
     <PageLayout
       template="list"
       records="rows"
@@ -231,5 +236,6 @@ export function EmergencyListPage(props: Props) {
         )}
       </Section>
     </PageLayout>
+    </>
   );
 }

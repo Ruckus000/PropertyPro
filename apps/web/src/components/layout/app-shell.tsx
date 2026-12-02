@@ -28,8 +28,12 @@ import type { CommunityRole, CommunityFeatures, CommunityType } from '@propertyp
 import type { ResourceAccessMap } from '@/lib/db/access-control';
 import { AppSidebar } from './app-sidebar';
 import { AppTopBar } from './app-top-bar';
+import { isPmPortfolioPath } from './nav-config';
+import { showsNextDeadline } from './sidebar-model';
+import { useNextDeadlineFreshness } from '@/hooks/use-next-deadline';
 import { PageContainer, PAGE_GUTTER_X } from './page-container';
 import { ShellBreadcrumbs } from './shell-breadcrumbs';
+import { PageAsOfProvider } from './page-as-of';
 import type { NavState } from './nav-cookie';
 import { SidebarProvider, useSidebar } from './sidebar-context';
 import { HelpWidgetProvider } from '@/components/help/help-widget-provider';
@@ -75,6 +79,25 @@ const LazyCommandPalette = dynamic<LazyCommandPaletteProps>(loadCommandPalette, 
   loading: () => null,
 });
 
+interface LazyNextDeadlineProps {
+  variant: 'bar' | 'drawer';
+  communityId: number;
+  onNavigate?: () => void;
+}
+
+// Its own chunk, fetched only for a viewer who sees the chip. The loading box is
+// the chip's height, so the bar does not move when the chunk arrives.
+const LazyNextDeadline = dynamic<LazyNextDeadlineProps>(
+  () => import('./next-deadline').then((m) => m.NextDeadline),
+  { ssr: false, loading: () => <span aria-hidden="true" className="block h-8 w-72 max-w-full lg:w-96" /> },
+);
+
+/** Renders nothing; keeps the chip's answer from going stale across navigations (see the hook). */
+function NextDeadlineFreshness({ communityId, pathname }: { communityId: number; pathname: string }) {
+  useNextDeadlineFreshness(communityId, pathname);
+  return null;
+}
+
 export interface AppShellUser {
   id: string;
   fullName: string | null;
@@ -86,6 +109,8 @@ export interface AppShellCommunity {
   name: string;
   type: CommunityType;
   plan: string | null;
+  /** IANA zone the community's dates are read in. */
+  timezone: string;
 }
 
 interface AppShellProps {
@@ -126,6 +151,18 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
     }) === 'lapsed';
   const { mobileOpen, setMobileOpen } = useSidebar();
   const pathname = usePathname() ?? '';
+  // Not mounted at all for anyone else, so there is no request for them.
+  const showDeadline =
+    community !== null &&
+    showsNextDeadline({
+      communityId: community.id,
+      portfolio: isPmPortfolioPath(pathname),
+      role,
+      isUnitOwner: isUnitOwner ?? false,
+      designation: designation ?? null,
+      communityType: community.type,
+      isLapsed,
+    });
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const collapseButtonRef = useRef<HTMLButtonElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -222,6 +259,7 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
 
   return (
     <div data-app-shell className="flex h-screen overflow-hidden bg-surface-page">
+      {showDeadline && community ? <NextDeadlineFreshness communityId={community.id} pathname={pathname} /> : null}
       {/* The desktop sidebar: one instance, from 768px up. */}
       <div className="hidden md:block">
         <AppSidebar {...sidebarProps} />
@@ -244,7 +282,13 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
         >
           <SheetTitle className="sr-only">Navigation menu</SheetTitle>
           <div className="flex h-full min-h-0 flex-col">
-            <AppSidebar form="drawer" onNavigate={closeMobileNav} onClose={closeMobileNav} {...sidebarProps} />
+            <AppSidebar
+              form="drawer"
+              onNavigate={closeMobileNav}
+              onClose={closeMobileNav}
+              top={showDeadline && community ? <LazyNextDeadline variant="drawer" communityId={community.id} onNavigate={closeMobileNav} /> : undefined}
+              {...sidebarProps}
+            />
           </div>
         </SheetContent>
       </Sheet>
@@ -263,6 +307,7 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
           onSearchOpen={openSearch}
           menuButtonRef={menuButtonRef}
           collapseButtonRef={collapseButtonRef}
+          deadline={showDeadline && community ? <LazyNextDeadline variant="bar" communityId={community.id} /> : undefined}
         />
         <ShellBreadcrumbs role={role} community={community} features={features} />
         <SubscriptionBillingBanners
@@ -326,7 +371,9 @@ export function AppShell(props: AppShellProps) {
   return (
     <SidebarProvider initialNav={props.initialNav}>
       <HelpWidgetProvider>
-        <ShellInner {...props} />
+        <PageAsOfProvider>
+          <ShellInner {...props} />
+        </PageAsOfProvider>
         <HelpWidget communityId={communityId} />
         {/* HelpDeepLinkHandler is gated on the same flag as HelpDocsModal —
             without it, a ?help=cat/slug deep link would call openArticle()

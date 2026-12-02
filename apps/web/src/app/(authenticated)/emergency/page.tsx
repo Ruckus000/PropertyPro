@@ -63,6 +63,7 @@ export default async function EmergencyPage({ searchParams }: PageProps) {
   // them, dated when sent — never drafts, canceled alerts or delivery counts.
   if (!membership.isAdmin) {
     const received = await listBroadcastsForRecipient(context.communityId, userId);
+    const recipientReadAt = new Date().toISOString();
     return (
       <EmergencyListPage
         view="recipient"
@@ -76,12 +77,14 @@ export default async function EmergencyPage({ searchParams }: PageProps) {
         }))}
         communityId={context.communityId}
         timeZone={membership.timezone}
+        readAt={recipientReadAt}
       />
     );
   }
 
   const scoped = createScopedClient(context.communityId);
   const rows = await scoped.query(emergencyBroadcasts);
+  const readAt = new Date().toISOString();
 
   const sorted = [...rows].sort((a, b) => {
     const aDate = a['initiatedAt'] instanceof Date ? a['initiatedAt'].getTime() : 0;
@@ -115,6 +118,7 @@ export default async function EmergencyPage({ searchParams }: PageProps) {
       canWrite={canWrite}
       communityId={context.communityId}
       timeZone={membership.timezone}
+      readAt={readAt}
       about={describeAccess(membership.communityType, 'emergency_broadcasts', 'sent-to-them')}
     />
   );

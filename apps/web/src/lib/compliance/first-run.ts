@@ -10,6 +10,8 @@
  * Pure: no React, no fetching.
  */
 
+import { formatTimeLeft } from '@propertypro/shared';
+
 export interface FirstRunItem {
   id: number;
   templateKey: string;
@@ -72,7 +74,14 @@ export function groupFirstRun(items: FirstRunItem[]): FirstRunGroups {
   return groups;
 }
 
-/** Whole days from `now` until `deadline`, never below zero. */
-export function daysUntil(deadline: string, now: Date): number {
-  return Math.max(0, Math.ceil((Date.parse(deadline) - now.getTime()) / 86_400_000));
+/**
+ * The "N days left" chip: the one shared count, never rounded up, never overdue.
+ * A malformed date gives null (no chip), not a throw that takes the page down.
+ */
+export function firstRunChip(deadline: string, now: Date): string | null {
+  try {
+    return formatTimeLeft(deadline, now, { overdue: false });
+  } catch {
+    return null;
+  }
 }

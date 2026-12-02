@@ -56,6 +56,7 @@ export function toInitials(name: string | null): string {
 export * from './branding';
 export * from './compliance/templates';
 export * from './compliance/posting-deadline';
+export * from './compliance/time-left';
 export * from './compliance/fine-caps';
 export * from './compliance/record-matching';
 export * from './compliance/scoring';

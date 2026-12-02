@@ -9,6 +9,7 @@
  * result into rows.
  */
 import type { LucideIcon } from 'lucide-react';
+import { hasBoardDesignation, isAdminRole } from '@propertypro/shared';
 import type { CommunityFeatures, CommunityRole, CommunityType, PlanId } from '@propertypro/shared';
 import {
   NAV_ITEMS,
@@ -207,4 +208,29 @@ export function buildSidebarModel(input: SidebarModelInput): SidebarModel {
     groups,
     activeId: getActiveItemId(visible, input.pathname),
   };
+}
+
+export interface NextDeadlineViewer {
+  communityId: number | null;
+  /** A cross-community PM portfolio page. */
+  portfolio: boolean;
+  role: CommunityRole | null;
+  isUnitOwner: boolean;
+  designation: string | null;
+  communityType: CommunityType | null;
+  isLapsed: boolean;
+}
+
+/**
+ * Whether the top bar and drawer carry "Next deadline" (shell design 9.1), by
+ * what the client knows: a community in scope, not a portfolio page, a condo or
+ * HOA, and a manager (not of a lapsed community) or a unit owner with a board
+ * seat. The size threshold is the endpoint's to answer. When false the chip is
+ * not mounted, so no request is made.
+ */
+export function showsNextDeadline(v: NextDeadlineViewer): boolean {
+  if (v.communityId === null || v.portfolio || v.role === null) return false;
+  if (v.communityType !== 'condo_718' && v.communityType !== 'hoa_720') return false;
+  if (isAdminRole(v.role)) return !resolveLapsedAdmin(v.isLapsed, v.role);
+  return v.isUnitOwner && hasBoardDesignation(v.designation);
 }

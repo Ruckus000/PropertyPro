@@ -56,12 +56,13 @@ export async function withMinutesDocumentStates(
 export async function loadChecklistWithStatus(
   communityId: number,
   communityType: CommunityType,
+  /** The instant every row is judged at; a caller that also reads the clock itself passes its own. */
+  now: Date = new Date(),
 ): Promise<Record<string, unknown>[]> {
   const rows = await listComplianceChecklistItems(communityId);
   const linkedDocumentIds = rows
     .map((r) => r['documentId'] as number | null)
     .filter((v): v is number => typeof v === 'number');
-  const now = new Date();
   // Only a checklist that has a meeting-notice or minutes row pays for the
   // meetings read.
   const scoresNotices = rows.some((r) => MEETING_NOTICE_TEMPLATE_KEYS.has(r['templateKey'] as string));
