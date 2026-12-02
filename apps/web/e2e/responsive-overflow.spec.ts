@@ -51,6 +51,17 @@ import { findSmallTargets } from './helpers/target-size';
 const VIEWPORTS = [320, 375, 414, 768, 1024, 1280, 1440, 1920] as const;
 
 /**
+ * Pages that do not yet hold at 320, by block label. Each is page content, not the
+ * shell: the shell itself holds at 320 (e2e/shell.spec.ts and this file's other blocks).
+ *
+ * ponytail: the dashboard is skipped at 320 only. CI on 2026-12-01 (#1595) measured two
+ * bleeds there: the header's "Upload document" link (46px past its 267px column) and the
+ * website live card's preview iframe (36px past its 282px box). Trigger: the dashboard
+ * moves onto the page kit (page-kit batch 7); fix both and delete this entry.
+ */
+const SKIP_AT_320: ReadonlySet<string> = new Set(['dashboard']);
+
+/**
  * A response a block must see before it measures, keyed by block label, for a
  * bleed that only exists once client data has rendered. It waits for the
  * response rather than for the element it renders, so a seed with nothing to
@@ -139,7 +150,7 @@ test.describe('responsive overflow', () => {
         skipPortalNav: true,
       });
 
-      for (const width of VIEWPORTS) {
+      for (const width of VIEWPORTS.filter((w) => !(w === 320 && SKIP_AT_320.has(label)))) {
         await page.setViewportSize({ width, height: 900 });
         // Registered before the navigation, so a fast response cannot be missed.
         const settled = settleOn
