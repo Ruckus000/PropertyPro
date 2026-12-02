@@ -1265,7 +1265,25 @@ async function tryCreatePaymentIntentForPayable(
     throw new UnprocessableEntityError('This payable is not payable in its current state');
   }
 
-  const connectAccount = await requireConnectAccount(communityId);
+  let connectAccount = await requireConnectAccount(communityId);
+  // The saved flags are only refreshed when a manager finishes onboarding or
+  // opens payment settings, and Stripe often enables charges after both (while
+  // it verifies). Ask Stripe before turning a resident away. If Stripe cannot
+  // be asked, the saved answer stands.
+  if (!connectAccount.onboardingComplete || !connectAccount.chargesEnabled) {
+    try {
+      connectAccount = {
+        ...connectAccount,
+        ...(await syncConnectAccount(communityId, connectAccount)),
+      };
+    } catch (error) {
+      console.warn('[finance] could not re-read the connected account', {
+        communityId,
+        stripeAccountId: connectAccount.stripeAccountId,
+        error: formatErrorForLog(error),
+      });
+    }
+  }
   if (!connectAccount.onboardingComplete || !connectAccount.chargesEnabled) {
     throw new UnprocessableEntityError('Stripe Connect onboarding is incomplete for this community');
   }

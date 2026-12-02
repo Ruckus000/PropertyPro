@@ -46,7 +46,7 @@ export interface FakeRefund {
   after: number;
 }
 
-type StripeCall = 'create' | 'retrieve' | 'cancel' | 'refund' | 'listRefunds';
+type StripeCall = 'create' | 'retrieve' | 'cancel' | 'refund' | 'listRefunds' | 'account';
 
 /** What stripe-node throws when it gets no answer in time. */
 class FakeStripeConnectionError extends Error {
@@ -97,6 +97,8 @@ export class StripePaymentsDouble {
   private readonly idempotent = new Map<string, FakeRefund | 'running'>();
   /** Which calls get no answer: Stripe is slow, down or rate limiting. */
   isDown: (method: StripeCall, id?: string) => boolean = () => false;
+  /** What Stripe says about the connected account when it is read. */
+  accountFlags = { details_submitted: true, charges_enabled: true, payouts_enabled: true };
   /** Awaited inside every `create`, so a test can hold two calls at the same point. */
   beforeCreate: () => Promise<void> = async () => {};
   /** Awaited by every `retrieve` that answers. */
@@ -122,6 +124,14 @@ export class StripePaymentsDouble {
       }
     };
     return {
+      accounts: {
+        retrieve: async (id: string) => {
+          this.calls.push('account');
+          if (this.isDown('account', id)) throw new FakeStripeConnectionError('Request timed out');
+          if (id !== this.account) throw new FakeStripeError('resource_missing', 'No such account');
+          return { id, ...this.accountFlags };
+        },
+      },
       paymentIntents: {
         create: async (
           params: {

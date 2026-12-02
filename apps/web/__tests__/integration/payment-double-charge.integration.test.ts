@@ -7,7 +7,7 @@
  * calls, or two success webhooks, meeting on one row.
  */
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testInbox } from '@propertypro/email';
 import { and, eq } from '@propertypro/db/filters';
 import { MULTI_TENANT_COMMUNITIES } from '../fixtures/multi-tenant-communities';
@@ -603,6 +603,67 @@ describeDb('one charge is paid once (db-backed integration)', () => {
 
     await finance.processFinanceStripeEvent(stripe.refundEvent(paymentIntentId));
     expect((await chargeRow('assessment_line_item', id))['status']).toBe('waived');
+  });
+
+  describe('an account Stripe enabled after the manager last looked', () => {
+    const setSavedFlags = (enabled: boolean) =>
+      scoped().update(
+        kit.dbModule.stripeConnectedAccounts,
+        { onboardingComplete: enabled, chargesEnabled: enabled },
+        eq(kit.dbModule.stripeConnectedAccounts.stripeAccountId, account),
+      );
+    const savedFlags = async () => {
+      const [row] = await scoped().selectFrom<{ onboardingComplete: boolean; chargesEnabled: boolean }>(
+        kit.dbModule.stripeConnectedAccounts,
+        {},
+        eq(kit.dbModule.stripeConnectedAccounts.stripeAccountId, account),
+      );
+      return { onboardingComplete: row!.onboardingComplete, chargesEnabled: row!.chargesEnabled };
+    };
+
+    afterEach(async () => {
+      await setSavedFlags(true);
+    });
+
+    it('takes the payment and saves what Stripe says', async () => {
+      await setSavedFlags(false);
+      const id = await newCharge('assessment_line_item');
+
+      const form = await openForm('assessment_line_item', id);
+
+      expect(form.totalChargeCents).toBe(AMOUNT);
+      expect(stripe.calls).toContain('account');
+      expect(await savedFlags()).toEqual({ onboardingComplete: true, chargesEnabled: true });
+    });
+
+    it('still refuses when Stripe has not enabled charges', async () => {
+      await setSavedFlags(false);
+      stripe.accountFlags = { details_submitted: true, charges_enabled: false, payouts_enabled: false };
+      const id = await newCharge('assessment_line_item');
+
+      await expect(openForm('assessment_line_item', id)).rejects.toThrow(
+        'Stripe Connect onboarding is incomplete for this community',
+      );
+      expect(stripe.calls).not.toContain('create');
+    });
+
+    it('refuses as before, without an error, when Stripe cannot be asked', async () => {
+      await setSavedFlags(false);
+      stripe.isDown = (method) => method === 'account';
+      const id = await newCharge('assessment_line_item');
+
+      await expect(openForm('assessment_line_item', id)).rejects.toThrow(
+        'Stripe Connect onboarding is incomplete for this community',
+      );
+      expect(stripe.calls).toContain('account');
+      expect(stripe.calls).not.toContain('create');
+    });
+
+    it('asks Stripe nothing about the account when the saved flags are already on', async () => {
+      const id = await newCharge('assessment_line_item');
+      await openForm('assessment_line_item', id);
+      expect(stripe.calls).not.toContain('account');
+    });
   });
 
   it('a late fee added after the form was opened: the old, smaller form can no longer be paid', async () => {
