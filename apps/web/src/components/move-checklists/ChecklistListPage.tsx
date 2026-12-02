@@ -92,7 +92,7 @@ export function ChecklistListPage({ communityId }: Props) {
   const shownIdRef = useRef<number | null>(null);
 
   const { data: checklists, dataUpdatedAt, isLoading, isError, refetch } = useMoveChecklists(communityId);
-  const readAt = useReadAt({ data: checklists, dataUpdatedAt });
+  const readAt = useReadAt({ data: checklists, dataUpdatedAt, isError });
 
   const loaded = checklists !== undefined && !isError;
   const rawRequested = searchParams.get(CHECKLIST_PARAM);

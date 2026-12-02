@@ -273,4 +273,9 @@ describe('ContractsListPage running head', () => {
     stamped({ isError: true, isSuccess: false, error: new Error('x'), dataUpdatedAt: 1_790_000_000_000 });
     expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
+
+  it('has no stamp when a refetch failed over cached data', () => {
+    stamped({ data: { contracts: [contract()], alerts: [] }, isError: true, isSuccess: false, error: new Error('x'), dataUpdatedAt: 1_790_000_000_000 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+  });
 });

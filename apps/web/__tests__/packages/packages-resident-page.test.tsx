@@ -138,4 +138,9 @@ describe('PackagesResidentPage running head', () => {
     stamped({ data: undefined, isError: true, dataUpdatedAt: 0 });
     expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
+
+  it('has no stamp when a refetch failed over cached rows', () => {
+    stamped({ data: two, isError: true, dataUpdatedAt: 1_790_000_000_000 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+  });
 });

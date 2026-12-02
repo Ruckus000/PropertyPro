@@ -128,7 +128,7 @@ function ReportCard({
 
 export function StormDamageSection({ communityId, canManage }: Props) {
   const { data: reports, dataUpdatedAt, isLoading, isError, refetch } = useStormDamageReports({ communityId });
-  const readAt = useReadAt({ data: reports, dataUpdatedAt });
+  const readAt = useReadAt({ data: reports, dataUpdatedAt, isError });
   const [dialogOpen, setDialogOpen] = React.useState(false);
   // The first report replaces the empty state, and with it the button that
   // opened the dialog: on close, send focus to the header's Report Damage.

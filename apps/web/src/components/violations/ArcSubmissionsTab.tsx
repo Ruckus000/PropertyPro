@@ -81,7 +81,7 @@ export function ArcSubmissionsTab({ communityId }: ArcSubmissionsTabProps) {
     apiFilter,
   );
   // The filtered list is what the page shows; the queue above only supplies counts.
-  const readAt = useReadAt({ data: submissions, dataUpdatedAt });
+  const readAt = useReadAt({ data: submissions, dataUpdatedAt, isError });
 
   const filterTabs = useMemo(() => {
     if (!queue) return STATUS_TABS;

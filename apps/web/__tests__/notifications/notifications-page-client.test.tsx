@@ -436,4 +436,36 @@ describe('NotificationsPageClient running head', () => {
     stamped({ isError: true, dataUpdatedAt: 1_790_000_000_000 });
     expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
+
+  it('has no stamp when a refetch failed over cached rows', () => {
+    stamped({ data: page(two), isError: true, dataUpdatedAt: 1_790_000_000_000 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+  });
+
+  it('keeps the first page read time while later pages load', async () => {
+    const user = userEvent.setup();
+    const FIRST_AT = 1_790_000_000_000;
+    const SECOND_AT = 1_790_000_900_000;
+    const first = page([item(1), item(2)], 'cursor-2');
+    const second = page([item(3), item(4)]);
+    useNotificationsMock.mockImplementation((_id: number, filters: NotificationFilters) =>
+      filters.cursor === 'cursor-2'
+        ? result({ data: second, dataUpdatedAt: SECOND_AT })
+        : result({ data: first, dataUpdatedAt: FIRST_AT }),
+    );
+    useMarkReadMock.mockReturnValue({ mutate, isPending: false });
+    render(
+      <PageAsOfProvider>
+        <StampProbe />
+        <NotificationsPageClient communityId={4} />
+      </PageAsOfProvider>,
+    );
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(FIRST_AT).toISOString());
+
+    await user.click(screen.getByRole('button', { name: 'Load more' }));
+
+    expect(lastFilters().cursor).toBe('cursor-2');
+    expect(screen.getAllByRole('listitem')).toHaveLength(4);
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(FIRST_AT).toISOString());
+  });
 });

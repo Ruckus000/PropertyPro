@@ -165,4 +165,9 @@ describe('ArcSubmissionsTab running head', () => {
     stamped({ isError: true, dataUpdatedAt: 1_790_000_000_000 });
     expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
+
+  it('has no stamp when a refetch of the list failed over cached rows', () => {
+    stamped({ data: [makeSubmission()], isError: true, dataUpdatedAt: LIST_AT });
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+  });
 });

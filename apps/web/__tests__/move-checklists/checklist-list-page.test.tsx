@@ -28,7 +28,7 @@ type Row = {
 };
 
 const h = vi.hoisted(() => ({
-  listState: { rows: [] as unknown[], isLoading: false, isError: false },
+  listState: { rows: [] as unknown[], isLoading: false, isError: false, keepRowsOnError: false },
   detailState: { isError: false },
   listRefetch: vi.fn(),
   detailRefetch: vi.fn(),
@@ -62,7 +62,7 @@ vi.mock('@/hooks/use-move-checklists', () => ({
     h.listFilters.push(filters);
     const rows = h.listState.rows as Row[];
     const data =
-      h.listState.isLoading || h.listState.isError
+      h.listState.isLoading || (h.listState.isError && !h.listState.keepRowsOnError)
         ? undefined
         : filters?.type
           ? rows.filter((r) => r.type === filters.type)
@@ -121,6 +121,7 @@ beforeEach(() => {
   h.listState.rows = [row(1, 'move_in'), row(2, 'move_in'), row(3, 'move_out')];
   h.listState.isLoading = false;
   h.listState.isError = false;
+  h.listState.keepRowsOnError = false;
   h.detailState.isError = false;
   window.history.replaceState(null, '', LIST_URL);
   // Next tells useSearchParams about pushState/replaceState; do the same here.
@@ -373,6 +374,13 @@ describe('ChecklistListPage running head', () => {
 
   it('has no stamp when the load failed', () => {
     h.listState.isError = true;
+    stamped();
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+  });
+
+  it('has no stamp when a refetch failed over cached rows', () => {
+    h.listState.isError = true;
+    h.listState.keepRowsOnError = true;
     stamped();
     expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });

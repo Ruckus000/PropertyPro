@@ -5,7 +5,7 @@ import type { ColumnDef } from '@/components/shared/data-table-types';
 import { format, parseISO } from 'date-fns';
 import { failureMessage } from '@/lib/api/failure-message';
 import { toast } from 'sonner';
-import { PageAsOf } from '@/components/layout/page-as-of';
+import { PageAsOf, useReadAt } from '@/components/layout/page-as-of';
 import { Section, SectionError } from '@propertypro/ui/components/shared/section';
 import {
   useDeleteDeniedVisitor,
@@ -52,6 +52,8 @@ function toastError(fallback: string) {
 
 export function DeniedVisitorsTab({ communityId }: DeniedVisitorsTabProps) {
   const { data, dataUpdatedAt, isLoading, isError, refetch } = useDeniedVisitors(communityId);
+  // Conservative: with cached rows an error keeps them on screen, but the read is then in doubt.
+  const readAt = useReadAt({ data, dataUpdatedAt, isError });
   const updateDeniedVisitor = useUpdateDeniedVisitor(communityId);
   const deleteDeniedVisitor = useDeleteDeniedVisitor(communityId);
 
@@ -171,7 +173,7 @@ export function DeniedVisitorsTab({ communityId }: DeniedVisitorsTabProps) {
 
   return (
     <div className="space-y-4">
-      <PageAsOf at={data !== undefined ? dataUpdatedAt : undefined} />
+      <PageAsOf at={readAt} />
       <div className="flex items-center justify-end">
         <Button
           onClick={() => {

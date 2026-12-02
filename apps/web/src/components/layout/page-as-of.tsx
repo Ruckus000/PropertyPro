@@ -60,15 +60,40 @@ export function usePageAsOf(): Date | null {
  * When the rows on screen were read, for a query that may show placeholder rows
  * (keepPreviousData): a new key has data but `dataUpdatedAt` 0 until it lands,
  * so the last real time is kept. No data (a failed first load) gives undefined.
+ *
+ * `isError` is required: the pages swap their rows for an error section when
+ * the query fails, even if react-query still holds the old `data`, and a stamp
+ * over an error would claim a read nobody can see (spec section 10).
+ *
+ * Loading MORE rows must not move the stamp, because the top of the list was
+ * not re-read. Two ways to say so, for the two shapes the app has:
+ *  - `pageCount` (an infinite query's `pages.length`): a `dataUpdatedAt` change
+ *    that arrives with more pages than before came from fetchNextPage and is
+ *    ignored; a refetch re-reads from the top with the same count, so it moves.
+ *  - `hold` (a cursor the page accumulates itself): while true, the stamp stays
+ *    where it was, and the cursor query's time is skipped for good.
  */
-export function useReadAt(query: { data: unknown; dataUpdatedAt: number }): number | undefined {
-  const { data, dataUpdatedAt } = query;
-  const [kept, setKept] = useState<number | undefined>(undefined);
-  useEffect(() => {
-    if (dataUpdatedAt > 0) setKept(dataUpdatedAt);
-  }, [dataUpdatedAt]);
-  if (data === undefined) return undefined;
-  return dataUpdatedAt > 0 ? dataUpdatedAt : kept;
+export function useReadAt(query: {
+  data: unknown;
+  dataUpdatedAt: number;
+  isError: boolean;
+  pageCount?: number;
+  hold?: boolean;
+}): number | undefined {
+  const { data, dataUpdatedAt, isError, pageCount = 0, hold = false } = query;
+  const [seen, setSeen] = useState<{ updatedAt: number; pages: number; at: number | undefined }>({
+    updatedAt: dataUpdatedAt,
+    pages: pageCount,
+    at: dataUpdatedAt > 0 ? dataUpdatedAt : undefined,
+  });
+  let at = seen.at;
+  if (dataUpdatedAt !== seen.updatedAt || pageCount !== seen.pages) {
+    const appended = seen.pages > 0 && pageCount > seen.pages;
+    if (dataUpdatedAt > 0 && !appended && !hold) at = dataUpdatedAt;
+    setSeen({ updatedAt: dataUpdatedAt, pages: pageCount, at });
+  }
+  if (isError || data === undefined) return undefined;
+  return at;
 }
 
 function toMillis(at: Date | number | string | null | undefined): number | null {

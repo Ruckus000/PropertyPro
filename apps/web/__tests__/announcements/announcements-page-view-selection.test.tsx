@@ -64,6 +64,7 @@ vi.mock('@/components/announcements/announcement-form-page', () => ({
 vi.mock('@/components/shared/page-header', () => ({ PageHeader: () => null }));
 vi.mock('@/components/ui/skeleton', () => ({ Skeleton: () => null }));
 
+import { PageAsOf } from '@/components/layout/page-as-of';
 import AnnouncementsPage from '@/app/(authenticated)/announcements/page';
 import AnnouncementDetailRoute from '@/app/(authenticated)/announcements/[id]/page';
 import EditAnnouncementRoute from '@/app/(authenticated)/announcements/[id]/edit/page';
@@ -93,13 +94,18 @@ function list(searchParams: Record<string, string> = {}) {
  * The records stream inside a Suspense boundary, so the route's own return
  * never runs them. Run the boundary's child and return what it hands the list.
  */
-async function records(searchParams: Record<string, string>) {
+async function recordParts(searchParams: Record<string, string>) {
   const page = await list(searchParams);
   const boundary = propsOf(page.children);
   const child = boundary.children as ReactElement<Props> & {
     type: (props: Props) => Promise<unknown>;
   };
-  return propsOf(await child.type(child.props));
+  const fragment = await child.type(child.props);
+  const [stamp, rows] = propsOf(fragment).children as ReactElement<Props>[];
+  return { stamp: stamp!, rows: rows! };
+}
+async function records(searchParams: Record<string, string>) {
+  return propsOf((await recordParts(searchParams)).rows);
 }
 function detail() {
   return AnnouncementDetailRoute({
@@ -124,6 +130,17 @@ describe('announcements routes pick the view', () => {
     expect(props).not.toHaveProperty('canWrite');
     expect(props).not.toHaveProperty('deletedToggle');
     expect(props).not.toHaveProperty('about');
+  });
+
+  it('list: the stamp rides with the streamed rows, not the page that holds the skeleton', async () => {
+    membershipMock.mockResolvedValue(manager);
+    canWriteMock.mockReturnValue(true);
+
+    expect(await list({})).not.toHaveProperty('readAt');
+    const { stamp } = await recordParts({});
+    expect(stamp.type).toBe(PageAsOf);
+    expect(typeof propsOf(stamp).at).toBe('string');
+    expect(Number.isNaN(Date.parse(propsOf(stamp).at as string))).toBe(false);
   });
 
   it('list: a manager gets the staff view with "Show deleted" and the generated access sentence', async () => {

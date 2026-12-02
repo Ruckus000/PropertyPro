@@ -343,4 +343,12 @@ describe('StormDamageSection running head', () => {
     stamped({});
     expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
+
+  it('has no stamp when a refetch failed over cached reports', () => {
+    useStormDamageReportsMock.mockReturnValue({
+      data: [REPORT], isLoading: false, isError: true, refetch: vi.fn(), dataUpdatedAt: 1_790_000_000_000,
+    });
+    stamped({});
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+  });
 });

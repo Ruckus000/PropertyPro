@@ -59,7 +59,9 @@ export function NotificationsPageClient({ communityId }: NotificationsPageClient
     communityId,
     filters,
   );
-  const asOf = useReadAt({ data, dataUpdatedAt });
+  // Pages after the first are cursor queries whose read time says nothing about
+  // the top of the list, so the stamp holds the first page's time while one is open.
+  const asOf = useReadAt({ data, dataUpdatedAt, isError, hold: cursor !== undefined });
   const markRead = useMarkRead();
 
   // While the next page loads, the hook still hands back the previous page

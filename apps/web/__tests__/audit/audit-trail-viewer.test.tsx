@@ -354,4 +354,52 @@ describe('AuditTrailViewer running head', () => {
     await screen.findByText('We couldn’t load the audit trail');
     expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
+
+  it('keeps the first read time through "Show older activity", and has none if that load fails', async () => {
+    const T1 = 1_790_000_000_000;
+    const T2 = 1_790_000_900_000;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(T1);
+    let secondPage: () => Response = () =>
+      payload([ENTRIES[0]], { pagination: { nextCursor: 'c3', hasMore: true, pageSize: 50 } });
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        String(url).includes('cursor=')
+          ? secondPage()
+          : payload(ENTRIES, { pagination: { nextCursor: 'c2', hasMore: true, pageSize: 50 } }),
+      ),
+    );
+    render(
+      wrap(
+        <PageAsOfProvider>
+          <StampProbe />
+          <AuditTrailViewer
+            communityId={42}
+            timeZone="America/New_York"
+            syncUrl={false}
+            frame={(parts) => (
+              <div>
+                {parts.body}
+                {parts.loadMore}
+              </div>
+            )}
+          />
+        </PageAsOfProvider>,
+      ),
+    );
+    await screen.findByText('2025 Reserve Study.pdf');
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(T1).toISOString());
+
+    now.mockReturnValue(T2);
+    fireEvent.click(screen.getByRole('button', { name: 'Show older activity' }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes('cursor='))).toBe(true));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Show older activity' })).not.toHaveAttribute('aria-busy', 'true'));
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(T1).toISOString());
+
+    // A failed "Show older activity" replaces the rows with the error: no stamp.
+    secondPage = () => new Response('{}', { status: 500 });
+    fireEvent.click(screen.getByRole('button', { name: 'Show older activity' }));
+    await screen.findByText('We couldn’t load the audit trail');
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+    now.mockRestore();
+  });
 });

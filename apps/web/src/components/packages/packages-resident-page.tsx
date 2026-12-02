@@ -2,7 +2,7 @@
 
 import { Package } from 'lucide-react';
 import Link from 'next/link';
-import { PageAsOf } from '@/components/layout/page-as-of';
+import { PageAsOf, useReadAt } from '@/components/layout/page-as-of';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { RecordList, RecordRow } from '@propertypro/ui/components/shared/record-row';
 import {
@@ -38,6 +38,8 @@ function PackageRow({ pkg }: { pkg: PackageListItem }) {
 
 export function PackagesResidentPage({ communityId }: PackagesResidentPageProps) {
   const { data: packages, dataUpdatedAt, isLoading, isError, error, refetch } = useMyPackages(communityId);
+
+  const readAt = useReadAt({ data: packages, dataUpdatedAt, isError });
 
   let body: React.ReactNode;
   if (isLoading) {
@@ -89,7 +91,7 @@ export function PackagesResidentPage({ communityId }: PackagesResidentPageProps)
 
   return (
     <>
-    <PageAsOf at={packages !== undefined ? dataUpdatedAt : undefined} />
+    <PageAsOf at={readAt} />
     <PageLayout
       template="list"
       records="rows"

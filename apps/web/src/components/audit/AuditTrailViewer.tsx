@@ -126,9 +126,16 @@ export function AuditTrailViewer({ communityId, timeZone, syncUrl = true, frame 
   // The label of a scope picked from search, until the server's arrives.
   const [pickedLabel, setPickedLabel] = useState<string | null>(null);
 
-  const { auditData, dataUpdatedAt, isPending, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
+  const { auditData, data: pages, dataUpdatedAt, isPending, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useAuditTrail(communityId, state);
-  const readAt = useReadAt({ data: auditData ?? undefined, dataUpdatedAt });
+  // "Load more" bumps dataUpdatedAt without re-reading the top of the list, so
+  // the page count lets useReadAt keep the first read's time through it.
+  const readAt = useReadAt({
+    data: auditData ?? undefined,
+    dataUpdatedAt,
+    isError,
+    pageCount: pages?.pages.length,
+  });
 
   const setView = (view: AuditView) => navigate({ ...state, view });
   const setPeriod = (period: AuditPeriod) => navigate({ ...state, period });

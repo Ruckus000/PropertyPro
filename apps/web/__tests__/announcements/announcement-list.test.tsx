@@ -240,24 +240,15 @@ function StampProbe() {
 }
 
 describe('AnnouncementsListPage running head', () => {
-  const READ_AT = '2026-03-02T15:00:00.000Z';
-  const mount = (readAt?: string) =>
+  it('claims no stamp itself: the streamed rows do, once they land', () => {
     render(
       <PageAsOfProvider>
         <StampProbe />
-        <AnnouncementsListPage view="resident" communityId={42} readAt={readAt}>
-          <p>records</p>
+        <AnnouncementsListPage view="resident" communityId={42}>
+          <p>skeleton</p>
         </AnnouncementsListPage>
       </PageAsOfProvider>,
     );
-
-  it('stamps the strip with the time the server read the rows', () => {
-    mount(READ_AT);
-    expect(screen.getByTestId('as-of')).toHaveTextContent(READ_AT);
-  });
-
-  it('has no stamp when the server passes none', () => {
-    mount();
     expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });

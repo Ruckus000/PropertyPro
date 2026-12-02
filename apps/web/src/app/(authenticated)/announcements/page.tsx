@@ -16,6 +16,7 @@ import { describeAccess } from '@/lib/access/describe-access';
 import { listVisibleAnnouncements } from '@/lib/announcements/read-visibility';
 import { tryAutoComplete } from '@/lib/services/onboarding-checklist-service';
 import { AnnouncementList } from '@/components/announcements/announcement-list';
+import { PageAsOf } from '@/components/layout/page-as-of';
 import {
   AnnouncementsListPage,
   announcementsListHref,
@@ -71,7 +72,7 @@ export default async function AnnouncementsPage({ searchParams }: PageProps) {
   const showDeleted =
     membership.isAdmin && resolvedSearchParams['includeDeleted'] === 'true';
 
-  // Stamped next to the read, which streams in just below.
+  // Taken as the read starts; AnnouncementRecords stamps it when the rows land.
   const readAt = new Date().toISOString();
 
   /* The list query resolves inside the boundary so the header flushes
@@ -84,6 +85,7 @@ export default async function AnnouncementsPage({ searchParams }: PageProps) {
         query={query}
         showDeleted={showDeleted}
         canWriteAnnouncements={canWriteAnnouncements}
+        readAt={readAt}
       />
     </Suspense>
   );
@@ -92,7 +94,7 @@ export default async function AnnouncementsPage({ searchParams }: PageProps) {
   // resident one, which has no actions and no panel.
   if (!membership.isAdmin && !canWriteAnnouncements) {
     return (
-      <AnnouncementsListPage view="resident" communityId={context.communityId} readAt={readAt}>
+      <AnnouncementsListPage view="resident" communityId={context.communityId}>
         {records}
       </AnnouncementsListPage>
     );
@@ -102,7 +104,6 @@ export default async function AnnouncementsPage({ searchParams }: PageProps) {
     <AnnouncementsListPage
       view="staff"
       communityId={context.communityId}
-      readAt={readAt}
       canWrite={canWriteAnnouncements}
       deletedToggle={
         membership.isAdmin
@@ -138,6 +139,8 @@ interface AnnouncementRecordsProps {
   query: string | undefined;
   showDeleted: boolean;
   canWriteAnnouncements: boolean;
+  /** When the server began the read (ISO): the running head's "As of" stamp. */
+  readAt: string;
 }
 
 async function AnnouncementRecords({
@@ -146,6 +149,7 @@ async function AnnouncementRecords({
   query,
   showDeleted,
   canWriteAnnouncements,
+  readAt,
 }: AnnouncementRecordsProps) {
   const { rows: items } = await listVisibleAnnouncements(communityId, membership, {
     query,
@@ -164,6 +168,9 @@ async function AnnouncementRecords({
   }));
 
   return (
+    <>
+    {/* Mounts with the rows, so the strip never claims a read still streaming. */}
+    <PageAsOf at={readAt} />
     <AnnouncementList
       items={serializedItems}
       communityId={communityId}
@@ -173,5 +180,6 @@ async function AnnouncementRecords({
       searchQuery={query?.trim() || undefined}
       clearSearchHref={announcementsListHref(communityId, { includeDeleted: showDeleted })}
     />
+    </>
   );
 }

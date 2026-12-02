@@ -174,7 +174,7 @@ export function ReserveAssetCard({
  */
 export function ReserveTransparencySection({ communityId, canManage }: ReserveTransparencySectionProps) {
   const { data: assets, dataUpdatedAt, isLoading, isError, refetch } = useReserveAssets({ communityId });
-  const readAt = useReadAt({ data: assets, dataUpdatedAt });
+  const readAt = useReadAt({ data: assets, dataUpdatedAt, isError });
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<ReserveAssetRecord | null>(null);
 

@@ -192,4 +192,9 @@ describe('ResidentArcRequests running head', () => {
     stamped({ isError: true, dataUpdatedAt: 1_790_000_000_000 });
     expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
+
+  it('has no stamp when a refetch failed over cached requests', () => {
+    stamped({ data: [makeSubmission()], isError: true, dataUpdatedAt: 1_790_000_000_000 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+  });
 });

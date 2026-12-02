@@ -51,7 +51,7 @@ interface ResidentArcRequestsProps {
 
 export function ResidentArcRequests({ communityId, userId }: ResidentArcRequestsProps) {
   const { data: submissions, dataUpdatedAt, isLoading, isError, refetch } = useArcSubmissions(communityId);
-  const readAt = useReadAt({ data: submissions, dataUpdatedAt });
+  const readAt = useReadAt({ data: submissions, dataUpdatedAt, isError });
   const withdrawMutation = useWithdrawArcSubmission(communityId);
   const [pendingId, setPendingId] = useState<number | null>(null);
 
