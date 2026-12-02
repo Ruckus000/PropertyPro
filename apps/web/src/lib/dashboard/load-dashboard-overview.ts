@@ -40,6 +40,19 @@ function addDateOnlyDays(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 }
 
+/**
+ * The dashboard's meeting window: [today 00:00 in the community timezone, +30
+ * days). Single-sourced so the top bar's "Next deadline" reads the same meetings.
+ */
+export function dashboardMeetingBounds(
+  now: Date,
+  timeZone: string,
+): { startUtc: Date; endUtcExclusive: Date } {
+  const today = dateOnlyInTimeZone(now, timeZone);
+  // The bounds helper treats `end` as inclusive: 30 days from today is today + 29.
+  return dateOnlyRangeToUtcBounds(today, addDateOnlyDays(today, MEETING_WINDOW_DAYS - 1), timeZone);
+}
+
 /** A source resolves to its value, or null when it is not loaded for this viewer. */
 function settle<T>(source: string, result: PromiseSettledResult<T | null>): Loaded<T> | null {
   if (result.status === 'fulfilled') {
@@ -87,14 +100,8 @@ export async function loadDashboardOverview(args: {
     return rows as unknown as ChecklistItemData[];
   };
 
-  const loadMeetings = async (): Promise<CalendarMeetingRecord[]> => {
-    const today = dateOnlyInTimeZone(now, timeZone);
-    // The bounds helper treats `end` as inclusive: 30 days from today is today + 29.
-    return listCommunityCalendarMeetings(
-      communityId,
-      dateOnlyRangeToUtcBounds(today, addDateOnlyDays(today, MEETING_WINDOW_DAYS - 1), timeZone),
-    );
-  };
+  const loadMeetings = async (): Promise<CalendarMeetingRecord[]> =>
+    listCommunityCalendarMeetings(communityId, dashboardMeetingBounds(now, timeZone));
 
   const loadHearings = async (): Promise<DashboardHearing[] | null> => {
     if (!board || !features.hasViolations) return null;
