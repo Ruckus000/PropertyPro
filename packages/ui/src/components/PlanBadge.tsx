@@ -2,9 +2,9 @@
  * PlanBadge — small pill that marks a feature as gated to a higher plan.
  *
  * Uses the "Florida Modern" gold `status-premium` accent (premium tier). Pairs
- * with the NavRail trailingBadge slot and with feature lock screens. Colors are
- * portable `var()` refs (not named Tailwind classes) so the shared component
- * renders correctly in every app that imports it.
+ * with plan-gated nav items and with feature lock screens. Colors are portable
+ * `var()` refs (not named Tailwind classes) so the shared component renders
+ * correctly in every app that imports it.
  */
 import React from "react";
 
