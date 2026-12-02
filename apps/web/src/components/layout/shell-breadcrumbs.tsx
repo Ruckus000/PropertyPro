@@ -32,7 +32,7 @@ import { isPmPortfolioPath, resolveDashboardHref } from './nav-config';
 import { resolveHomeDestination } from '@/lib/utils/home-destination';
 import { buildAutoTrail } from '@/lib/breadcrumbs/build-auto-trail';
 import { useUserCommunities } from '@/hooks/use-user-communities';
-import { PAGE_GUTTER_X } from './page-container';
+import { PAGE_GUTTER_X, PAGE_MAX_WIDTH } from './page-container';
 import { formatAsOf, usePageAsOf } from './page-as-of';
 
 interface ShellBreadcrumbsCommunity {
@@ -171,17 +171,23 @@ export function ShellBreadcrumbs({ role, community, features }: ShellBreadcrumbs
   // own dashboard), so there is no trail to show.
   const hasTrail = items.length > 0;
 
-  const stamp =
-    asOf && community?.timezone && viewerTimeZone
-      ? formatAsOf(asOf, new Date(), community.timezone, viewerTimeZone)
-      : null;
+  let stamp: { full: string; short: string } | null = null;
+  if (asOf && community?.timezone && viewerTimeZone) {
+    try {
+      stamp = formatAsOf(asOf, new Date(), community.timezone, viewerTimeZone);
+    } catch {
+      // An unknown time zone throws RangeError; no stamp beats a broken strip.
+      stamp = null;
+    }
+  }
 
   // The strip appears if it has a trail or a stamp.
   if (!hasTrail && !stamp) return null;
 
   return (
+    <div className="border-b border-edge bg-surface-page">
     <div
-      className={`flex items-center justify-between gap-3 border-b border-edge bg-surface-page py-2 ${PAGE_GUTTER_X}`}
+      className={`mx-auto flex w-full items-center justify-between gap-3 py-2 ${PAGE_MAX_WIDTH} ${PAGE_GUTTER_X}`}
     >
       {hasTrail ? (
         <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
@@ -214,10 +220,11 @@ export function ShellBreadcrumbs({ role, community, features }: ShellBreadcrumbs
       ) : null}
       {stamp ? (
         <p className="ml-auto whitespace-nowrap text-xs tabular-nums text-content-secondary">
-          <span className="md:hidden">{stamp.short}</span>
-          <span className="hidden md:inline">{stamp.full}</span>
+          <time dateTime={asOf!.toISOString()} className="md:hidden">{stamp.short}</time>
+          <time dateTime={asOf!.toISOString()} className="hidden md:inline">{stamp.full}</time>
         </p>
       ) : null}
+    </div>
     </div>
   );
 }

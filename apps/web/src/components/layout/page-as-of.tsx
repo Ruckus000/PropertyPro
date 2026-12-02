@@ -46,9 +46,29 @@ export function PageAsOfProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Claim/release access, on its own context so its readers never see the value change. */
+export function usePageAsOfClaims(): Claims | null {
+  return useContext(ClaimsContext);
+}
+
 /** The stamp the current page supplied, or null. */
 export function usePageAsOf(): Date | null {
   return useContext(ValueContext);
+}
+
+/**
+ * When the rows on screen were read, for a query that may show placeholder rows
+ * (keepPreviousData): a new key has data but `dataUpdatedAt` 0 until it lands,
+ * so the last real time is kept. No data (a failed first load) gives undefined.
+ */
+export function useReadAt(query: { data: unknown; dataUpdatedAt: number }): number | undefined {
+  const { data, dataUpdatedAt } = query;
+  const [kept, setKept] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    if (dataUpdatedAt > 0) setKept(dataUpdatedAt);
+  }, [dataUpdatedAt]);
+  if (data === undefined) return undefined;
+  return dataUpdatedAt > 0 ? dataUpdatedAt : kept;
 }
 
 function toMillis(at: Date | number | string | null | undefined): number | null {
@@ -59,7 +79,7 @@ function toMillis(at: Date | number | string | null | undefined): number | null 
 
 /** Stamps the strip with when this page's data was read. Renders nothing. */
 export function PageAsOf({ at }: { at: Date | number | string | null | undefined }) {
-  const claims = useContext(ClaimsContext);
+  const claims = usePageAsOfClaims();
   const token = useRef<Token>({});
   const ms = toMillis(at);
 

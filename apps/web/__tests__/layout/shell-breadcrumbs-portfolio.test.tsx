@@ -24,7 +24,7 @@ vi.mock('@/hooks/use-user-communities', () => ({
 
 import { ShellBreadcrumbs } from '../../src/components/layout/shell-breadcrumbs';
 import { PageAsOf, PageAsOfProvider } from '../../src/components/layout/page-as-of';
-import { PAGE_GUTTER_X } from '../../src/components/layout/page-container';
+import { PAGE_GUTTER_X, PAGE_MAX_WIDTH } from '../../src/components/layout/page-container';
 
 const SUNSET = { id: 7, name: 'Sunset Towers' };
 
@@ -213,9 +213,36 @@ describe('ShellBreadcrumbs running head', () => {
     expect(screen.queryByText(/As of/)).toBeNull();
   });
 
-  it('pads the strip with the page gutter, so the stamp meets the page edge', () => {
+  it('lines the stamp up with the page: gutter and max width on one centred element', () => {
     renderStrip('/documents', AT);
-    const strip = screen.getByRole('navigation', { name: 'Breadcrumb' }).parentElement!;
-    for (const cls of PAGE_GUTTER_X.split(' ')) expect(strip).toHaveClass(cls);
+    const inner = screen.getByRole('navigation', { name: 'Breadcrumb' }).parentElement!;
+    for (const cls of [...PAGE_GUTTER_X.split(' '), ...PAGE_MAX_WIDTH.split(' '), 'mx-auto', 'w-full']) {
+      expect(inner).toHaveClass(cls);
+    }
+    expect(inner.parentElement).toHaveClass('border-b', 'bg-surface-page');
+    expect(inner.parentElement).not.toHaveClass('mx-auto');
+  });
+
+  it('renders the time in a <time> element with the instant', () => {
+    renderStrip('/documents', AT);
+    for (const el of screen.getAllByText('As of Nov 30, 9:41 AM')) {
+      expect(el.tagName).toBe('TIME');
+      expect(el).toHaveAttribute('datetime', AT.toISOString());
+    }
+  });
+
+  it('renders no stamp, and keeps the trail, for an invalid time zone', () => {
+    renderStrip('/documents', AT, { ...SUNSET, timezone: 'Mars/Phobos' });
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeInTheDocument();
+    expect(screen.queryByText(/As of/)).toBeNull();
+  });
+
+  it('renders no stamp for an invalid viewer zone', () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+      timeZone: 'Mars/Phobos',
+    } as Intl.ResolvedDateTimeFormatOptions);
+    renderStrip('/documents', AT);
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeInTheDocument();
+    expect(screen.queryByText(/As of/)).toBeNull();
   });
 });

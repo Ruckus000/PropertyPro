@@ -4,13 +4,15 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
-import { useState, type ReactNode } from 'react';
+import { StrictMode, useState, type ReactNode } from 'react';
 
 import {
   PageAsOf,
   PageAsOfProvider,
   formatAsOf,
   usePageAsOf,
+  usePageAsOfClaims,
+  useReadAt,
 } from '../../src/components/layout/page-as-of';
 
 afterEach(cleanup);
@@ -127,18 +129,79 @@ describe('PageAsOf', () => {
     expect(screen.getByTestId('strip')).toHaveTextContent('none');
   });
 
-  it('does not re-render the page that supplies the stamp', () => {
+  it('does not re-render a reader of the setter context when the stamp changes', () => {
+    // A merged context would re-render every PageAsOf when the value it wrote comes back.
     let renders = 0;
-    function Page() {
+    function SetterReader() {
+      usePageAsOfClaims();
       renders += 1;
-      return <PageAsOf at={AT} />;
+      return null;
     }
-    render(<Harness><Page /></Harness>);
-    expect(renders).toBe(1);
+    const { rerender } = render(<Harness><SetterReader /><PageAsOf at={AT} /></Harness>);
+    expect(screen.getByTestId('strip')).toHaveTextContent(AT.toISOString());
+    rerender(<Harness><SetterReader /><PageAsOf at={new Date('2026-11-30T16:00:00Z')} /></Harness>);
+    expect(screen.getByTestId('strip')).toHaveTextContent('2026-11-30T16:00:00.000Z');
+    // Mount, plus one for the explicit rerender (the Harness re-renders its children); never for a stamp change.
+    expect(renders).toBe(2);
+  });
+
+  it('ends with the stamp claimed under strict-mode double effects', () => {
+    render(<StrictMode><Harness><PageAsOf at={AT} /></Harness></StrictMode>);
+    expect(screen.getByTestId('strip')).toHaveTextContent(AT.toISOString());
+  });
+
+  it('shows none after mount A, mount B, unmount B (accepted: A does not reclaim)', () => {
+    let setShowB: (v: boolean) => void = () => {};
+    function Pair() {
+      const [showB, set] = useState(true);
+      setShowB = set;
+      return (
+        <>
+          <PageAsOf at={AT} />
+          {showB ? <PageAsOf at={new Date('2026-11-30T16:00:00Z')} /> : null}
+        </>
+      );
+    }
+    render(<Harness><Pair /></Harness>);
+    act(() => setShowB(false));
+    expect(screen.getByTestId('strip')).toHaveTextContent('none');
   });
 
   it('usePageAsOf is null outside a provider', () => {
     const { result } = renderHook(() => usePageAsOf());
     expect(result.current).toBeNull();
+  });
+});
+
+describe('useReadAt', () => {
+  type Q = { data: unknown; dataUpdatedAt: number };
+  const hook = (q: Q) => renderHook(({ q }) => useReadAt(q), { initialProps: { q } });
+
+  it('returns the query time once there is data', () => {
+    expect(hook({ data: [1], dataUpdatedAt: 1000 }).result.current).toBe(1000);
+  });
+
+  it('keeps the old time while placeholder rows show with dataUpdatedAt 0', () => {
+    const { result, rerender } = hook({ data: [1], dataUpdatedAt: 1000 });
+    rerender({ q: { data: [1], dataUpdatedAt: 0 } });
+    expect(result.current).toBe(1000);
+    rerender({ q: { data: [2], dataUpdatedAt: 2000 } });
+    expect(result.current).toBe(2000);
+  });
+
+  it('never shows an empty frame between two real values', () => {
+    const seen: Array<number | undefined> = [];
+    function Probe({ q }: { q: Q }) {
+      seen.push(useReadAt(q));
+      return null;
+    }
+    const { rerender } = render(<Probe q={{ data: [1], dataUpdatedAt: 1000 }} />);
+    rerender(<Probe q={{ data: [1], dataUpdatedAt: 0 }} />);
+    rerender(<Probe q={{ data: [2], dataUpdatedAt: 2000 }} />);
+    expect(seen.every((v) => v !== undefined)).toBe(true);
+  });
+
+  it('is undefined with no data, as after a failed first load', () => {
+    expect(hook({ data: undefined, dataUpdatedAt: 0 }).result.current).toBeUndefined();
   });
 });
