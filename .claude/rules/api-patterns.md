@@ -402,6 +402,7 @@ call `routeModule.GET(req)` directly.
 # Core resources
 GET/POST /api/v1/documents, /meetings, /announcements, /leases, /residents
 GET      /api/v1/compliance
+GET      /api/v1/compliance/next-deadline  (top bar chip: one statutory deadline; read-only, does not tick the onboarding checklist)
 
 # E-Sign
 GET/POST /api/v1/esign/templates, /submissions
