@@ -69,6 +69,12 @@ export interface SidebarModelInput {
   planId: PlanId | null;
   isLapsed: boolean;
   badges: NavBadges;
+  /**
+   * Portfolio pages only: the user's plan has portfolio templates. Templates is a
+   * plan feature and the page is an upgrade wall without it, so the row is shown
+   * only when this is true (loading and errors count as false). Default false.
+   */
+  portfolioTemplates?: boolean;
 }
 
 function plural(n: number, one: string, many: string): string {
@@ -92,7 +98,10 @@ function countFor(item: NavItemConfig, badges: NavBadges): { count: number; coun
 }
 
 function portfolioModel(input: SidebarModelInput): SidebarModel {
-  const rows: SidebarRow[] = PORTFOLIO_NAV_ITEMS.map((item) => ({
+  const items = PORTFOLIO_NAV_ITEMS.filter(
+    (item) => item.id !== 'portfolio-templates' || input.portfolioTemplates === true,
+  );
+  const rows: SidebarRow[] = items.map((item) => ({
     id: item.id,
     label: item.label,
     icon: item.icon,
@@ -107,7 +116,7 @@ function portfolioModel(input: SidebarModelInput): SidebarModel {
   return {
     mode: 'portfolio',
     groups: [{ label: null, rows }],
-    activeId: getActiveItemId(PORTFOLIO_NAV_ITEMS, input.pathname),
+    activeId: getActiveItemId(items, input.pathname),
   };
 }
 

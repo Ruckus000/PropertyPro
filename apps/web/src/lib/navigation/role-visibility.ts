@@ -26,11 +26,9 @@
  * A gated item with no role fails closed. This is display only — every route
  * behind these links enforces its own gate.
  */
-import { isAdminRole, type CommunityRole } from '@propertypro/shared';
+import { hasBoardDesignation, isAdminRole, type CommunityRole } from '@propertypro/shared';
 
 export type RoleVisibility = 'all' | 'admin' | 'owner_or_admin' | 'admin_or_board';
-
-const BOARD_SEATS: readonly string[] = ['board_member', 'board_president'];
 
 export function matchesRoleVisibility(
   gate: RoleVisibility,
@@ -43,7 +41,7 @@ export function matchesRoleVisibility(
   const admin = isAdminRole(role);
   if (gate === 'owner_or_admin') return admin || isUnitOwner === true;
   if (gate === 'admin_or_board') {
-    return admin || (isUnitOwner === true && designation != null && BOARD_SEATS.includes(designation));
+    return admin || (isUnitOwner === true && hasBoardDesignation(designation));
   }
   return admin; // 'admin'
 }

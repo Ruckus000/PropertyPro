@@ -114,14 +114,14 @@ export function FinanceKpiRow({
   const failed = [billedQuery, paymentsQuery, delinquencyQuery].filter((query) => query.isError);
 
   /*
-   * Four-up at `xl:`, not `lg:`. `lg:` is the one breakpoint that must never
-   * widen a grid inside the authenticated shell: it is the pixel where the
-   * 260px rail appears (`app-shell.tsx`, `hidden lg:block`), so the content
-   * column DROPS from ~959px to ~684px exactly as the fourth column arrives.
-   * Measured in Chromium with currency values: at 1024px each card is 159px
-   * while the value needs 173px (6 overflowing boxes); at 1152px, 4. `xl:`
-   * measures 0 at every width and is identical to `lg:` from 1280px up, so
-   * this costs nothing above the band it fixes.
+   * Four-up at `xl:`, not `lg:`. The sidebar's width changes how much of the
+   * viewport the content gets (a 3.5rem rail from 768px, the full 14.25rem
+   * sidebar from 1280px), so a viewport breakpoint inside the shell is a guess.
+   * The figures below were measured against an older 260px sidebar that
+   * appeared at `lg` (1024px), where the content column dropped from ~959px to
+   * ~684px just as the fourth column arrived: each card was 159px while the
+   * value needs 173px (6 overflowing boxes); at 1152px, 4. `xl:` measured 0 at
+   * every width and is identical to `lg:` from 1280px up.
    */
   return (
     <div className="space-y-4">

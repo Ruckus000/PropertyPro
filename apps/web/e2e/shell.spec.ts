@@ -390,23 +390,26 @@ test.describe('shell', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // 6. The portfolio page
+  // 6. The portfolio page. The seeded pm_admin manages Sunset Ridge Apartments,
+  // which is seeded on operations_plus (hasSitePortfolioTemplates), so the
+  // Templates read succeeds and the row is there, last. A manager without that
+  // plan would see Communities and Reports only (unit-tested: 403 = no row).
   // ---------------------------------------------------------------------------
-  test('the portfolio page has exactly Communities, Templates and Reports, in the sidebar at 1440 and in the drawer at 375', async ({
+  test('the portfolio page has exactly Communities, Reports and Templates, in the sidebar at 1440 and in the drawer at 375', async ({
     page,
   }) => {
     await loginAs(page, 'pm_admin', { skipPortalNav: true });
     await openShell(page, 1440, 900, '/pm/dashboard/communities');
     await expect(page.locator(`${NAV} [data-nav-row]`).first()).toBeVisible({ timeout: 60_000 });
     const labels = (scope: Locator) => scope.locator('[data-nav-row] [data-nav-label]').allTextContents();
-    expect(await labels(page.locator(NAV).first()), 'sidebar at 1440').toEqual(['Communities', 'Templates', 'Reports']);
+    expect(await labels(page.locator(NAV).first()), 'sidebar at 1440').toEqual(['Communities', 'Reports', 'Templates']);
 
     await page.setViewportSize({ width: 375, height: 800 });
     const menu = page.getByRole('button', { name: 'Open navigation' });
     await clickWhenHydrated(menu);
     const drawer = page.getByRole('dialog', { name: 'Navigation menu' });
     await expect(drawer).toBeVisible();
-    expect(await labels(drawer), 'drawer at 375').toEqual(['Communities', 'Templates', 'Reports']);
+    expect(await labels(drawer), 'drawer at 375').toEqual(['Communities', 'Reports', 'Templates']);
   });
 
   // ---------------------------------------------------------------------------

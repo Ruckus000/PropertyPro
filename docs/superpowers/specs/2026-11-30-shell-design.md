@@ -236,7 +236,7 @@ change.
 - The banners under the bar (billing, free access, demo trial) are unchanged.
 
 **Portfolio pages** (`isPmPortfolioPath`) get the same sidebar with their own
-items: Communities, Templates, Reports. The header reads "All communities" with
+items: Communities, Reports, Templates (Templates only when the user's plan has portfolio templates; see "As built"). The header reads "All communities" with
 a building icon in the tile (the count in the mockup has no server source), and
 is the switcher. They have no rail or drawer at all today, so this is new work. "Website" is in
 `PM_NAV_ITEMS` and was drawn in the mockup, but with no community in scope it
@@ -466,6 +466,7 @@ as today. `PM` pages and the editor are checked at 1024 and 1440.
 - The Emergency alert detail is a table page, so its side panel stays above the content at 1280; the 960px threshold applies to row-list pages such as the Emergency list.
 - The Directory split pane heights were measured (31.25rem and 20.4rem) and its 28rem floor is kept.
 - The rail shows every row even when its group is folded.
+- The portfolio sidebar shows Templates only when GET /api/v1/pm/portfolio/templates succeeds (it 403s without the plan); loading and errors show no row, and it is last so a late row moves nothing.
 - The shared Button shim was pointed at its own file to keep page weight inside the budget.
 
 ## 15. Known and left

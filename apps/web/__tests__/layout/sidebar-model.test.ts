@@ -18,6 +18,7 @@ function inputFor(c: SidebarCase, over: Partial<Input> = {}): Input {
     planId: c.plan ? resolvePlanId(c.plan) : null,
     isLapsed: c.isLapsed,
     badges: { pendingJoinRequests: 2, missingRecords: 3 },
+    portfolioTemplates: false,
     ...over,
   };
 }
@@ -27,17 +28,28 @@ const manager = find('condo_718|professional|active|property-manager');
 const rowsOf = (m: SidebarModel) => m.groups.flatMap((g) => g.rows);
 
 describe('buildSidebarModel', () => {
-  it('portfolio paths give one unlabelled group of the three portfolio items, as links', () => {
+  it('portfolio paths give one unlabelled group of Communities and Reports, as links, when Templates is not available', () => {
     for (const communityId of [null, 7]) {
       const m = buildSidebarModel(inputFor(manager, { pathname: '/pm/reports', communityId }));
       expect(m.mode).toBe('portfolio');
       expect(m.groups).toHaveLength(1);
       expect(m.groups[0]!.label).toBeNull();
-      expect(rowsOf(m).map((r) => r.id)).toEqual(['communities', 'portfolio-templates', 'reports']);
+      expect(rowsOf(m).map((r) => r.id)).toEqual(['communities', 'reports']);
       expect(rowsOf(m).every((r) => r.action === 'link' && r.pick === null && r.upgrade === null)).toBe(true);
-      expect(rowsOf(m).map((r) => r.href)).toEqual(PORTFOLIO_NAV_ITEMS.map((i) => i.href(0)));
       expect(m.activeId).toBe('reports');
     }
+  });
+
+  it('with portfolioTemplates the portfolio list is Communities, Reports, Templates, so a late row moves nothing', () => {
+    const m = buildSidebarModel(inputFor(manager, { pathname: '/pm/reports', communityId: null, portfolioTemplates: true }));
+    expect(rowsOf(m).map((r) => r.id)).toEqual(['communities', 'reports', 'portfolio-templates']);
+    expect(rowsOf(m).map((r) => r.href)).toEqual(PORTFOLIO_NAV_ITEMS.map((i) => i.href(0)));
+  });
+
+  it('portfolioTemplates leaves a community list alone', () => {
+    const a = buildSidebarModel(inputFor(manager, { portfolioTemplates: true }));
+    const b = buildSidebarModel(inputFor(manager, { portfolioTemplates: false }));
+    expect(rowsOf(a).map((r) => r.id)).toEqual(rowsOf(b).map((r) => r.id));
   });
 
   it('a portfolio path wins over a community in scope', () => {

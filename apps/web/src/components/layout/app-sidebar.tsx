@@ -35,6 +35,7 @@ import { isPmPortfolioPath, resolveLapsedAdmin } from './nav-config';
 import { buildSidebarModel, type SidebarRow } from './sidebar-model';
 import { SidebarList, type SidebarForm } from './sidebar-list';
 import { useNavBadges } from './use-nav-badges';
+import { usePortfolioTemplates } from '@/hooks/use-portfolio-templates';
 import { useSidebar } from './sidebar-context';
 import { SidebarTenantSwitcher } from './sidebar-tenant-switcher';
 import { UpgradeDialog } from '../billing/upgrade-dialog';
@@ -48,6 +49,9 @@ const CommunityPickerDialog = dynamic(
   () => import('./community-picker-dialog').then((m) => m.CommunityPickerDialog),
   { ssr: false },
 );
+
+/** How long "this plan has Templates" counts as fresh across navigations. */
+const TEMPLATES_STALE_MS = 5 * 60 * 1000;
 
 interface AppSidebarProps {
   communityId: number | null;
@@ -136,6 +140,12 @@ export function AppSidebar({
     lapsedAdmin: resolveLapsedAdmin(isLapsed, role),
   });
 
+  // Templates is a plan feature. The Templates page's own read answers 403
+  // without access, so the row shows only on success: loading, 403 and any other
+  // error all leave it out. Asked on portfolio pages only; shares the page's cache.
+  const onPortfolio = isPmPortfolioPath(pathname);
+  const templatesQ = usePortfolioTemplates({ enabled: onPortfolio, retry: false, staleTime: TEMPLATES_STALE_MS });
+
   // Who sees what, and where each row goes, is a plain function (sidebar-model.ts).
   const model = buildSidebarModel({
     pathname,
@@ -148,6 +158,7 @@ export function AppSidebar({
     planId: resolvedPlanId,
     isLapsed,
     badges,
+    portfolioTemplates: onPortfolio && templatesQ.isSuccess,
   });
 
   // Neither branch calls onNavigate(): in the drawer that closes the Sheet,

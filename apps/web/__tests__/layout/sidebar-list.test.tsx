@@ -19,6 +19,8 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/hooks/use-user-communities', () => ({ useUserCommunities: () => ({ data: undefined }) }));
 const prefetch = vi.hoisted(() => ({ prefetchNavData: vi.fn() }));
 vi.mock('@/components/layout/nav-prefetch', () => prefetch);
+// The portfolio list's Templates row needs the plan's answer; here it has it.
+vi.mock('@/hooks/use-portfolio-templates', () => ({ usePortfolioTemplates: () => ({ isSuccess: true }) }));
 vi.mock('@/components/layout/use-nav-badges', () => ({
   useNavBadges: () => ({ pendingJoinRequests: 2, missingRecords: 0 }),
 }));
@@ -248,10 +250,10 @@ describe('rows that open a dialog', () => {
 });
 
 describe('portfolio pages', () => {
-  it('list Communities, Templates and Reports with no group headings', () => {
+  it('list Communities, Reports and Templates with no group headings', () => {
     nav.pathname = '/pm/dashboard/communities';
     const { container } = renderSidebar({ communityId: null, communityName: null, role: 'property_manager' });
-    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Communities', 'Templates', 'Reports']);
+    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Communities', 'Reports', 'Templates']);
     expect(container.querySelectorAll('nav button[aria-expanded]')).toHaveLength(0);
     expect(screen.getByRole('link', { name: 'Communities' })).toHaveAttribute('aria-current', 'page');
   });

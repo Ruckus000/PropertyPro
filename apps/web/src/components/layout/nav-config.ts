@@ -421,18 +421,19 @@ export const PM_NAV_ITEMS: readonly NavItemConfig[] = [
     matchPrefixes: ['/pm/website', '/pm/website-editor', '/pm/settings'],
   },
   {
-    id: 'portfolio-templates',
-    label: 'Templates',
-    icon: LayoutTemplate,
-    href: () => '/pm/portfolio/templates',
-    matchPrefixes: ['/pm/portfolio'],
-  },
-  {
     id: 'reports',
     label: 'Reports',
     icon: BarChart3,
     href: () => '/pm/reports',
     matchPrefixes: ['/pm/reports'],
+  },
+  // Last, so a row that arrives late (plan-gated, see sidebar-model.ts) moves nothing.
+  {
+    id: 'portfolio-templates',
+    label: 'Templates',
+    icon: LayoutTemplate,
+    href: () => '/pm/portfolio/templates',
+    matchPrefixes: ['/pm/portfolio'],
   },
 ];
 

@@ -109,7 +109,7 @@ describe('no two items in one role list share an icon', () => {
 
 describe('PORTFOLIO_NAV_ITEMS', () => {
   it('is PM_NAV_ITEMS without Website, in order', () => {
-    expect(PORTFOLIO_NAV_ITEMS.map((i) => i.label)).toEqual(['Communities', 'Templates', 'Reports']);
+    expect(PORTFOLIO_NAV_ITEMS.map((i) => i.label)).toEqual(['Communities', 'Reports', 'Templates']);
     expect(PM_NAV_ITEMS.map((i) => i.id)).toContain('branding');
     for (const item of PORTFOLIO_NAV_ITEMS) expect(PM_NAV_ITEMS).toContain(item);
   });
