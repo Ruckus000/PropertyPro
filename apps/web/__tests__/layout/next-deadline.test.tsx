@@ -6,7 +6,7 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const fetchMock = vi.fn();
 vi.stubGlobal('fetch', fetchMock);
@@ -49,15 +49,49 @@ afterEach(cleanup);
 
 describe('NextDeadline: words', () => {
   it.each([
-    ['overdue', item('overdue', ago(3 * D + H)), 'Next deadline: Insurance certificate, 3 days overdue'],
-    ['owed now', item('owed_now', null), 'Next deadline: Insurance certificate, owed now'],
-    ['under 48 hours', item('due', ahead(36 * H + 60_000)), 'Next deadline: Insurance certificate, 36 hours left'],
-    ['days', item('due', ahead(5 * D + H)), 'Next deadline: Insurance certificate, 5 days left'],
-    ['more', item('overdue', ago(3 * D + H), 19), 'Next deadline: Insurance certificate, 3 days overdue and 19 more'],
+    ['overdue', item('overdue', ago(3 * D + H)), 'Next deadline: 3 days overdue, Insurance certificate'],
+    ['owed now', item('owed_now', null), 'Next deadline: Owed now, Insurance certificate'],
+    ['under 48 hours', item('due', ahead(36 * H + 60_000)), 'Next deadline: 36 hours left, Insurance certificate'],
+    ['days', item('due', ahead(5 * D + H)), 'Next deadline: 5 days left, Insurance certificate'],
+    ['more', item('overdue', ago(3 * D + H), 19), 'Next deadline: 3 days overdue, Insurance certificate and 19 more'],
   ])('%s: the link is named by the whole sentence and goes to the item', async (_l, body, name) => {
     mount(body);
     const link = await screen.findByRole('link', { name });
     expect(link).toHaveAttribute('href', '/communities/7/compliance');
+  });
+
+  it('the name contains the visible text in the visible order (WCAG 2.5.3)', async () => {
+    mount(item('overdue', ago(3 * D + H), 19));
+    const link = await screen.findByRole('link');
+    const name = link.getAttribute('aria-label')!;
+    const visible = ['Next deadline', '3 days overdue', 'Insurance certificate', '+19'];
+    // the words, title and "+N" appear in the name in the order they are drawn
+    const at = ['Next deadline', '3 days overdue', 'Insurance certificate'].map((t) => name.indexOf(t));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(Array.from(link.querySelectorAll('span')).map((n) => n.textContent)).toEqual(expect.arrayContaining(visible.slice(1)));
+  });
+
+  it('tapping the chip calls onNavigate; without it nothing throws', async () => {
+    const onNavigate = vi.fn();
+    fetchMock.mockImplementation(async () => json({ data: item('overdue', ago(3 * D + H)) }));
+    render(
+      <QueryClientProvider client={qc}>
+        <NextDeadline variant="drawer" communityId={7} now={NOW} onNavigate={onNavigate} />
+      </QueryClientProvider>,
+    );
+    const link = await screen.findByRole('link');
+    link.addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(link);
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('the pips use a rem radius, not a px one', async () => {
+    mount(item('overdue', ago(3 * D + H)));
+    await screen.findByRole('link');
+    const pip = document.querySelector('[data-pips] > i')!;
+    expect(pip.className).toContain('rounded-[0.125rem]');
+    expect(pip.className).not.toContain('rounded-[2px]');
   });
 
   it('shows the words, the title attribute, and +N only from xl', async () => {

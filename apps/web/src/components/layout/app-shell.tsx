@@ -30,6 +30,7 @@ import { AppSidebar } from './app-sidebar';
 import { AppTopBar } from './app-top-bar';
 import { isPmPortfolioPath } from './nav-config';
 import { showsNextDeadline } from './sidebar-model';
+import { useNextDeadlineFreshness } from '@/hooks/use-next-deadline';
 import { PageContainer, PAGE_GUTTER_X } from './page-container';
 import { ShellBreadcrumbs } from './shell-breadcrumbs';
 import { PageAsOfProvider } from './page-as-of';
@@ -81,6 +82,7 @@ const LazyCommandPalette = dynamic<LazyCommandPaletteProps>(loadCommandPalette, 
 interface LazyNextDeadlineProps {
   variant: 'bar' | 'drawer';
   communityId: number;
+  onNavigate?: () => void;
 }
 
 // Its own chunk, fetched only for a viewer who sees the chip. The loading box is
@@ -89,6 +91,12 @@ const LazyNextDeadline = dynamic<LazyNextDeadlineProps>(
   () => import('./next-deadline').then((m) => m.NextDeadline),
   { ssr: false, loading: () => <span aria-hidden="true" className="block h-8 w-72 max-w-full lg:w-96" /> },
 );
+
+/** Renders nothing; keeps the chip's answer from going stale across navigations (see the hook). */
+function NextDeadlineFreshness({ communityId, pathname }: { communityId: number; pathname: string }) {
+  useNextDeadlineFreshness(communityId, pathname);
+  return null;
+}
 
 export interface AppShellUser {
   id: string;
@@ -251,6 +259,7 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
 
   return (
     <div data-app-shell className="flex h-screen overflow-hidden bg-surface-page">
+      {showDeadline && community ? <NextDeadlineFreshness communityId={community.id} pathname={pathname} /> : null}
       {/* The desktop sidebar: one instance, from 768px up. */}
       <div className="hidden md:block">
         <AppSidebar {...sidebarProps} />
@@ -277,7 +286,7 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
               form="drawer"
               onNavigate={closeMobileNav}
               onClose={closeMobileNav}
-              top={showDeadline && community ? <LazyNextDeadline variant="drawer" communityId={community.id} /> : undefined}
+              top={showDeadline && community ? <LazyNextDeadline variant="drawer" communityId={community.id} onNavigate={closeMobileNav} /> : undefined}
               {...sidebarProps}
             />
           </div>

@@ -61,4 +61,20 @@ describe('ComplianceChecklistItem deadline label', () => {
     render(<ComplianceChecklistItem item={item({})} />);
     expect(screen.queryByText(/left|overdue/)).toBeNull();
   });
+
+  it('a row whose record has aged out reads "Owed now" in the danger colour, with no duration', () => {
+    const clock = { state: 'out_of_window', deadline: null, postedAt: at(-400 * D), basis: 'statute' } as const;
+    const { unmount } = render(<ComplianceChecklistItem item={item({ status: 'unsatisfied', deadline: at(-3 * D), clock })} />);
+    const label = screen.getByText('Owed now');
+    expect(label.className).toContain('text-status-danger');
+    expect(screen.queryByText(/overdue|left/)).toBeNull();
+    unmount();
+    render(<ComplianceChecklistItem item={item({ status: 'overdue', deadline: at(-3 * D), clock })} />);
+    expect(screen.getByText('Owed now').className).toContain('text-status-danger');
+  });
+
+  it('a malformed deadline renders no label instead of throwing', () => {
+    expect(() => render(<ComplianceChecklistItem item={item({ deadline: 'not-a-date' })} />)).not.toThrow();
+    expect(screen.queryByText(/left|overdue|Owed/)).toBeNull();
+  });
 });

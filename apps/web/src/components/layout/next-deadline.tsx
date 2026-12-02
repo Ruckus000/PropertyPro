@@ -18,9 +18,11 @@ interface NextDeadlineProps {
   variant: 'bar' | 'drawer';
   communityId: number;
   now?: Date;
+  /** The drawer passes its close, so a tap on the chip does not leave the drawer over the page. */
+  onNavigate?: () => void;
 }
 
-const PIP = 'h-3 w-1 rounded-[2px]';
+const PIP = 'h-3 w-1 rounded-[0.125rem]';
 
 function Pips({ tone }: { tone: 'danger' | 'warning' }) {
   const on = tone === 'danger' ? 'bg-status-danger' : 'bg-status-warning';
@@ -34,8 +36,8 @@ function Pips({ tone }: { tone: 'danger' | 'warning' }) {
   );
 }
 
-export function NextDeadline({ variant, communityId, now }: NextDeadlineProps) {
-  const query = useNextDeadline(communityId, { enabled: true });
+export function NextDeadline({ variant, communityId, now, onNavigate }: NextDeadlineProps) {
+  const query = useNextDeadline(communityId);
   const drawer = variant === 'drawer';
   // The drawer's copy exists only below md: the bar carries the chip from there.
   const root = cn(
@@ -47,7 +49,7 @@ export function NextDeadline({ variant, communityId, now }: NextDeadlineProps) {
   // An error wins over any cached answer: a deadline we could not re-check is not stated as current.
   if (query.isError) {
     return (
-      <Link data-next-deadline href={compliance} className={root}>
+      <Link data-next-deadline href={compliance} className={root} onClick={onNavigate}>
         Deadlines unavailable
       </Link>
     );
@@ -59,7 +61,7 @@ export function NextDeadline({ variant, communityId, now }: NextDeadlineProps) {
   if (!data.applies || data.state === 'quiet') return null;
   if (data.state === 'nothing_due' || !data.item) {
     return (
-      <Link data-next-deadline href={compliance} className={root}>
+      <Link data-next-deadline href={compliance} className={root} onClick={onNavigate}>
         Nothing due this week
       </Link>
     );
@@ -75,10 +77,11 @@ export function NextDeadline({ variant, communityId, now }: NextDeadlineProps) {
     words = item.dueAt ? formatTimeLeft(item.dueAt, clock, { overdue: false }) : 'Due soon';
   }
   const red = item.state !== 'due';
-  const name = `Next deadline: ${item.title}, ${words.toLowerCase()}${more > 0 ? ` and ${more} more` : ''}`;
+  // WCAG 2.5.3: the name holds the visible text in the order it is drawn (words, then title, then +N).
+  const name = `Next deadline: ${words}, ${item.title}${more > 0 ? ` and ${more} more` : ''}`;
 
   return (
-    <Link data-next-deadline href={item.href} aria-label={name} className={root}>
+    <Link data-next-deadline href={item.href} aria-label={name} className={root} onClick={onNavigate}>
       <span className="hidden shrink-0 lg:inline">Next deadline</span>
       <Pips tone={red ? 'danger' : 'warning'} />
       <span className={cn('shrink-0 font-semibold', red ? 'text-status-danger' : 'text-status-warning')}>{words}</span>

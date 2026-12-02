@@ -35,7 +35,7 @@ export async function loadNextDeadline(args: {
   }
 
   const [checklist, meetings] = await Promise.all([
-    loadChecklistWithStatus(communityId, communityType),
+    loadChecklistWithStatus(communityId, communityType, now),
     listCommunityCalendarMeetings(communityId, dashboardMeetingBounds(now, timeZone)),
   ]);
 

@@ -21,6 +21,12 @@ const {
   tryAutoCompleteMock: vi.fn(),
 }));
 
+const { deriveSpy } = vi.hoisted(() => ({ deriveSpy: vi.fn() }));
+vi.mock('@/lib/compliance/derive-checklist-status', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/compliance/derive-checklist-status')>();
+  deriveSpy.mockImplementation(actual.withDerivedStatus);
+  return { ...actual, withDerivedStatus: deriveSpy };
+});
 vi.mock('@/lib/services/community-profile-service', () => ({ getCommunityUnitCount: unitCountMock }));
 vi.mock('@/lib/services/compliance-service', () => ({ listComplianceChecklistItems: listChecklistMock }));
 vi.mock('@/lib/services/documents-service', () => ({ getLinkedDocumentStatesByIds: linkedStatesMock }));
@@ -69,6 +75,16 @@ describe('loadNextDeadline', () => {
   it('an unknown unit count runs the clock', async () => {
     unitCountMock.mockResolvedValue(null);
     expect((await loadNextDeadline(args)).applies).toBe(true);
+  });
+
+  it('one clock decides: the loader now is the one the rows are derived against', async () => {
+    unitCountMock.mockResolvedValue(30);
+    listChecklistMock.mockResolvedValue([
+      { id: 1, templateKey: 'budget', title: 'Budget', documentId: null, isApplicable: true },
+    ]);
+    await loadNextDeadline(args);
+    expect(deriveSpy).toHaveBeenCalled();
+    for (const call of deriveSpy.mock.calls) expect(call[4]).toBe(NOW);
   });
 
   it('a meetings read failure throws, never nothing_due', async () => {

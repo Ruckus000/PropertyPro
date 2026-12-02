@@ -94,7 +94,8 @@ function labelFor(item: NonNullable<DeadlineAnswer['item']>, more: number): RegE
           ? 'Overdue'
           : 'Due soon';
   const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^Next deadline: ${esc(item.title)}, ${esc(words.toLowerCase())}${more > 0 ? ` and ${more} more` : ''}$`);
+  // The name holds the visible text in drawn order (WCAG 2.5.3): words, then title, then +N.
+  return new RegExp(`^Next deadline: ${esc(words)}, ${esc(item.title)}${more > 0 ? ` and ${more} more` : ''}$`);
 }
 
 /** Signs in on Sunset Condos and checks the bar shows what the one next-deadline answer means. */
@@ -538,6 +539,8 @@ test.describe('shell', () => {
   // ---------------------------------------------------------------------------
   // 9. Next deadline: one request, in the bar from md and in the drawer below it
   // ---------------------------------------------------------------------------
+  // Needs a seed less than 21 days old (CI seeds fresh each run); Palm Shores' deadline comes from seeded
+  // dates.
   test('a manager with a deadline sees the chip in the bar at 1280 and in the drawer at 375, with one request in all', async ({
     page,
   }) => {

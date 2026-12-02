@@ -74,13 +74,20 @@ function statusDotColor(status: ComplianceStatus): string {
 function deadlineLabel(item: ChecklistItemData, now: Date): string | null {
   if (item.status === "satisfied") return "Satisfied";
   if (item.status === "not_applicable") return "N/A";
+  // An aged-out record is owed again now, matching the top bar; no duration is counted.
+  if (item.clock?.state === "out_of_window") return "Owed now";
   if (!item.deadline) return null;
-  return formatTimeLeft(item.deadline, now, { overdue: item.status === "overdue" });
+  try {
+    return formatTimeLeft(item.deadline, now, { overdue: item.status === "overdue" });
+  } catch {
+    return null; // a malformed date shows no label rather than throwing the page down
+  }
 }
 
 function deadlineLabelColor(item: ChecklistItemData, now: Date): string {
   if (item.status === "satisfied") return "text-status-success";
   if (item.status === "not_applicable") return "text-[var(--status-neutral)]";
+  if (item.clock?.state === "out_of_window") return "text-status-danger";
   if (!item.deadline) return "text-content-tertiary";
   if (item.status === "overdue") return "text-status-danger";
   if (Date.parse(item.deadline) - now.getTime() <= SEVEN_DAYS_MS) return "text-status-warning";

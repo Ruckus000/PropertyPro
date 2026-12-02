@@ -56,5 +56,6 @@ describe('firstRunChip', () => {
   });
   it('never goes negative or reads overdue', () => {
     expect(firstRunChip('2026-11-01T00:00:00Z', now)).toBe('less than 1 hour left');
+    expect(firstRunChip('not-a-date', now)).toBeNull();
   });
 });

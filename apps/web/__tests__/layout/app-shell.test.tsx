@@ -93,9 +93,18 @@ vi.mock('@/components/demo/DemoTrialBanner', () => ({ DemoTrialBanner: () => nul
 vi.mock('@/components/command-palette', () => ({ CommandPalette: () => null }));
 // The chip itself is covered by next-deadline.test.tsx; here only WHERE the shell mounts it.
 vi.mock('@/components/layout/next-deadline', () => ({
-  NextDeadline: ({ variant, communityId }: { variant: string; communityId: number }) => (
-    <span data-testid={`next-deadline-${variant}`}>{communityId}</span>
+  NextDeadline: ({ variant, communityId, onNavigate }: { variant: string; communityId: number; onNavigate?: () => void }) => (
+    <span data-testid={`next-deadline-${variant}`} onClick={onNavigate}>
+      {communityId}
+    </span>
   ),
+}));
+
+const freshness = vi.hoisted(() => ({ calls: [] as Array<[number, string]> }));
+vi.mock('@/hooks/use-next-deadline', () => ({
+  useNextDeadlineFreshness: (communityId: number, pathname: string) => {
+    freshness.calls.push([communityId, pathname]);
+  },
 }));
 
 import { AppShell } from '@/components/layout/app-shell';
@@ -233,6 +242,28 @@ describe('AppShell: Next deadline', () => {
     await userEvent.click(menuButton());
     const inDrawer = await screen.findByTestId('next-deadline-drawer');
     expect(drawer()).toContainElement(inDrawer);
+  });
+
+  it('the shell keeps the answer fresh for the community and path, only where the chip is mounted', async () => {
+    freshness.calls.length = 0;
+    nav.pathname = '/documents';
+    renderShell();
+    await screen.findByTestId('next-deadline-bar');
+    expect(freshness.calls.at(-1)).toEqual([7, '/documents']);
+    cleanup();
+    freshness.calls.length = 0;
+    renderShell({ type: 'apartment' });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(freshness.calls).toEqual([]);
+  });
+
+  it('tapping the chip in the drawer closes the drawer; the bar chip is given nothing to close', async () => {
+    renderShell();
+    await userEvent.click(menuButton());
+    const inDrawer = await screen.findByTestId('next-deadline-drawer');
+    expect(drawer()).not.toBeNull();
+    await userEvent.click(inDrawer);
+    await waitFor(() => expect(drawer()).toBeNull());
   });
 
   it('a seated unit owner gets it', async () => {

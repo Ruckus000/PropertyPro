@@ -74,7 +74,14 @@ export function groupFirstRun(items: FirstRunItem[]): FirstRunGroups {
   return groups;
 }
 
-/** The "N days left" chip: the one shared count, never rounded up, never overdue. */
-export function firstRunChip(deadline: string, now: Date): string {
-  return formatTimeLeft(deadline, now, { overdue: false });
+/**
+ * The "N days left" chip: the one shared count, never rounded up, never overdue.
+ * A malformed date gives null (no chip), not a throw that takes the page down.
+ */
+export function firstRunChip(deadline: string, now: Date): string | null {
+  try {
+    return formatTimeLeft(deadline, now, { overdue: false });
+  } catch {
+    return null;
+  }
 }
