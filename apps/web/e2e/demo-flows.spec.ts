@@ -39,7 +39,7 @@ import { loginAs } from './helpers/dev-login';
  * just matches what a dev server actually does.
  *
  * 60s is measured, not padded. Against a cold `.next` (`dev:e2e` starts with
- * `rm -rf .next`) the same block has taken anywhere from 10s to 43s to first
+ * `rm -rf .next/cache/dev`) the same block has taken anywhere from 10s to 43s to first
  * paint depending on what else the server had already compiled. 30s sat inside
  * that spread and failed roughly half the time. This value is a DEV-SERVER
  * allowance only — it never delays a passing test, which resolves as soon as

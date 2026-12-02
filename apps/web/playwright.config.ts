@@ -114,7 +114,7 @@ export default defineConfig({
     baseURL: `http://localhost:${WEB_PORT}`,
     trace: 'on-first-retry',
   },
-  // `dev:e2e` begins with `rm -rf .next`, so BOTH servers below do a cold
+  // `dev:e2e` begins with `rm -rf .next/cache/dev`, so BOTH servers below do a cold
   // webpack build before they answer. 120s was not enough for that on a busy
   // machine — an entire run aborted with
   // `Error: Timed out waiting 120000ms from config.webServer`, which reads like

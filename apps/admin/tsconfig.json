@@ -72,7 +72,8 @@
     "src/**/*.tsx",
     "__tests__/**/*.ts",
     "__tests__/**/*.tsx",
-    ".next/types/**/*.ts"
+    ".next/types/**/*.ts",
+    ".next/cache/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

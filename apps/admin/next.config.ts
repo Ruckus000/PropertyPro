@@ -2,6 +2,8 @@ import type { NextConfig } from 'next';
 import { withSentryConfig } from '@sentry/nextjs';
 
 const nextConfig: NextConfig = {
+  // The dev server's own folder (see apps/web/next.config.ts).
+  distDir: process.env.NODE_ENV === 'development' ? '.next/cache/dev' : '.next',
   // Lint runs in the dedicated CI lint job (`pnpm lint`). Without this flag,
   // the presence of eslint.config.mjs re-arms Next's build-time lint pass,
   // slowing every build and turning error-severity findings into a second,
