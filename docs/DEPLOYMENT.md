@@ -863,7 +863,7 @@ For database rollbacks, Supabase provides point-in-time recovery (PITR) on Pro p
 | Sentry | Error tracking, performance monitoring | `sentry.io` |
 | Supabase | Database health, connection pool, storage | `supabase.com/dashboard` |
 | Stripe | Payment events, webhook delivery | `dashboard.stripe.com` |
-| Upstash | Redis metrics, rate limit monitoring | `console.upstash.com` |
+| Upstash | Redis metrics, rate limit monitoring. The Sentry issue `rate_limit_redis_unavailable` means the app cannot reach it and login limits are counting per instance | `console.upstash.com` |
 
 ### Health Check Endpoints
 

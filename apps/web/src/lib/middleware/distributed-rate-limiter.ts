@@ -26,7 +26,13 @@
  * fully open would turn a Redis blip into "brute-force protection is off";
  * failing closed would turn it into "nobody can log in". Neither is acceptable,
  * so we degrade.
+ *
+ * Degrading must also be QUICK and VISIBLE. Both Upstash clients default to the
+ * opposite, so both defaults are overridden below: with them, an unreachable
+ * Redis makes every login page sit through six attempts with backoff (4.3s), a
+ * hung one switches the limit off after 5s, and nothing anywhere says so.
  */
+import { captureMessage } from '@sentry/nextjs';
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
 import type { RateLimitResult } from './rate-limiter';
@@ -45,14 +51,36 @@ export function isDistributedLimiterConfigured(): boolean {
   return readEnv() !== null;
 }
 
+/**
+ * Longest a visitor waits for a verdict. A healthy call is ~4ms from an edge
+ * near the database and ~70ms from the functions' region.
+ */
+const REDIS_TIMEOUT_MS = 1_000;
+
+/**
+ * At most one outage report per isolate per interval.
+ *
+ * ponytail: no circuit breaker, so a HUNG host costs each rate-limited request
+ * the full timeout (an unreachable one costs milliseconds). Trigger: a
+ * `rate_limit_redis_unavailable` event with reason `timeout` that recurs.
+ */
+export const OUTAGE_REPORT_INTERVAL_MS = 10 * 60_000;
+
 let redisClient: Redis | null = null;
+let lastOutageReportAt: number | null = null;
 const limiterCache = new Map<string, Ratelimit>();
 
 function getRedis(): Redis | null {
   const env = readEnv();
   if (!env) return null;
   if (!redisClient) {
-    redisClient = new Redis({ url: env.url, token: env.token });
+    redisClient = new Redis({
+      url: env.url,
+      token: env.token,
+      // The default is 5 retries with exponential backoff: 4.3s of sleeping in
+      // front of the login page. `false` means one immediate retry.
+      retry: false,
+    });
   }
   return redisClient;
 }
@@ -74,6 +102,8 @@ function getLimiter(limit: number, windowMs: number): Ratelimit | null {
       limiter: Ratelimit.slidingWindow(limit, `${windowMs} ms`),
       prefix: 'pp:rl',
       analytics: false,
+      // On expiry Upstash answers `success: true`; see `checkDistributedRateLimit`.
+      timeout: REDIS_TIMEOUT_MS,
     });
     limiterCache.set(cacheKey, limiter);
   }
@@ -83,7 +113,20 @@ function getLimiter(limit: number, windowMs: number): Ratelimit | null {
 /** Reset cached clients. Test-only. */
 export function resetDistributedRateLimiter(): void {
   redisClient = null;
+  lastOutageReportAt = null;
   limiterCache.clear();
+}
+
+/**
+ * Say that the limiter is running without Redis. Throttled, because an outage
+ * would otherwise emit one event per login attempt. Carries only a reason: an
+ * Upstash error MESSAGE quotes the command, and so the visitor's IP address.
+ */
+function reportOutage(reason: string): void {
+  const now = Date.now();
+  if (lastOutageReportAt !== null && now - lastOutageReportAt < OUTAGE_REPORT_INTERVAL_MS) return;
+  lastOutageReportAt = now;
+  captureMessage('rate_limit_redis_unavailable', { level: 'error', extra: { reason } });
 }
 
 /**
@@ -100,12 +143,19 @@ export async function checkDistributedRateLimit(
   /** Units this call consumes (default 1), e.g. one per email recipient. */
   rate = 1,
 ): Promise<RateLimitResult | null> {
-  const limiter = getLimiter(limit, windowMs);
-  if (!limiter) return null;
-
   try {
-    const { success, remaining, reset } =
+    // Inside the `try`: the client's constructor throws on a malformed URL.
+    const limiter = getLimiter(limit, windowMs);
+    if (!limiter) return null;
+
+    const { success, remaining, reset, reason } =
       rate === 1 ? await limiter.limit(key) : await limiter.limit(key, { rate });
+    // A timeout arrives as `success: true`. It is not a verdict: passing it on
+    // would let a hung Redis switch the limit off.
+    if (reason === 'timeout') {
+      reportOutage('timeout');
+      return null;
+    }
     const retryAfterMs = reset - Date.now();
     return {
       allowed: success,
@@ -113,10 +163,10 @@ export async function checkDistributedRateLimit(
       limit,
       retryAfter: success ? 0 : Math.ceil(Math.max(retryAfterMs, 1000) / 1000),
     };
-  } catch {
-    // Swallowed deliberately. The caller degrades to the in-memory limiter, so
-    // a Redis outage costs accuracy across isolates, not availability. Not
-    // logged per-request: an outage would emit one event per login attempt.
+  } catch (error) {
+    // Not rethrown. The caller degrades to the in-memory limiter, so a Redis
+    // outage costs accuracy across isolates, not availability.
+    reportOutage(error instanceof Error ? error.name : 'unknown');
     return null;
   }
 }
