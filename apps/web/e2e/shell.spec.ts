@@ -296,10 +296,12 @@ test.describe('shell', () => {
   // ---------------------------------------------------------------------------
   // 4b. The Directory's split pane ends at the bottom of the window
   // ---------------------------------------------------------------------------
-  // The pane is sized from the viewport (`h-[calc(100dvh-...)]` in directory-page-client.tsx),
-  // not from its parent, so its bottom is only right if the chrome above it adds up.
+  // The pane is sized from the viewport (`h-[calc(100dvh-...)]`, floor `min-h-[28rem]`
+  // in directory-page-client.tsx), not from its parent, so its bottom is only right if
+  // the chrome above it adds up. Where the window is too short for the floor, the floor
+  // wins and the page scrolls; that is asserted as such, not hidden.
   for (const role of ['cam', 'owner'] as const) {
-    test(`the Directory split pane ends inside the window, within 48px of its bottom, at 1280 and 1440 (${role})`, async ({
+    test(`the Directory split pane ends inside the window, within 48px of its bottom, once the window clears its 28rem floor (${role})`, async ({
       page,
     }) => {
       await page.addInitScript(() => {
@@ -310,25 +312,36 @@ test.describe('shell', () => {
         }
       });
       const { communityId } = await loginAs(page, role, { communitySlug: 'sunset-condos', skipPortalNav: true });
-      const seen: Array<{ width: number; top: number; bottom: number; height: number; inner: number; gap: number }> = [];
-      for (const width of [1280, 1440]) {
-        await openShell(page, width, 900, `/dashboard/directory?communityId=${communityId}&tab=units`);
+      // An admin's pane needs a 59.25rem window to clear the floor (1070px at 1440), a
+      // non-admin's 48.4rem, so the admin is measured taller than the non-admin.
+      const tallHeight = role === 'cam' ? 1300 : 900;
+      const seen: Array<Record<string, number>> = [];
+      for (const [width, height] of [[1280, tallHeight], [1440, tallHeight], [1440, 900]] as const) {
+        await openShell(page, width, height, `/dashboard/directory?communityId=${communityId}&tab=units`);
         const pane = page.locator('[class*="grid-cols-[300px"]');
-        await expect(pane, `${role} @ ${width}: the split pane is drawn`).toBeVisible({ timeout: 60_000 });
+        await expect(pane, `${role} @ ${width}x${height}: the split pane is drawn`).toBeVisible({ timeout: 60_000 });
         await page.evaluate(() => document.fonts.ready);
         await settle(page);
-        // The page may scroll inside `main`; bring the pane's bottom into the question honestly.
         const box = await pane.evaluate((el) => {
           const r = el.getBoundingClientRect();
-          return { top: Math.round(r.top), bottom: Math.round(r.bottom), height: Math.round(r.height), inner: window.innerHeight };
+          return {
+            top: Math.round(r.top),
+            bottom: Math.round(r.bottom),
+            height: Math.round(r.height),
+            inner: window.innerHeight,
+            rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+          };
         });
-        seen.push({ width, ...box, gap: box.inner - box.bottom });
-      }
-      // Read all widths before judging, so a failure shows every measurement.
-      const report = JSON.stringify(seen);
-      for (const m of seen) {
-        expect(m.gap, `${role} @ ${m.width}: the pane ends inside the window ${report}`).toBeGreaterThanOrEqual(0);
-        expect(m.gap, `${role} @ ${m.width}: the pane ends within 48px of the window's bottom ${report}`).toBeLessThanOrEqual(48);
+        seen.push({ width, windowHeight: height, ...box, gap: box.inner - box.bottom });
+        const where = `${role} @ ${width}x${height} ${JSON.stringify(seen.at(-1))}`;
+        const floorsOut = role === 'cam' && height === 900 && width === 1440;
+        if (floorsOut) {
+          // Too short for the 28rem floor: the pane sits exactly at it and the page scrolls.
+          expect(Math.abs(box.height - 28 * box.rem), `${where}: the pane is at its 28rem floor`).toBeLessThanOrEqual(1);
+        } else {
+          expect(box.inner - box.bottom, `${where}: the pane ends inside the window`).toBeGreaterThanOrEqual(0);
+          expect(box.inner - box.bottom, `${where}: the pane ends within 48px of the bottom`).toBeLessThanOrEqual(48);
+        }
       }
     });
   }
