@@ -401,15 +401,16 @@ test.describe('shell', () => {
     await loginAs(page, 'pm_admin', { skipPortalNav: true });
     await openShell(page, 1440, 900, '/pm/dashboard/communities');
     await expect(page.locator(`${NAV} [data-nav-row]`).first()).toBeVisible({ timeout: 60_000 });
-    const labels = (scope: Locator) => scope.locator('[data-nav-row] [data-nav-label]').allTextContents();
-    expect(await labels(page.locator(NAV).first()), 'sidebar at 1440').toEqual(['Communities', 'Reports', 'Templates']);
+    // Templates arrives after its plan read, by design, so wait for it.
+    const labels = (scope: Locator) => scope.locator('[data-nav-row] [data-nav-label]');
+    await expect(labels(page.locator(NAV).first()), 'sidebar at 1440').toHaveText(['Communities', 'Reports', 'Templates']);
 
     await page.setViewportSize({ width: 375, height: 800 });
     const menu = page.getByRole('button', { name: 'Open navigation' });
     await clickWhenHydrated(menu);
     const drawer = page.getByRole('dialog', { name: 'Navigation menu' });
     await expect(drawer).toBeVisible();
-    expect(await labels(drawer), 'drawer at 375').toEqual(['Communities', 'Reports', 'Templates']);
+    await expect(labels(drawer), 'drawer at 375').toHaveText(['Communities', 'Reports', 'Templates']);
   });
 
   // ---------------------------------------------------------------------------
