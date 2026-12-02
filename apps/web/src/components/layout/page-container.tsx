@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
  * The gutter is 16px under `sm` (640px) and 24px from there up, with 20px of top/bottom
  * padding. Content is fluid and capped at `max-w-[1600px]`, centred on wider monitors.
  * Components that must lay out by the width of their own box rather than the window's
- * (the sidebar and top nav change how much of the viewport a page gets) use the `cq`
+ * (the sidebar and its collapse change how much of the viewport a page gets) use the `cq`
  * container-query vocabulary — see `cq` in `tailwind.config.ts`.
  */
 

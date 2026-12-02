@@ -15,9 +15,10 @@ import {
   AlertTriangle,
   Inbox,
   PenTool,
-  FileSignature,
   ClipboardList,
-  Home,
+  KeyRound,
+  Briefcase,
+  Paintbrush,
   Truck,
   ScrollText,
   BarChart3,
@@ -37,7 +38,6 @@ import {
   Columns3,
   BookOpen,
   Landmark,
-  ClipboardCheck,
 } from 'lucide-react';
 import type { CommunityRole, CommunityFeatures } from '@propertypro/shared';
 import { matchesRoleVisibility, type RoleVisibility } from '@/lib/navigation/role-visibility';
@@ -56,6 +56,7 @@ export type RegistryCategory = 'page' | 'action' | 'setting';
  * - `'all'`: every role.
  * - `'admin'`: management tier only (`property_manager` / `root_manager`).
  * - `'owner_or_admin'`: unit owners + management tier (finance-read surfaces).
+ * - `'admin_or_board'`: management tier + a unit owner with a board seat.
  */
 export type RegistryVisibility = RoleVisibility;
 
@@ -219,7 +220,7 @@ export const FEATURE_REGISTRY: FeatureRegistryItem[] = [
     description: 'Community compliance status and scoring',
     icon: ShieldCheck,
     href: (cid: number) => `/communities/${cid}/compliance`,
-    roles: 'admin',
+    roles: 'admin_or_board',
     category: 'page',
     group: 'Compliance',
     featureFlag: 'hasCompliance',
@@ -267,7 +268,7 @@ export const FEATURE_REGISTRY: FeatureRegistryItem[] = [
     label: 'Contracts',
     keywords: ['contract', 'vendor', 'agreement', 'bid', 'service provider', 'contractor', 'proposal', 'scope of work'],
     description: 'Vendor contracts and service agreements',
-    icon: FileSignature,
+    icon: Briefcase,
     href: '/contracts',
     roles: 'admin',
     category: 'page',
@@ -278,7 +279,7 @@ export const FEATURE_REGISTRY: FeatureRegistryItem[] = [
     label: 'Leases',
     keywords: ['lease', 'tenant', 'renter', 'unit', 'occupancy', 'renewal', 'expiration', 'rental', 'apartment'],
     description: 'Lease tracking and renewal management',
-    icon: Home,
+    icon: KeyRound,
     href: '/dashboard/leases',
     roles: 'admin',
     category: 'page',
@@ -385,7 +386,7 @@ export const FEATURE_REGISTRY: FeatureRegistryItem[] = [
     label: 'ARC Applications',
     keywords: ['arc', 'architectural', 'review', 'modification', 'renovation', 'improvement', 'application', 'approval', 'exterior'],
     description: 'Architectural review applications',
-    icon: ClipboardCheck,
+    icon: Paintbrush,
     href: '/arc-requests',
     roles: 'all',
     category: 'page',
@@ -462,7 +463,7 @@ export const FEATURE_REGISTRY: FeatureRegistryItem[] = [
     label: 'Submit ARC Application',
     keywords: ['arc', 'architectural', 'submit', 'modification', 'renovation', 'improvement', 'exterior', 'paint', 'fence', 'window'],
     description: 'Submit an architectural review application',
-    icon: ClipboardCheck,
+    icon: Paintbrush,
     // Points at the form the label promises, not the list. This advertised
     // "Submit ARC Application" to `roles: 'all'` while linking to a page that
     // redirected every non-admin to the dashboard — so the one audience that
@@ -706,17 +707,19 @@ export const FEATURE_REGISTRY: FeatureRegistryItem[] = [
 
 /**
  * Decide whether a membership role satisfies a registry item's visibility gate
- * (v3-native, ADR-006). `designation` is never consulted — management status
- * comes from the role via `isAdminRole` (true for `property_manager` /
- * `root_manager`). `owner_or_admin` additionally admits unit owners when
- * `isUnitOwner` is supplied.
+ * (v3-native, ADR-006). Management status comes from the role via
+ * `isAdminRole` (true for `property_manager` / `root_manager`).
+ * `owner_or_admin` additionally admits unit owners when `isUnitOwner` is
+ * supplied. `designation` is read by one gate only, `admin_or_board`
+ * (Compliance), and only together with `isUnitOwner`.
  */
 export function roleMatchesRegistryItem(
   role: CommunityRole,
   gate: RegistryVisibility,
   isUnitOwner?: boolean,
+  designation?: string | null,
 ): boolean {
-  return matchesRoleVisibility(gate, role, isUnitOwner);
+  return matchesRoleVisibility(gate, role, isUnitOwner, designation);
 }
 
 // ---------------------------------------------------------------------------
@@ -733,6 +736,7 @@ export function useFilteredRegistry(
   communityId: number | null,
   resourceAccess: ResourceAccessMap | null = null,
   isUnitOwner?: boolean,
+  designation?: string | null,
 ): ResolvedRegistryItem[] {
   return useMemo(() => {
     return (FEATURE_REGISTRY as readonly FeatureRegistryItem[])
@@ -740,7 +744,7 @@ export function useFilteredRegistry(
         // Role check
         if (item.roles !== 'all') {
           if (!role) return false;
-          if (!roleMatchesRegistryItem(role, item.roles, isUnitOwner)) return false;
+          if (!roleMatchesRegistryItem(role, item.roles, isUnitOwner, designation)) return false;
         }
         // Feature flag check
         if (item.featureFlag && features) {
@@ -767,5 +771,5 @@ export function useFilteredRegistry(
           resolvedHref,
         };
       });
-  }, [role, features, communityId, resourceAccess, isUnitOwner]);
+  }, [role, features, communityId, resourceAccess, isUnitOwner, designation]);
 }

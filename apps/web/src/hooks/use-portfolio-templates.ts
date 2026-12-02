@@ -45,9 +45,16 @@ async function readJsonError(res: Response): Promise<string> {
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
-export function usePortfolioTemplates() {
+export interface PortfolioTemplatesQueryOptions {
+  enabled?: boolean;
+  retry?: boolean;
+  staleTime?: number;
+}
+
+export function usePortfolioTemplates(options: PortfolioTemplatesQueryOptions = {}) {
   return useQuery<PortfolioTemplate[]>({
     queryKey: listKey,
+    ...options,
     queryFn: async ({ signal }) => {
       const res = await fetch('/api/v1/pm/portfolio/templates', { signal });
       if (!res.ok) throw new Error(await readJsonError(res));

@@ -126,6 +126,8 @@ export interface CommandPaletteProps {
    * is treated as a tenant (fail closed).
    */
   isUnitOwner?: boolean;
+  /** Board seat; with `isUnitOwner` it admits an owner to Compliance (`admin_or_board`). */
+  designation?: string | null;
   features: CommunityFeatures | null;
   resourceAccess: ResourceAccessMap | null;
   enableGlobalShortcut?: boolean;
@@ -137,11 +139,12 @@ export function CommandPalette({
   communityId,
   role,
   isUnitOwner = false,
+  designation = null,
   features,
   resourceAccess,
   enableGlobalShortcut = true,
 }: CommandPaletteProps) {
-  const registryItems = useFilteredRegistry(role, features, communityId, resourceAccess, isUnitOwner);
+  const registryItems = useFilteredRegistry(role, features, communityId, resourceAccess, isUnitOwner, designation);
   const router = useRouter();
   const { recentPages, addPage } = useRecentPages();
   const [query, setQuery] = useState('');

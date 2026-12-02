@@ -46,10 +46,7 @@ function renderSidebar(role: CommunityRole, isLapsedOrOptions: boolean | Sidebar
           role={role}
           features={options.features === undefined ? null : options.features}
           isLapsed={isLapsed}
-          userName="Pat Manager"
           plan={null}
-          expandedOverride
-          showCollapseToggle={false}
         />
       </SidebarProvider>
     </QueryClientProvider>,

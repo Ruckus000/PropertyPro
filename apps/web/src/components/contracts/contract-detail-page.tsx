@@ -10,7 +10,7 @@
  * Managers of a condo or HOA only; the route turns everyone else away.
  */
 import Link from 'next/link';
-import { FileText } from 'lucide-react';
+import { Briefcase } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Section, SectionHeader } from '@propertypro/ui/components/shared/section';
 import type { AccessSentence } from '@propertypro/ui/components/shared/side-panel';
@@ -58,7 +58,7 @@ export function ContractDetailPage({ communityId, contract, timeZone, canWrite, 
       header={
         <PageHeader
           title={contract.title}
-          icon={<FileText />}
+          icon={<Briefcase />}
           description="One vendor agreement: its terms, the bids received and the records linked to it."
           status={<StatusGlyph kind={status.kind} label={status.word} />}
           actions={

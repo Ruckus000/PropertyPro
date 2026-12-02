@@ -15,8 +15,7 @@ vi.mock('@/components/layout/app-sidebar', () => ({
   AppSidebar: (props: Record<string, unknown>) => (
     <nav
       aria-label="Main navigation"
-      data-expanded-override={String(props['expandedOverride'])}
-      data-show-collapse-toggle={String(props['showCollapseToggle'])}
+      data-form={String(props['form'])}
       data-community-id={String(props['communityId'])}
     />
   ),
@@ -34,7 +33,6 @@ function renderFrame(children?: React.ReactNode) {
       isUnitOwner={false}
       designation={null}
       features={FEATURES}
-      userName="Jordan Rivera"
       plan="professional"
     >
       {children}
@@ -60,13 +58,26 @@ describe('EditorFrame', () => {
     expect(nav.dataset['communityId']).toBe('7');
   });
 
-  it('pins the sidebar collapsed and hides the collapse toggle', () => {
+  it('pins the sidebar to its rail form', () => {
     // Expanding to 260px would take a quarter of the canvas; gap analysis §9
     // row 2 chose the collapsed rail deliberately.
     renderFrame();
     const nav = screen.getByRole('navigation', { name: 'Main navigation' });
-    expect(nav.dataset['expandedOverride']).toBe('false');
-    expect(nav.dataset['showCollapseToggle']).toBe('false');
+    expect(nav.dataset['form']).toBe('rail');
+  });
+
+  it('keeps the rail in a `hidden lg:block` wrapper: the editor has no phone layout', () => {
+    renderFrame();
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' });
+    expect(nav.parentElement).toHaveClass('hidden', 'lg:block');
+  });
+
+  it('does not overwrite the saved sidebar choice on mount', () => {
+    const saved = 'pp_nav=' + encodeURIComponent(JSON.stringify({ expanded: false, closed: ['Admin'] }));
+    document.cookie = saved;
+    renderFrame();
+    expect(document.cookie).toContain(encodeURIComponent('{"expanded":false,"closed":["Admin"]}'));
+    document.cookie = 'pp_nav=; Path=/; Max-Age=0';
   });
 
   it('renders its children in the main region', () => {

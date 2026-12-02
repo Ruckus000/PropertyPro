@@ -1,37 +1,76 @@
 // @vitest-environment jsdom
 /**
- * AppShell: the desktop rail, and the phone's tab row and brand (D23, D29).
+ * AppShell: where the shell mounts the one navigation at every width.
  *
- * The desktop is the rail at `lg` and up. Below `lg` the tab row and the top-bar
- * brand are how a phone navigates; both are `lg:hidden`
- * (the brand is shown at every width only on the PM portfolio pages). `ShellTopNav` and
- * `AppSidebar` are stubbed: their own tests cover what they render; this file
- * covers WHERE the shell mounts them.
+ * The desktop instance is one AppSidebar in a `hidden md:block` wrapper, on
+ * community, portfolio and no-community pages alike (its form, rail or full, is
+ * CSS inside the sidebar). Below `xl` the menu button opens the drawer: a Sheet
+ * with a second instance that exists only while open. `AppSidebar` is stubbed
+ * (its own tests cover what it renders; a second file mounts the real one), so
+ * this file covers WHERE the shell mounts it and how the drawer behaves.
  */
-import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import React, { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { getFeaturesForCommunity } from '@propertypro/shared';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 
 const nav = vi.hoisted(() => ({ pathname: '/dashboard' }));
-const usePathnameSpy = vi.hoisted(() => vi.fn(() => nav.pathname));
 vi.mock('next/navigation', () => ({
-  usePathname: usePathnameSpy,
+  usePathname: () => nav.pathname,
   useSearchParams: () => new URLSearchParams(),
 }));
+
+// The drawer's stub carries what a real drawer sidebar does for the shell: a Close
+// button, a link that reports the navigation, and a dialog opened from inside it
+// (the upgrade dialog and the community picker live in the sidebar).
+function InnerDialogOpener() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open upgrade
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogTitle>Upgrade plan</DialogTitle>
+          <DialogDescription>Plans</DialogDescription>
+          <button type="button">Inside the dialog</button>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
 vi.mock('@/components/layout/app-sidebar', () => ({
-  AppSidebar: ({ expandedOverride }: { expandedOverride?: boolean }) => (
-    <div data-testid={expandedOverride ? 'drawer-sidebar' : 'desktop-sidebar'} />
-  ),
-}));
-// Only the tab row is stubbed; the brand slot (top-nav-slots.tsx, which owns the
-// pathname read) is real.
-vi.mock('@/components/layout/top-nav-shell', () => ({
-  ShellTopNav: () => (
-    <div data-testid="top-nav-wrapper" className="lg:hidden">
-      <nav aria-label="Main navigation" data-testid="top-nav" />
-    </div>
-  ),
+  AppSidebar: ({
+    form,
+    onNavigate,
+    onClose,
+  }: {
+    form?: string;
+    onNavigate?: () => void;
+    onClose?: () => void;
+  }) =>
+    form === 'drawer' ? (
+      <div data-testid="drawer-sidebar">
+        <button type="button" onClick={onClose}>
+          Close navigation
+        </button>
+        <a
+          href="#communities"
+          onClick={(e) => {
+            e.preventDefault();
+            onNavigate?.();
+          }}
+        >
+          Communities
+        </a>
+        <InnerDialogOpener />
+      </div>
+    ) : (
+      <nav aria-label="Main navigation" data-testid="desktop-sidebar" />
+    ),
 }));
 vi.mock('@/components/layout/profile-menu', () => ({ ProfileMenu: () => null }));
 vi.mock('@/components/notifications/notification-bell', () => ({ NotificationBell: () => null }));
@@ -52,114 +91,300 @@ vi.mock('@/components/command-palette', () => ({ CommandPalette: () => null }));
 
 import { AppShell } from '@/components/layout/app-shell';
 
-function renderShell({ plan = 'professional', withCommunity = true }: { plan?: string | null; withCommunity?: boolean } = {}) {
-  return render(
+function shellElement({ withCommunity = true }: { withCommunity?: boolean } = {}) {
+  return (
     <AppShell
       user={{ id: 'u1', fullName: 'Pat Manager', email: 'pat@example.test' }}
-      community={withCommunity ? { id: 7, name: 'Sunset Condos', type: 'condo_718', plan } : null}
+      community={withCommunity ? { id: 7, name: 'Sunset Condos', type: 'condo_718', plan: 'professional' } : null}
       role={withCommunity ? 'property_manager' : null}
       features={withCommunity ? getFeaturesForCommunity('condo_718') : null}
       resourceAccess={null}
+      initialNav={null}
     >
       <p>page body</p>
-    </AppShell>,
+    </AppShell>
   );
 }
+const renderShell = (opts: { withCommunity?: boolean } = {}) => render(shellElement(opts));
 
-describe('AppShell: the desktop rail', () => {
-  beforeEach(() => {
-    nav.pathname = '/dashboard';
-    usePathnameSpy.mockClear();
+/** The column that holds the bar and `main`; the shell makes it inert while the drawer is open. */
+const mainColumn = () => document.querySelector('header')!.parentElement as HTMLElement;
+// `hidden: true`: while a dialog is open Radix marks everything outside it aria-hidden.
+const menuButton = () => screen.getByRole('button', { name: 'Open navigation', hidden: true });
+const drawer = () => screen.queryByTestId('drawer-sidebar')?.closest<HTMLElement>('[role="dialog"]') ?? null;
+
+/** A controllable `matchMedia` for the one query the shell subscribes to. */
+function stubMatchMedia() {
+  const listeners = new Set<(e: { matches: boolean }) => void>();
+  let matches = false;
+  const query = vi.fn((media: string) => ({
+    media,
+    get matches() {
+      return matches;
+    },
+    // Only the shell's query is tracked: other components may ask matchMedia too.
+    addEventListener: (_: string, l: (e: { matches: boolean }) => void) => {
+      if (media === '(min-width: 1280px)') listeners.add(l);
+    },
+    removeEventListener: (_: string, l: (e: { matches: boolean }) => void) => listeners.delete(l),
+  }));
+  vi.stubGlobal('matchMedia', query);
+  Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: query });
+  return {
+    query,
+    listeners,
+    set(next: boolean) {
+      matches = next;
+      listeners.forEach((l) => l({ matches: next }));
+    },
+  };
+}
+
+beforeEach(() => {
+  nav.pathname = '/dashboard';
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('AppShell: the desktop sidebar', () => {
+  it.each([
+    ['a community page', '/dashboard', true],
+    ['a PM portfolio page', '/pm/dashboard/communities', false],
+    ['a page with no community', '/select-community', false],
+  ])('exactly one desktop sidebar, in a `hidden md:block` wrapper, on %s', (_label, path, withCommunity) => {
+    nav.pathname = path;
+    renderShell({ withCommunity });
+
+    const sidebars = screen.getAllByTestId('desktop-sidebar');
+    expect(sidebars).toHaveLength(1);
+    expect(sidebars[0]!.parentElement).toHaveClass('hidden', 'md:block');
+    expect(sidebars[0]!.parentElement).not.toHaveClass('lg:block');
   });
 
-  it('desktop sidebar present; the tab row and brand are phone-only (lg:hidden)', async () => {
+  it('has no tab row: the bar is followed by the page, and the only navigation is the sidebar', () => {
     renderShell();
-
-    const sidebar = screen.getByTestId('desktop-sidebar');
-    expect(sidebar.parentElement).toHaveClass('hidden', 'lg:block');
-    // The tab row is how a phone navigates; at lg the rail stands in for it.
-    expect(await screen.findByTestId('top-nav-wrapper')).toHaveClass('lg:hidden');
-    // So is the brand: the rail's own header names the community at lg.
-    const brand = (await screen.findByText('Sunset Condos')).closest('div')?.parentElement;
-    expect(brand).toHaveClass('lg:hidden');
-    // The tab row sits directly under the top bar, before the page content.
+    expect(screen.getAllByRole('navigation')).toHaveLength(1);
+    expect(screen.getByTestId('desktop-sidebar')).toBeInTheDocument();
     const header = document.querySelector('header') as HTMLElement;
-    expect(header.nextElementSibling?.contains(screen.getByTestId('top-nav'))).toBe(true);
+    expect(header.nextElementSibling?.querySelector('nav')).toBeNull();
   });
 
-  it('phone with a community: no hamburger (the tabs are the way in), search collapses to an icon', async () => {
+  it('the bar names the community on a phone, and carries the menu and collapse buttons', () => {
     renderShell();
-    await screen.findByTestId('top-nav');
-
-    expect(screen.queryByRole('button', { name: 'Open navigation' })).toBeNull();
-    const search = screen.getByRole('button', { name: /^Search documents/ });
-    expect(search).toHaveClass('w-11', 'lg:w-full');
-    // The search field is an icon on a phone and the full field again from lg.
-    expect(screen.getByRole('search')).toHaveClass('flex-none', 'lg:flex-1');
+    expect(screen.getByText('Sunset Condos')).toHaveClass('md:hidden');
+    expect(menuButton()).toHaveClass('xl:hidden');
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toHaveClass('hidden', 'xl:flex');
+    expect(screen.getAllByRole('button', { name: /^Search documents/ })).toHaveLength(1);
   });
 
-  it('phone with no community: the hamburger and drawer stay, there is no brand', async () => {
+  it('with no community the bar says PropertyPro on a phone', () => {
     nav.pathname = '/select-community';
-    renderShell({ plan: null, withCommunity: false });
-    // Let the dynamically loaded brand slot mount if it is going to.
-    await screen.findByTestId('top-nav-wrapper');
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 100));
+    renderShell({ withCommunity: false });
+    expect(screen.getByText('PropertyPro')).toHaveClass('md:hidden');
+    expect(screen.queryByText('Sunset Condos')).toBeNull();
+  });
+
+  it('a PM portfolio path reads "All communities" on a phone', () => {
+    nav.pathname = '/pm/dashboard/communities';
+    renderShell({ withCommunity: false });
+    expect(screen.getByText('All communities')).toHaveClass('md:hidden');
+  });
+});
+
+describe('AppShell: the drawer', () => {
+  it('is closed at first: no dialog, no drawer sidebar, the column is not inert', () => {
+    renderShell();
+    expect(drawer()).toBeNull();
+    expect(screen.queryByTestId('drawer-sidebar')).toBeNull();
+    expect(mainColumn()).not.toHaveAttribute('inert');
+  });
+
+  it('opens from the menu button as a left sheet, 18rem, named "Navigation menu", with the drawer form inside', async () => {
+    renderShell();
+    await userEvent.click(menuButton());
+
+    const dialog = screen.getByRole('dialog', { name: 'Navigation menu' });
+    expect(dialog).toBe(drawer());
+    expect(dialog).toContainElement(screen.getByTestId('drawer-sidebar'));
+    expect(screen.getAllByTestId('desktop-sidebar')).toHaveLength(1);
+    // The width is overridden at every breakpoint: tailwind-merge drops only the same variant.
+    expect(dialog).toHaveClass('w-[18rem]', 'max-w-[calc(100vw-3rem)]', 'p-0');
+    expect(dialog.className).not.toMatch(/(^|\s)w-3\/4/);
+    expect(dialog.className).not.toContain('sm:max-w-sm');
+    // The sidebar's own header has Close, so the Sheet's corner button is hidden.
+    expect(dialog.className).toContain('[&>button]:hidden');
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('`main`\'s column is inert only while the drawer is open', async () => {
+    renderShell();
+    await userEvent.click(menuButton());
+    expect(mainColumn()).toHaveAttribute('inert');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(drawer()).toBeNull());
+    expect(mainColumn()).not.toHaveAttribute('inert');
+  });
+
+  it('Escape closes it, and focus returns to the menu button', async () => {
+    renderShell();
+    await userEvent.click(menuButton());
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(drawer()).toBeNull());
+    await waitFor(() => expect(menuButton()).toHaveFocus());
+  });
+
+  it('the Close button closes it, and focus returns to the menu button', async () => {
+    renderShell();
+    await userEvent.click(menuButton());
+    await userEvent.click(screen.getByRole('button', { name: 'Close navigation' }));
+
+    await waitFor(() => expect(drawer()).toBeNull());
+    await waitFor(() => expect(menuButton()).toHaveFocus());
+  });
+
+  it('the scrim closes it', async () => {
+    renderShell();
+    await userEvent.click(menuButton());
+    const scrim = document.querySelector('.fixed.inset-0.z-50') as HTMLElement;
+    expect(scrim).not.toBeNull();
+    fireEvent.pointerDown(scrim);
+    fireEvent.click(scrim);
+
+    await waitFor(() => expect(drawer()).toBeNull());
+  });
+
+  it('following a link closes it', async () => {
+    renderShell();
+    await userEvent.click(menuButton());
+    await userEvent.click(screen.getByRole('link', { name: 'Communities' }));
+
+    await waitFor(() => expect(drawer()).toBeNull());
+    expect(mainColumn()).not.toHaveAttribute('inert');
+  });
+
+  it('closes when the path changes by other means (browser Back)', async () => {
+    const { rerender } = renderShell();
+    await userEvent.click(menuButton());
+    expect(drawer()).not.toBeNull();
+
+    nav.pathname = '/documents';
+    rerender(shellElement());
+
+    await waitFor(() => expect(drawer()).toBeNull());
+    expect(mainColumn()).not.toHaveAttribute('inert');
+  });
+
+  it('a dialog opened from inside it stays open with the drawer, and Escape closes only the dialog', async () => {
+    renderShell();
+    await userEvent.click(menuButton());
+    await userEvent.click(screen.getByRole('button', { name: 'Open upgrade' }));
+    expect(screen.getByRole('dialog', { name: 'Upgrade plan' })).toBeInTheDocument();
+    expect(drawer()).not.toBeNull();
+
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Upgrade plan' })).toBeNull());
+    expect(drawer()).not.toBeNull();
+    expect(mainColumn()).toHaveAttribute('inert');
+
+    // A second Escape, with nothing else open, closes the drawer.
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(drawer()).toBeNull());
+  });
+
+  it('on a PM portfolio page the menu button opens a real drawer, and the page is usable until then', async () => {
+    nav.pathname = '/pm/dashboard/communities';
+    renderShell({ withCommunity: false });
+    expect(mainColumn()).not.toHaveAttribute('inert');
+
+    await userEvent.click(menuButton());
+    expect(drawer()).not.toBeNull();
+    expect(screen.getByTestId('drawer-sidebar')).toBeInTheDocument();
+    expect(mainColumn()).toHaveAttribute('inert');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Close navigation' }));
+    await waitFor(() => expect(drawer()).toBeNull());
+    expect(mainColumn()).not.toHaveAttribute('inert');
+  });
+
+  it('with no community the "Open navigation" button is there and opens the drawer', async () => {
+    nav.pathname = '/select-community';
+    renderShell({ withCommunity: false });
+
+    await userEvent.click(menuButton());
+    expect(drawer()).not.toBeNull();
+    expect(screen.getByTestId('drawer-sidebar')).toBeInTheDocument();
+  });
+
+  describe('crossing 1280px while it is open', () => {
+    it('closes it and leaves `main` usable', async () => {
+      const mq = stubMatchMedia();
+      renderShell();
+      await userEvent.click(menuButton());
+      expect(drawer()).not.toBeNull();
+      expect(mainColumn()).toHaveAttribute('inert');
+
+      mq.set(true);
+
+      await waitFor(() => expect(drawer()).toBeNull());
+      expect(mainColumn()).not.toHaveAttribute('inert');
+      expect(mq.query).toHaveBeenCalledWith('(min-width: 1280px)');
     });
 
-    expect(screen.getByRole('button', { name: 'Open navigation' })).toHaveClass('lg:hidden');
-    expect(screen.getByRole('button', { name: /^Search documents/ })).not.toHaveClass('w-11');
-    expect(screen.queryByText('Sunset Condos')).toBeNull();
-    // With nothing to tab through the rail is the only navigation at lg and up.
-    expect(screen.getByTestId('desktop-sidebar').parentElement).toHaveClass('hidden', 'lg:block');
-    expect(document.querySelector('header')).not.toHaveTextContent('PropertyPro');
-  });
+    it('focus goes to the collapse button, since the menu button is display:none at that width', async () => {
+      const mq = stubMatchMedia();
+      renderShell();
+      await userEvent.click(menuButton());
+      // jsdom has no Tailwind: the one rule that matters is written out, once the
+      // drawer is open (the bar crossing xl is what hides the menu button).
+      const style = document.createElement('style');
+      style.textContent = '.xl\\:hidden { display: none; }';
+      document.head.appendChild(style);
+      try {
+        mq.set(true);
 
-  // The portfolio pages have no rail, tab row or drawer: the brand links home and
-  // the Communities toolbar links to Reports and Templates. (No tabs is pinned by
-  // top-nav-model / top-nav-shell; ShellTopNav is mocked here.)
-  it('a PM portfolio path has no rail and no hamburger; the brand links home at every width', async () => {
-    nav.pathname = '/pm/dashboard/communities';
-    renderShell({ plan: null, withCommunity: false });
+        await waitFor(() => expect(drawer()).toBeNull());
+        await waitFor(() =>
+          expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toHaveFocus(),
+        );
+      } finally {
+        style.remove();
+      }
+    });
 
-    expect(screen.queryByTestId('desktop-sidebar')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Open navigation' })).toBeNull();
-    const brand = await screen.findByRole('link', { name: 'PropertyPro, all communities' });
-    expect(brand).toHaveAttribute('href', '/pm/dashboard/communities');
-    expect(brand.parentElement).not.toHaveClass('lg:hidden');
-    expect(brand.parentElement).toHaveClass('lg:flex-none', 'lg:shrink-0');
-  });
+    it('a drawer opened while the viewport is already 1280px or wider closes at once', async () => {
+      const mq = stubMatchMedia();
+      mq.set(true);
+      renderShell();
+      await userEvent.click(menuButton());
 
-  it('a community-scoped /pm page keeps the rail', async () => {
-    nav.pathname = '/pm/website';
-    renderShell();
+      await waitFor(() => expect(drawer()).toBeNull());
+      expect(mainColumn()).not.toHaveAttribute('inert');
+      expect(mq.listeners.size).toBe(0);
+    });
 
-    expect(screen.getByTestId('desktop-sidebar').parentElement).toHaveClass('hidden', 'lg:block');
-  });
+    it('subscribes only while it is open', async () => {
+      const mq = stubMatchMedia();
+      renderShell();
+      expect(mq.listeners.size).toBe(0);
 
-  it('renders the desktop rail with no build variable read', async () => {
-    // The shell once read NEXT_PUBLIC_TOP_NAV_ENABLED at module load, so the stub
-    // only bites on a fresh copy of the module: a plain import would never see it.
-    vi.stubEnv('NEXT_PUBLIC_TOP_NAV_ENABLED', 'true');
-    try {
-      vi.resetModules();
-      const { AppShell: FreshShell } = await import('@/components/layout/app-shell');
-      render(
-        <FreshShell
-          user={{ id: 'u1', fullName: 'Pat Manager', email: 'pat@example.test' }}
-          community={{ id: 7, name: 'Sunset Condos', type: 'condo_718', plan: 'professional' }}
-          role="property_manager"
-          features={getFeaturesForCommunity('condo_718')}
-          resourceAccess={null}
-        >
-          <p>page body</p>
-        </FreshShell>,
-      );
+      await userEvent.click(menuButton());
+      expect(mq.listeners.size).toBe(1);
 
-      expect(screen.getByTestId('desktop-sidebar').parentElement).toHaveClass('hidden', 'lg:block');
-      expect(await screen.findByTestId('top-nav-wrapper')).toHaveClass('lg:hidden');
-    } finally {
-      vi.unstubAllEnvs();
-    }
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(drawer()).toBeNull());
+      expect(mq.listeners.size).toBe(0);
+    });
+
+    it('does not close it when the query turns false', async () => {
+      const mq = stubMatchMedia();
+      renderShell();
+      await userEvent.click(menuButton());
+      mq.set(false);
+      expect(drawer()).not.toBeNull();
+    });
   });
 });

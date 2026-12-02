@@ -721,8 +721,8 @@ export function DirectoryPageClient({
   const showTabs = isAdmin && !inSetup;
   // Each alternative is a complete literal so Tailwind's scanner sees it.
   const splitHeightClass = showTabs
-    ? 'h-[calc(100dvh-25.5rem)] lg:h-[calc(100dvh-22.5rem)]'
-    : 'h-[calc(100dvh-21.65rem)] lg:h-[calc(100dvh-18.65rem)]';
+    ? 'h-[calc(100dvh-31.25rem)]'
+    : 'h-[calc(100dvh-20.4rem)]';
 
   return (
     <>
@@ -977,8 +977,7 @@ export function DirectoryPageClient({
                       onToggleBuilding={toggleBuilding}
                     />
                   ) : (
-                    // ponytail: the split pane is sized from the viewport, so the tab row's extra height comes off it below lg only (phones navigate with the tabs; the rail takes no height from lg up). Trigger: the tab row is deleted (batch 6 PR 2).
-                    // ponytail: 22.5rem / 25.5rem are the old 16rem / 19rem plus 6.5rem for the painted page header. Worked out from the class heights (title row 2.8, gap 0.75, description 1.25, padding 1, two 1.25 layout gaps and the 2.6 underline tab row come to 11; the old action row and its gaps were 4.5), not measured in a browser. A non-admin has no tabs row, so its 3.85rem (2.6 plus one 1.25 gap) stays in the pane: 18.65rem / 21.65rem. Trigger: a screenshot at 1280 or 1440 shows the pane ending short of, or past, the bottom of the window.
+                    // ponytail: the split pane is sized from the viewport, one class at every width, not from its parent, with a 28rem floor (a readable pane; on a short window the page scrolls). MEASURED in a browser 2026-12-01 (shell.spec.ts, Sunset Condos): the pane's top sits 19.15rem down for a non-admin and 30.0rem for an admin (tabs row plus occupancy strip), in rem at 1280 and 1440, so the classes are those plus the page's 1.25rem bottom padding (20.4rem, 31.25rem). The pane ends 1.25rem above the window's bottom once the window is tall enough to clear the floor: 59.25rem for an admin (about 1070px at 1440, 1020px at 1280), 48.4rem for a non-admin; below that the floor binds and the pane runs past the window (an admin at 1440x900 ends 1044px down). Trigger: the shell.spec.ts split-pane block fails, or a row is added above the pane.
                     <div className={`grid ${splitHeightClass} min-h-[28rem] grid-cols-[300px_minmax(0,1fr)] gap-4 xl:grid-cols-[380px_minmax(0,1fr)]`}>
                       <UnitsSplitList
                         units={filteredUnits}

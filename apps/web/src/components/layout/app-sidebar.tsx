@@ -1,44 +1,41 @@
 'use client';
 
 /**
- * AppSidebar — Wraps NavRail with app-specific navigation, routing, and brand header.
+ * AppSidebar — the web app's own sidebar, in three forms: the full sidebar, the
+ * rail and the drawer. The container: it builds the list (sidebar-model.ts),
+ * owns the dialogs a row can open, prefetches on hover and focus, and draws the
+ * header (SidebarTenantSwitcher) and the list (SidebarList).
  *
- * Renders the light, collapsible desktop rail (and the phone drawer) in the app shell.
- * Navigation items are filtered by role and community features.
- * Plan-locked items are shown with a "Pro" pill (via NavRail.trailingBadge) and
- * open an UpgradeDialog when clicked.
+ * The form is CSS alone. The root carries `data-form` and `data-expanded`; the
+ * `nav-full:` / `nav-rail:` variants (tailwind.config.ts) read them, so the
+ * server's HTML is right for both and no window width decides anything here.
+ * `auto` is the rail from 768 to 1279 and the saved choice from 1280; `rail`
+ * pins the rail (the site editor); `drawer` is the second instance the phone
+ * drawer mounts. The desktop instance is hidden below 768 by its wrapper.
+ *
+ * Plan-locked rows open an UpgradeDialog and, with no community in scope, rows
+ * open the community picker; neither calls `onNavigate`, because in the drawer
+ * that closes the Sheet and takes the dialog with it.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
+import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { prefetchNavData } from './nav-prefetch';
-import { NavRail, PlanBadge, type NavRailItem, type NavRailSection } from '@propertypro/ui';
 import {
-  toInitials,
   resolvePlanId,
-  PLAN_FEATURES,
   type CommunityRole,
   type CommunityFeatures,
   type CommunityType,
   type PlanId,
 } from '@propertypro/shared';
-import {
-  NAV_ITEMS,
-  NAV_SECTIONS,
-  getVisibleItemsWithPlanGate,
-  getActiveItemId,
-  resolveDashboardHref,
-  resolveLapsedAdmin,
-  resolveNavItemHref,
-  shouldUseSlimNav,
-  buildSlimNavSections,
-  type NavSection,
-  type NavItemWithGateStatus,
-} from './nav-config';
+import { isPmPortfolioPath, resolveLapsedAdmin } from './nav-config';
+import { buildSidebarModel, type SidebarRow } from './sidebar-model';
+import { SidebarList, type SidebarForm } from './sidebar-list';
 import { useNavBadges } from './use-nav-badges';
+import { usePortfolioTemplates } from '@/hooks/use-portfolio-templates';
 import { useSidebar } from './sidebar-context';
 import { SidebarTenantSwitcher } from './sidebar-tenant-switcher';
 import { UpgradeDialog } from '../billing/upgrade-dialog';
@@ -52,6 +49,9 @@ const CommunityPickerDialog = dynamic(
   () => import('./community-picker-dialog').then((m) => m.CommunityPickerDialog),
   { ssr: false },
 );
+
+/** How long "this plan has Templates" counts as fresh across navigations. */
+const TEMPLATES_STALE_MS = 5 * 60 * 1000;
 
 interface AppSidebarProps {
   communityId: number | null;
@@ -73,21 +73,15 @@ interface AppSidebarProps {
    * role — see `lapsedAdmin` below.
    */
   isLapsed?: boolean;
-  userName: string | null;
   plan: string | null;
-  collapsible?: boolean;
-  /** When provided, forces expanded state regardless of sidebar context. */
-  expandedOverride?: boolean;
-  /** When false, hides the collapse toggle button independently of collapsible. */
-  showCollapseToggle?: boolean;
+  /** 'auto' (default), 'rail' (pinned) or 'drawer' (the phone drawer's instance). */
+  form?: SidebarForm;
+  /** A link was followed (the drawer closes itself with it). */
   onNavigate?: () => void;
-  /**
-   * Desktop rail only. While the rail is collapsed, a mouse pointer over it
-   * opens it as an overlay on top of the page (nothing shifts), and it closes
-   * when the pointer leaves. Touch and pen do not trigger it; they keep the
-   * expand button.
-   */
-  hoverPeek?: boolean;
+  /** The drawer's Close button. */
+  onClose?: () => void;
+  /** Drawer only: drawn between the header and the list. */
+  top?: ReactNode;
   /**
    * Served on a community's own subdomain (`isCommunitySubdomainHost`,
    * computed server-side in the authenticated layout). The community picker
@@ -106,19 +100,16 @@ export function AppSidebar({
   designation = null,
   features,
   isLapsed = false,
-  userName,
   plan,
-  collapsible = true,
-  expandedOverride,
-  showCollapseToggle,
+  form = 'auto',
   onNavigate,
-  hoverPeek = false,
+  onClose,
+  top,
   onTenantHost = false,
 }: AppSidebarProps) {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
-  const { expanded, toggleExpanded, sectionOpen, toggleSection } = useSidebar();
+  const { expanded, isGroupClosed, toggleGroup } = useSidebar();
   const [upgradeFor, setUpgradeFor] = useState<{
     featureKey: keyof CommunityFeatures | null;
     upgradePlanId: PlanId | null;
@@ -127,280 +118,97 @@ export function AppSidebar({
     label: string;
     href: (communityId: number) => string;
   } | null>(null);
-  const [hovered, setHovered] = useState(false);
-  const pinnedExpanded = expandedOverride !== undefined ? expandedOverride : (collapsible ? expanded : true);
-  // Open only because the pointer is over a collapsed rail.
-  const peeking = hoverPeek && hovered && !pinnedExpanded;
-  const resolvedExpanded = pinnedExpanded || peeking;
-  const wrapperRef = useRef<HTMLDivElement>(null);
 
-  // Close when the pointer is next seen outside the rail. This is a document
-  // listener, not onPointerLeave, because a leave event can be lost: measured
-  // in Chromium, closing the community switcher's popover with Escape while
-  // the pointer was over it left the rail open over the page until the
-  // pointer came back. A popover or dialog the rail opened is rendered in a
-  // portal outside the wrapper, so those count as still inside.
-  useEffect(() => {
-    if (!hovered) return;
-    const onPointerMove = (event: PointerEvent) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target || wrapperRef.current?.contains(target)) return;
-      if (target.closest('[data-radix-popper-content-wrapper], [role="dialog"]')) return;
-      setHovered(false);
-    };
-    // Content that appears on hover must be dismissible without moving the
-    // pointer (WCAG 1.4.13).
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setHovered(false);
-    };
-    document.addEventListener('pointermove', onPointerMove);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointermove', onPointerMove);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [hovered]);
-
-  // The toggle ends the hover state as well. Without this, "Collapse" clicked
-  // with the pointer over the rail (where the button is) unpinned it and the
-  // still-true hover reopened it at once as an overlay.
-  const handleToggle = () => {
-    setHovered(false);
-    toggleExpanded();
+  // The row that opened a dialog. Radix has no Trigger to return focus to, so the
+  // dialogs hand focus back to it by hand when they close.
+  const openerRef = useRef<HTMLElement | null>(null);
+  const returnFocus = (event: Event) => {
+    event.preventDefault();
+    openerRef.current?.focus();
   };
-  const resolvedShowToggle = showCollapseToggle !== undefined ? showCollapseToggle : collapsible;
 
-  // The shell never mounts this sidebar on the PM portfolio pages (they have no
-  // rail; see AppShell). Community-scoped pages that merely live under /pm/ —
-  // the website editor above all — get the normal community nav here.
   const resolvedPlanId = plan ? resolvePlanId(plan) : null;
 
-  // With no community in scope, community-scoped items can't build a real
-  // destination. Rather than sending every one of them to /select-community —
-  // which throws the destination away and, on that page, navigates nowhere at
-  // all — render them as buttons that open the picker and keep the destination.
-  const needsCommunityPicker = communityId === null;
-
-  // A lapsed community locks ADMIN reads only (see resolveLapsedAdmin).
-  const lapsedAdmin = resolveLapsedAdmin(isLapsed, role);
-
-  // Badge counts — the reads and their enablement rules are shared with the
-  // top tab bar (see use-nav-badges.ts).
-  const { pendingJoinRequests: pendingRequests, missingRecords } = useNavBadges({
+  // Badge counts: the reads and their enablement rules live in use-nav-badges.ts.
+  // On the portfolio pages neither applies.
+  const badges = useNavBadges({
     communityId,
     role,
     communityType,
     features,
-    isPmContext: false,
-    lapsedAdmin,
+    isPmContext: isPmPortfolioPath(pathname),
+    lapsedAdmin: resolveLapsedAdmin(isLapsed, role),
   });
 
-  const badgeFor = (item: NavItemWithGateStatus): Pick<NavRailItem, 'badge' | 'badgeVariant' | 'badgeDescription'> => {
-    if (item.badgeSignal === 'pendingJoinRequests' && pendingRequests > 0) {
-      return {
-        badge: pendingRequests,
-        badgeVariant: 'brand',
-        badgeDescription: `${pendingRequests} pending join ${pendingRequests === 1 ? 'request' : 'requests'}`,
-      };
-    }
-    if (item.badgeSignal === 'missingRecords' && missingRecords > 0) {
-      return {
-        badge: missingRecords,
-        badgeVariant: 'warning',
-        badgeDescription: `${missingRecords} missing ${missingRecords === 1 ? 'record' : 'records'}`,
-      };
-    }
-    return {};
-  };
+  // Templates is a plan feature. The Templates page's own read answers 403
+  // without access, so the row shows only on success: loading, 403 and any other
+  // error all leave it out. Asked on portfolio pages only; shares the page's cache.
+  const onPortfolio = isPmPortfolioPath(pathname);
+  const templatesQ = usePortfolioTemplates({ enabled: onPortfolio, retry: false, staleTime: TEMPLATES_STALE_MS });
 
-  const allVisible: NavItemWithGateStatus[] = getVisibleItemsWithPlanGate(
-    NAV_ITEMS,
-    role,
-    features,
+  // Who sees what, and where each row goes, is a plain function (sidebar-model.ts).
+  const model = buildSidebarModel({
+    pathname,
+    communityId,
     communityType,
-    resolvedPlanId,
+    role,
     isUnitOwner,
-    lapsedAdmin,
-  );
-  // Without a community there is no role, and the shared role-visibility gate
-  // (lib/navigation/role-visibility.ts) hides every role-gated item for a null
-  // role — so the picker never routes someone into a permission-denied page.
+    designation,
+    features,
+    planId: resolvedPlanId,
+    isLapsed,
+    badges,
+    portfolioTemplates: onPortfolio && templatesQ.isSuccess,
+  });
 
-  const visibleById = new Map(allVisible.map((item) => [item.id, item] as const));
-  const useSlimNav = shouldUseSlimNav(role, resolvedPlanId);
-  const baseSections: readonly NavSection[] = useSlimNav
-    ? buildSlimNavSections(visibleById, NAV_SECTIONS)
-    : NAV_SECTIONS;
-  const childParentById = new Map<string, string>();
-
-  for (const section of baseSections) {
-    for (const item of section.items) {
-      for (const childId of item.children ?? []) {
-        childParentById.set(childId, item.id);
-      }
+  // Neither branch calls onNavigate(): in the drawer that closes the Sheet,
+  // which unmounts this sidebar and takes the dialog with it.
+  const openDialog = (row: SidebarRow, opener: HTMLElement) => {
+    openerRef.current = opener;
+    if (row.action === 'upgrade' && row.upgrade) {
+      setUpgradeFor({ featureKey: row.upgrade.featureKey, upgradePlanId: row.upgrade.planId });
+    } else if (row.action === 'pick' && row.pick) {
+      setPickerFor({ label: row.label, href: row.pick });
     }
-  }
-
-  const toNavRailItem = (item: NavItemWithGateStatus): NavRailItem => {
-    // Items that open a dialog instead of navigating carry no href, which is
-    // what makes NavRail render them as buttons and fire onViewChange.
-    const opensDialog = item.planLocked || needsCommunityPicker;
-
-    return {
-      id: item.id,
-      label: item.label,
-      icon: item.icon,
-      href: opensDialog
-        ? undefined
-        : // One-hop destination for the dashboard item: avoids the /dashboard →
-          // /dashboard/apartment server redirect for lease-tracking communities.
-          // Everything else goes through resolveNavItemHref.
-          communityId && item.id === 'dashboard'
-          ? resolveDashboardHref(communityId, features)
-          : resolveNavItemHref(item, communityId, false),
-      ariaHasPopup: opensDialog ? 'dialog' : undefined,
-      trailingBadge: item.planLocked ? <PlanBadge variant="pro" /> : undefined,
-      ...(opensDialog ? {} : badgeFor(item)),
-    };
   };
 
-  const navRailSections: NavRailSection[] = baseSections
-    .map((section) => ({
-      label: section.label,
-      items: section.items.flatMap((item) => {
-        const parentId = childParentById.get(item.id);
-        if (parentId && visibleById.has(parentId)) {
-          return [];
-        }
-
-        const visibleItem = visibleById.get(item.id);
-        if (!visibleItem) {
-          return [];
-        }
-
-        const childItems = (item.children ?? []).flatMap((childId) => {
-          const childItem = visibleById.get(childId);
-          if (!childItem || childItem.planLocked || !communityId) {
-            return [];
-          }
-
-          return [
-            {
-              id: childItem.id,
-              label: childItem.label,
-              href: childItem.href(communityId),
-            },
-          ];
-        });
-
-        return [
-          {
-            ...toNavRailItem(visibleItem),
-            ...(childItems.length > 0 ? { children: childItems } : {}),
-          },
-        ];
-      }),
-    }))
-    .filter((section) => section.items.length > 0);
-
-  const activeId = getActiveItemId(allVisible, pathname, searchParams.toString()) ?? '';
-
-  // Brand header / community switcher. The switcher renders a flat searchable
-  // community list for multi-community users; single-community users fall back
-  // to a static brand header inside the component.
-  const header = (
-    <SidebarTenantSwitcher
-      communityId={communityId}
-      communityName={communityName}
-      expanded={resolvedExpanded}
-    />
-  );
-
-  // User profile footer
-  const footer = userName ? (
-    <div className="border-t border-[var(--border-default)] px-3 py-3">
-      <div className="flex items-center gap-3">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-muted)] text-xs font-medium text-[var(--text-secondary)]">
-          {toInitials(userName)}
-        </div>
-        <div
-          className={`flex flex-col overflow-hidden whitespace-nowrap transition-opacity duration-quick ${resolvedExpanded ? 'opacity-100' : 'opacity-0'}`}
-        >
-          <span className="truncate text-sm font-medium text-[var(--text-primary)]">{userName}</span>
-          {role && (
-            <div className="flex items-center gap-1.5">
-              <span className="truncate text-xs text-[var(--text-tertiary)]">
-                {role.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
-              </span>
-              {resolvedPlanId ? (
-                <PlanBadge label={PLAN_FEATURES[resolvedPlanId].displayName} />
-              ) : (
-                <span
-                  className="inline-flex h-5 shrink-0 items-center rounded-full bg-[var(--surface-muted)] px-2 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-tertiary)] ring-1 ring-inset ring-[var(--border-default)]"
-                  aria-label="No plan"
-                >
-                  No plan
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  ) : null;
+  const drawer = form === 'drawer';
 
   return (
-    // While peeking, the wrapper keeps the collapsed width in the layout and the
-    // open rail floats over the page.
     <div
-      ref={wrapperRef}
-      className={cn('relative h-full', peeking && 'w-[4.5rem] min-w-[4.5rem]')}
-      onPointerEnter={hoverPeek ? (event) => event.pointerType === 'mouse' && setHovered(true) : undefined}
+      data-form={form}
+      data-expanded={String(expanded)}
+      className={cn(
+        'flex h-full min-h-0 flex-col bg-surface-card',
+        drawer ? 'w-full' : 'w-14 border-r border-edge-strong nav-full:w-[14.25rem]',
+      )}
     >
-      <div className={cn('h-full', peeking && 'absolute inset-y-0 left-0 z-40 shadow-e2')}>
-      <NavRail
-        peeking={peeking}
-        sections={navRailSections}
-        collapsibleSections
-        sectionOpen={sectionOpen}
-        onSectionToggle={toggleSection}
-        activeView={activeId}
-        onViewChange={(id) => {
-          const clickedItem = visibleById.get(id);
-          if (!clickedItem) return;
-          // Neither branch calls onNavigate(): on mobile that closes the nav
-          // Sheet, which unmounts this sidebar and takes the dialog with it.
-          if (clickedItem.planLocked) {
-            setUpgradeFor({
-              featureKey: clickedItem.upgradeFeatureKey,
-              upgradePlanId: clickedItem.upgradePlanId,
-            });
-          } else if (needsCommunityPicker) {
-            setPickerFor({ label: clickedItem.label, href: clickedItem.href });
-          }
-        }}
-        expanded={resolvedExpanded}
-        onToggle={resolvedShowToggle ? handleToggle : undefined}
-        header={header}
-        footer={footer}
-        renderLink={({ href, className, children, onClick, ...props }) => (
-          <Link
-            key={href}
-            href={href}
-            className={className}
-            onClick={() => {
-              onClick?.();
-              onNavigate?.();
-            }}
-            onPointerEnter={() => prefetchNavData(queryClient, href, communityId)}
-            onFocus={() => prefetchNavData(queryClient, href, communityId)}
-            {...props}
+      {/* Same height as the top bar, rule included, so the two rules meet. */}
+      <div className="flex h-[3.75rem] shrink-0 items-center border-b border-edge-strong">
+        <div className="h-full min-w-0 flex-1">
+          <SidebarTenantSwitcher communityId={communityId} communityName={communityName} mode={model.mode} />
+        </div>
+        {drawer && (
+          <button
+            type="button"
+            aria-label="Close navigation"
+            onClick={onClose}
+            className="grid size-11 shrink-0 place-items-center rounded-sm text-content-secondary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
           >
-            {children}
-          </Link>
+            <X aria-hidden="true" className="size-5" />
+          </button>
         )}
-      />
       </div>
+      {top}
+      <SidebarList
+        model={model}
+        form={form}
+        isGroupClosed={isGroupClosed}
+        onToggleGroup={toggleGroup}
+        onAction={openDialog}
+        onNavigate={onNavigate}
+        onPrefetch={(href) => prefetchNavData(queryClient, href, communityId)}
+      />
       <UpgradeDialog
         open={upgradeFor !== null}
         onOpenChange={(open) => {
@@ -414,8 +222,9 @@ export function AppSidebar({
         communityType={communityType}
         isUnitOwner={isUnitOwner}
         communityId={communityId}
+        onCloseAutoFocus={returnFocus}
       />
-      {needsCommunityPicker && (
+      {model.mode === 'none' && (
         <CommunityPickerDialog
           open={pickerFor !== null}
           onOpenChange={(open) => {
@@ -424,6 +233,7 @@ export function AppSidebar({
           itemLabel={pickerFor?.label ?? null}
           buildDestination={pickerFor?.href ?? null}
           onTenantHost={onTenantHost}
+          onCloseAutoFocus={returnFocus}
         />
       )}
     </div>

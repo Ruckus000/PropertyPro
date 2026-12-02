@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { resolveTheme, toCssVars } from '@propertypro/theme';
 import { AuthSessionSync } from '@/components/auth/auth-session-sync';
 import { IdleSessionManager } from '@/components/auth/idle-session-manager';
 import { AppShell } from '@/components/layout/app-shell';
+import { NAV_COOKIE, parseNavCookie } from '@/components/layout/nav-cookie';
 import { detectDemoInfo } from '@/lib/demo/detect-demo-info';
 import { AppQueryProvider } from '@/components/providers/query-provider';
 import { SupportBanner } from '@/components/support/SupportBanner';
@@ -19,6 +20,7 @@ export default async function AuthenticatedLayout({
   children: ReactNode;
 }) {
   const requestHeaders = await headers();
+  const initialNav = parseNavCookie((await cookies()).get(NAV_COOKIE)?.value);
   const shellContext = await getPageShellContext();
   const user = shellContext.user;
   const community = shellContext.community;
@@ -68,7 +70,7 @@ export default async function AuthenticatedLayout({
               a TanStack mutation hook; a React Query hook outside its provider
               throws at render. */}
           <SupportBanner active={requestHeaders.get('x-support-session') === '1'} />
-          <AppShell user={user} community={community} role={role} isUnitOwner={isUnitOwner} designation={designation} features={features} resourceAccess={resourceAccess} subscriptionStatus={subscriptionStatus} subscriptionCanceledAt={subscriptionCanceledAt} subscriptionCurrentPeriodEndAt={subscriptionCurrentPeriodEndAt} isDemo={shellContext.isDemo} freeAccessExpiresAt={freeAccessExpiresAt} demoInfo={demoInfo} onTenantHost={isCommunitySubdomainHost(requestHeaders.get('host'))}>
+          <AppShell user={user} community={community} role={role} isUnitOwner={isUnitOwner} designation={designation} features={features} resourceAccess={resourceAccess} subscriptionStatus={subscriptionStatus} subscriptionCanceledAt={subscriptionCanceledAt} subscriptionCurrentPeriodEndAt={subscriptionCurrentPeriodEndAt} isDemo={shellContext.isDemo} freeAccessExpiresAt={freeAccessExpiresAt} demoInfo={demoInfo} onTenantHost={isCommunitySubdomainHost(requestHeaders.get('host'))} initialNav={initialNav}>
             {children}
           </AppShell>
         </AppQueryProvider>

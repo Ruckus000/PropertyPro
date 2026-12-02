@@ -261,8 +261,10 @@ export function SubmissionDetail({
       }
     >
       {/* Two-column layout — split at `xl`, not `lg`.
-          At exactly 1024 the authenticated content column is 684px (viewport less
-          the 260px pushing sidebar and the page gutter), so a 5-track grid with
+          Measured against the older 260px sidebar that appeared at 1024: the
+          content column was 684px (viewport less that sidebar and the page
+          gutter; the rail is now 3.5rem from 768 and the full sidebar 14.25rem
+          from 1280), so a 5-track grid with
           `gap-6` gives this `col-span-2` rail 259px. Card padding, the `gap-3`
           row and the leading icon take 68 of that, leaving a 157px button row
           against a 175px "Open signing page" button — `flex-wrap` cannot help

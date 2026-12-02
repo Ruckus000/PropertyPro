@@ -3,7 +3,7 @@
  *
  * Items are the canonical source of truth for routing, gating, and
  * active-state matching. NAV_SECTIONS defines the visual grouping
- * (null/Community/Management/Admin) consumed by AppSidebar → NavRail.
+ * (null/Community/Management/Admin) consumed by AppSidebar.
  */
 import { matchesRoleVisibility, type RoleVisibility } from '@/lib/navigation/role-visibility';
 import type { LucideIcon } from 'lucide-react';
@@ -14,8 +14,12 @@ import {
   Megaphone,
   Siren,
   Vote,
-  BriefcaseBusiness,
-  Shield,
+  Wrench,
+  KeyRound,
+  UserCheck,
+  Briefcase,
+  Globe,
+  ShieldCheck,
   Umbrella,
   Landmark,
   CloudRain,
@@ -50,6 +54,8 @@ export type NavTier = 'default' | 'more';
  * - `'admin'`: management tier only (`property_manager` / `root_manager`).
  * - `'owner_or_admin'`: unit owners + management tier — surfaces whose RBAC
  *   cell excludes tenants (Payments, Insurance). See role-visibility.ts.
+ * - `'admin_or_board'`: management tier + a unit owner with a board seat
+ *   (Compliance only).
  * Omit to make an item visible to all roles.
  */
 export type NavVisibility = Exclude<RoleVisibility, 'all'>;
@@ -61,8 +67,6 @@ export interface NavItemConfig {
   href: (communityId: number) => string;
   /** Essentials slim-nav tier for founding root_manager. Defaults to `default`. */
   navTier?: NavTier;
-  /** Optional child item IDs for nested sidebar disclosure groups. */
-  children?: readonly string[];
   /** Role-based visibility gate. Omit = visible to all roles. */
   visibility?: NavVisibility;
   /** Only show when this community feature is enabled. */
@@ -146,7 +150,7 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
   {
     id: 'operations',
     label: 'Operations',
-    icon: BriefcaseBusiness,
+    icon: Wrench,
     href: (cid) => `/communities/${cid}/operations?tab=requests`,
     featureKeys: ['hasMaintenanceRequests', 'hasWorkOrders', 'hasAmenities'],
     navTier: 'more',
@@ -155,9 +159,8 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
   {
     id: 'leases',
     label: 'Leases',
-    icon: FileText,
+    icon: KeyRound,
     href: (cid) => `/dashboard/leases?communityId=${cid}`,
-    children: ['move-in-out'],
     // The leases page redirects every non-admin (`isAdminRole` gate), so a
     // resident link here would only bounce. No resident lease view (D17).
     visibility: 'admin',
@@ -177,7 +180,7 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
   {
     id: 'visitors',
     label: 'Visitors',
-    icon: Users,
+    icon: UserCheck,
     href: (cid) => `/dashboard/visitors?communityId=${cid}`,
     featureKey: 'hasVisitorLogging',
     navTier: 'more',
@@ -199,11 +202,10 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
     // (/pm/website-editor). Surfaced in the community sidebar so management-tier
     // members can reach it without first going to the PM portal. Gated to the
     // management tier the website routes allow so the link never lands on a
-    // redirect. (v3: `designation` is orthogonal — a manager who also holds a
-    // board seat still sees this, unlike the old legacy-name gate.)
+    // redirect. (v3: a manager who also holds a board seat still sees this.)
     id: 'website',
     label: 'Website',
-    icon: Paintbrush,
+    icon: Globe,
     href: (cid) => `/pm/website?communityId=${cid}`,
     visibility: 'admin',
     featureKey: 'hasSiteEditor',
@@ -233,9 +235,10 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
   {
     id: 'compliance',
     label: 'Compliance',
-    icon: Shield,
+    icon: ShieldCheck,
     href: (cid) => `/communities/${cid}/compliance`,
-    visibility: 'admin',
+    // Management, plus a unit owner with a board seat (never a tenant).
+    visibility: 'admin_or_board',
     featureKey: 'hasCompliance',
     matchPrefixes: ['/compliance'],
   },
@@ -253,7 +256,7 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
   {
     id: 'contracts',
     label: 'Contracts',
-    icon: FileText,
+    icon: Briefcase,
     href: (cid) => `/contracts?communityId=${cid}`,
     visibility: 'admin',
     featureKey: 'hasCompliance',
@@ -328,7 +331,7 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
   {
     id: 'arc-requests',
     label: 'ARC Requests',
-    icon: ClipboardCheck,
+    icon: Paintbrush,
     href: (cid) => `/arc-requests?communityId=${cid}`,
     // Intentionally NO `visibility` gate: owners and tenants submit ARC
     // applications (`requireArcSubmitterRole` admits exactly `resident`), and
@@ -379,21 +382,17 @@ function navSection(label: string | null, itemIds: readonly string[]): NavSectio
 }
 
 export const NAV_SECTIONS: readonly NavSection[] = [
-  // Parent `children` remain the source of truth for nested rendering. Child IDs
-  // also live in a section so `AppSidebar` has a fallback top-level placement when
-  // a parent is hidden for the current user but the child itself is still visible.
   navSection(null, ['dashboard']),
   navSection('Community', ['documents', 'meetings', 'announcements', 'board', 'operations', 'insurance', 'reserves', 'storm-damage', 'emergency']),
   // `violations-inbox` and `arc-requests` sit here, not under Admin: residents
   // see both (their own cases and reports; their ARC applications), and an
   // "Admin" heading over a resident's own records would be wrong.
-  navSection('Management', ['leases', 'packages', 'visitors', 'payments', 'website', 'violations-inbox', 'arc-requests']),
+  navSection('Management', ['leases', 'move-in-out', 'packages', 'visitors', 'payments', 'website', 'violations-inbox', 'arc-requests']),
   navSection('Admin', [
     'compliance',
     'directory',
     'contracts',
     'esign',
-    'move-in-out',
     'audit-trail',
   ]),
 ];
@@ -410,7 +409,7 @@ export const PM_NAV_ITEMS: readonly NavItemConfig[] = [
   {
     id: 'branding',
     label: 'Website',
-    icon: Paintbrush,
+    icon: Globe,
     // The website home (/pm/website), where every manager edits the site
     // (option 1); the full editor is a link from there. /pm/settings/branding
     // is a permanent redirect to the editor, so it still highlights here.
@@ -422,20 +421,31 @@ export const PM_NAV_ITEMS: readonly NavItemConfig[] = [
     matchPrefixes: ['/pm/website', '/pm/website-editor', '/pm/settings'],
   },
   {
-    id: 'portfolio-templates',
-    label: 'Templates',
-    icon: LayoutTemplate,
-    href: () => '/pm/portfolio/templates',
-    matchPrefixes: ['/pm/portfolio'],
-  },
-  {
     id: 'reports',
     label: 'Reports',
     icon: BarChart3,
     href: () => '/pm/reports',
     matchPrefixes: ['/pm/reports'],
   },
+  // Last, so a row that arrives late (plan-gated, see sidebar-model.ts) moves nothing.
+  {
+    id: 'portfolio-templates',
+    label: 'Templates',
+    icon: LayoutTemplate,
+    href: () => '/pm/portfolio/templates',
+    matchPrefixes: ['/pm/portfolio'],
+  },
 ];
+
+/**
+ * The portfolio rail: PM_NAV_ITEMS without Website. Website there is a launcher
+ * into one community's site, which the portfolio pages have no community for.
+ * Derived, not copied, so the two cannot drift. `PM_NAV_ITEMS` stays whole
+ * because `segment-labels.ts` reads the Website entry.
+ */
+export const PORTFOLIO_NAV_ITEMS: readonly NavItemConfig[] = PM_NAV_ITEMS.filter(
+  (item) => item.id !== 'branding',
+);
 
 /**
  * Cross-community PM *portfolio* routes — the only paths that should swap the
@@ -468,8 +478,8 @@ export const PM_PORTFOLIO_PATH_PREFIXES = [
 /**
  * A lapsed community locks ADMIN reads only: `requireEntitledForAdminRead` gates
  * on the actor (`isAdminRole`), not the surface, so a resident on the same lapsed
- * community keeps full read access. The rail and the top tabs both derive their
- * `lapsedAdmin` input here so the two definitions cannot drift apart.
+ * community keeps full read access. Everything that derives a
+ * `lapsedAdmin` input does it here, so the definitions cannot drift apart.
  */
 export function resolveLapsedAdmin(isLapsed: boolean, role: CommunityRole | null): boolean {
   return isLapsed && role !== null && isAdminRole(role);
@@ -480,16 +490,6 @@ export function isPmPortfolioPath(pathname: string): boolean {
   return PM_PORTFOLIO_PATH_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
-}
-
-/**
- * Whether the tabs have anything to list: a community, or the cross-community PM
- * portfolio routes. With neither (e.g. /select-community) the tab model is empty,
- * so a phone falls back to the hamburger and drawer (its community picker). The
- * top bar and the brand slot both ask this, so they cannot drift apart.
- */
-export function tabsInScope(hasCommunity: boolean, pathname: string | null): boolean {
-  return hasCommunity || isPmPortfolioPath(pathname ?? '');
 }
 
 /**
@@ -517,14 +517,16 @@ export function resolveNavItemHref(
  * v3-native role gate for a nav item (ADR-006) — the shared
  * `matchesRoleVisibility`, so the sidebar and the palette cannot disagree. A
  * gated item with no role is hidden (it used to show; see role-visibility.ts).
- * `designation` is never consulted — management status comes from the role.
+ * Management status comes from the role; `designation` is read by exactly one
+ * item, Compliance (`admin_or_board`), and only for a unit owner.
  */
 function itemVisibleForRole(
   item: NavItemConfig,
   role: CommunityRole | null,
   isUnitOwner?: boolean,
+  designation?: string | null,
 ): boolean {
-  return matchesRoleVisibility(item.visibility ?? 'all', role, isUnitOwner);
+  return matchesRoleVisibility(item.visibility ?? 'all', role, isUnitOwner, designation);
 }
 
 /**
@@ -533,7 +535,7 @@ function itemVisibleForRole(
  * `isUnitOwner` distinguishes unit owners from tenants for `owner_or_admin`
  * items (Payments, Insurance). Omit it and those items fail closed to the
  * management tier. Every caller that renders for residents passes it — the
- * sidebar, the top nav, and (via `useFilteredRegistry`) the command palette
+ * sidebar and (via `useFilteredRegistry`) the command palette
  * and mobile search.
  */
 export function getVisibleItems(
@@ -541,9 +543,10 @@ export function getVisibleItems(
   role: CommunityRole | null,
   features: CommunityFeatures | null,
   isUnitOwner?: boolean,
+  designation?: string | null,
 ): NavItemConfig[] {
   return items.filter((item) => {
-    if (!itemVisibleForRole(item, role, isUnitOwner)) return false;
+    if (!itemVisibleForRole(item, role, isUnitOwner, designation)) return false;
     if (item.featureKey && features && !features[item.featureKey]) return false;
     if (item.featureKeys && features) {
       const anyEnabled = item.featureKeys.some((key) => features[key]);
@@ -598,18 +601,19 @@ export function getVisibleItemsWithPlanGate(
    * Without it the sidebar keeps advertising surfaces the API now refuses.
    */
   lapsedAdmin?: boolean,
+  designation?: string | null,
 ): NavItemWithGateStatus[] {
   // Raw type-level features (before plan intersection)
   const typeFeatures = communityType ? getFeaturesForCommunity(communityType) : null;
   // Tenants (resident, not a unit owner) don't see plan-gated marketing
   // surfaces — for them, plan-locked items behave like type-gated ones:
-  // filtered out completely. Designation is never read (ADR-006 §2).
+  // filtered out completely. A board seat does not change that.
   const hideLockedEntirely = role === 'resident' && isUnitOwner !== true;
 
   return items
     .filter((item) => {
       // Role gate — same logic as getVisibleItems
-      if (!itemVisibleForRole(item, role, isUnitOwner)) return false;
+      if (!itemVisibleForRole(item, role, isUnitOwner, designation)) return false;
       // Community-type gate: if the TYPE doesn't support it, hide entirely
       if (item.featureKey && typeFeatures && !typeFeatures[item.featureKey]) return false;
       if (item.featureKeys && typeFeatures) {
@@ -732,23 +736,13 @@ export function buildSlimNavSections(
  * with it OR contains it as a path segment (e.g. '/compliance' matches
  * '/communities/1/compliance'). The longest matching prefix wins.
  *
- * Optional `search` (query string including leading `?` or without) resolves
- * the Payments submenu: Assessments vs Finance tabs on `/communities/[id]/finance`.
+ * `/communities/[id]/finance` selects Payments (null when Payments is not in
+ * `items`).
  */
-export function getActiveItemId(
-  items: readonly NavItemConfig[],
-  pathname: string,
-  search?: string | null,
-): string | null {
+export function getActiveItemId(items: readonly NavItemConfig[], pathname: string): string | null {
+  // The finance page is a tab of the Payments section.
   if (/\/communities\/\d+\/finance\/?$/.test(pathname)) {
-    const trimmed = search?.trim() ?? '';
-    const params =
-      trimmed.length > 0
-        ? new URLSearchParams(trimmed.startsWith('?') ? trimmed.slice(1) : trimmed)
-        : null;
-    const tab = params?.get('tab') ?? 'assessments';
-    if (tab === 'assessments') return 'assessments';
-    return 'finance';
+    return items.some((item) => item.id === 'payments') ? 'payments' : null;
   }
 
   let bestMatch: { id: string; prefixLength: number } | null = null;

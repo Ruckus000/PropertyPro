@@ -2,7 +2,8 @@
 
 /**
  * The sidebar switcher's popover body: search (past SEARCH_THRESHOLD), the
- * overview link and one row per community with its avatar. Split out of
+ * overview link and one row per community with its avatar (the current one
+ * shows a check and the word "Current"). Split out of
  * `sidebar-tenant-switcher.tsx` so it loads only when the popover opens. It
  * unmounts on close, which is also what clears the search box.
  */
@@ -70,11 +71,14 @@ export function SwitcherList({
                     <CommunityAvatar name={c.name} logoUrl={c.logoUrl} />
                     <span className="flex-1 truncate">{c.name}</span>
                     {c.id === communityId && (
-                      <Check
-                        size={16}
-                        className="ml-2 shrink-0 text-[var(--interactive-primary)]"
-                        aria-hidden="true"
-                      />
+                      <>
+                        <span className="shrink-0 text-xs text-[var(--text-secondary)]">Current</span>
+                        <Check
+                          size={16}
+                          className="shrink-0 text-[var(--interactive-primary)]"
+                          aria-hidden="true"
+                        />
+                      </>
                     )}
                   </a>
                 </li>

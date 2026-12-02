@@ -1022,17 +1022,24 @@ describe('DirectoryPageClient — split view offset (D30)', () => {
     return list as HTMLElement;
   }
 
-  it('the split pane takes the tab row off its height below lg, and the rail does not at lg and up', async () => {
+  // One class at every width: the tab row is gone, so nothing is taken off below lg.
+  // The numbers were measured in a browser (e2e/shell.spec.ts, 2026-12-01): the pane's top
+  // is 30.0rem down for an admin and 19.15rem for a non-admin, plus 1.25rem of page padding;
+  // the 28rem floor is kept (the page scrolls on a short window).
+  it('the split pane has one height class at every width', async () => {
     const pane = await openSplit();
-    expect(pane.className).toContain('h-[calc(100dvh-25.5rem)]');
-    expect(pane.className).toContain('lg:h-[calc(100dvh-22.5rem)]');
+    expect(pane.className).toContain('h-[calc(100dvh-31.25rem)]');
+    expect(pane.className).not.toMatch(/lg:h-\[/);
+    expect(pane.className).not.toContain('25.5rem');
+    expect(pane.className).toContain('min-h-[28rem]');
   });
 
-  it('a non-admin has no tabs row, so its 3.85rem is not taken off the pane', async () => {
+  it('a non-admin has no tabs row and no occupancy strip, so their height is not taken off the pane', async () => {
     const pane = await openSplit({ isAdmin: false, canSeeBalances: false });
     expect(screen.queryByRole('tablist')).toBeNull();
-    expect(pane.className).toContain('h-[calc(100dvh-21.65rem)]');
-    expect(pane.className).toContain('lg:h-[calc(100dvh-18.65rem)]');
-    expect(pane.className).not.toContain('25.5rem');
+    expect(pane.className).toContain('h-[calc(100dvh-20.4rem)]');
+    expect(pane.className).not.toMatch(/lg:h-\[/);
+    expect(pane.className).not.toContain('31.25rem');
+    expect(pane.className).toContain('min-h-[28rem]');
   });
 });

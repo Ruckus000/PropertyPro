@@ -21,7 +21,7 @@
  */
 import { useState } from 'react';
 import Link from 'next/link';
-import { ClipboardCheck } from 'lucide-react';
+import { Paintbrush } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import {
@@ -193,7 +193,7 @@ export function ResidentArcRequests({ communityId, userId }: ResidentArcRequests
       header={
         <PageHeader
           title="ARC Requests"
-          icon={<ClipboardCheck />}
+          icon={<Paintbrush />}
           description="Request approval for exterior changes to your home, and track where each request stands."
           actions={
             // The first-run block owns the one action while there is nothing to list,

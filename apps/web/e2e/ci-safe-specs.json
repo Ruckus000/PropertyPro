@@ -163,6 +163,19 @@
     "(+1 warmup), 12 of them the pilot spec; all four violations blocks green on the",
     "agent sandbox.",
     "",
+    "2026-12-01, shell rewrite: `shell.spec.ts` joins the list (12 blocks), so",
+    "expectedTestCount goes 81 -> 93. Blocks: the saved sidebar width is the same with",
+    "JavaScript off and 2s after hydration (expanded and collapsed, 1280 and 1440); the",
+    "selected row is inside the list for every navigation item at 1280x720; the drawer by",
+    "keyboard at 375 and 1024 (2 blocks); the side panel beside the Emergency list at 1280",
+    "with and without a 15px scrollbar, and the table-page detail never overlapping; the",
+    "Directory split pane ending inside the window for `cam` and `owner` (2 blocks); 44px",
+    "controls at 375; the portfolio page's three rows; a board member's Compliance row;",
+    "an open drawer widened to 1300. `responsive-overflow` keeps its 8 blocks (widths 320",
+    "and 1920 were added inside them). MEASURED against the agent sandbox: shell 12/12",
+    "green, and each block reddens on its own when the line it checks is broken (probes",
+    "are in the commit message). `--list` on playwright.ci.config.ts gives 93 chromium.",
+    "",
     "Deliberately absent:",
     "  - signup-trialing / signup-failure-paths / signup-trial-end — self-skip without",
     "    Stripe secrets and are owned by stripe-e2e.yml. A skip here would be a green",
@@ -186,7 +199,8 @@
     "responsive-overflow.spec.ts",
     "support-access.spec.ts",
     "target-size-detector.spec.ts",
-    "design-direction-pilot.spec.ts"
+    "design-direction-pilot.spec.ts",
+    "shell.spec.ts"
   ],
-  "expectedTestCount": 81
+  "expectedTestCount": 93
 }

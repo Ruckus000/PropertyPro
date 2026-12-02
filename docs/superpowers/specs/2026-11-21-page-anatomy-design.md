@@ -312,6 +312,8 @@ a problem" directly. Each audience's page picks its own template.
 
 ## 6. Shell
 
+> The shell's authority is `2026-11-30-shell-design.md`; where it differs from this section, that spec wins.
+
 **(owner)** The navigation as drawn replaces the 2026-11-11 decisions.
 
 - **Sidebar.** Community switcher at the top with the community name in the

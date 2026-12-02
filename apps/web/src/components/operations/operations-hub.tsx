@@ -3,7 +3,7 @@
 import { useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { BriefcaseBusiness } from 'lucide-react';
+import { Wrench } from 'lucide-react';
 import { PropScene } from '@propertypro/ui';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { RecordList, RecordRow } from '@propertypro/ui/components/shared/record-row';
@@ -551,7 +551,7 @@ export function OperationsHub({
           header={
             <PageHeader
               title="Operations"
-              icon={<BriefcaseBusiness />}
+              icon={<Wrench />}
               description={describeHub({
                 resident: requestScope !== 'community',
                 requestsEnabled,

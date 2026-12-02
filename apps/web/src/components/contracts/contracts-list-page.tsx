@@ -10,7 +10,7 @@
  */
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { FileText } from 'lucide-react';
+import { Briefcase } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { RECORD_TITLE_LINK } from '@propertypro/ui/components/shared/record-row';
 import { Section, SectionError, SectionHeader } from '@propertypro/ui/components/shared/section';
@@ -83,7 +83,7 @@ export function ContractsListPage({ communityId, timeZone, canWrite, about }: Co
       header={
         <PageHeader
           title="Contracts & Vendors"
-          icon={<FileText />}
+          icon={<Briefcase />}
           description="Vendor agreements for this association, with their end dates and bids."
           actions={
             canWrite && !isFirstRun ? (

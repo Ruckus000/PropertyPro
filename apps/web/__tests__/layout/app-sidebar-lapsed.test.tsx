@@ -56,10 +56,7 @@ function renderSidebar(role: CommunityRole, isLapsed: boolean, isUnitOwner = tru
         // community's feature set — not a professional one.
         features={getEffectiveFeatures('condo_718', null)}
         isLapsed={isLapsed}
-        userName="Test Ruckus"
         plan={null}
-        expandedOverride
-        showCollapseToggle={false}
       />,
     ),
   );

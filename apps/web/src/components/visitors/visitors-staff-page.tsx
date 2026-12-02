@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Plus, Users } from 'lucide-react';
+import { Plus, UserCheck } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import type { AccessSentence } from '@propertypro/ui/components/shared/side-panel';
 import {
@@ -131,7 +131,7 @@ export function VisitorsStaffPage({ communityId, about }: VisitorsStaffPageProps
           header={
             <PageHeader
               title="Visitors"
-              icon={<Users />}
+              icon={<UserCheck />}
               description="Expected visitors and the people who may not be let in."
               // The denied list keeps its own "Add to Denied List" button inside its
               // section, so the header offers none on that tab.

@@ -149,7 +149,7 @@ const TOPIC_NAV: Record<string, string | Partial<Record<HelpReader['section'], s
  * portfolio.
  */
 export function portalHref(
-  membership: Pick<CommunityMembership, 'role' | 'isUnitOwner' | 'communityType'>,
+  membership: Pick<CommunityMembership, 'role' | 'isUnitOwner' | 'designation' | 'communityType'>,
   communityId: number,
   category: string | null,
   section: HelpReader['section'],
@@ -162,7 +162,13 @@ export function portalHref(
   const target = TOPIC_NAV[category];
   const navId = typeof target === 'string' ? target : target?.[section];
   if (!navId) return dashboard;
-  const visible = getVisibleItems(NAV_ITEMS, membership.role, features, membership.isUnitOwner);
+  const visible = getVisibleItems(
+    NAV_ITEMS,
+    membership.role,
+    features,
+    membership.isUnitOwner,
+    membership.designation,
+  );
   const item = visible.find((candidate) => candidate.id === navId);
   return item ? item.href(communityId) : dashboard;
 }

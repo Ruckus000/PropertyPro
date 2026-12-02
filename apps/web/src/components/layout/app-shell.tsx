@@ -12,20 +12,25 @@
  *   │          │                      │
  *   └──────────┴──────────────────────┘
  *
- * On mobile (<1024px): sidebar hidden, drawer overlay.
+ * One navigation at every width, on every signed-in page (community, PM portfolio
+ * and no-community alike): the sidebar from 768px up (its form, rail or full, is
+ * CSS inside AppSidebar), and below 768px the drawer. The menu button also opens
+ * the drawer from 768 to 1279, where the rail has no labels on touch. The drawer
+ * closes on navigation, Escape, the scrim and its Close button, on a path change
+ * by other means, and when the viewport reaches 1280px, where the menu button is
+ * gone and the full sidebar takes over.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
-import { X } from 'lucide-react';
 import { resolveLifecycleState } from '@propertypro/shared';
 import type { CommunityRole, CommunityFeatures, CommunityType } from '@propertypro/shared';
 import type { ResourceAccessMap } from '@/lib/db/access-control';
 import { AppSidebar } from './app-sidebar';
 import { AppTopBar } from './app-top-bar';
-import { isPmPortfolioPath } from './nav-config';
 import { PageContainer, PAGE_GUTTER_X } from './page-container';
 import { ShellBreadcrumbs } from './shell-breadcrumbs';
+import type { NavState } from './nav-cookie';
 import { SidebarProvider, useSidebar } from './sidebar-context';
 import { HelpWidgetProvider } from '@/components/help/help-widget-provider';
 import { HelpWidget } from '@/components/help/help-widget';
@@ -36,7 +41,6 @@ import { DemoTrialBanner } from '@/components/demo/DemoTrialBanner';
 import type { DemoDetectionResult } from '@/lib/demo/detect-demo-info';
 import { isSearchShortcut } from '@/lib/utils/search-shortcut';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
-import type { ShellTopNavProps } from './top-nav-shell';
 
 interface HelpDocsModalProps {
   communityId: number;
@@ -51,26 +55,13 @@ const HelpDocsModal = dynamic<HelpDocsModalProps>(
 const HELP_DOCS_MODAL_ENABLED =
   process.env.NEXT_PUBLIC_HELP_DOCS_MODAL_ENABLED === 'true';
 
-// The tab row and the top-bar brand are how a PHONE navigates (below `lg`), so both
-// are always loaded. The desktop is the rail at `lg` and up.
-// ponytail: the tab row and brand also mount on desktop, hidden by lg:hidden, so they
-// run their hooks and build the model per navigation for nothing (the badge queries share the rail's
-// keys: no extra requests). A matchMedia gate would risk an SSR mismatch. Trigger: the tab row's
-// render shows up in a navigation profile, or any ask to render it below lg only.
-const ShellTopNav = dynamic<ShellTopNavProps>(
-  () => import('./top-nav-shell').then((m) => m.ShellTopNav),
-  { loading: () => null },
-);
-const ShellBrandSlot = dynamic(() => import('./top-nav-slots').then((m) => m.ShellBrandSlot), {
-  loading: () => null,
-});
-
 interface LazyCommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   communityId: number | null;
   role: CommunityRole | null;
   isUnitOwner: boolean;
+  designation: string | null;
   features: CommunityFeatures | null;
   resourceAccess: ResourceAccessMap | null;
   enableGlobalShortcut?: boolean;
@@ -114,6 +105,8 @@ interface AppShellProps {
   demoInfo?: DemoDetectionResult | null;
   /** Served on a community's own subdomain; see `isCommunitySubdomainHost`. */
   onTenantHost?: boolean;
+  /** The saved sidebar choice read from the `pp_nav` cookie; null when absent or unreadable. */
+  initialNav: NavState | null;
 }
 
 function ShellInner({ children, user, community, role, isUnitOwner, designation, features, resourceAccess, subscriptionStatus, subscriptionCanceledAt, subscriptionCurrentPeriodEndAt, isDemo, freeAccessExpiresAt, demoInfo, onTenantHost = false }: AppShellProps) {
@@ -132,22 +125,36 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
       freeAccessExpiresAt: freeAccessExpiresAt ?? null,
     }) === 'lapsed';
   const { mobileOpen, setMobileOpen } = useSidebar();
-  // The PM portfolio pages (Communities, Reports, Templates) have no rail, tabs
-  // or drawer: Website needs a community, so the rail held only two links, which
-  // live in the Communities toolbar instead. The brand in the top bar is the way
-  // home. A community's own navigation returns once one is chosen.
-  const portfolioPage = isPmPortfolioPath(usePathname() ?? '');
+  const pathname = usePathname() ?? '';
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const collapseButtonRef = useRef<HTMLButtonElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchReady, setSearchReady] = useState(false);
 
-  // Close mobile drawer on escape
+  // Escape, the scrim and Close are the Sheet's own (Radix): a document Escape
+  // listener here would also close the drawer when Escape was meant for a dialog
+  // or popover opened from inside it.
+
+  // Browser Back (or any navigation that is not a click on a drawer link) closes it.
   useEffect(() => {
-    if (!mobileOpen) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') setMobileOpen(false);
+    setMobileOpen(false);
+  }, [pathname, setMobileOpen]);
+
+  // At 1280px the menu button is gone and the full sidebar is in the page: an open
+  // drawer would be left with an inert page and no button to explain it. Subscribed
+  // only while open.
+  useEffect(() => {
+    if (!mobileOpen || typeof window.matchMedia !== 'function') return;
+    const wide = window.matchMedia('(min-width: 1280px)');
+    if (wide.matches) {
+      setMobileOpen(false);
+      return;
     }
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
+    const onChange = (event: { matches: boolean }) => {
+      if (event.matches) setMobileOpen(false);
+    };
+    wide.addEventListener('change', onChange);
+    return () => wide.removeEventListener('change', onChange);
   }, [mobileOpen, setMobileOpen]);
 
   const closeMobileNav = useCallback(() => setMobileOpen(false), [setMobileOpen]);
@@ -198,9 +205,8 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
     return () => globalThis.clearTimeout(timeoutId);
   }, [searchReady]);
 
-  // One prop set for every AppSidebar the shell mounts (desktop rail, phone drawer),
-  // and one desktop rail element (none on the portfolio pages). The shell's chunk counts
-  // against the web aggregate perf budget, and each inline copy cost ~0.4 KiB.
+  // One prop set for both AppSidebar instances (desktop and drawer): the shell's
+  // chunk counts against the web aggregate perf budget, and each inline copy cost ~0.4 KiB.
   const sidebarProps = {
     communityId: community?.id ?? null,
     communityName: community?.name ?? null,
@@ -210,65 +216,53 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
     designation: designation ?? null,
     features,
     isLapsed,
-    userName: user?.fullName ?? null,
     plan: community?.plan ?? null,
     onTenantHost,
   };
-  const desktopRail = portfolioPage ? null : (
-    <div className="hidden lg:block">
-      <AppSidebar hoverPeek {...sidebarProps} />
-    </div>
-  );
 
   return (
     <div data-app-shell className="flex h-screen overflow-hidden bg-surface-page">
-      {/* Desktop sidebar */}
-      {desktopRail}
+      {/* The desktop sidebar: one instance, from 768px up. */}
+      <div className="hidden md:block">
+        <AppSidebar {...sidebarProps} />
+      </div>
 
-      {/* Mobile drawer overlay (none on the portfolio pages: nothing to list) */}
-      {!portfolioPage && (
-        <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-          <SheetContent
-            side="left"
-            className="w-[260px] border-0 bg-transparent p-0 shadow-none sm:w-[260px] sm:max-w-none [&>button]:hidden"
-          >
-            <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
-            <div className="relative z-10 h-full overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-              <AppSidebar
-                expandedOverride={true}
-                showCollapseToggle={false}
-                onNavigate={closeMobileNav}
-                {...sidebarProps}
-              />
-            </div>
-          </SheetContent>
-        </Sheet>
-      )}
+      {/* The drawer: a second instance that exists only while open. */}
+      <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+        <SheetContent
+          side="left"
+          aria-describedby={undefined}
+          className="w-[18rem] max-w-[calc(100vw-3rem)] gap-0 p-0 sm:max-w-[calc(100vw-3rem)] [&>button]:hidden"
+          onCloseAutoFocus={(event) => {
+            // No Radix trigger opened it, so focus goes back by hand. Widened to xl,
+            // the menu button is display:none, so the control that replaced it gets focus.
+            event.preventDefault();
+            const menu = menuButtonRef.current;
+            const target = menu && getComputedStyle(menu).display !== 'none' ? menu : collapseButtonRef.current;
+            target?.focus();
+          }}
+        >
+          <SheetTitle className="sr-only">Navigation menu</SheetTitle>
+          <div className="flex h-full min-h-0 flex-col">
+            <AppSidebar form="drawer" onNavigate={closeMobileNav} onClose={closeMobileNav} {...sidebarProps} />
+          </div>
+        </SheetContent>
+      </Sheet>
 
-      {/* Main content area — inert when mobile drawer is open to trap focus */}
+      {/* Main content area — inert only while the drawer is open */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden" inert={mobileOpen || undefined}>
         <AppTopBar
           userName={user?.fullName ?? null}
           userEmail={user?.email ?? null}
           communityId={community?.id ?? null}
-          onSearchOpen={openSearch}
-          brandAtDesktop={portfolioPage}
-          brand={
-            <ShellBrandSlot
-              hasCommunity={community != null}
-              communityName={community?.name ?? null}
-              plan={community?.plan ?? null}
-            />
-          }
-        />
-        <ShellTopNav
-          communityId={community?.id ?? null}
-          communityType={community?.type ?? null}
+          communityName={community?.name ?? null}
           role={role}
           isUnitOwner={isUnitOwner ?? false}
-          features={features}
-          isLapsed={isLapsed}
+          designation={designation ?? null}
           plan={community?.plan ?? null}
+          onSearchOpen={openSearch}
+          menuButtonRef={menuButtonRef}
+          collapseButtonRef={collapseButtonRef}
         />
         <ShellBreadcrumbs role={role} community={community} features={features} />
         <SubscriptionBillingBanners
@@ -302,6 +296,7 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
           communityId={community?.id ?? null}
           role={role}
           isUnitOwner={isUnitOwner ?? false}
+          designation={designation ?? null}
           features={features}
           resourceAccess={resourceAccess}
           enableGlobalShortcut={false}
@@ -329,7 +324,7 @@ export function AppShell(props: AppShellProps) {
     HELP_DOCS_MODAL_ENABLED && props.role != null && communityId > 0;
 
   return (
-    <SidebarProvider>
+    <SidebarProvider initialNav={props.initialNav}>
       <HelpWidgetProvider>
         <ShellInner {...props} />
         <HelpWidget communityId={communityId} />

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { getVisibleItems, NAV_ITEMS } from '@/components/layout/nav-config';
-import { roleMatchesRegistryItem } from '@/lib/constants/feature-registry';
+import { getEffectiveFeatures, getFeaturesForCommunity, resolvePlanId } from '@propertypro/shared';
+import {
+  getVisibleItems,
+  getVisibleItemsWithPlanGate,
+  NAV_ITEMS,
+  PORTFOLIO_NAV_ITEMS,
+  PM_NAV_ITEMS,
+} from '@/components/layout/nav-config';
+import { FEATURE_REGISTRY, roleMatchesRegistryItem } from '@/lib/constants/feature-registry';
+import { portalHref } from '@/lib/help/center';
 import { matchesRoleVisibility } from '../role-visibility';
 
 /**
@@ -53,4 +61,71 @@ describe('sidebar and palette agree (the parity INF-02 is about)', () => {
       }
     },
   );
+});
+
+const SEAT_VIEWERS = [
+  ['root_manager', false, null, true],
+  ['property_manager', false, null, true],
+  ['resident', true, 'board_member', true],
+  ['resident', true, 'board_president', true],
+  ['resident', true, null, false],
+  ['resident', true, undefined, false],
+  ['resident', false, 'board_member', false],
+  ['resident', undefined, 'board_member', false],
+  [null, true, 'board_member', false],
+] as const;
+
+describe('admin_or_board', () => {
+  it.each(SEAT_VIEWERS)('%s owner=%s seat=%s -> %s', (role, owner, seat, want) => {
+    expect(matchesRoleVisibility('admin_or_board', role, owner, seat)).toBe(want);
+  });
+});
+
+describe('no two items in one role list share an icon', () => {
+  const types = ['condo_718', 'hoa_720', 'apartment'] as const;
+  const viewers = [
+    ['root_manager', false, null],
+    ['property_manager', false, 'board_member'],
+    ['resident', true, 'board_member'],
+    ['resident', true, null],
+    ['resident', false, null],
+  ] as const;
+  it('holds for every viewer and community type, and for the portfolio list', () => {
+    const lists = [PORTFOLIO_NAV_ITEMS.map((i) => i.icon)];
+    for (const type of types) {
+      const features = getEffectiveFeatures(type, resolvePlanId('operations_plus'));
+      for (const [role, owner, seat] of viewers) {
+        lists.push(
+          getVisibleItemsWithPlanGate(NAV_ITEMS, role, features, type, 'operations_plus', owner, false, seat).map(
+            (i) => i.icon,
+          ),
+        );
+      }
+    }
+    expect(lists.length).toBeGreaterThan(10);
+    for (const list of lists) expect(new Set(list).size).toBe(list.length);
+  });
+});
+
+describe('PORTFOLIO_NAV_ITEMS', () => {
+  it('is PM_NAV_ITEMS without Website, in order', () => {
+    expect(PORTFOLIO_NAV_ITEMS.map((i) => i.label)).toEqual(['Communities', 'Reports', 'Templates']);
+    expect(PM_NAV_ITEMS.map((i) => i.id)).toContain('branding');
+    for (const item of PORTFOLIO_NAV_ITEMS) expect(PM_NAV_ITEMS).toContain(item);
+  });
+});
+
+describe('the sidebar, search and help agree about Compliance for a board owner', () => {
+  it.each(SEAT_VIEWERS)('%s owner=%s seat=%s', (role, owner, seat) => {
+    const features = getFeaturesForCommunity('condo_718');
+    const sidebar = getVisibleItems(NAV_ITEMS, role, features, owner, seat).some((i) => i.id === 'compliance');
+    const registry = FEATURE_REGISTRY.find((i) => i.id === 'page-compliance')!;
+    const palette = role !== null && roleMatchesRegistryItem(role, registry.roles, owner, seat);
+    const help =
+      role !== null &&
+      portalHref({ role, isUnitOwner: owner ?? false, designation: seat ?? null, communityType: 'condo_718' }, 7, 'compliance', 'manager') ===
+        '/communities/7/compliance';
+    const expected = matchesRoleVisibility('admin_or_board', role, owner, seat);
+    expect({ sidebar, palette, help }).toEqual({ sidebar: expected, palette: expected, help: expected });
+  });
 });

@@ -51,6 +51,8 @@ interface MobileSearchContentProps {
   role: CommunityRole;
   /** Owner vs tenant for a resident; gates `owner_or_admin` entries (Payments). */
   isUnitOwner: boolean;
+  /** Board seat; with `isUnitOwner` it admits an owner to Compliance. */
+  designation: string | null;
   features: CommunityFeatures;
   resourceAccess: ResourceAccessMap;
 }
@@ -59,12 +61,13 @@ export function MobileSearchContent({
   communityId,
   role,
   isUnitOwner,
+  designation,
   features,
   resourceAccess,
 }: MobileSearchContentProps) {
   const router = useRouter();
   const { recentPages, addPage } = useRecentPages();
-  const registryItems = useFilteredRegistry(role, features, communityId, resourceAccess, isUnitOwner);
+  const registryItems = useFilteredRegistry(role, features, communityId, resourceAccess, isUnitOwner, designation);
   const [query, setQuery] = useState('');
 
   // Filtered results

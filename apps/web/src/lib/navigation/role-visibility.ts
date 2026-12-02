@@ -16,21 +16,32 @@
  *   by the 2026-07-17 legal review). Callers must pass `isUnitOwner`; without
  *   it an owner is treated as a tenant (fail closed).
  *
+ * - `'admin_or_board'`: management tier + a unit owner who holds a board seat
+ *   (`designation` is `board_member` or `board_president`). Today only
+ *   Compliance reads it, because an owner on the board is the one person
+ *   outside management who is answerable for the association's website
+ *   records. A TENANT with a seat is not admitted (fail closed on
+ *   `isUnitOwner`), and neither is an owner with no seat.
+ *
  * A gated item with no role fails closed. This is display only — every route
  * behind these links enforces its own gate.
  */
-import { isAdminRole, type CommunityRole } from '@propertypro/shared';
+import { hasBoardDesignation, isAdminRole, type CommunityRole } from '@propertypro/shared';
 
-export type RoleVisibility = 'all' | 'admin' | 'owner_or_admin';
+export type RoleVisibility = 'all' | 'admin' | 'owner_or_admin' | 'admin_or_board';
 
 export function matchesRoleVisibility(
   gate: RoleVisibility,
   role: CommunityRole | null,
   isUnitOwner?: boolean,
+  designation?: string | null,
 ): boolean {
   if (gate === 'all') return true;
   if (!role) return false;
   const admin = isAdminRole(role);
   if (gate === 'owner_or_admin') return admin || isUnitOwner === true;
+  if (gate === 'admin_or_board') {
+    return admin || (isUnitOwner === true && hasBoardDesignation(designation));
+  }
   return admin; // 'admin'
 }
