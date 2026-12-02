@@ -33,6 +33,7 @@ import {
   usePostMeetingNotice,
   useUpdateMeeting,
 } from '../use-meetings';
+import { COMPLIANCE_QUERY_KEY } from '../use-compliance-checklist';
 
 const CID = 4;
 
@@ -59,6 +60,9 @@ const UNIVERSE: Record<string, QueryKey> = {
   detail: MEETING_KEYS.detail(CID, 12),
   calendar: MEETING_KEYS.calendarEvents(CID, '2026-10-01', '2026-10-31'),
   otherCommunityList: MEETING_KEYS.list(CID + 1),
+  // The Compliance page's list and the top bar's next deadline: both under the prefix.
+  complianceList: [COMPLIANCE_QUERY_KEY, CID],
+  complianceNextDeadline: [COMPLIANCE_QUERY_KEY, CID, 'next-deadline'],
   // Not a meetings key: must never be touched by a meetings write.
   unrelatedDocuments: ['documents', CID, 'all'],
 };
@@ -225,7 +229,7 @@ describe('meeting mutations', () => {
       method: 'POST',
       body: { communityId: CID, ...payload },
     });
-    expect(invalidated(qc)).toEqual(['calendar', 'detail', 'list', 'listWindow', 'otherCommunityList']);
+    expect(invalidated(qc)).toEqual(['calendar', 'complianceList', 'complianceNextDeadline', 'detail', 'list', 'listWindow', 'otherCommunityList']);
   });
 
   it('useUpdateMeeting sends action "update" and also keeps warnings', async () => {
@@ -247,7 +251,7 @@ describe('meeting mutations', () => {
       id: 12,
       startsAt: '2026-10-21T18:00:00.000Z',
     });
-    expect(invalidated(qc)).toEqual(['calendar', 'detail', 'list', 'listWindow', 'otherCommunityList']);
+    expect(invalidated(qc)).toEqual(['calendar', 'complianceList', 'complianceNextDeadline', 'detail', 'list', 'listWindow', 'otherCommunityList']);
   });
 
   it('usePostMeetingNotice sends action "post-notice" with the meeting id', async () => {
@@ -265,7 +269,7 @@ describe('meeting mutations', () => {
       method: 'POST',
       body: { action: 'post-notice', communityId: CID, id: 12 },
     });
-    expect(invalidated(qc)).toEqual(['calendar', 'detail', 'list', 'listWindow', 'otherCommunityList']);
+    expect(invalidated(qc)).toEqual(['calendar', 'complianceList', 'complianceNextDeadline', 'detail', 'list', 'listWindow', 'otherCommunityList']);
   });
 
   it('useDeleteMeeting sends action "delete" with the meeting id', async () => {
@@ -279,7 +283,7 @@ describe('meeting mutations', () => {
     });
 
     expect(lastRequest().body).toEqual({ action: 'delete', communityId: CID, id: 12 });
-    expect(invalidated(qc)).toEqual(['calendar', 'detail', 'list', 'listWindow', 'otherCommunityList']);
+    expect(invalidated(qc)).toEqual(['calendar', 'complianceList', 'complianceNextDeadline', 'detail', 'list', 'listWindow', 'otherCommunityList']);
   });
 
   it('a refused write surfaces the server message and invalidates nothing', async () => {

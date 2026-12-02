@@ -47,13 +47,16 @@ vi.mock('@/components/layout/app-sidebar', () => ({
     form,
     onNavigate,
     onClose,
+    top,
   }: {
     form?: string;
     onNavigate?: () => void;
     onClose?: () => void;
+    top?: React.ReactNode;
   }) =>
     form === 'drawer' ? (
       <div data-testid="drawer-sidebar">
+        {top}
         <button type="button" onClick={onClose}>
           Close navigation
         </button>
@@ -88,16 +91,41 @@ vi.mock('@/components/billing/subscription-billing-banners', () => ({
 }));
 vi.mock('@/components/demo/DemoTrialBanner', () => ({ DemoTrialBanner: () => null }));
 vi.mock('@/components/command-palette', () => ({ CommandPalette: () => null }));
+// The chip itself is covered by next-deadline.test.tsx; here only WHERE the shell mounts it.
+vi.mock('@/components/layout/next-deadline', () => ({
+  NextDeadline: ({ variant, communityId }: { variant: string; communityId: number }) => (
+    <span data-testid={`next-deadline-${variant}`}>{communityId}</span>
+  ),
+}));
 
 import { AppShell } from '@/components/layout/app-shell';
 
-function shellElement({ withCommunity = true }: { withCommunity?: boolean } = {}) {
+interface ShellOpts {
+  withCommunity?: boolean;
+  type?: 'condo_718' | 'hoa_720' | 'apartment';
+  role?: 'property_manager' | 'resident';
+  isUnitOwner?: boolean;
+  designation?: string | null;
+  subscriptionStatus?: string | null;
+}
+
+function shellElement({
+  withCommunity = true,
+  type = 'condo_718',
+  role = 'property_manager',
+  isUnitOwner,
+  designation,
+  subscriptionStatus,
+}: ShellOpts = {}) {
   return (
     <AppShell
       user={{ id: 'u1', fullName: 'Pat Manager', email: 'pat@example.test' }}
-      community={withCommunity ? { id: 7, name: 'Sunset Condos', type: 'condo_718', plan: 'professional' } : null}
-      role={withCommunity ? 'property_manager' : null}
-      features={withCommunity ? getFeaturesForCommunity('condo_718') : null}
+      community={withCommunity ? { id: 7, name: 'Sunset Condos', type, plan: 'professional', timezone: 'America/New_York' } : null}
+      role={withCommunity ? role : null}
+      isUnitOwner={isUnitOwner}
+      designation={designation}
+      subscriptionStatus={subscriptionStatus}
+      features={withCommunity ? getFeaturesForCommunity(type) : null}
       resourceAccess={null}
       initialNav={null}
     >
@@ -105,7 +133,7 @@ function shellElement({ withCommunity = true }: { withCommunity?: boolean } = {}
     </AppShell>
   );
 }
-const renderShell = (opts: { withCommunity?: boolean } = {}) => render(shellElement(opts));
+const renderShell = (opts: ShellOpts = {}) => render(shellElement(opts));
 
 /** The column that holds the bar and `main`; the shell makes it inert while the drawer is open. */
 const mainColumn = () => document.querySelector('header')!.parentElement as HTMLElement;
@@ -190,6 +218,47 @@ describe('AppShell: the desktop sidebar', () => {
     nav.pathname = '/pm/dashboard/communities';
     renderShell({ withCommunity: false });
     expect(screen.getByText('All communities')).toHaveClass('md:hidden');
+  });
+});
+
+describe('AppShell: Next deadline', () => {
+  const seated = { role: 'resident', isUnitOwner: true, designation: 'board_member' } as const;
+
+  it('a manager of a condo gets it in the bar, and at the top of the drawer once opened', async () => {
+    renderShell();
+    const bar = await screen.findByTestId('next-deadline-bar');
+    expect(bar.closest('header')).not.toBeNull();
+    expect(bar).toHaveTextContent('7');
+    expect(screen.queryByTestId('next-deadline-drawer')).toBeNull();
+    await userEvent.click(menuButton());
+    const inDrawer = await screen.findByTestId('next-deadline-drawer');
+    expect(drawer()).toContainElement(inDrawer);
+  });
+
+  it('a seated unit owner gets it', async () => {
+    renderShell(seated);
+    expect(await screen.findByTestId('next-deadline-bar')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['an owner without a seat', { role: 'resident', isUnitOwner: true, designation: null }],
+    ['a tenant', { role: 'resident', isUnitOwner: false, designation: null }],
+    ['an apartment manager', { type: 'apartment' }],
+    ['a lapsed manager', { subscriptionStatus: 'canceled' }],
+  ] as const)('%s gets neither slot, and no chip chunk is mounted', async (_l, opts) => {
+    renderShell(opts as ShellOpts);
+    await userEvent.click(menuButton());
+    await screen.findByTestId('drawer-sidebar');
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByTestId('next-deadline-bar')).toBeNull();
+    expect(screen.queryByTestId('next-deadline-drawer')).toBeNull();
+  });
+
+  it('a PM portfolio page and a page with no community get none', async () => {
+    nav.pathname = '/pm/dashboard/communities';
+    renderShell({ withCommunity: false });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByTestId('next-deadline-bar')).toBeNull();
   });
 });
 

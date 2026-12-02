@@ -135,7 +135,10 @@ export function useCreateMeeting(communityId: number) {
         body: JSON.stringify({ communityId, ...payload }),
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: MEETING_KEYS.all });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: MEETING_KEYS.all }),
+        queryClient.invalidateQueries({ queryKey: [COMPLIANCE_QUERY_KEY] }),
+      ]);
     },
   });
 }
@@ -160,7 +163,10 @@ export function useUpdateMeeting(communityId: number) {
         body: JSON.stringify({ action: 'update', communityId, ...payload }),
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: MEETING_KEYS.all });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: MEETING_KEYS.all }),
+        queryClient.invalidateQueries({ queryKey: [COMPLIANCE_QUERY_KEY] }),
+      ]);
     },
   });
 }
@@ -183,7 +189,10 @@ export function usePostMeetingNotice(communityId: number) {
         body: JSON.stringify({ action: 'post-notice', communityId, id: meetingId }),
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: MEETING_KEYS.all });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: MEETING_KEYS.all }),
+        queryClient.invalidateQueries({ queryKey: [COMPLIANCE_QUERY_KEY] }),
+      ]);
     },
   });
 }
@@ -229,7 +238,10 @@ export function useDeleteMeeting(communityId: number) {
         body: JSON.stringify({ action: 'delete', communityId, id: meetingId }),
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: MEETING_KEYS.all });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: MEETING_KEYS.all }),
+        queryClient.invalidateQueries({ queryKey: [COMPLIANCE_QUERY_KEY] }),
+      ]);
     },
   });
 }

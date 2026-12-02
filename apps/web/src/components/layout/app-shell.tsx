@@ -28,6 +28,8 @@ import type { CommunityRole, CommunityFeatures, CommunityType } from '@propertyp
 import type { ResourceAccessMap } from '@/lib/db/access-control';
 import { AppSidebar } from './app-sidebar';
 import { AppTopBar } from './app-top-bar';
+import { isPmPortfolioPath } from './nav-config';
+import { showsNextDeadline } from './sidebar-model';
 import { PageContainer, PAGE_GUTTER_X } from './page-container';
 import { ShellBreadcrumbs } from './shell-breadcrumbs';
 import type { NavState } from './nav-cookie';
@@ -75,6 +77,18 @@ const LazyCommandPalette = dynamic<LazyCommandPaletteProps>(loadCommandPalette, 
   loading: () => null,
 });
 
+interface LazyNextDeadlineProps {
+  variant: 'bar' | 'drawer';
+  communityId: number;
+}
+
+// Its own chunk, fetched only for a viewer who sees the chip. The loading box is
+// the chip's height, so the bar does not move when the chunk arrives.
+const LazyNextDeadline = dynamic<LazyNextDeadlineProps>(
+  () => import('./next-deadline').then((m) => m.NextDeadline),
+  { ssr: false, loading: () => <span aria-hidden="true" className="block h-8 w-40" /> },
+);
+
 export interface AppShellUser {
   id: string;
   fullName: string | null;
@@ -86,6 +100,8 @@ export interface AppShellCommunity {
   name: string;
   type: CommunityType;
   plan: string | null;
+  /** IANA zone the community's dates are read in. */
+  timezone: string;
 }
 
 interface AppShellProps {
@@ -126,6 +142,18 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
     }) === 'lapsed';
   const { mobileOpen, setMobileOpen } = useSidebar();
   const pathname = usePathname() ?? '';
+  // Not mounted at all for anyone else, so there is no request for them.
+  const showDeadline =
+    community !== null &&
+    showsNextDeadline({
+      communityId: community.id,
+      portfolio: isPmPortfolioPath(pathname),
+      role,
+      isUnitOwner: isUnitOwner ?? false,
+      designation: designation ?? null,
+      communityType: community.type,
+      isLapsed,
+    });
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const collapseButtonRef = useRef<HTMLButtonElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -244,7 +272,13 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
         >
           <SheetTitle className="sr-only">Navigation menu</SheetTitle>
           <div className="flex h-full min-h-0 flex-col">
-            <AppSidebar form="drawer" onNavigate={closeMobileNav} onClose={closeMobileNav} {...sidebarProps} />
+            <AppSidebar
+              form="drawer"
+              onNavigate={closeMobileNav}
+              onClose={closeMobileNav}
+              top={showDeadline && community ? <LazyNextDeadline variant="drawer" communityId={community.id} /> : undefined}
+              {...sidebarProps}
+            />
           </div>
         </SheetContent>
       </Sheet>
@@ -263,6 +297,7 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
           onSearchOpen={openSearch}
           menuButtonRef={menuButtonRef}
           collapseButtonRef={collapseButtonRef}
+          deadline={showDeadline && community ? <LazyNextDeadline variant="bar" communityId={community.id} /> : undefined}
         />
         <ShellBreadcrumbs role={role} community={community} features={features} />
         <SubscriptionBillingBanners
