@@ -5,7 +5,7 @@ export { Badge, StatusBadge, PriorityBadge } from "./Badge";
 export type { BadgeProps, BadgeVariant, BadgeSize, StatusBadgeProps } from "./Badge";
 
 export { NavRail } from "./NavRail";
-export type { NavRailProps, NavRailItem, NavRailSection, NavRailSubItem } from "./NavRail";
+export type { NavRailProps, NavRailItem, NavRailSection } from "./NavRail";
 
 export { PlanBadge } from "./PlanBadge";
 export type { PlanBadgeProps, PlanBadgeVariant, PlanBadgeTone } from "./PlanBadge";

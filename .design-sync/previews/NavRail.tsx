@@ -1,14 +1,11 @@
 import { useState } from 'react';
 import {
   AlertTriangle,
-  BriefcaseBusiness,
   Calendar,
   CreditCard,
   FileText,
   LayoutDashboard,
   Megaphone,
-  ShieldCheck,
-  Users,
   Vote,
 } from 'lucide-react';
 import {
@@ -21,23 +18,24 @@ import {
   Text,
   VStack,
 } from '@propertypro/design-system';
+import type { ComponentProps } from 'react';
 
 /**
- * NavRail is the authenticated app sidebar. Feed it `sections` (the flat
- * `items` / `groupSeparator` props are deprecated); each item carries an id, a
- * label and a lucide-shaped icon component, plus optional badge, href and
- * children. It is `h-full`, so the parent owns the height, and it sizes itself
- * to 260px expanded / 72px collapsed.
+ * NavRail is the admin console's sidebar. Feed it `sections`; each item carries
+ * an id, a label, an href and a lucide-shaped icon component, plus an optional
+ * badge. `renderLink` is required: the host supplies its router's link. It is
+ * `h-full`, so the parent owns the height, and it sizes itself to 16.25rem
+ * expanded / 4.5rem collapsed.
  */
 
 const SECTIONS = [
-  { label: null, items: [{ id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '#' }] },
+  { label: 'Overview', items: [{ id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '#' }] },
   {
     label: 'Community',
     items: [
       { id: 'documents', label: 'Documents', icon: FileText, href: '#', badge: 3, badgeVariant: 'warning' as const },
       { id: 'meetings', label: 'Meetings', icon: Calendar, href: '#' },
-      { id: 'announcements', label: 'Announcements', icon: Megaphone, href: '#', badge: 5, badgeVariant: 'info' as const },
+      { id: 'announcements', label: 'Announcements', icon: Megaphone, href: '#', badge: 5, badgeVariant: 'neutral' as const },
       { id: 'board', label: 'Board', icon: Vote, href: '#' },
     ],
   },
@@ -50,33 +48,9 @@ const SECTIONS = [
   },
 ];
 
-const NESTED_SECTIONS = [
-  { label: null, items: [{ id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '#' }] },
-  {
-    label: 'Community',
-    items: [
-      { id: 'documents', label: 'Documents', icon: FileText, href: '#', badge: 3, badgeVariant: 'warning' as const },
-      {
-        id: 'operations',
-        label: 'Operations',
-        icon: BriefcaseBusiness,
-        href: '#',
-        children: [
-          { id: 'work-orders', label: 'Work orders', href: '#', badge: 4, badgeVariant: 'neutral' as const },
-          { id: 'vendors', label: 'Vendors', href: '#' },
-          { id: 'amenities', label: 'Amenities', href: '#' },
-        ],
-      },
-    ],
-  },
-  {
-    label: 'Admin',
-    items: [
-      { id: 'compliance', label: 'Compliance', icon: ShieldCheck, href: '#' },
-      { id: 'residents', label: 'Residents', icon: Users, href: '#' },
-    ],
-  },
-];
+const renderLink: ComponentProps<typeof NavRail>['renderLink'] = ({ children, ...props }) => (
+  <a {...props}>{children}</a>
+);
 
 const Brand = ({ expanded }: { expanded: boolean }) => (
   <Box padding="sm" borderBottom>
@@ -165,20 +139,15 @@ const PageArea = ({ title, blurb }: { title: string; blurb: string }) => (
 
 export const ExpandedSidebar = () => {
   const [activeView, setActiveView] = useState('documents');
-  const [sectionOpen, setSectionOpen] = useState<Record<string, boolean>>({});
 
   return (
     <Box border radius="md" overflow="hidden" height={648} background="default">
       <HStack gap={0} align="stretch" style={{ height: '100%' }}>
         <NavRail
           sections={SECTIONS}
-          collapsibleSections
-          sectionOpen={sectionOpen}
-          onSectionToggle={(label) =>
-            setSectionOpen((open) => ({ ...open, [label]: !(open[label] ?? true) }))
-          }
           activeView={activeView}
           onViewChange={setActiveView}
+          renderLink={renderLink}
           expanded
           header={<Brand expanded />}
           footer={<Profile expanded />}
@@ -202,43 +171,14 @@ export const CollapsedRail = () => {
           sections={SECTIONS}
           activeView={activeView}
           onViewChange={setActiveView}
+          renderLink={renderLink}
           expanded={false}
-          onToggle={() => undefined}
           header={<Brand expanded={false} />}
           footer={<Profile expanded={false} />}
         />
         <PageArea
           title="Violations"
-          blurb="Collapsed to 72px: labels drop away and an unread badge becomes a dot on the icon. Two violations are awaiting a hearing date."
-        />
-      </HStack>
-    </Box>
-  );
-};
-
-export const NestedSubItems = () => {
-  const [activeView, setActiveView] = useState('work-orders');
-  const [sectionOpen, setSectionOpen] = useState<Record<string, boolean>>({});
-
-  return (
-    <Box border radius="md" overflow="hidden" height={648} background="default">
-      <HStack gap={0} align="stretch" style={{ height: '100%' }}>
-        <NavRail
-          sections={NESTED_SECTIONS}
-          collapsibleSections
-          sectionOpen={sectionOpen}
-          onSectionToggle={(label) =>
-            setSectionOpen((open) => ({ ...open, [label]: !(open[label] ?? true) }))
-          }
-          activeView={activeView}
-          onViewChange={setActiveView}
-          expanded
-          header={<Brand expanded />}
-          footer={<Profile expanded />}
-        />
-        <PageArea
-          title="Work orders"
-          blurb="A parent with children expands in place whenever one of its sub-items is the active view, and the active child keeps its own highlight."
+          blurb="Collapsed: labels drop away and an unread badge becomes a dot on the icon. Two violations are awaiting a hearing date."
         />
       </HStack>
     </Box>
