@@ -104,7 +104,7 @@ export function AppTopBar({
         </button>
       </div>
 
-      {deadline ? <div className="hidden min-w-0 md:flex">{deadline}</div> : null}
+      {deadline ? <div className="hidden min-w-0 md:flex md:empty:hidden">{deadline}</div> : null}
 
       <div className="ml-auto flex shrink-0 items-center md:gap-2">
         <button

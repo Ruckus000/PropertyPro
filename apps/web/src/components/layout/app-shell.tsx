@@ -86,7 +86,7 @@ interface LazyNextDeadlineProps {
 // the chip's height, so the bar does not move when the chunk arrives.
 const LazyNextDeadline = dynamic<LazyNextDeadlineProps>(
   () => import('./next-deadline').then((m) => m.NextDeadline),
-  { ssr: false, loading: () => <span aria-hidden="true" className="block h-8 w-40" /> },
+  { ssr: false, loading: () => <span aria-hidden="true" className="block h-8 w-72 max-w-full lg:w-96" /> },
 );
 
 export interface AppShellUser {

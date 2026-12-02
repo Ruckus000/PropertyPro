@@ -123,6 +123,13 @@ describe('AppTopBar', () => {
     expect(screen.getByRole('button', { name: 'Open help' })).toHaveClass('hidden', 'md:flex');
   });
 
+  it('the deadline wrapper takes no gap while the chip renders nothing', () => {
+    const { container } = bar({ deadline: <span data-testid="chip" /> });
+    const wrapper = screen.getByTestId('chip').parentElement!;
+    expect(wrapper).toHaveClass('md:flex', 'md:empty:hidden');
+    expect(container.querySelector('header')).toContainElement(wrapper);
+  });
+
   it('deadline renders from md up, between search and Help', () => {
     const { container } = bar({ deadline: <a href="/x">Next deadline: Minutes</a> });
     const link = screen.getByRole('link', { name: 'Next deadline: Minutes' });

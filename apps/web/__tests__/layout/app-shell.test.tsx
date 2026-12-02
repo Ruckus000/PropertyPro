@@ -254,6 +254,18 @@ describe('AppShell: Next deadline', () => {
     expect(screen.queryByTestId('next-deadline-drawer')).toBeNull();
   });
 
+  it('a portfolio page gets none even with a community in scope', async () => {
+    nav.pathname = '/pm/dashboard/communities';
+    renderShell();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByTestId('next-deadline-bar')).toBeNull();
+  });
+
+  it('a seated owner of a lapsed community still gets it', async () => {
+    renderShell({ ...seated, subscriptionStatus: 'canceled' });
+    expect(await screen.findByTestId('next-deadline-bar')).toBeInTheDocument();
+  });
+
   it('a PM portfolio page and a page with no community get none', async () => {
     nav.pathname = '/pm/dashboard/communities';
     renderShell({ withCommunity: false });

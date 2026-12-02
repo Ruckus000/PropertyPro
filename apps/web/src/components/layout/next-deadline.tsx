@@ -54,7 +54,7 @@ export function NextDeadline({ variant, communityId, now }: NextDeadlineProps) {
   }
   const data = query.data;
   if (!data) {
-    return <span data-next-deadline aria-hidden="true" className={cn('h-8 w-40', drawer ? 'block md:hidden' : 'block')} />;
+    return <span data-next-deadline aria-hidden="true" className={cn('h-8 w-72 max-w-full lg:w-96', drawer ? 'block md:hidden' : 'block')} />;
   }
   if (!data.applies || data.state === 'quiet') return null;
   if (data.state === 'nothing_due' || !data.item) {

@@ -115,6 +115,9 @@ describe('NextDeadline: loading and error', () => {
     );
     expect(container.firstElementChild).not.toBeNull();
     expect(container.textContent).toBe('');
+    const box = container.firstElementChild!;
+    expect(box).toHaveAttribute('aria-hidden', 'true');
+    expect(box).toHaveClass('h-8', 'w-72', 'lg:w-96', 'max-w-full');
     expect(screen.queryByRole('link')).toBeNull();
   });
 
