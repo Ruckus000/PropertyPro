@@ -19,6 +19,7 @@ import { useMoveChecklists, type MoveChecklistRow } from '@/hooks/use-move-check
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { PageHeader } from '@/components/shared/page-header';
 import { QuickFilterTabs } from '@/components/shared/quick-filter-tabs';
+import { PageAsOf, useReadAt } from '@/components/layout/page-as-of';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -90,7 +91,8 @@ export function ChecklistListPage({ communityId }: Props) {
   // The checklist on screen, so closing it can return focus to its card.
   const shownIdRef = useRef<number | null>(null);
 
-  const { data: checklists, isLoading, isError, refetch } = useMoveChecklists(communityId);
+  const { data: checklists, dataUpdatedAt, isLoading, isError, refetch } = useMoveChecklists(communityId);
+  const readAt = useReadAt({ data: checklists, dataUpdatedAt, isError });
 
   const loaded = checklists !== undefined && !isError;
   const rawRequested = searchParams.get(CHECKLIST_PARAM);
@@ -277,6 +279,7 @@ export function ChecklistListPage({ communityId }: Props) {
           ) : undefined,
       }}
     >
+      <PageAsOf at={readAt} />
       {/* Cards: the section has no border or background of its own (spec 5.5).
           `cq`: the card grid follows this column's width, not the page's. */}
       <Section bare aria-busy={isLoading} className="cq flex flex-col gap-4">

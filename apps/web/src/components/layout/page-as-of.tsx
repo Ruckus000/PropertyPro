@@ -60,15 +60,34 @@ export function usePageAsOf(): Date | null {
  * When the rows on screen were read, for a query that may show placeholder rows
  * (keepPreviousData): a new key has data but `dataUpdatedAt` 0 until it lands,
  * so the last real time is kept. No data (a failed first load) gives undefined.
+ *
+ * `isError` is required: the pages swap their rows for an error section when
+ * the query fails, even if react-query still holds the old `data`, and a stamp
+ * over an error would claim a read nobody can see (spec section 10).
+ *
+ * Loading MORE rows must not move the stamp. For a cursor the page accumulates
+ * itself, `hold` says so: while true, the stamp stays where it was, and the
+ * cursor query's time is skipped for good. (An infinite query keeps its first
+ * page's read time in its own data instead; see `useAuditTrail`.)
  */
-export function useReadAt(query: { data: unknown; dataUpdatedAt: number }): number | undefined {
-  const { data, dataUpdatedAt } = query;
-  const [kept, setKept] = useState<number | undefined>(undefined);
-  useEffect(() => {
-    if (dataUpdatedAt > 0) setKept(dataUpdatedAt);
-  }, [dataUpdatedAt]);
-  if (data === undefined) return undefined;
-  return dataUpdatedAt > 0 ? dataUpdatedAt : kept;
+export function useReadAt(query: {
+  data: unknown;
+  dataUpdatedAt: number;
+  isError: boolean;
+  hold?: boolean;
+}): number | undefined {
+  const { data, dataUpdatedAt, isError, hold = false } = query;
+  const [seen, setSeen] = useState<{ updatedAt: number; at: number | undefined }>({
+    updatedAt: dataUpdatedAt,
+    at: dataUpdatedAt > 0 ? dataUpdatedAt : undefined,
+  });
+  let at = seen.at;
+  if (dataUpdatedAt !== seen.updatedAt) {
+    if (dataUpdatedAt > 0 && !hold) at = dataUpdatedAt;
+    setSeen({ updatedAt: dataUpdatedAt, at });
+  }
+  if (isError || data === undefined) return undefined;
+  return at;
 }
 
 function toMillis(at: Date | number | string | null | undefined): number | null {

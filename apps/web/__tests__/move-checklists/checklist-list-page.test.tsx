@@ -28,7 +28,7 @@ type Row = {
 };
 
 const h = vi.hoisted(() => ({
-  listState: { rows: [] as unknown[], isLoading: false, isError: false },
+  listState: { rows: [] as unknown[], isLoading: false, isError: false, keepRowsOnError: false },
   detailState: { isError: false },
   listRefetch: vi.fn(),
   detailRefetch: vi.fn(),
@@ -62,7 +62,7 @@ vi.mock('@/hooks/use-move-checklists', () => ({
     h.listFilters.push(filters);
     const rows = h.listState.rows as Row[];
     const data =
-      h.listState.isLoading || h.listState.isError
+      h.listState.isLoading || (h.listState.isError && !h.listState.keepRowsOnError)
         ? undefined
         : filters?.type
           ? rows.filter((r) => r.type === filters.type)
@@ -71,6 +71,7 @@ vi.mock('@/hooks/use-move-checklists', () => ({
       data,
       isLoading: h.listState.isLoading,
       isError: h.listState.isError,
+      dataUpdatedAt: 1_790_000_000_000,
       refetch: h.listRefetch,
     };
   },
@@ -88,6 +89,7 @@ vi.mock('@/hooks/use-move-checklists', () => ({
 }));
 
 import { ChecklistListPage } from '@/components/move-checklists/ChecklistListPage';
+import { PageAsOfProvider, usePageAsOf } from '@/components/layout/page-as-of';
 
 function row(id: number, type: Row['type'], extra: Partial<Row> = {}): Row {
   return {
@@ -119,6 +121,7 @@ beforeEach(() => {
   h.listState.rows = [row(1, 'move_in'), row(2, 'move_in'), row(3, 'move_out')];
   h.listState.isLoading = false;
   h.listState.isError = false;
+  h.listState.keepRowsOnError = false;
   h.detailState.isError = false;
   window.history.replaceState(null, '', LIST_URL);
   // Next tells useSearchParams about pushState/replaceState; do the same here.
@@ -347,5 +350,38 @@ describe('Move In/Out open checklist address', () => {
     fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
     expect(h.detailRefetch).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Back to checklists' })).toBeInTheDocument();
+  });
+});
+
+function StampProbe() {
+  const at = usePageAsOf();
+  return <p data-testid="as-of">{at ? at.toISOString() : 'none'}</p>;
+}
+
+describe('ChecklistListPage running head', () => {
+  const stamped = () =>
+    render(
+      <PageAsOfProvider>
+        <StampProbe />
+        <ChecklistListPage communityId={42} />
+      </PageAsOfProvider>,
+    );
+
+  it('stamps the strip with when the list was read', () => {
+    stamped();
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(1_790_000_000_000).toISOString());
+  });
+
+  it('has no stamp when the load failed', () => {
+    h.listState.isError = true;
+    stamped();
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+  });
+
+  it('has no stamp when a refetch failed over cached rows', () => {
+    h.listState.isError = true;
+    h.listState.keepRowsOnError = true;
+    stamped();
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });

@@ -23,6 +23,7 @@ vi.mock('@/hooks/use-visitors', () => ({
   useRevokeVisitor: mutation,
   useCreateVisitor: mutation,
 }));
+const deniedState = { isError: false };
 vi.mock('@/hooks/use-denied-visitors', () => ({
   useDeniedVisitors: () => ({
     data: [
@@ -38,6 +39,7 @@ vi.mock('@/hooks/use-denied-visitors', () => ({
     ],
     dataUpdatedAt: 1_790_000_500_000,
     isLoading: false,
+    isError: deniedState.isError,
   }),
   useUpdateDeniedVisitor: mutation,
   useDeleteDeniedVisitor: mutation,
@@ -414,6 +416,21 @@ describe('VisitorsStaffPage running head', () => {
 
   it('has no stamp after a failed first load', () => {
     useVisitorsMock.mockReturnValue(result({ data: undefined, isError: true, dataUpdatedAt: 0 }));
+    stamped();
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+  });
+
+  it('has no stamp on the denied tab when a refetch failed over cached rows', () => {
+    deniedState.isError = true;
+    searchParamsRef.current = new URLSearchParams('tab=denied');
+    stamped();
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+    searchParamsRef.current = new URLSearchParams();
+    deniedState.isError = false;
+  });
+
+  it('has no stamp when a refetch failed over cached rows', () => {
+    useVisitorsMock.mockReturnValue(result({ data: [visitor(1)], isError: true, dataUpdatedAt: 1_790_000_000_000 }));
     stamped();
     expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });

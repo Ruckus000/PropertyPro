@@ -18,6 +18,7 @@ import {
   type NotificationFilters,
   type NotificationItem,
 } from '@/hooks/use-notifications';
+import { PageAsOf, useReadAt } from '@/components/layout/page-as-of';
 import { PageHeader } from '@/components/shared/page-header';
 import { QuickFilterTabs } from '@/components/shared/quick-filter-tabs';
 import { Button } from '@/components/ui/button';
@@ -54,10 +55,13 @@ export function NotificationsPageClient({ communityId }: NotificationsPageClient
     cursor,
   };
 
-  const { data, isLoading, isError, isFetching, isPlaceholderData, refetch } = useNotifications(
+  const { data, dataUpdatedAt, isLoading, isError, isFetching, isPlaceholderData, refetch } = useNotifications(
     communityId,
     filters,
   );
+  // Pages after the first are cursor queries whose read time says nothing about
+  // the top of the list, so the stamp holds the first page's time while one is open.
+  const asOf = useReadAt({ data, dataUpdatedAt, isError, hold: cursor !== undefined });
   const markRead = useMarkRead();
 
   // While the next page loads, the hook still hands back the previous page
@@ -161,6 +165,7 @@ export function NotificationsPageClient({ communityId }: NotificationsPageClient
         />
       }
     >
+      <PageAsOf at={asOf} />
       <Section aria-busy={isLoading || (isFetching && isPlaceholderData)}>
         <SectionToolbar
           filters={

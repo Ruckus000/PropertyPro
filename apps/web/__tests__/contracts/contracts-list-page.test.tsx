@@ -15,6 +15,7 @@ vi.mock('@/hooks/use-contracts', () => ({
 }));
 
 import { ContractsListPage } from '../../src/components/contracts/contracts-list-page';
+import { PageAsOfProvider, usePageAsOf } from '@/components/layout/page-as-of';
 
 const about = describeAccess('condo_718', 'contracts', 'all')!;
 const refetch = vi.fn();
@@ -242,5 +243,39 @@ describe('ContractsListPage', () => {
       '/help/website/contracts',
     );
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+});
+
+function StampProbe() {
+  const at = usePageAsOf();
+  return <p data-testid="as-of">{at ? at.toISOString() : 'none'}</p>;
+}
+
+describe('ContractsListPage running head', () => {
+  const stamped = (state: Record<string, unknown>) => {
+    useContractsMock.mockReturnValue({
+      isLoading: false, isError: false, isSuccess: true, error: null, data: undefined, refetch, ...state,
+    });
+    render(
+      <PageAsOfProvider>
+        <StampProbe />
+        <ContractsListPage communityId={42} timeZone="America/New_York" canWrite about={about} />
+      </PageAsOfProvider>,
+    );
+  };
+
+  it('stamps the strip with when the list was read', () => {
+    stamped({ data: { contracts: [contract()], alerts: [] }, dataUpdatedAt: 1_790_000_000_000 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(1_790_000_000_000).toISOString());
+  });
+
+  it('has no stamp when the first load failed', () => {
+    stamped({ isError: true, isSuccess: false, error: new Error('x'), dataUpdatedAt: 1_790_000_000_000 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+  });
+
+  it('has no stamp when a refetch failed over cached data', () => {
+    stamped({ data: { contracts: [contract()], alerts: [] }, isError: true, isSuccess: false, error: new Error('x'), dataUpdatedAt: 1_790_000_000_000 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });

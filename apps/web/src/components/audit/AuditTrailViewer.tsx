@@ -14,6 +14,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { Download, EyeOff, Lock, Printer } from 'lucide-react';
+import { PageAsOf } from '@/components/layout/page-as-of';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AlertBanner } from '@/components/shared/alert-banner';
@@ -125,10 +126,12 @@ export function AuditTrailViewer({ communityId, timeZone, syncUrl = true, frame 
   // The label of a scope picked from search, until the server's arrives.
   const [pickedLabel, setPickedLabel] = useState<string | null>(null);
 
-  const { auditData, isPending, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useAuditTrail(
-    communityId,
-    state,
-  );
+  const { auditData, data: pages, isPending, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
+    useAuditTrail(communityId, state);
+  // The top of the list was read when page one was fetched, and that time
+  // lives on page one in the cache: "Show older activity" never changes it, and
+  // a remount or a return to a cached view still finds it. No stamp over an error.
+  const readAt = isError || !auditData ? undefined : pages?.pages[0]?.readAt;
 
   const setView = (view: AuditView) => navigate({ ...state, view });
   const setPeriod = (period: AuditPeriod) => navigate({ ...state, period });
@@ -231,7 +234,15 @@ export function AuditTrailViewer({ communityId, timeZone, syncUrl = true, frame 
     ),
   };
 
-  if (frame) return <>{frame(parts)}</>;
+  if (frame) {
+    return (
+      <>
+        {/* Only the audit-trail page frames it; the compliance dialog does not and must not claim the strip. */}
+        <PageAsOf at={readAt} />
+        {frame(parts)}
+      </>
+    );
+  }
 
   return (
     <div className="space-y-5">

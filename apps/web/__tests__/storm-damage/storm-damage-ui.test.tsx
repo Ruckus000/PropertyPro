@@ -45,6 +45,7 @@ import { StormDamageSection } from '@/components/storm-damage/storm-damage-secti
 import { StormDamageFormDialog } from '@/components/storm-damage/storm-damage-form-dialog';
 import { STORM_DAMAGE_DISCLAIMER, STORM_DAMAGE_SUBMITTED_CONFIRMATION } from '@/lib/constants/storm-disclaimers';
 import type { StormDamageReportRecord } from '@/components/storm-damage/types';
+import { PageAsOfProvider, usePageAsOf } from '@/components/layout/page-as-of';
 
 function mutationStub(overrides: Record<string, unknown> = {}) {
   return {
@@ -309,5 +310,45 @@ describe('StormDamageSection — the status select has a name', () => {
     render(<StormDamageSection communityId={42} canManage />, { wrapper: makeWrapper() });
     expect(screen.getByRole('combobox', { name: /^Status of .*Building B — 3rd floor hallway$/ })).toBeVisible();
     expect(screen.getByRole('combobox', { name: /^Status of .*Pool deck$/ })).toBeVisible();
+  });
+});
+
+function StampProbe() {
+  const at = usePageAsOf();
+  return <p data-testid="as-of">{at ? at.toISOString() : 'none'}</p>;
+}
+
+describe('StormDamageSection running head', () => {
+  const stamped = (state: Record<string, unknown>) =>
+    render(
+      <PageAsOfProvider>
+        <StampProbe />
+        <StormDamageSection communityId={42} canManage />
+      </PageAsOfProvider>,
+      { wrapper: makeWrapper() },
+    ).container;
+
+  it('stamps the strip with when the reports were read', () => {
+    useStormDamageReportsMock.mockReturnValue({
+      data: [REPORT], isLoading: false, isError: false, refetch: vi.fn(), dataUpdatedAt: 1_790_000_000_000,
+    });
+    stamped({});
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(1_790_000_000_000).toISOString());
+  });
+
+  it('has no stamp when the load failed', () => {
+    useStormDamageReportsMock.mockReturnValue({
+      data: undefined, isLoading: false, isError: true, refetch: vi.fn(), dataUpdatedAt: 1_790_000_000_000,
+    });
+    stamped({});
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+  });
+
+  it('has no stamp when a refetch failed over cached reports', () => {
+    useStormDamageReportsMock.mockReturnValue({
+      data: [REPORT], isLoading: false, isError: true, refetch: vi.fn(), dataUpdatedAt: 1_790_000_000_000,
+    });
+    stamped({});
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });

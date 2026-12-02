@@ -9,6 +9,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { describeAccess } from '@/lib/access/describe-access';
+import { PageAsOfProvider, usePageAsOf } from '@/components/layout/page-as-of';
 import { AnnouncementList } from '../../src/components/announcements/announcement-list';
 import {
   AnnouncementsListPage,
@@ -230,5 +231,24 @@ describe('AnnouncementsListPage', () => {
     expect(screen.queryByText(about)).not.toBeInTheDocument();
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
     expect(screen.getByText('records')).toBeInTheDocument();
+  });
+});
+
+function StampProbe() {
+  const at = usePageAsOf();
+  return <p data-testid="as-of">{at ? at.toISOString() : 'none'}</p>;
+}
+
+describe('AnnouncementsListPage running head', () => {
+  it('claims no stamp itself: the streamed rows do, once they land', () => {
+    render(
+      <PageAsOfProvider>
+        <StampProbe />
+        <AnnouncementsListPage view="resident" communityId={42}>
+          <p>skeleton</p>
+        </AnnouncementsListPage>
+      </PageAsOfProvider>,
+    );
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });

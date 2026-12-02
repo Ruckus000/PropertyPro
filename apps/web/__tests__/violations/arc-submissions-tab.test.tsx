@@ -25,6 +25,7 @@ vi.mock('@/components/violations/ArcDecisionForm', () => ({
 
 import { ArcSubmissionsTab } from '@/components/violations/ArcSubmissionsTab';
 import type { ArcSubmission } from '@/hooks/use-arc';
+import { PageAsOfProvider, usePageAsOf } from '@/components/layout/page-as-of';
 
 function makeSubmission(overrides: Partial<ArcSubmission> = {}): ArcSubmission {
   return {
@@ -127,5 +128,46 @@ describe('ArcSubmissionsTab', () => {
     expect(panel.getAllByRole('heading', { level: 2 })).toHaveLength(1);
     expect(panel.getByRole('heading', { level: 3, name: 'Status' })).toBeVisible();
     expect(panel.queryAllByRole('heading', { level: 4 })).toEqual([]);
+  });
+});
+
+function StampProbe() {
+  const at = usePageAsOf();
+  return <p data-testid="as-of">{at ? at.toISOString() : 'none'}</p>;
+}
+
+describe('ArcSubmissionsTab running head', () => {
+  const QUEUE_AT = 1_700_000_000_000;
+  const LIST_AT = 1_790_000_000_000;
+
+  function stamped(listState: Record<string, unknown>) {
+    // The tab reads the whole queue (counts) and then the filtered list (rows).
+    useArcSubmissionsMock.mockImplementation((_id: number, filter?: { status: string }) =>
+      filter
+        ? { data: undefined, isLoading: false, isError: false, refetch: vi.fn(), dataUpdatedAt: 0, ...listState }
+        : { data: [makeSubmission()], isLoading: false, isError: false, refetch: vi.fn(), dataUpdatedAt: QUEUE_AT },
+    );
+    render(
+      <PageAsOfProvider>
+        <StampProbe />
+        <ArcSubmissionsTab communityId={42} />
+      </PageAsOfProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Approved/ }));
+  }
+
+  it("stamps the strip with the filtered list's read time, not the queue count's", () => {
+    stamped({ data: [makeSubmission()], dataUpdatedAt: LIST_AT });
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(LIST_AT).toISOString());
+  });
+
+  it('has no stamp when the list failed, even though the queue count loaded', () => {
+    stamped({ isError: true, dataUpdatedAt: 1_790_000_000_000 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+  });
+
+  it('has no stamp when a refetch of the list failed over cached rows', () => {
+    stamped({ data: [makeSubmission()], isError: true, dataUpdatedAt: LIST_AT });
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });

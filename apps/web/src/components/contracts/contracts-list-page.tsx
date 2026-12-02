@@ -16,6 +16,7 @@ import { RECORD_TITLE_LINK } from '@propertypro/ui/components/shared/record-row'
 import { Section, SectionError, SectionHeader } from '@propertypro/ui/components/shared/section';
 import type { AccessSentence } from '@propertypro/ui/components/shared/side-panel';
 import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
+import { PageAsOf, useReadAt } from '@/components/layout/page-as-of';
 import { useContracts } from '@/hooks/use-contracts';
 import {
   bidCountLabel,
@@ -71,6 +72,7 @@ const FOCUS =
 
 export function ContractsListPage({ communityId, timeZone, canWrite, about }: ContractsListPageProps) {
   const query = useContracts({ communityId });
+  const readAt = useReadAt(query);
   const contracts = query.data?.contracts ?? [];
   const alerts = query.data?.alerts ?? [];
   // The first-run hero owns the one action while there is nothing to list.
@@ -97,6 +99,7 @@ export function ContractsListPage({ communityId, timeZone, canWrite, about }: Co
       // "About" alone is not drawn as a panel: PageLayout puts the sentence under the header.
       panel={{ template: 'list', about }}
     >
+      <PageAsOf at={readAt} />
       {query.isLoading ? (
         <Section>
           <div className="space-y-3 p-4" role="status" aria-label="Loading contracts">

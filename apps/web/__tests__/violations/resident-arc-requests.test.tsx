@@ -22,6 +22,7 @@ vi.mock('sonner', () => ({
 
 import { ResidentArcRequests } from '@/components/violations/ResidentArcRequests';
 import type { ArcSubmission, ArcSubmissionStatus } from '@/hooks/use-arc';
+import { PageAsOfProvider, usePageAsOf } from '@/components/layout/page-as-of';
 
 function makeSubmission(overrides: Partial<ArcSubmission> = {}): ArcSubmission {
   return {
@@ -163,5 +164,37 @@ describe('ResidentArcRequests', () => {
     ]);
 
     expect(screen.getAllByRole('button', { name: 'Withdraw' })).toHaveLength(1);
+  });
+});
+
+function StampProbe() {
+  const at = usePageAsOf();
+  return <p data-testid="as-of">{at ? at.toISOString() : 'none'}</p>;
+}
+
+describe('ResidentArcRequests running head', () => {
+  const stamped = (state: Record<string, unknown>) => {
+    useArcSubmissionsMock.mockReturnValue({ data: undefined, isLoading: false, isError: false, refetch: vi.fn(), ...state });
+    render(
+      <PageAsOfProvider>
+        <StampProbe />
+        <ResidentArcRequests communityId={42} userId="resident-1" />
+      </PageAsOfProvider>,
+    );
+  };
+
+  it('stamps the strip with when the requests were read', () => {
+    stamped({ data: [makeSubmission()], dataUpdatedAt: 1_790_000_000_000 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(1_790_000_000_000).toISOString());
+  });
+
+  it('has no stamp when the load failed', () => {
+    stamped({ isError: true, dataUpdatedAt: 1_790_000_000_000 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+  });
+
+  it('has no stamp when a refetch failed over cached requests', () => {
+    stamped({ data: [makeSubmission()], isError: true, dataUpdatedAt: 1_790_000_000_000 });
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
   });
 });

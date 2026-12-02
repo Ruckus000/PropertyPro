@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AlertBanner } from '@/components/shared/alert-banner';
+import { PageAsOf, useReadAt } from '@/components/layout/page-as-of';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PropScene } from '@propertypro/ui';
@@ -172,7 +173,8 @@ export function ReserveAssetCard({
  * for admins. Displays FACTUAL DATA ONLY — never an adequacy assessment.
  */
 export function ReserveTransparencySection({ communityId, canManage }: ReserveTransparencySectionProps) {
-  const { data: assets, isLoading, isError, refetch } = useReserveAssets({ communityId });
+  const { data: assets, dataUpdatedAt, isLoading, isError, refetch } = useReserveAssets({ communityId });
+  const readAt = useReadAt({ data: assets, dataUpdatedAt, isError });
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<ReserveAssetRecord | null>(null);
 
@@ -209,6 +211,7 @@ export function ReserveTransparencySection({ communityId, canManage }: ReserveTr
         />
       }
     >
+      <PageAsOf at={readAt} />
       {/* Cards carry their own borders, so the section draws none. */}
       <Section bare className="space-y-4" aria-label="Reserve Register" aria-busy={isLoading}>
         <p className="max-w-2xl text-sm text-content-tertiary">{RESERVE_TRANSPARENCY_DISCLAIMER}</p>

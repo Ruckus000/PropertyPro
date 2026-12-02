@@ -4,7 +4,7 @@
  * or thing, a side panel with what changed, and every loading/empty/error state.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
@@ -19,6 +19,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(navState.search),
 }));
 
+import { PageAsOfProvider, usePageAsOf } from '@/components/layout/page-as-of';
 import { AuditTrailViewer } from '../../src/components/audit/AuditTrailViewer';
 
 const MARIA = '11111111-1111-1111-1111-111111111111';
@@ -299,6 +300,178 @@ describe('AuditTrailViewer', () => {
       renderViewer(true);
       await screen.findByText('2025 Reserve Study.pdf');
       expect(lastAuditUrl().searchParams.get('view')).toBe('important');
+    });
+  });
+});
+
+function StampProbe() {
+  const at = usePageAsOf();
+  return <p data-testid="as-of">{at ? at.toISOString() : 'none'}</p>;
+}
+
+describe('AuditTrailViewer running head', () => {
+  const frame = (parts: { body: ReactNode }) => <div>{parts.body}</div>;
+  const mount = (framed: boolean) =>
+    render(
+      wrap(
+        <PageAsOfProvider>
+          <StampProbe />
+          <AuditTrailViewer
+            communityId={42}
+            timeZone="America/New_York"
+            syncUrl={false}
+            frame={framed ? frame : undefined}
+          />
+        </PageAsOfProvider>,
+      ),
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fetchMock.mockImplementation(() => Promise.resolve(auditResponse()));
+  });
+
+  it('stamps the strip with the time the page was read (the framed audit-trail page)', async () => {
+    auditResponse = () => payload(ENTRIES);
+    const before = Date.now();
+    mount(true);
+    await screen.findByText('2025 Reserve Study.pdf');
+    const stamp = Date.parse(screen.getByTestId('as-of').textContent ?? '');
+    expect(stamp).toBeGreaterThanOrEqual(before);
+    expect(stamp).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('publishes none when unframed (the compliance dialog must not claim the strip)', async () => {
+    auditResponse = () => payload(ENTRIES);
+    mount(false);
+    await screen.findByText('2025 Reserve Study.pdf');
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+  });
+
+  it('has no stamp when the first load failed', async () => {
+    auditResponse = () => new Response('{}', { status: 500 });
+    mount(true);
+    await screen.findByText('We couldn’t load the audit trail');
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+  });
+
+  it('keeps the first read time through "Show older activity", and has none if that load fails', async () => {
+    const T1 = 1_790_000_000_000;
+    const T2 = 1_790_000_900_000;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(T1);
+    let secondPage: () => Response = () =>
+      payload([ENTRIES[0]], { pagination: { nextCursor: 'c3', hasMore: true, pageSize: 50 } });
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        String(url).includes('cursor=')
+          ? secondPage()
+          : payload(ENTRIES, { pagination: { nextCursor: 'c2', hasMore: true, pageSize: 50 } }),
+      ),
+    );
+    render(
+      wrap(
+        <PageAsOfProvider>
+          <StampProbe />
+          <AuditTrailViewer
+            communityId={42}
+            timeZone="America/New_York"
+            syncUrl={false}
+            frame={(parts) => (
+              <div>
+                {parts.body}
+                {parts.loadMore}
+              </div>
+            )}
+          />
+        </PageAsOfProvider>,
+      ),
+    );
+    await screen.findByText('2025 Reserve Study.pdf');
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(T1).toISOString());
+
+    now.mockReturnValue(T2);
+    fireEvent.click(screen.getByRole('button', { name: 'Show older activity' }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes('cursor='))).toBe(true));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Show older activity' })).not.toHaveAttribute('aria-busy', 'true'));
+    expect(screen.getByTestId('as-of')).toHaveTextContent(new Date(T1).toISOString());
+
+    // A failed "Show older activity" replaces the rows with the error: no stamp.
+    secondPage = () => new Response('{}', { status: 500 });
+    fireEvent.click(screen.getByRole('button', { name: 'Show older activity' }));
+    await screen.findByText('We couldn’t load the audit trail');
+    expect(screen.getByTestId('as-of')).toHaveTextContent('none');
+    now.mockRestore();
+  });
+
+  describe('with the first page read at T1 and a second at T2', () => {
+    const T1 = 1_790_000_000_000;
+    const T2 = 1_790_000_900_000;
+    const T3 = 1_790_001_800_000;
+    const more = (
+      <AuditTrailViewer
+        communityId={42}
+        timeZone="America/New_York"
+        syncUrl={false}
+        frame={(parts) => (
+          <div>
+            {parts.body}
+            {parts.loadMore}
+          </div>
+        )}
+      />
+    );
+    const tree = (client: QueryClient) => (
+      <QueryClientProvider client={client}>
+        <PageAsOfProvider>
+          <StampProbe />
+          {more}
+        </PageAsOfProvider>
+      </QueryClientProvider>
+    );
+    const iso = (t: number) => new Date(t).toISOString();
+
+    async function loadTwoPages(now: ReturnType<typeof vi.spyOn>, client: QueryClient) {
+      now.mockReturnValue(T1);
+      fetchMock.mockImplementation((url: string) =>
+        Promise.resolve(
+          String(url).includes('cursor=')
+            ? payload([ENTRIES[0]], { pagination: { nextCursor: null, hasMore: false, pageSize: 50 } })
+            : payload(ENTRIES, { pagination: { nextCursor: 'c2', hasMore: true, pageSize: 50 } }),
+        ),
+      );
+      const view = render(tree(client));
+      await screen.findByText('2025 Reserve Study.pdf');
+      now.mockReturnValue(T2);
+      fireEvent.click(screen.getByRole('button', { name: 'Show older activity' }));
+      await waitFor(() => expect(client.getQueryState(client.getQueryCache().getAll()[0]!.queryKey)?.dataUpdatedAt).toBe(T2));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Show older activity' })).toBeNull());
+      return view;
+    }
+
+    it('still says T1 after a remount against the cached pages (load-more time is T2)', async () => {
+      const now = vi.spyOn(Date, 'now');
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const view = await loadTwoPages(now, client);
+      expect(screen.getByTestId('as-of')).toHaveTextContent(iso(T1));
+      view.unmount();
+      now.mockReturnValue(T2 + 1000);
+      render(tree(client));
+      expect((await screen.findAllByText('2025 Reserve Study.pdf')).length).toBe(2);
+      expect(screen.getByTestId('as-of')).toHaveTextContent(iso(T1));
+      now.mockRestore();
+    });
+
+    it('moves to the new time when the first page is read again', async () => {
+      const now = vi.spyOn(Date, 'now');
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      await loadTwoPages(now, client);
+      expect(screen.getByTestId('as-of')).toHaveTextContent(iso(T1));
+      now.mockReturnValue(T3);
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: ['audit-trail'] });
+      });
+      await waitFor(() => expect(screen.getByTestId('as-of')).toHaveTextContent(iso(T3)));
+      now.mockRestore();
     });
   });
 });

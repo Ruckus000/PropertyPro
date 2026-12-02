@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { AlertBanner } from '@/components/shared/alert-banner';
+import { PageAsOf, useReadAt } from '@/components/layout/page-as-of';
 import { PageHeader } from '@/components/shared/page-header';
 import {
   useStormDamageReports,
@@ -126,7 +127,8 @@ function ReportCard({
 }
 
 export function StormDamageSection({ communityId, canManage }: Props) {
-  const { data: reports, isLoading, isError, refetch } = useStormDamageReports({ communityId });
+  const { data: reports, dataUpdatedAt, isLoading, isError, refetch } = useStormDamageReports({ communityId });
+  const readAt = useReadAt({ data: reports, dataUpdatedAt, isError });
   const [dialogOpen, setDialogOpen] = React.useState(false);
   // The first report replaces the empty state, and with it the button that
   // opened the dialog: on close, send focus to the header's Report Damage.
@@ -162,6 +164,7 @@ export function StormDamageSection({ communityId, canManage }: Props) {
         />
       }
     >
+      <PageAsOf at={readAt} />
       {/* Cards carry their own borders, so the section draws none. While empty,
           the hero owns the page and the notice moves under it (StormDamageEmpty). */}
       <Section bare className="space-y-4" aria-label="Storm Damage" aria-busy={isLoading}>
