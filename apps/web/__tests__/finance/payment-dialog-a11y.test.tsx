@@ -17,7 +17,11 @@ const h = vi.hoisted(() => ({
   confirmPayment: vi.fn(),
   refetch: vi.fn(),
   elements: { kind: 'elements' },
-  intent: { isError: false, error: null as Error | null, mutate: vi.fn() },
+  intent: {
+    isError: false,
+    error: null as Error | null,
+    mutate: vi.fn(),
+  },
 }));
 
 vi.mock('next/navigation', () => ({
@@ -39,15 +43,7 @@ vi.mock('@/hooks/use-payment-portal', () => ({
   usePaymentFeePolicy: () => ({ data: 'association_absorbs' }),
 }));
 vi.mock('@/hooks/use-payment-intent', () => ({
-  useCreatePaymentIntent: () => ({
-    mutate: h.intent.mutate,
-    isPending: false,
-    isError: h.intent.isError,
-    error: h.intent.error,
-    data: h.intent.isError
-      ? undefined
-      : { paymentIntentId: 'pi_1', clientSecret: 'cs_1', feePolicy: 'association_absorbs', stripeAccountId: 'acct_1' },
-  }),
+  useCreatePaymentIntent: () => ({ mutateAsync: h.intent.mutate }),
   useUpdatePaymentIntentMethod: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
 }));
 vi.mock('@stripe/stripe-js', () => ({ loadStripe: vi.fn(() => Promise.resolve(null)) }));
@@ -70,6 +66,12 @@ async function openDialog(row = 1) {
   await userEvent.click(payNow);
   const dialog = await screen.findByRole('dialog', { name: 'Make Payment' }, { timeout: 10000 });
   await within(dialog).findByText('Subtotal', {}, { timeout: 10000 });
+  // The payment is prepared after the dialog opens: wait for the form or its error.
+  await waitFor(() =>
+    expect(
+      within(dialog).queryByRole('button', { name: /^Pay \$/ }) ?? within(dialog).queryByRole('alert'),
+    ).not.toBeNull(),
+  );
   return { dialog, payNow };
 }
 
@@ -89,6 +91,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.intent.isError = false;
   h.intent.error = null;
+  h.intent.mutate.mockImplementation(async () => {
+    if (h.intent.isError) throw h.intent.error;
+    return { paymentIntentId: 'pi_1', clientSecret: 'cs_1', feePolicy: 'association_absorbs', stripeAccountId: 'acct_1' };
+  });
 });
 afterEach(() => {
   document.querySelectorAll('[data-outside]').forEach((el) => el.remove());

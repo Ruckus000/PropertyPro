@@ -5,7 +5,11 @@ import { loadStripe } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { type PaymentFeePolicy, calculateConvenienceFee } from '@propertypro/shared';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useCreatePaymentIntent, useUpdatePaymentIntentMethod } from '@/hooks/use-payment-intent';
+import {
+  type PaymentIntentResponse,
+  useCreatePaymentIntent,
+  useUpdatePaymentIntentMethod,
+} from '@/hooks/use-payment-intent';
 import { formatDateOnly } from '@/lib/utils/format-date';
 
 /* ─────── Types ─────── */
@@ -27,6 +31,11 @@ interface PaymentDialogProps {
   /** True while Stripe is confirming; the dialog must not close then. */
   onSubmittingChange: (submitting: boolean) => void;
 }
+
+type IntentState =
+  | { status: 'pending' }
+  | { status: 'ready'; data: PaymentIntentResponse }
+  | { status: 'error'; message: string };
 
 /* ─────── Helpers ─────── */
 
@@ -123,19 +132,36 @@ export function PaymentDialog({
   useStripeFrameFocus(rootRef);
   const totalCents = lineItem.amountCents + lineItem.lateFeeCents;
 
-  const intentMutation = useCreatePaymentIntent(communityId, lineItem.id, unitId);
+  const { mutateAsync: createIntent } = useCreatePaymentIntent(communityId, lineItem.id, unitId);
+  const [intent, setIntent] = useState<IntentState>({ status: 'pending' });
 
-  // Create intent on mount (useEffect prevents duplicate calls in React 18 strict mode)
+  // The answer is kept in this component's state, not read back from the
+  // mutation. Strict mode (every `next dev`) unmounts and remounts once, and a
+  // mutation started before that never reports to the remounted observer: the
+  // form sat on its placeholder forever, success or failure.
+  const startIntent = useCallback(() => {
+    setIntent({ status: 'pending' });
+    createIntent().then(
+      (data) => setIntent({ status: 'ready', data }),
+      (err: unknown) =>
+        setIntent({
+          status: 'error',
+          message: err instanceof Error ? err.message : 'Failed to prepare payment',
+        }),
+    );
+  }, [createIntent]);
+
+  // One payment per opening: the ref survives strict mode's remount.
   const intentCreated = useRef(false);
   useEffect(() => {
     if (!intentCreated.current) {
       intentCreated.current = true;
-      intentMutation.mutate();
+      startIntent();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [startIntent]);
 
-  const feePolicy = intentMutation.data?.feePolicy;
+  const intentData = intent.status === 'ready' ? intent.data : null;
+  const feePolicy = intentData?.feePolicy;
 
   return (
     <div ref={rootRef} data-payment-form>
@@ -177,7 +203,7 @@ export function PaymentDialog({
       )}
 
       {/* Stripe Payment Element */}
-      {intentMutation.isPending && (
+      {intent.status === 'pending' && (
         <div className="space-y-3 py-4">
           <Skeleton className="h-10 w-full" />
           <div className="flex gap-3">
@@ -187,15 +213,13 @@ export function PaymentDialog({
         </div>
       )}
 
-      {intentMutation.isError && (
+      {intent.status === 'error' && (
         <div className="rounded-md border border-status-danger-border bg-status-danger-bg p-4">
           <p role="alert" className="text-sm text-status-danger">
-            {intentMutation.error instanceof Error
-              ? intentMutation.error.message
-              : 'Failed to prepare payment'}
+            {intent.message}
           </p>
           <button
-            onClick={() => intentMutation.mutate()}
+            onClick={startIntent}
             className="mt-2 text-sm font-medium text-status-danger underline hover:text-status-danger"
           >
             Try Again
@@ -203,11 +227,11 @@ export function PaymentDialog({
         </div>
       )}
 
-      {intentMutation.data && (
+      {intentData && (
         <Elements
-          stripe={getStripePromise(intentMutation.data.stripeAccountId)}
+          stripe={getStripePromise(intentData.stripeAccountId)}
           options={{
-            clientSecret: intentMutation.data.clientSecret,
+            clientSecret: intentData.clientSecret,
             appearance: {
               theme: 'stripe',
               variables: {
@@ -221,8 +245,8 @@ export function PaymentDialog({
         >
           <CheckoutForm
             communityId={communityId}
-            paymentIntentId={intentMutation.data.paymentIntentId}
-            feePolicy={intentMutation.data.feePolicy}
+            paymentIntentId={intentData.paymentIntentId}
+            feePolicy={intentData.feePolicy}
             baseAmountCents={totalCents}
             onSuccess={onSuccess}
             onClose={onClose}
@@ -262,7 +286,6 @@ function CheckoutForm({
   const [currentMethod, setCurrentMethod] = useState<'card' | 'us_bank_account'>('card');
   const [confirmedFee, setConfirmedFee] = useState<number | null>(null);
   const [totalCharge, setTotalCharge] = useState(baseAmountCents);
-  const initialUpdateDone = useRef(false);
 
   // Call update-intent immediately with default method (card), and on method change
   const updateMutation = useUpdatePaymentIntentMethod(communityId, paymentIntentId, {
@@ -272,14 +295,13 @@ function CheckoutForm({
     },
   });
 
-  // Fire initial update-intent on mount with default method
+  // Set the default method (card) on every mount. Not guarded by a ref: strict
+  // mode (every `next dev`) remounts once, and a call made before that never
+  // reports back, which left Pay disabled. Setting the method twice is harmless.
+  const { mutate: updateMethod } = updateMutation;
   useEffect(() => {
-    if (!initialUpdateDone.current) {
-      initialUpdateDone.current = true;
-      updateMutation.mutate('card');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    updateMethod('card');
+  }, [updateMethod]);
 
   const handlePaymentMethodChange = useCallback(
     (e: { value: { type: string } }) => {
