@@ -554,6 +554,7 @@ describe('ComplianceCommandCenter', () => {
     fireEvent.click(screen.getByRole('button', { name: /Satisfied/i }));
     // The detail panel should show the hidden-by-filter notice.
     expect(screen.getByText(/Selected record is hidden by the current filter/i)).toBeInTheDocument();
+    expect(screen.getByText(/Selected record is hidden/i).closest('[role="alert"]')).not.toBeNull();
   });
 });
 

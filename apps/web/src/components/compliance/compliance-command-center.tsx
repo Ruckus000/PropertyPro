@@ -224,7 +224,6 @@ export function ComplianceCommandCenter({
     />
   ) : undefined;
 
-  const showBand = !error && !isLoading && items.length > 0 && !firstRun;
   const figures: KeyFigure[] = [
     {
       label: 'Readiness',
@@ -259,145 +258,139 @@ export function ComplianceCommandCenter({
       }
     >
       <div className="flex flex-col gap-5">
-      {error ? (
-        <SectionError message="Couldn't load compliance records. Something went wrong while loading your compliance data." onRetry={() => void refetch()} />
-      ) : null}
-
-      {error ? null : isLoading ? (
-        <div
-          role="status"
-          aria-label="Loading compliance dashboard"
-          className="flex flex-col gap-6"
-        >
-          <div className="grid grid-cols-2 gap-4 cq-md:grid-cols-4">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-[104px] rounded-[var(--radius-md)]" />
-            ))}
-          </div>
-          <div className="cq">
-            <div className="grid gap-6 cq-xl:grid-cols-[minmax(0,1fr)_340px]">
-              <Skeleton className="h-96 rounded-[var(--radius-md)]" />
-              <Skeleton className="h-96 rounded-[var(--radius-md)]" />
+        {error ? (
+          <SectionError message="Couldn't load compliance records. Something went wrong while loading your compliance data." onRetry={() => void refetch()} />
+        ) : (
+          <>
+          {isLoading ? (
+            <div
+              role="status"
+              aria-label="Loading compliance dashboard"
+              className="flex flex-col gap-6"
+            >
+              <Skeleton className="h-20 w-full rounded-md" />
+              <div className="cq">
+                <div className="grid gap-6 cq-xl:grid-cols-[minmax(0,1fr)_340px]">
+                  <Skeleton className="h-96 rounded-[var(--radius-md)]" />
+                  <Skeleton className="h-96 rounded-[var(--radius-md)]" />
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      ) : items.length === 0 ? (
-        // The record list is created with the community and the page fills
-        // any gap for a manager, so an empty list means it isn't ready yet.
-        <AlertBanner
-          status="info"
-          variant="subtle"
-          title="Your record list isn't ready yet"
-          description="It's created with your community. Try again in a moment."
-          action={
-            <Button size="sm" variant="outline" onClick={() => void refetch()}>
-              Try again
-            </Button>
-          }
-        />
-      ) : firstRun ? (
-        <ComplianceFirstRun
-          communityId={communityId}
-          communityType={communityType}
-          items={items as ChecklistItemData[]}
-          canWrite={canWrite}
-          clockOff={belowPostingThreshold !== null}
-          timeZone={timeZone}
-          onUpload={(item) => setUploadItem(item)}
-          onNotApplicable={(item) => setNotApplicableItem(item)}
-        />
-      ) : (
-        <>
-          {showBand ? (
-            <section aria-label="Compliance summary">
-              <KeyFigureBand figures={figures} />
-            </section>
-          ) : null}
+          ) : items.length === 0 ? (
+            // The record list is created with the community and the page fills
+            // any gap for a manager, so an empty list means it isn't ready yet.
+            <AlertBanner
+              status="info"
+              variant="subtle"
+              title="Your record list isn't ready yet"
+              description="It's created with your community. Try again in a moment."
+              action={
+                <Button size="sm" variant="outline" onClick={() => void refetch()}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : firstRun ? (
+            <ComplianceFirstRun
+              communityId={communityId}
+              communityType={communityType}
+              items={items as ChecklistItemData[]}
+              canWrite={canWrite}
+              clockOff={belowPostingThreshold !== null}
+              timeZone={timeZone}
+              onUpload={(item) => setUploadItem(item)}
+              onNotApplicable={(item) => setNotApplicableItem(item)}
+            />
+          ) : (
+            <>
+              <section aria-label="Compliance summary">
+                <KeyFigureBand figures={figures} />
+              </section>
 
-          <ComplianceOnboarding communityId={communityId} items={items as ChecklistItemData[]} onUpload={(item) => setUploadItem(item as ChecklistItemData)} />
+              <ComplianceOnboarding communityId={communityId} items={items as ChecklistItemData[]} onUpload={(item) => setUploadItem(item as ChecklistItemData)} />
 
-          {/* The panel sits beside the queue only when THIS box is 1280px wide, not the
-              window: an open sidebar takes about 300px, so at a 1536px window the panel
-              pushed the row actions out of the table. */}
-          <div className="cq">
-            <div className="grid gap-6 cq-xl:grid-cols-[minmax(0,1fr)_340px]">
-              <ComplianceQueue
-                items={items as ChecklistItemData[]}
-                canWrite={canWrite}
-                designation={designation}
-                selectedId={selectedId}
-                onSelect={setSelectedId}
-                onUpload={(item) => setUploadItem(item)}
-                onLink={(item) => setLinkItem(item)}
-                onView={(item) => {
-                  if (item.documentId) {
-                    window.open(`/documents/${item.documentId}?communityId=${communityId}`, '_blank', 'noopener');
-                  }
-                }}
-                onMarkApplicable={(item) => mutations.markApplicable.mutate({ itemId: item.id })}
-                filter={filter}
-                onFilterChange={setFilter}
-              />
-              <ComplianceDetailPanel
-                item={selectedItem}
-                communityId={communityId}
-                canWrite={canWrite}
-                designation={designation}
-                onUpload={(item) => setUploadItem(item)}
-                onLink={(item) => setLinkItem(item)}
-                onView={(item) => {
-                  if (item.documentId) {
-                    window.open(`/documents/${item.documentId}?communityId=${communityId}`, '_blank', 'noopener');
-                  }
-                }}
-                onMarkApplicable={(item) => mutations.markApplicable.mutate({ itemId: item.id })}
-                onMarkNotApplicable={(item) => setNotApplicableItem(item)}
-                isSelectedHidden={isSelectedHidden}
-                onClearFilter={() => setFilter('all')}
-              />
-            </div>
-          </div>
-        </>
-      )}
+              {/* The panel sits beside the queue only when THIS box is 1280px wide, not the
+                  window: an open sidebar takes about 300px, so at a 1536px window the panel
+                  pushed the row actions out of the table. */}
+              <div className="cq">
+                <div className="grid gap-6 cq-xl:grid-cols-[minmax(0,1fr)_340px]">
+                  <ComplianceQueue
+                    items={items as ChecklistItemData[]}
+                    canWrite={canWrite}
+                    designation={designation}
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
+                    onUpload={(item) => setUploadItem(item)}
+                    onLink={(item) => setLinkItem(item)}
+                    onView={(item) => {
+                      if (item.documentId) {
+                        window.open(`/documents/${item.documentId}?communityId=${communityId}`, '_blank', 'noopener');
+                      }
+                    }}
+                    onMarkApplicable={(item) => mutations.markApplicable.mutate({ itemId: item.id })}
+                    filter={filter}
+                    onFilterChange={setFilter}
+                  />
+                  <ComplianceDetailPanel
+                    item={selectedItem}
+                    communityId={communityId}
+                    canWrite={canWrite}
+                    designation={designation}
+                    onUpload={(item) => setUploadItem(item)}
+                    onLink={(item) => setLinkItem(item)}
+                    onView={(item) => {
+                      if (item.documentId) {
+                        window.open(`/documents/${item.documentId}?communityId=${communityId}`, '_blank', 'noopener');
+                      }
+                    }}
+                    onMarkApplicable={(item) => mutations.markApplicable.mutate({ itemId: item.id })}
+                    onMarkNotApplicable={(item) => setNotApplicableItem(item)}
+                    isSelectedHidden={isSelectedHidden}
+                    onClearFilter={() => setFilter('all')}
+                  />
+                </div>
+              </div>
+            </>
+          )}
 
-      {uploadItem && (
-        <UploadDocumentModal
-          communityId={communityId}
-          defaultTitle={uploadItem.title}
-          categoryName={getTemplateDocumentCategory(uploadItem.templateKey, uploadItem.category)}
-          // This page links the upload to the record the person chose, so the
-          // server must not link it to another record first.
-          skipAutoLink
-          onUploaded={(documentId) => {
-            linkChosen(uploadItem, documentId);
-            setUploadItem(null);
-          }}
-          onClose={() => setUploadItem(null)}
-        />
-      )}
-      {notApplicableItem && (
-        <NotApplicableDialog
-          communityId={communityId}
-          item={{ itemId: notApplicableItem.id, templateKey: notApplicableItem.templateKey, title: notApplicableItem.title }}
-          onDone={() => setNotApplicableItem(null)}
-        />
-      )}
-      {linkItem && (
-        <LinkDocumentModal
-          communityId={communityId}
-          onSelect={(documentId, receivedAt, dateEdited) => {
-            linkChosen(linkItem, documentId, receivedAt, dateEdited);
-            setLinkItem(null);
-          }}
-          onClose={() => setLinkItem(null)}
-        />
-      )}
+          {uploadItem && (
+            <UploadDocumentModal
+              communityId={communityId}
+              defaultTitle={uploadItem.title}
+              categoryName={getTemplateDocumentCategory(uploadItem.templateKey, uploadItem.category)}
+              // This page links the upload to the record the person chose, so the
+              // server must not link it to another record first.
+              skipAutoLink
+              onUploaded={(documentId) => {
+                linkChosen(uploadItem, documentId);
+                setUploadItem(null);
+              }}
+              onClose={() => setUploadItem(null)}
+            />
+          )}
+          {notApplicableItem && (
+            <NotApplicableDialog
+              communityId={communityId}
+              item={{ itemId: notApplicableItem.id, templateKey: notApplicableItem.templateKey, title: notApplicableItem.title }}
+              onDone={() => setNotApplicableItem(null)}
+            />
+          )}
+          {linkItem && (
+            <LinkDocumentModal
+              communityId={communityId}
+              onSelect={(documentId, receivedAt, dateEdited) => {
+                linkChosen(linkItem, documentId, receivedAt, dateEdited);
+                setLinkItem(null);
+              }}
+              onClose={() => setLinkItem(null)}
+            />
+          )}
 
-      {error ? null : (
-        <section id="compliance-activity-feed">
-          <ComplianceActivityFeed communityId={communityId} timeZone={timeZone} />
-        </section>
-      )}
+          <section id="compliance-activity-feed">
+            <ComplianceActivityFeed communityId={communityId} timeZone={timeZone} />
+          </section>
+          </>
+        )}
       </div>
     </PageLayout>
   );
