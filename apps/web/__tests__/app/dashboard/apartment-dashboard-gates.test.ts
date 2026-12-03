@@ -37,7 +37,6 @@ vi.mock('@/lib/services/esign/log', () => ({ logFailure: vi.fn() }));
 vi.mock('@/lib/dashboard/load-website-live-card', () => ({ loadWebsiteLiveCard: vi.fn(async () => null) }));
 vi.mock('@/components/website-home/website-live-card', () => ({ WebsiteLiveCard: () => null }));
 vi.mock('@/components/onboarding/onboarding-checklist', () => ({ OnboardingChecklist: () => null }));
-vi.mock('@/components/dashboard/dashboard-welcome', () => ({ DashboardWelcome: () => null }));
 vi.mock('@/components/dashboard/apartment-dashboard', () => ({
   ApartmentDashboard: function ApartmentDashboard() {
     return null;
