@@ -27,7 +27,7 @@ export interface ComplianceDetailPanelProps {
   isSelectedHidden?: boolean;
   onClearFilter?: () => void;
   /** The community's IANA time zone, for the deadline stamp. */
-  timeZone?: string;
+  timeZone: string;
 }
 
 export function ComplianceDetailPanel({
@@ -118,8 +118,7 @@ export function ComplianceDetailPanel({
             level={deadlineLevel(clock, now)}
             basis={clock.basis}
             now={now}
-            // `undefined` falls back to the viewer's zone inside Intl; the page always passes one.
-            timeZone={timeZone as string}
+            timeZone={timeZone}
           />
         </div>
       ) : null}
@@ -127,9 +126,9 @@ export function ComplianceDetailPanel({
       {/* A meeting-notice or minutes row scored from meetings: the document
           checks below did not decide it, so show what did. */}
       {selectedItem.meetingNotices ? (
-        <MeetingNoticeChecks summary={selectedItem.meetingNotices} communityId={communityId} />
+        <MeetingNoticeChecks summary={selectedItem.meetingNotices} communityId={communityId} timeZone={timeZone} />
       ) : selectedItem.meetingMinutes ? (
-        <MeetingMinutesChecks summary={selectedItem.meetingMinutes} communityId={communityId} />
+        <MeetingMinutesChecks summary={selectedItem.meetingMinutes} communityId={communityId} timeZone={timeZone} />
       ) : (
       <ul className="my-4 flex flex-col gap-3 border-y border-edge-subtle py-4" aria-label="Status checks">
         <Check

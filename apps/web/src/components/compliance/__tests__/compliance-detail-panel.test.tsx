@@ -78,6 +78,7 @@ describe('ComplianceDetailPanel', () => {
   it('renders the selected item title and pills', () => {
     withQuery(
       <ComplianceDetailPanel
+        timeZone="America/New_York"
         item={ITEM}
         communityId={1}
         canWrite
@@ -95,6 +96,7 @@ describe('ComplianceDetailPanel', () => {
   it('renders the resolved CTA for unsatisfied + no document + CAM', () => {
     withQuery(
       <ComplianceDetailPanel
+        timeZone="America/New_York"
         item={ITEM}
         communityId={1}
         canWrite
@@ -111,6 +113,7 @@ describe('ComplianceDetailPanel', () => {
   it('renders the empty-selection state when item is null', () => {
     withQuery(
       <ComplianceDetailPanel
+        timeZone="America/New_York"
         item={null}
         communityId={1}
         canWrite
@@ -135,6 +138,7 @@ describe('ComplianceDetailPanel', () => {
     };
     withQuery(
       <ComplianceDetailPanel
+        timeZone="America/New_York"
         item={ITEM}
         communityId={1}
         canWrite
@@ -151,6 +155,7 @@ describe('ComplianceDetailPanel', () => {
   it('renders hidden-by-filter notice with Clear filter button when isSelectedHidden=true', () => {
     withQuery(
       <ComplianceDetailPanel
+        timeZone="America/New_York"
         item={ITEM}
         communityId={1}
         canWrite
@@ -172,6 +177,7 @@ describe('ComplianceDetailPanel', () => {
     const onClearFilter = vi.fn();
     withQuery(
       <ComplianceDetailPanel
+        timeZone="America/New_York"
         item={ITEM}
         communityId={1}
         canWrite
@@ -193,6 +199,7 @@ describe('ComplianceDetailPanel', () => {
   it('shows the per-meeting notice result instead of the document checks', () => {
     withQuery(
       <ComplianceDetailPanel
+        timeZone="America/New_York"
         item={{
           ...ITEM,
           templateKey: '718_meeting_notices',
@@ -239,7 +246,7 @@ describe('ComplianceDetailPanel — the full time-left chip from the record cloc
     ...ITEM, ...extra,
     clock: { state: 'open', deadline: null, postedAt: null, basis: 'statute', ...over },
   }) as unknown as React.ComponentProps<typeof ComplianceDetailPanel>['item'];
-  const panel = (item: React.ComponentProps<typeof ComplianceDetailPanel>['item'], timeZone?: string) =>
+  const panel = (item: React.ComponentProps<typeof ComplianceDetailPanel>['item'], timeZone = "America/New_York") =>
     withQuery(
       <ComplianceDetailPanel item={item} communityId={1} canWrite timeZone={timeZone}
         onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} />,

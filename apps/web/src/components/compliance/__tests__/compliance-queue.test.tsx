@@ -33,6 +33,7 @@ describe('ComplianceQueue', () => {
   it('renders one row per item with a Status pill', () => {
     render(
       <QueueWithState
+        timeZone="America/New_York"
         items={ITEMS}
         canWrite
         onUpload={vi.fn()}
@@ -51,7 +52,7 @@ describe('ComplianceQueue', () => {
 
   it('shows filter chips with counts', () => {
     render(
-      <QueueWithState items={ITEMS} canWrite onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} selectedId={null} onSelect={vi.fn()} />,
+      <QueueWithState timeZone="America/New_York" items={ITEMS} canWrite onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} selectedId={null} onSelect={vi.fn()} />,
     );
     expect(screen.getByRole('button', { name: /Action needed/i })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: /All/i })).toHaveAttribute('aria-pressed', 'true');
@@ -59,7 +60,7 @@ describe('ComplianceQueue', () => {
 
   it('hides items that do not match the active filter', () => {
     render(
-      <QueueWithState items={ITEMS} canWrite onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} selectedId={null} onSelect={vi.fn()} />,
+      <QueueWithState timeZone="America/New_York" items={ITEMS} canWrite onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} selectedId={null} onSelect={vi.fn()} />,
     );
     fireEvent.click(screen.getByRole('button', { name: /Satisfied/i }));
     expect(screen.getByText('Declaration')).toBeInTheDocument();
@@ -68,7 +69,7 @@ describe('ComplianceQueue', () => {
 
   it('shows "Showing X of Y" and Clear filters affordance when filter is active', () => {
     render(
-      <QueueWithState items={ITEMS} canWrite onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} selectedId={null} onSelect={vi.fn()} />,
+      <QueueWithState timeZone="America/New_York" items={ITEMS} canWrite onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} selectedId={null} onSelect={vi.fn()} />,
     );
     fireEvent.click(screen.getByRole('button', { name: /Satisfied/i }));
     expect(screen.getByText(/Showing 1 of 2/)).toBeInTheDocument();
@@ -85,7 +86,7 @@ describe('ComplianceQueue', () => {
     const onSelect = vi.fn();
     const onView = vi.fn();
     render(
-      <QueueWithState items={ITEMS} canWrite onUpload={vi.fn()} onLink={vi.fn()} onView={onView} onMarkApplicable={vi.fn()} selectedId={null} onSelect={onSelect} />,
+      <QueueWithState timeZone="America/New_York" items={ITEMS} canWrite onUpload={vi.fn()} onLink={vi.fn()} onView={onView} onMarkApplicable={vi.fn()} selectedId={null} onSelect={onSelect} />,
     );
     const viewBtns = screen.getAllByRole('button', { name: /View document/i });
     fireEvent.click(viewBtns[0] as HTMLElement);
@@ -97,7 +98,7 @@ describe('ComplianceQueue', () => {
 describe('ComplianceQueue — sortable headers', () => {
   it('marks Status column as the default sort with aria-sort="descending"', () => {
     render(
-      <QueueWithState items={ITEMS} canWrite onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} selectedId={null} onSelect={vi.fn()} />,
+      <QueueWithState timeZone="America/New_York" items={ITEMS} canWrite onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} selectedId={null} onSelect={vi.fn()} />,
     );
     const statusHeader = screen.getByRole('columnheader', { name: /status/i });
     expect(statusHeader).toHaveAttribute('aria-sort', 'descending');
@@ -105,7 +106,7 @@ describe('ComplianceQueue — sortable headers', () => {
 
   it('changes aria-sort when Deadline header is clicked', () => {
     render(
-      <QueueWithState items={ITEMS} canWrite onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} selectedId={null} onSelect={vi.fn()} />,
+      <QueueWithState timeZone="America/New_York" items={ITEMS} canWrite onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} selectedId={null} onSelect={vi.fn()} />,
     );
     const deadline = screen.getByRole('columnheader', { name: /deadline/i });
     // querySelector may return null; SortableHeader always renders a <button> so this is safe
@@ -122,7 +123,7 @@ describe('ComplianceQueue — a long statute cite leaves the record name readabl
     { ...ITEMS[1]!, title: 'Structural / Milestone Inspection Reports', templateKey: '718_declaration', statuteReference: '§718.111(12)(g)(2)(o), §553.899, §718.301(4)(p)' },
   ];
   const queue = (
-    <QueueWithState items={long} canWrite onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} selectedId={null} onSelect={vi.fn()} />
+    <QueueWithState timeZone="America/New_York" items={long} canWrite onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} selectedId={null} onSelect={vi.fn()} />
   );
 
   // jsdom has no layout, so this pins the cause: a statute in a column of its own
@@ -153,7 +154,7 @@ describe('ComplianceQueue — the Deadline cell reads the record clock in the co
   const clock = (over: Record<string, unknown>) => ({
     state: 'open', deadline: null, postedAt: null, basis: 'statute', ...over,
   }) as Item['clock'];
-  const renderQueue = (items: Item[], timeZone?: string) =>
+  const renderQueue = (items: Item[], timeZone = "America/New_York") =>
     render(
       <QueueWithState items={items} timeZone={timeZone} canWrite onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} selectedId={null} onSelect={vi.fn()} />,
     );
@@ -208,5 +209,30 @@ describe('ComplianceQueue — the Deadline cell reads the record clock in the co
     ]);
     expect(deadlineCellOf('Done one')).toHaveTextContent('Posted');
     expect(deadlineCellOf('No clock')).toHaveTextContent('—');
+  });
+
+  it('an aged-out record reads "Owed now", even a rolling one with no deadline', () => {
+    renderQueue([
+      { ...base, id: 11, title: 'Aged out', status: 'unsatisfied', deadline: null, clock: clock({ state: 'out_of_window' }) },
+      { ...base, id: 12, title: 'Aged rolling', status: 'overdue', deadline: null, rollingWindow: { months: 12 },
+        clock: clock({ state: 'out_of_window' }) },
+    ]);
+    expect(deadlineCellOf('Aged out')).toHaveTextContent('Owed now');
+    expect(deadlineCellOf('Aged rolling')).toHaveTextContent('Owed now');
+    expect(deadlineCellOf('Aged rolling')).not.toHaveTextContent('Rolling');
+  });
+
+  it('a rolling record whose clock is met still reads "Rolling 12 mo"', () => {
+    renderQueue([{ ...base, id: 13, title: 'Rolling met', status: 'unsatisfied', deadline: null, rollingWindow: { months: 12 },
+      clock: clock({ state: 'met', postedAt: '2026-11-01T00:00:00.000Z' }) }]);
+    expect(deadlineCellOf('Rolling met')).toHaveTextContent('Rolling 12 mo');
+  });
+
+  it('draws the selected filter chip and row in ink, not coral', () => {
+    renderQueue([{ ...base, title: 'Sel one', status: 'unsatisfied', deadline: null, clock: undefined }]);
+    const chip = screen.getByRole('button', { name: /^All/ });
+    expect(chip).toHaveAttribute('aria-pressed', 'true');
+    expect(chip.className).not.toMatch(/interactive/);
+    expect(chip.className).toMatch(/bg-surface-muted/);
   });
 });

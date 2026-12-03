@@ -8,21 +8,21 @@
  */
 import Link from 'next/link';
 import type { MeetingMinutesSummary } from '@/lib/compliance/meeting-minutes-status';
+import { formatDeadlineStamp } from '@/lib/meetings/meeting-status';
 import { formatMeetingTitle } from '@/lib/utils/format-meeting-title';
 
 /** How many missed minutes to name before summarising the rest. */
 const MISSED_SHOWN = 5;
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
 export function MeetingMinutesChecks({
   summary,
   communityId,
+  timeZone,
 }: {
   summary: MeetingMinutesSummary;
   communityId: number;
+  /** The community's IANA time zone, for the dates. */
+  timeZone: string;
 }) {
   const shown = summary.missed.slice(0, MISSED_SHOWN);
   const more = summary.missed.length - shown.length;
@@ -58,9 +58,9 @@ export function MeetingMinutesChecks({
             {shown.map((miss) => (
               <li key={miss.meetingId}>
                 <span className="font-medium text-content">{formatMeetingTitle(miss.title)}</span>
-                {` (${formatDate(miss.startsAt)}): `}
+                {` (${formatDeadlineStamp(miss.startsAt, timeZone)}): `}
                 {miss.reason === 'posted_late' && miss.postBy && miss.minutesPostedAt
-                  ? `due ${formatDate(miss.postBy)}, posted ${formatDate(miss.minutesPostedAt)}`
+                  ? `due ${formatDeadlineStamp(miss.postBy, timeZone)}, posted ${formatDeadlineStamp(miss.minutesPostedAt, timeZone)}`
                   : 'minutes not posted'}
               </li>
             ))}
@@ -73,7 +73,7 @@ export function MeetingMinutesChecks({
         <p className="text-content-secondary">
           Awaiting approval:{' '}
           <span className="font-medium text-content">{formatMeetingTitle(summary.nextDue.title)}</span>
-          {` (${formatDate(summary.nextDue.startsAt)}).`}
+          {` (${formatDeadlineStamp(summary.nextDue.startsAt, timeZone)}).`}
         </p>
       ) : null}
 

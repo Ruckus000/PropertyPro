@@ -28,7 +28,7 @@ export interface ComplianceQueueProps {
   filter: FilterKey;
   onFilterChange: (filter: FilterKey) => void;
   /** The community's IANA time zone, for the deadline stamps. */
-  timeZone?: string;
+  timeZone: string;
 }
 
 /**
@@ -37,23 +37,23 @@ export interface ComplianceQueueProps {
  * year while its clock says `met_late`. When the clock has nothing to show (absent,
  * or a state the chip draws nothing for) the cell is a dash.
  */
-function deadlineCell(item: ChecklistItemData, now: Date, timeZone: string | undefined): React.ReactNode {
+function deadlineCell(item: ChecklistItemData, now: Date, timeZone: string): React.ReactNode {
   if (item.status === 'satisfied') return 'Posted';
-  if (item.rollingWindow && !item.deadline) return `Rolling ${item.rollingWindow.months} mo`;
   const clock = item.clock;
-  if (!clock || !timeLeftShows(clock)) return '—';
-  return (
-    <TimeLeft
-      short
-      clock={clock}
-      level={deadlineLevel(clock, now)}
-      basis={clock.basis}
-      now={now}
-      // Optional only because the prop is; the page always passes it. `undefined`
-      // makes Intl use the viewer's zone, as `formatDeadlineStamp` already does.
-      timeZone={timeZone as string}
-    />
-  );
+  if (clock && timeLeftShows(clock)) {
+    return (
+      <TimeLeft
+        short
+        clock={clock}
+        level={deadlineLevel(clock, now)}
+        basis={clock.basis}
+        now={now}
+        timeZone={timeZone}
+      />
+    );
+  }
+  if (item.rollingWindow && !item.deadline) return `Rolling ${item.rollingWindow.months} mo`;
+  return '—';
 }
 
 function SortableHeader({
@@ -99,7 +99,7 @@ function FilterChip({
       onClick={onClick}
       className={`rounded-full border px-3 py-1.5 text-sm min-h-[36px] ${
         active
-          ? 'border-[var(--interactive-primary)] bg-[var(--interactive-subtle)] text-[var(--interactive-primary)] font-semibold'
+          ? 'border-edge-strong bg-surface-muted text-content font-medium'
           : 'border-[var(--border-default)] text-content hover:bg-surface-muted'
       }`}
     >
@@ -265,7 +265,7 @@ export function ComplianceQueue({
                     aria-current={selectedId === item.id ? 'true' : undefined}
                     className={
                       selectedId === item.id
-                        ? 'bg-[var(--interactive-subtle)]'
+                        ? 'bg-surface-muted'
                         : 'hover:bg-surface-muted'
                     }
                   >
