@@ -32,12 +32,12 @@ describe('KeyFigureBand', () => {
     expect(dd.textContent).not.toMatch(/\d/);
   });
 
-  it('href renders a link named by the value, through linkComponent when given', () => {
+  it('href renders a link named by label and value, through linkComponent when given', () => {
     const Link = ({ href, children, className }: { href?: string; children?: React.ReactNode; className?: string }) => (
       <a data-testid="custom" href={href} className={className}>{children}</a>
     );
     render(<KeyFigureBand figures={[{ label: 'Open', value: 12, href: '/x' }]} linkComponent={Link} />);
-    const link = screen.getByRole('link', { name: '12' });
+    const link = screen.getByRole('link', { name: 'Open: 12' });
     expect(link.getAttribute('href')).toBe('/x');
     expect(screen.getByTestId('custom')).toBe(link);
   });
@@ -71,5 +71,10 @@ describe('KeyFigureBand', () => {
     );
     expect(screen.queryByText('stale meta')).toBeNull();
     expect(screen.queryByText('stale status')).toBeNull();
+  });
+
+  it('a linked figure is named by its label and its value', () => {
+    render(<KeyFigureBand figures={[{ label: 'Open violations', value: 12, href: '/violations' }]} />);
+    expect(screen.getByRole('link', { name: 'Open violations: 12' })).toBeTruthy();
   });
 });

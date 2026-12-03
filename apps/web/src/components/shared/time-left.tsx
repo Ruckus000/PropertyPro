@@ -13,6 +13,7 @@ import { noticeShortfall } from '@/lib/compliance/notice-window';
 import {
   formatDeadlineStamp,
   isPastDue,
+  timeLeftShows,
   type TimeLeftBasis,
   type TimeLeftClock,
 } from '@/lib/meetings/meeting-status';
@@ -62,11 +63,12 @@ interface TimeLeftProps {
 const ROOT = 'inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-content-secondary';
 
 export function TimeLeft({ clock, level, basis, now, timeZone, short = false }: TimeLeftProps) {
-  if (level === null) return null;
+  if (!timeLeftShows(clock)) return null;
+  // A record posted late owes nothing, so it has no level; its clock still says how late.
+  if (level === null && clock.state !== 'met_late') return null;
 
   if (clock.state === 'met_late') {
-    if (!clock.deadline || !clock.postedAt) return null;
-    const late = noticeShortfall(new Date(clock.deadline), new Date(clock.postedAt));
+    const late = noticeShortfall(new Date(clock.deadline as string), new Date(clock.postedAt as string));
     if (!late) return null;
     return (
       <span data-basis={basis} className={ROOT}>
@@ -84,7 +86,7 @@ export function TimeLeft({ clock, level, basis, now, timeZone, short = false }: 
     );
   }
 
-  if (!clock.deadline) return null;
+  if (!clock.deadline || level === null) return null;
   const overdue = isPastDue(clock, now);
   const words = formatTimeLeft(clock.deadline, now, { overdue });
   const stamp = formatDeadlineStamp(clock.deadline, timeZone);

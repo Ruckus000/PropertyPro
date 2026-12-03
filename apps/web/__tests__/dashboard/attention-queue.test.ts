@@ -11,6 +11,7 @@ import { formatDeadlineStamp } from '@/lib/meetings/meeting-status';
 import {
   buildAttentionQueue,
   countByTier,
+  countOwedByTier,
   type AttentionItem,
 } from '@/lib/dashboard/attention-queue';
 
@@ -324,5 +325,40 @@ describe('buildAttentionQueue clock and basis', () => {
     expect(m?.clock).toMatchObject({ state: 'overdue', deadline: m?.dueAt, postedAt: null });
     expect(h?.basis).toBe('governing-docs');
     expect(h?.clock).toEqual({ state: 'open', deadline: h?.dueAt, postedAt: null });
+  });
+});
+
+describe('countOwedByTier', () => {
+  it('leaves out a record posted late and counts the rest', () => {
+    const deadline = inDays(-10).toISOString();
+    const lateClock = {
+      state: 'met_late' as const,
+      deadline,
+      postedAt: inDays(-7).toISOString(),
+      basis: 'statute' as const,
+    };
+    const items = build({
+      checklist: [
+        checklistItem({ id: 1, status: 'overdue', deadline, clock: lateClock }),
+        checklistItem({ id: 2, status: 'overdue', deadline: inDays(-1).toISOString() }),
+      ],
+    });
+    expect(countByTier(items)).toEqual({ critical: 2, urgent: 0, aware: 0 });
+    expect(countOwedByTier(items)).toEqual({ critical: 1, urgent: 0, aware: 0 });
+  });
+
+  it('counts a late clock with no posted time, which the chip cannot draw', () => {
+    const deadline = inDays(-10).toISOString();
+    const items = build({
+      checklist: [
+        checklistItem({
+          id: 1,
+          status: 'overdue',
+          deadline,
+          clock: { state: 'met_late', deadline, postedAt: null, basis: 'statute' },
+        }),
+      ],
+    });
+    expect(countOwedByTier(items).critical).toBe(1);
   });
 });

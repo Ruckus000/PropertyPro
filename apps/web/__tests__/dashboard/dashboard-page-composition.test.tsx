@@ -215,6 +215,10 @@ describe('the condo dashboard composition', () => {
     expect(section.textContent).not.toMatch(/overdue/i);
     // It keeps its date, because the late chip prints none.
     expect(within(row).getByText(/^Was due /)).toBeInTheDocument();
+    // The page header counts what the queue header counts: nothing is owed.
+    const header = document.querySelector('[data-page-header]') as HTMLElement;
+    expect(header.textContent).not.toMatch(/required items? (is|are) late/);
+    expect(within(header).queryByText('Late items')).toBeNull();
   });
 
   it('a late-posted clock with no posted time keeps its tier word and its words', async () => {

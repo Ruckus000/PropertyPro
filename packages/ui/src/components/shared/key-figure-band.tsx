@@ -41,32 +41,33 @@ export function KeyFigureBand({
         const f: KeyFigure =
           raw.state === undefined && raw.value === undefined ? { ...raw, state: "unavailable" } : raw;
         return (
-        <div key={i} className="flex flex-col gap-1">
-          <dt className="text-sm text-content-secondary">{f.label}</dt>
-          <dd className="flex flex-col gap-1">
-            {f.state === "loading" ? (
-              <Skeleton aria-busy="true" className="h-9 w-20">
-                <span className="sr-only">Loading</span>
-              </Skeleton>
-            ) : f.state === "unavailable" ? (
-              <span className="text-sm text-content-secondary">Couldn&apos;t load</span>
-            ) : (
-              <span className="font-display text-3xl text-content">
-                {f.href ? (
-                  <LinkComp href={f.href} className={LINK_CLASS}>
-                    {f.value}
-                  </LinkComp>
-                ) : (
-                  f.value
-                )}
-              </span>
-            )}
-            {f.meta && f.state === undefined ? (
-              <span className="text-sm text-content-secondary">{f.meta}</span>
-            ) : null}
-            {f.status && f.state === undefined ? <span className="text-sm">{f.status}</span> : null}
-          </dd>
-        </div>
+          <div key={i} className="flex flex-col gap-1">
+            <dt className="text-sm text-content-secondary">{f.label}</dt>
+            <dd className="flex flex-col gap-1">
+              {f.state === "loading" ? (
+                <Skeleton aria-busy="true" className="h-9 w-20">
+                  <span className="sr-only">Loading</span>
+                </Skeleton>
+              ) : f.state === "unavailable" ? (
+                <span className="text-sm text-content-secondary">Couldn&apos;t load</span>
+              ) : (
+                <span className="font-display text-3xl text-content">
+                  {f.href ? (
+                    <LinkComp href={f.href} className={LINK_CLASS}>
+                      <span className="sr-only">{f.label}: </span>
+                      {f.value}
+                    </LinkComp>
+                  ) : (
+                    f.value
+                  )}
+                </span>
+              )}
+              {f.meta && f.state === undefined ? (
+                <span className="text-sm text-content-secondary">{f.meta}</span>
+              ) : null}
+              {f.status && f.state === undefined ? <span className="text-sm">{f.status}</span> : null}
+            </dd>
+          </div>
         );
       })}
     </dl>

@@ -40,7 +40,7 @@ import { AttentionQueueList } from '@/components/dashboard/overview/attention-qu
 import { WeekAgendaList } from '@/components/dashboard/overview/week-agenda-list';
 import { QuickActions } from '@/components/dashboard/overview/quick-actions';
 import { loadDashboardOverview } from '@/lib/dashboard/load-dashboard-overview';
-import { buildAttentionQueue, countByTier } from '@/lib/dashboard/attention-queue';
+import { buildAttentionQueue, countOwedByTier } from '@/lib/dashboard/attention-queue';
 import { buildStatusSentence, resolveDashboardAudience, type StatusSentence } from '@/lib/dashboard/status-sentence';
 import { buildWeekAgenda } from '@/lib/dashboard/week-agenda';
 import { buildMetricTiles, buildQuickActions } from '@/lib/dashboard/quick-actions';
@@ -152,42 +152,42 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   return (
     <ErrorBoundary>
       <div className="flex flex-col gap-5">
-      {/* Outside the Suspense boundary, so the banner shows before the data streams in. */}
-      <ClaimRootBanner isAdmin={membership.isAdmin} />
-      {/* The fallback names the page for the breadcrumb leaf and assistive tech
-          before the panels stream in; the panels bring the real header. */}
-      <Suspense
-        fallback={
-          <PageLayout
-            template="canvas"
-            header={<PageHeader title="Dashboard" icon={<LayoutDashboard />} />}
-          >
-            <DashboardSkeleton />
-          </PageLayout>
-        }
-      >
-        <DashboardPanels
-          dataPromise={dataPromise}
-          overviewPromise={overviewPromise}
-          websiteCardPromise={websiteCardPromise}
-          communityId={context.communityId}
-          userId={userId}
-          celebrationNextStep={celebrationNextStep}
-          membership={membership}
-          features={features}
-          now={now}
-          timeZone={timeZone}
-          supportSession={supportSession}
-          canWriteAnnouncements={canWriteAnnouncements}
-          canReadActivity={checkPermissionV2(
-            membership.role,
-            membership.communityType,
-            'audit',
-            'read',
-            { isUnitOwner: membership.isUnitOwner },
-          )}
-        />
-      </Suspense>
+        {/* Outside the Suspense boundary, so the banner shows before the data streams in. */}
+        <ClaimRootBanner isAdmin={membership.isAdmin} />
+        {/* The fallback names the page for the breadcrumb leaf and assistive tech
+            before the panels stream in; the panels bring the real header. */}
+        <Suspense
+          fallback={
+            <PageLayout
+              template="canvas"
+              header={<PageHeader title="Dashboard" icon={<LayoutDashboard />} />}
+            >
+              <DashboardSkeleton />
+            </PageLayout>
+          }
+        >
+          <DashboardPanels
+            dataPromise={dataPromise}
+            overviewPromise={overviewPromise}
+            websiteCardPromise={websiteCardPromise}
+            communityId={context.communityId}
+            userId={userId}
+            celebrationNextStep={celebrationNextStep}
+            membership={membership}
+            features={features}
+            now={now}
+            timeZone={timeZone}
+            supportSession={supportSession}
+            canWriteAnnouncements={canWriteAnnouncements}
+            canReadActivity={checkPermissionV2(
+              membership.role,
+              membership.communityType,
+              'audit',
+              'read',
+              { isUnitOwner: membership.isUnitOwner },
+            )}
+          />
+        </Suspense>
       </div>
     </ErrorBoundary>
   );
@@ -255,7 +255,8 @@ async function DashboardPanels({
           now,
           timeZone,
         });
-  const tiers = countByTier(attention ?? []);
+  // Records posted late are not owed: the headline and the queue header count alike.
+  const tiers = countOwedByTier(attention ?? []);
   // The e-sign card gates on effective features too: a plan without e-sign shows none.
   const pendingSigners = features.hasEsign ? data.pendingSigners : [];
   // A document someone else must sign first is shown, but is not the viewer's to sign yet.
@@ -358,7 +359,7 @@ async function DashboardPanels({
           <Section aria-label="Compliance activity">
             <SectionHeader title="Compliance activity" />
             <div className="p-4">
-              <ComplianceActivityFeed communityId={communityId} />
+              <ComplianceActivityFeed communityId={communityId} timeZone={timeZone} />
             </div>
           </Section>
         ) : null}

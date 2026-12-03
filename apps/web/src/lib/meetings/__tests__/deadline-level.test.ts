@@ -7,6 +7,8 @@ import {
   deadlineLevel,
   isPastDue,
   meetingNoticeClock,
+  timeLeftPrintsDate,
+  timeLeftShows,
   type TimeLeftClock,
 } from '@/lib/meetings/meeting-status';
 
@@ -73,5 +75,39 @@ describe('meetingNoticeClock', () => {
       NOW,
     );
     expect(onTime.state).toBe('met');
+  });
+});
+
+describe('timeLeftShows / timeLeftPrintsDate', () => {
+  const clock = (state: TimeLeftClock['state'], deadline: string | null, postedAt: string | null = null): TimeLeftClock => ({
+    state,
+    deadline,
+    postedAt,
+  });
+  const late = clock('met_late', inDays(-10), inDays(-7));
+
+  it('open and overdue show and print the date only with a deadline', () => {
+    for (const state of ['open', 'overdue'] as const) {
+      expect(timeLeftShows(clock(state, inDays(2)))).toBe(true);
+      expect(timeLeftPrintsDate(clock(state, inDays(2)))).toBe(true);
+      expect(timeLeftShows(clock(state, null))).toBe(false);
+      expect(timeLeftPrintsDate(clock(state, null))).toBe(false);
+    }
+  });
+
+  it('met_late shows only with a deadline, a posted time and a real shortfall, and never prints a date', () => {
+    expect(timeLeftShows(late)).toBe(true);
+    expect(timeLeftPrintsDate(late)).toBe(false);
+    expect(timeLeftShows(clock('met_late', inDays(-10), null))).toBe(false);
+    expect(timeLeftShows(clock('met_late', null, inDays(-7)))).toBe(false);
+    // posted before the deadline: no shortfall
+    expect(timeLeftShows(clock('met_late', inDays(-5), inDays(-7)))).toBe(false);
+  });
+
+  it('out_of_window shows without a date; met and others show nothing', () => {
+    expect(timeLeftShows(clock('out_of_window', null))).toBe(true);
+    expect(timeLeftPrintsDate(clock('out_of_window', inDays(1)))).toBe(false);
+    expect(timeLeftShows(clock('met', inDays(1), inDays(-1)))).toBe(false);
+    expect(timeLeftPrintsDate(clock('met', inDays(1)))).toBe(false);
   });
 });

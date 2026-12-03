@@ -224,6 +224,34 @@ export function deadlineLevel(clock: TimeLeftClock, now: Date): EscalationTier |
 }
 
 /**
+ * Whether the time-left chip draws anything for this clock. The single
+ * predicate behind `TimeLeft`, the queue's header count and the row's words:
+ * keep them on it so a row never loses its date to a chip that renders null.
+ */
+export function timeLeftShows(clock: TimeLeftClock): boolean {
+  switch (clock.state) {
+    case 'out_of_window':
+      return true;
+    case 'met_late':
+      return (
+        clock.deadline !== null &&
+        clock.postedAt !== null &&
+        noticeShortfall(new Date(clock.deadline), new Date(clock.postedAt)) !== null
+      );
+    case 'open':
+    case 'overdue':
+      return clock.deadline !== null;
+    default:
+      return false;
+  }
+}
+
+/** Whether the chip prints the deadline's date itself (open or overdue with a deadline). */
+export function timeLeftPrintsDate(clock: TimeLeftClock): boolean {
+  return (clock.state === 'open' || clock.state === 'overdue') && clock.deadline !== null;
+}
+
+/**
  * A meeting's notice as a clock: unposted is `open` (`overdue` once the post-by
  * passes); posted is `met_late` when it went up after the post-by, else `met`.
  */

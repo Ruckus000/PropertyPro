@@ -16,6 +16,8 @@ import {
   formatDeadlineStamp,
   meetingNoticeClock,
   noticeWindowLabel,
+  timeLeftPrintsDate,
+  timeLeftShows,
   type TimeLeftBasis,
   type TimeLeftClock,
 } from '@/lib/meetings/meeting-status';
@@ -83,11 +85,7 @@ function complianceRows(
       const clock = item.clock ?? null;
       // An open or overdue clock with a deadline is drawn as the time-left chip,
       // which prints the date itself.
-      const chipSaysWhen =
-        clock !== null &&
-        clock.deadline !== null &&
-        (clock.state === 'open' || clock.state === 'overdue');
-      if (chipSaysWhen) {
+      if (clock !== null && timeLeftPrintsDate(clock)) {
         detail = '';
       } else if (deadline) {
         const stamp = formatDeadlineStamp(deadline, timeZone);
@@ -220,4 +218,17 @@ export function countByTier(items: AttentionItem[]): Record<AttentionTier, numbe
   const counts: Record<AttentionTier, number> = { critical: 0, urgent: 0, aware: 0 };
   for (const item of items) counts[item.tier] += 1;
   return counts;
+}
+
+/**
+ * Whether the row is a record posted late whose chip says how late. Nothing is
+ * owed on it any more, so no header or headline counts it.
+ */
+function isPostedLate(item: AttentionItem): boolean {
+  return item.clock !== null && item.clock.state === 'met_late' && timeLeftShows(item.clock);
+}
+
+/** `countByTier` over what is still owed: records posted late are left out. */
+export function countOwedByTier(items: AttentionItem[]): Record<AttentionTier, number> {
+  return countByTier(items.filter((item) => !isPostedLate(item)));
 }
