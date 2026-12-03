@@ -151,6 +151,9 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
 
   return (
     <ErrorBoundary>
+      <div className="flex flex-col gap-5">
+      {/* Outside the Suspense boundary, so the banner shows before the data streams in. */}
+      <ClaimRootBanner isAdmin={membership.isAdmin} />
       {/* The fallback names the page for the breadcrumb leaf and assistive tech
           before the panels stream in; the panels bring the real header. */}
       <Suspense
@@ -185,6 +188,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
           )}
         />
       </Suspense>
+      </div>
     </ErrorBoundary>
   );
 }
@@ -292,7 +296,7 @@ async function DashboardPanels({
     ...(tile.state ? { state: tile.state } : {}),
     ...(tile.href ? { href: tile.href } : {}),
     ...(tile.id === 'meetings' && nextMeetingSummary
-      ? { meta: `Next: ${formatDeadlineStamp(nextMeetingSummary.startsAt, timeZone)}` }
+      ? { meta: `Next: ${nextMeetingSummary.title}, ${formatDeadlineStamp(nextMeetingSummary.startsAt, timeZone)}` }
       : {}),
   }));
 
@@ -302,7 +306,6 @@ async function DashboardPanels({
   return (
     <PageLayout
       template="canvas"
-      banner={<ClaimRootBanner isAdmin={membership.isAdmin} />}
       header={
         <PageHeader
           title="Dashboard"

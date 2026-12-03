@@ -8,6 +8,7 @@ import { PropScene } from '@propertypro/ui';
 import { Button } from '@/components/ui/button';
 import { countByTier, type AttentionItem } from '@/lib/dashboard/attention-queue';
 import { deadlineLevel } from '@/lib/meetings/meeting-status';
+import { noticeShortfall } from '@/lib/compliance/notice-window';
 
 const MAX_ROWS = 6;
 
@@ -30,12 +31,30 @@ interface AttentionQueueListProps {
 }
 
 /**
- * The row's time-left chip, or null when the row has no clock to read. A record
+ * Whether the chip will draw anything for this row, decided from the clock the
+ * way `TimeLeft` decides it, so a row never loses its words to a chip that
+ * renders null.
+ */
+function chipRenders(clock: NonNullable<AttentionItem['clock']>): boolean {
+  if (clock.state === 'out_of_window') return true;
+  if (clock.state === 'met_late') {
+    return (
+      clock.deadline !== null &&
+      clock.postedAt !== null &&
+      noticeShortfall(new Date(clock.deadline), new Date(clock.postedAt)) !== null
+    );
+  }
+  // An open or overdue clock with a deadline always has a level.
+  return (clock.state === 'open' || clock.state === 'overdue') && clock.deadline !== null;
+}
+
+/**
+ * The row's time-left chip, or null when the row has none to show. A record
  * posted late has no level of its own (nothing is owed), but its clock still
  * says how late, so it is drawn at the top level.
  */
 function chipFor(item: AttentionItem, now: Date, timeZone: string): React.ReactNode {
-  if (item.clock === null) return null;
+  if (item.clock === null || !chipRenders(item.clock)) return null;
   const level = item.clock.state === 'met_late' ? 'critical' : deadlineLevel(item.clock, now);
   if (level === null) return null;
   return <TimeLeft clock={item.clock} level={level} basis={item.basis} now={now} timeZone={timeZone} />;
@@ -52,7 +71,10 @@ export function AttentionQueueList({
   if (items === null && !error) return null;
 
   const complianceHref = `/communities/${communityId}/compliance`;
-  const counts = items ? countByTier(items) : null;
+  // A record posted late is no longer overdue: its row says how late, so the header does not count it.
+  const counts = items
+    ? countByTier(items.filter((i) => !(i.clock?.state === 'met_late' && chipRenders(i.clock))))
+    : null;
 
   return (
     <Section aria-label="Needs attention">

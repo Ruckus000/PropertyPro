@@ -35,8 +35,10 @@ export interface AttentionItem {
   tier: AttentionTier;
   title: string;
   /**
-   * The row's words without its date: the time-left chip carries the date, so
-   * a dated clock leaves nothing to say for a compliance row (empty string).
+   * The row's words. Where the time-left chip prints the date (an open or overdue
+   * clock with a deadline) the date is left out, so a compliance row has nothing
+   * else to say (empty string). A record posted late keeps "Was due {date}": its
+   * chip says how late, not when.
    */
   detail: string;
   /** ISO. Null for a board-action item with no deadline (and an overdue item missing one). */
@@ -79,11 +81,12 @@ function complianceRows(
         : (deadline ? tierOf(deadline, now) : null) ?? 'aware';
       let detail = 'Needs a board action';
       const clock = item.clock ?? null;
-      // A clock with a date is drawn as the time-left chip, which says the date itself.
+      // An open or overdue clock with a deadline is drawn as the time-left chip,
+      // which prints the date itself.
       const chipSaysWhen =
         clock !== null &&
         clock.deadline !== null &&
-        (clock.state === 'open' || clock.state === 'overdue' || clock.state === 'met_late');
+        (clock.state === 'open' || clock.state === 'overdue');
       if (chipSaysWhen) {
         detail = '';
       } else if (deadline) {

@@ -52,6 +52,7 @@ vi.mock('@/components/compliance/compliance-activity-feed', () => ({
   ComplianceActivityFeed: () => <section data-testid="activity-feed" />,
 }));
 
+import { formatDeadlineStamp } from '@/lib/meetings/meeting-status';
 import DashboardPage from '@/app/(authenticated)/dashboard/page';
 
 const MANAGER = {
@@ -192,7 +193,7 @@ describe('the condo dashboard composition', () => {
     ]);
     expect(screen.queryByRole('heading', { name: /Welcome/ })).toBeNull();
     // The next meeting is the meetings figure's meta line.
-    expect(within(band).getByText(/^Next: /)).toBeInTheDocument();
+    expect(within(band).getByText(/^Next: Board meeting, /)).toBeInTheDocument();
   });
 
   it('a compliance row posted late reads Posted … late, never overdue', async () => {
@@ -209,10 +210,31 @@ describe('the condo dashboard composition', () => {
     await renderPage();
     const row = screen.getByText('Post the budget').closest('li') as HTMLElement;
     expect(within(row).getByText('Posted 3 days late')).toBeInTheDocument();
-    expect(row.textContent).not.toMatch(/overdue/i);
+    // The whole section, header counts included: a late-posted record is not overdue.
+    const section = screen.getByRole('region', { name: 'Needs attention' });
+    expect(section.textContent).not.toMatch(/overdue/i);
+    // It keeps its date, because the late chip prints none.
+    expect(within(row).getByText(/^Was due /)).toBeInTheDocument();
   });
 
-  it('an open compliance clock draws the chip with the community-zone stamp, not the old stamp line', async () => {
+  it('a late-posted clock with no posted time keeps its tier word and its words', async () => {
+    const deadline = new Date(NOW.getTime() - 10 * 86_400_000).toISOString();
+    const base = (overviewWith().checklist as { value: Record<string, unknown>[] }).value[0]!;
+    mocks.overview.current = overviewWith({
+      meetings30d: { ok: true, value: [] },
+      checklist: {
+        ok: true,
+        value: [{ ...base, deadline, clock: { state: 'met_late', deadline, postedAt: null, basis: 'statute' } }],
+      },
+    });
+    await renderPage();
+    const row = screen.getByText('Post the budget').closest('li') as HTMLElement;
+    expect(row.querySelector('[data-basis]')).toBeNull();
+    expect(within(row).getByText('Overdue')).toBeInTheDocument();
+    expect(within(row).getByText(/^Was due /)).toBeInTheDocument();
+  });
+
+  it('an open compliance clock draws the chip with the community-zone stamp and no second date line', async () => {
     const deadline = new Date(NOW.getTime() + 3 * 86_400_000).toISOString();
     const base = (overviewWith().checklist as { value: Record<string, unknown>[] }).value[0]!;
     mocks.overview.current = overviewWith({
@@ -226,7 +248,9 @@ describe('the condo dashboard composition', () => {
     const { container } = await renderPage();
     const row = screen.getByText('Post the budget').closest('li') as HTMLElement;
     expect(row.querySelector('[data-basis="product_default"]')).not.toBeNull();
-    expect(row.textContent).not.toMatch(/^.*Due /);
+    // The chip prints the community-zone stamp (New York), and no second date line follows it.
+    expect(within(row).getByText(formatDeadlineStamp(deadline, 'America/New_York'))).toBeInTheDocument();
+    expect(row.textContent).not.toMatch(/Due [A-Z][a-z]{2}/);
     expect(container.querySelector('[data-page-template="canvas"]')).not.toBeNull();
   });
 

@@ -295,6 +295,18 @@ describe('buildAttentionQueue clock and basis', () => {
     expect(undated?.detail).toBe(`Due ${formatDeadlineStamp(inDays(5), TZ)}`);
   });
 
+  it('a record posted late keeps its "Was due" date, since its chip prints none', () => {
+    const deadline = inDays(-10).toISOString();
+    const clock = {
+      state: 'met_late' as const,
+      deadline,
+      postedAt: inDays(-7).toISOString(),
+      basis: 'statute' as const,
+    };
+    const [row] = build({ checklist: [checklistItem({ id: 1, status: 'overdue', deadline, clock })] });
+    expect(row?.detail).toBe(`Was due ${formatDeadlineStamp(deadline, TZ)}`);
+  });
+
   it('gives a compliance row without a clock a null clock', () => {
     const [row] = build({ checklist: [checklistItem({ id: 5, templateKey: '718_affidavits' })] });
     expect(row?.clock).toBeNull();
