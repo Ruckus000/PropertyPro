@@ -21,20 +21,20 @@ import { ComplianceActivityFeed } from './compliance-activity-feed';
 import { ComplianceQueue } from './compliance-queue';
 import { matchesFilter } from './compliance-pill-mapping';
 import type { FilterKey } from './compliance-pill-mapping';
-import { UploadDocumentModal } from './upload-document-modal';
 import { getTemplateDocumentCategory } from './compliance-visibility';
-import { LinkDocumentModal } from './link-document-modal';
 import { hasBoardDesignation, type BoardDesignation, type CommunityType } from '@propertypro/shared';
 import type { ChecklistItemData } from './compliance-checklist-item';
 import { isComplianceFirstRun } from '@/lib/compliance/first-run';
 import { isPostedLate } from '@/lib/meetings/meeting-status';
 
-// Both render only conditionally (a new community's first run; a dialog opened
+// Each renders only conditionally (a new community's first run; a dialog opened
 // on demand), so their code — the illustration kit among it — loads only then.
 // Static imports put the page 104 KiB over its hard perf budget.
 const ComplianceFirstRun = dynamic(() => import('./compliance-first-run').then((m) => m.ComplianceFirstRun), {
   loading: () => <Skeleton className="h-96 w-full" />,
 });
+const UploadDocumentModal = dynamic(() => import('./upload-document-modal').then((m) => m.UploadDocumentModal));
+const LinkDocumentModal = dynamic(() => import('./link-document-modal').then((m) => m.LinkDocumentModal));
 const NotApplicableDialog = dynamic(() =>
   import('@/components/website-home/records/not-applicable-dialog').then((m) => m.NotApplicableDialog),
 );

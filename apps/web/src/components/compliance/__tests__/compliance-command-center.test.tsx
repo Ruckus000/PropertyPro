@@ -495,7 +495,7 @@ describe('ComplianceCommandCenter', () => {
     );
     // Auto-selected item is the overdue "Insurance" record (id=2).
     await user.click(screen.getByRole('button', { name: 'Upload record' }));
-    expect(screen.getByRole('heading', { name: 'Upload Document' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Upload Document' })).toBeInTheDocument();
     // Modal title input defaults to the selected item's title.
     expect(screen.getByLabelText('Title')).toHaveValue('Insurance');
   });
