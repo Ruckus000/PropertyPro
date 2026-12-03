@@ -87,6 +87,9 @@ export const ESIGN_EVENT_TYPES = [
   'signer_corrected',
   'expiry_changed',
   'link_revealed',
+  // The signed PDF filed in Documents as a managers-only record
+  'filed_in_documents',
+  'filing_failed',
 ] as const;
 
 /** A code emailed to a signer is good for this long. */

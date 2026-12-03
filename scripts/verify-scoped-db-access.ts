@@ -387,6 +387,10 @@ const WEB_UNSAFE_IMPORT_ALLOWLIST = new Set<string>([
   // PDF/image finalize, authored-doc + esign PDF generation).
   resolve(repoRoot, 'apps/web/src/lib/documents/create-authored-document.ts'),
   resolve(repoRoot, 'apps/web/src/lib/services/esign-pdf-service.ts'),
+  // Reads back the signed PDF at the path on the community's own completed
+  // e-sign request, to file it as a managers-only document (C25). Storage only;
+  // every row it reads or writes goes through the scoped client.
+  resolve(repoRoot, 'apps/web/src/lib/services/esign/filing.ts'),
   resolve(repoRoot, 'apps/web/src/lib/site-assets/cleanup.ts'),
   // Same posture as site-assets/cleanup.ts directly above, and called from the
   // same place: purgeCommunityData in the account-lifecycle cron. By the time it

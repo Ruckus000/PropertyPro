@@ -159,7 +159,6 @@ export interface CreateSubmissionInput {
   expiresAt?: string;
   messageSubject?: string;
   messageBody?: string;
-  linkedDocumentId?: number;
   /**
    * Names one press of Send. The same key from the same person in the same
    * community returns the request it already made instead of making another.

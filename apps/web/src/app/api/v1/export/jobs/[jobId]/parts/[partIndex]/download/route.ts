@@ -22,18 +22,20 @@ import {
 } from '@propertypro/db';
 import { withErrorHandler } from '@/lib/api/error-handler';
 import { NotFoundError, UnprocessableEntityError } from '@/lib/api/errors';
-import { requireExportAccess } from '@/lib/services/export/export-route-auth';
+import { requireArchiveReadable, requireExportAccess } from '@/lib/services/export/export-route-auth';
 import { findJobById, listJobParts } from '@/lib/services/export/export-job-service';
 import { downloadExportPartContract } from '../../../../contract';
 
 export const GET = withErrorHandler(
   runRoute(downloadExportPartContract, async ({ params, query, req }) => {
-    const { actorUserId, communityId } = await requireExportAccess(req, query.communityId);
+    const { actorUserId, communityId, membership } = await requireExportAccess(req, query.communityId);
 
     const job = await findJobById(params.jobId);
     if (!job || job.communityId !== communityId) {
       throw new NotFoundError('Export job not found');
     }
+
+    requireArchiveReadable(job, membership);
 
     if (job.status !== 'ready') {
       throw new UnprocessableEntityError(

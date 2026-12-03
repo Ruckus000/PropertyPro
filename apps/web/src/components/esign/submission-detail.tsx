@@ -20,7 +20,7 @@ import { Section } from '@propertypro/ui/components/shared/section';
 import { PageHeader } from '@/components/shared/page-header';
 import { EVENT_ICONS, esignStatusGlyph } from './esign-status-config';
 import { FinalizeBanner } from './finalize-banner';
-import { finalizeReason, isStuckRequest } from '@/lib/esign/finalize-reason';
+import { filingReason, finalizeReason, isStuckRequest } from '@/lib/esign/finalize-reason';
 import { useEsignSubmission, type EsignDetailEvent } from '@/hooks/use-esign-submissions';
 import { CancelRequestDialog } from './request/cancel-request-dialog';
 import { ChangeExpiryDialog } from './request/change-expiry-dialog';
@@ -161,6 +161,7 @@ export function SubmissionDetail({
 
   const title = submission.messageSubject?.trim() || data.templateName?.trim() || fallbackTitle;
   const finishReason = finalizeReason(submission, signers);
+  const fileReason = finishReason ? null : filingReason(submission);
   const downloadUrl = data.downloadUrl;
   const timeLeft = isPending || isExpired ? describeExpiry(submission.expiresAt) : null;
   const hasActions = Boolean(downloadUrl) || canCancel || canSendAgain || (canManage && isExpired);
@@ -266,6 +267,14 @@ export function SubmissionDetail({
               communityId={communityId}
               submissionId={submissionId}
               reason={finishReason}
+            />
+          )}
+          {fileReason && (
+            <FinalizeBanner
+              communityId={communityId}
+              submissionId={submissionId}
+              reason={fileReason}
+              step="file"
             />
           )}
 

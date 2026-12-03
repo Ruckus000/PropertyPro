@@ -38,6 +38,11 @@ vi.mock('@propertypro/db', () => ({
     fileName: 'documents.file_name',
     postedAt: 'documents.posted_at',
   },
+  esignSubmissions: {
+    id: 'esign_submissions.id',
+    signedDocumentPath: 'esign_submissions.signed_document_path',
+  },
+  userRoles: { userId: 'user_roles.user_id', role: 'user_roles.role' },
   openStorageObjectStream: openStorageObjectStreamMock,
   uploadStorageObject: uploadStorageObjectMock,
 }));
@@ -47,6 +52,7 @@ vi.mock('@propertypro/db/filters', () => ({
   gt: (a: unknown, b: unknown) => ({ __gt: [a, b] }),
   and: (...parts: unknown[]) => ({ __and: parts }),
   isNotNull: (c: unknown) => ({ __isNotNull: c }),
+  eq: (a: unknown, b: unknown) => ({ __eq: [a, b] }),
 }));
 
 vi.mock('@/lib/services/export/export-job-service', () => ({
@@ -66,6 +72,14 @@ vi.mock('@/lib/services/export/table-registry', () => ({
       columns: [{ key: 'id', label: 'ID', column: 'units.id' }],
       rowFilter: { __marker: 'units.rowFilter' },
     },
+    {
+      tableName: 'esign_submissions',
+      file: 'data/esign-requests.csv',
+      table: { id: 'esign_csv.id' },
+      why: 'test',
+      columns: [{ key: 'id', label: 'ID', column: 'esign_csv.id' }],
+      managersOnly: true,
+    },
   ],
   INTENTIONALLY_EXCLUDED: {},
 }));
@@ -81,21 +95,37 @@ const JOB = {
   manifest: {},
 } as never;
 
-/** Scoped-client stub: `unitRows` for the table phase, `docRows` for documents. */
-function mockScoped(opts: { unitRows?: unknown[]; docRows?: unknown[] }) {
+/** A job whose metadata phase wrote the e-sign CSVs, so its signed PDFs follow. */
+const ESIGN_JOB = {
+  ...(JOB as object),
+  manifest: {
+    managersOnly: true,
+    tables: [{ name: 'esign_submissions', file: 'data/esign-requests.csv', rowCount: 1, complete: true }],
+  },
+} as never;
+
+/** Scoped-client stub: `unitRows` for the table phase, `docRows` for documents, `esignRows` for signed PDFs. */
+function mockScoped(opts: { unitRows?: unknown[]; docRows?: unknown[]; esignRows?: unknown[]; roleRows?: unknown[] }) {
   const scoped = {
     // `where` is captured so a case can assert what the worker filtered on.
     selectFrom: vi.fn((table: unknown, _projection?: unknown, _where?: unknown) => {
       const isDocs = typeof table === 'object' && table !== null
         && (table as Record<string, unknown>).filePath === 'documents.file_path';
+      const isEsign = typeof table === 'object' && table !== null
+        && (table as Record<string, unknown>).signedDocumentPath === 'esign_submissions.signed_document_path';
       let served = false;
       const chain: Record<string, unknown> = {};
       chain.orderBy = vi.fn(() => chain);
       chain.limit = vi.fn(() => {
         if (served) return Promise.resolve([]);
         served = true;
+        if (isEsign) return Promise.resolve(opts.esignRows ?? []);
         return Promise.resolve(isDocs ? (opts.docRows ?? []) : (opts.unitRows ?? []));
       });
+      // The requester lookup awaits selectFrom directly, with no orderBy/limit.
+      if ((table as Record<string, unknown>).role === 'user_roles.role') {
+        return Promise.resolve(opts.roleRows ?? []);
+      }
       return chain;
     }),
   };
@@ -255,15 +285,133 @@ describe('runExportJob', () => {
     expect(JSON.stringify(docsCall?.[2])).toContain('"__isNotNull":"documents.posted_at"');
   });
 
-  it('skips the document phase entirely when includeDocumentFiles is false', async () => {
-    mockScoped({ unitRows: [{ id: 1 }], docRows: [{ id: 9, filePath: 'x.pdf', fileName: 'x.pdf' }] });
+  it('puts every signed E-Sign PDF in esign/, read from the request rather than Documents', async () => {
+    // The filed copy is a managers-only draft and stays out of documents/; the
+    // request's own signed file is the one the export must carry (C25).
+    const scoped = mockScoped({
+      unitRows: [],
+      docRows: [],
+      esignRows: [{ id: 31, signedDocumentPath: 'communities/42/esign-signed/31/Proxy_signed_ab12.pdf' }],
+    });
+    openStorageObjectStreamMock.mockResolvedValueOnce(fakeStream('%PDF-signed'));
 
-    const result = await runExportJob({ ...(JOB as object), includeDocumentFiles: false } as never, {
+    const result = await runExportJob(ESIGN_JOB, { budgetMs: 30_000 });
+
+    expect(openStorageObjectStreamMock).toHaveBeenCalledWith(
+      'documents',
+      'communities/42/esign-signed/31/Proxy_signed_ab12.pdf',
+    );
+    expect(result.manifest.esign).toEqual({ expected: 1, included: 1, bytes: 11 });
+    expect(result.manifest.warnings ?? []).toHaveLength(0);
+    const esignCall = scoped.selectFrom.mock.calls.find(
+      ([table]) => (table as Record<string, unknown>).signedDocumentPath === 'esign_submissions.signed_document_path',
+    );
+    expect(JSON.stringify(esignCall?.[2])).toContain('"__isNotNull":"esign_submissions.signed_document_path"');
+  });
+
+  it('records a missing signed PDF as a warning and keeps going', async () => {
+    mockScoped({
+      unitRows: [],
+      docRows: [],
+      esignRows: [
+        { id: 40, signedDocumentPath: 'gone.pdf' },
+        { id: 41, signedDocumentPath: 'there.pdf' },
+      ],
+    });
+    openStorageObjectStreamMock
+      .mockRejectedValueOnce(new Error('object not found'))
+      .mockResolvedValueOnce(fakeStream('%PDF'));
+
+    const result = await runExportJob(ESIGN_JOB, { budgetMs: 30_000 });
+
+    expect(result.status).toBe('completed');
+    expect(result.manifest.warnings?.[0]?.code).toBe('ESIGN_FILE_MISSING');
+    expect(result.manifest.warnings?.[0]?.detail).toContain('signature request 40');
+    expect(result.manifest.esign).toMatchObject({ expected: 2, included: 1 });
+  });
+
+  it('resumes the e-sign phase from its cursor', async () => {
+    const scoped = mockScoped({ unitRows: [], docRows: [], esignRows: [] });
+
+    await runExportJob(
+      { ...(JOB as object), cursor: { phase: 'esign', lastId: 77, partIndex: 0 } } as never,
+      { budgetMs: 30_000 },
+    );
+
+    const docsRead = scoped.selectFrom.mock.calls.some(
+      ([table]) => (table as Record<string, unknown>).filePath === 'documents.file_path',
+    );
+    expect(docsRead, 'a resumed e-sign phase must not re-read documents').toBe(false);
+    const esignCall = scoped.selectFrom.mock.calls.find(
+      ([table]) => (table as Record<string, unknown>).signedDocumentPath === 'esign_submissions.signed_document_path',
+    );
+    expect(JSON.stringify(esignCall?.[2])).toContain('["esign_submissions.id",77]');
+  });
+
+  it('skips the document and e-sign phases entirely when includeDocumentFiles is false', async () => {
+    const scoped = mockScoped({
+      unitRows: [{ id: 1 }],
+      docRows: [{ id: 9, filePath: 'x.pdf', fileName: 'x.pdf' }],
+      esignRows: [{ id: 3, signedDocumentPath: 'y.pdf' }],
+    });
+
+    const result = await runExportJob({ ...(ESIGN_JOB as object), includeDocumentFiles: false } as never, {
       budgetMs: 30_000,
     });
 
     expect(result.status).toBe('completed');
     expect(openStorageObjectStreamMock).not.toHaveBeenCalled();
+    expect(
+      scoped.selectFrom.mock.calls.some(
+        ([table]) => (table as Record<string, unknown>).signedDocumentPath === 'esign_submissions.signed_document_path',
+      ),
+    ).toBe(false);
+  });
+
+  it.each([
+    ['property_manager', true],
+    ['root_manager', true],
+    ['resident', false],
+  ])('a %s requester: managers-only records included = %s', async (role, included) => {
+    const scoped = mockScoped({
+      unitRows: [],
+      docRows: [],
+      esignRows: [{ id: 3, signedDocumentPath: 'y.pdf' }],
+      roleRows: [{ role }],
+    });
+    openStorageObjectStreamMock.mockResolvedValue(fakeStream('%PDF'));
+
+    const result = await runExportJob({ ...(JOB as object), requestedBy: 'u-1' } as never, { budgetMs: 30_000 });
+
+    expect(result.manifest.managersOnly).toBe(included);
+    expect(result.manifest.tables?.some((t) => t.name === 'esign_submissions')).toBe(included);
+    expect(result.manifest.esign?.included ?? 0).toBe(included ? 1 : 0);
+    const csvRead = scoped.selectFrom.mock.calls.some(([table]) => (table as Record<string, unknown>).id === 'esign_csv.id');
+    expect(csvRead).toBe(included);
+  });
+
+  it('gives no signed PDFs to a job whose CSVs were written before e-sign was exported', async () => {
+    mockScoped({ unitRows: [], docRows: [], esignRows: [{ id: 3, signedDocumentPath: 'y.pdf' }] });
+
+    const result = await runExportJob(JOB, { budgetMs: 30_000 });
+
+    expect(result.status).toBe('completed');
+    expect(openStorageObjectStreamMock).not.toHaveBeenCalled();
+    expect(result.manifest.esign).toBeUndefined();
+  });
+
+  it('yields inside the e-sign phase and records where to resume', async () => {
+    mockScoped({ unitRows: [], docRows: [], esignRows: [{ id: 12, signedDocumentPath: 'a.pdf' }] });
+    openStorageObjectStreamMock.mockResolvedValueOnce(fakeStream('%PDF'));
+
+    const result = await runExportJob(
+      { ...(ESIGN_JOB as object), cursor: { phase: 'esign', lastId: 0, partIndex: 0 } } as never,
+      { budgetMs: 0 },
+    );
+
+    expect(result.status).toBe('yielded');
+    const [, cursor] = saveJobProgressMock.mock.calls.at(-1)!;
+    expect(cursor).toMatchObject({ phase: 'esign', lastId: 12, partIndex: 1 });
   });
 
   it('yields and PERSISTS THE CURSOR when the soft deadline passes', async () => {
@@ -302,7 +450,10 @@ describe('runExportJob — resuming across invocations', () => {
         let served = false;
         const chain: Record<string, unknown> = {};
         chain.orderBy = vi.fn(() => chain);
+        const isEsign = typeof table === 'object' && table !== null
+          && (table as Record<string, unknown>).signedDocumentPath === 'esign_submissions.signed_document_path';
         chain.limit = vi.fn(() => {
+          if (isEsign) return Promise.resolve([]);
           if (isDocs) {
             if (served) return Promise.resolve([]);
             served = true;

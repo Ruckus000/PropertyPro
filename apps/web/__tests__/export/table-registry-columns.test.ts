@@ -41,6 +41,7 @@ process.env.DATABASE_URL ??=
   'postgresql://postgres:postgres@localhost:5432/propertypro_stub';
 
 const { EXPORT_TABLES } = await import('@/lib/services/export/table-registry');
+const esignTables = await import('@propertypro/db');
 
 describe('export table registry — column references', () => {
   it('resolves every column on every table', () => {
@@ -76,5 +77,23 @@ describe('export table registry — column references', () => {
     const spec = EXPORT_TABLES.find((t) => t.tableName === 'documents');
     expect(spec?.rowFilter, 'documents export has no draft filter').toBeDefined();
   });
-});
 
+  // A signing link is `/sign/<externalId>/<slug>`, so either one with the other is a credential.
+  it('exports E-Sign requests without links, codes or signed values', () => {
+    const keys = (name: string) => EXPORT_TABLES.find((t) => t.tableName === name)?.columns.map((c) => c.key) ?? [];
+    expect(keys('esign_submissions')).toContain('documentHash');
+    expect(keys('esign_signers')).toContain('completedAt');
+    const leaked = ['esign_submissions', 'esign_signers', 'esign_events', 'esign_consent', 'esign_templates']
+      .flatMap((name) => keys(name).map((key) => `${name}.${key}`))
+      .filter((key) => /externalId|slug|code(Hash|ExpiresAt|SentAt)|accessToken|signedValues|prefilled|sourceDocumentPath|fieldsSchema/.test(key));
+    expect(leaked).toEqual([]);
+  });
+
+  it('exports e-sign event details as text, not as an object the CSV cannot print', () => {
+    const spec = EXPORT_TABLES.find((t) => t.tableName === 'esign_events');
+    const details = spec?.columns.find((c) => c.key === 'eventData');
+    const { esignEvents } = esignTables;
+    expect(details?.column).toBeDefined();
+    expect(details?.column, 'the raw jsonb column prints as [object Object]').not.toBe(esignEvents.eventData);
+  });
+});

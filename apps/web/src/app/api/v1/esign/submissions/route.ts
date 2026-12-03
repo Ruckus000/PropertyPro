@@ -153,7 +153,6 @@ export const POST = withErrorHandler(
         expiresAt: body.expiresAt,
         messageSubject: body.messageSubject,
         messageBody: body.messageBody,
-        linkedDocumentId: body.linkedDocumentId,
         requestKey: body.requestKey,
       },
       requestId,

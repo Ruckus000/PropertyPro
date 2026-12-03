@@ -84,6 +84,8 @@ export interface EsignDetailSubmission {
   completedAt: string | null;
   messageSubject: string | null;
   messageBody: string | null;
+  /** The managers-only document the signed PDF was filed as; null until it is filed. */
+  linkedDocumentId: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -160,7 +162,6 @@ export function useCreateEsignSubmission(communityId: number) {
       expiresAt?: string;
       messageSubject?: string;
       messageBody?: string;
-      linkedDocumentId?: number;
       /** One per attempt: sending the same key again returns the request it made. */
       requestKey?: string;
     }) =>

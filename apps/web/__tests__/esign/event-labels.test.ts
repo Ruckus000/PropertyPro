@@ -148,3 +148,14 @@ describe('who a row was about when it happened', () => {
     expect(sinceLastNewLink(1, [failed, fix])).toEqual([]);
   });
 });
+
+describe('describeEvent, filing in Documents', () => {
+  it('says where the signed document went, and who can see it', () => {
+    expect(describeEvent(event('filed_in_documents', { documentId: 5 }, { signerId: null, actorName: null }), [ann])).toBe(
+      'Filed in Documents. Only managers can see it until it is posted',
+    );
+    expect(describeEvent(event('filing_failed', {}, { signerId: null, actorName: null }), [ann])).toBe(
+      'Could not be filed in Documents',
+    );
+  });
+});

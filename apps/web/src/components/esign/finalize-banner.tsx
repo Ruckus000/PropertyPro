@@ -15,9 +15,12 @@ export interface FinalizeBannerProps {
   communityId: number;
   submissionId: number;
   reason: string;
+  /** `file`: the document is finished but not filed in Documents; the same step files it. */
+  step?: 'finish' | 'file';
 }
 
-export function FinalizeBanner({ communityId, submissionId, reason }: FinalizeBannerProps) {
+export function FinalizeBanner({ communityId, submissionId, reason, step = 'finish' }: FinalizeBannerProps) {
+  const filing = step === 'file';
   const finalize = useFinalizeEsignSubmission(communityId);
 
   const run = () =>
@@ -25,7 +28,7 @@ export function FinalizeBanner({ communityId, submissionId, reason }: FinalizeBa
       // The request can answer 200 and still not be done, so only "completed" is good news.
       onSuccess: (result) =>
         result?.status === 'completed'
-          ? toast.success('The signed document is ready.')
+          ? toast.success(filing ? 'Filed in Documents.' : 'The signed document is ready.')
           : toast.error(
               "We couldn't finish the document yet. Their signatures are still saved. Please try again in a moment.",
             ),
@@ -38,13 +41,13 @@ export function FinalizeBanner({ communityId, submissionId, reason }: FinalizeBa
   return (
     <AlertBanner
       status="warning"
-      title="This request needs finishing"
+      title={filing ? 'Not filed in Documents' : 'This request needs finishing'}
       description={reason}
       actionPlacement="below"
       action={
         <Button type="button" onClick={run} disabled={finalize.isPending}>
           {finalize.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
-          Finish the document
+          {filing ? 'File in Documents' : 'Finish the document'}
         </Button>
       }
     />

@@ -32,6 +32,11 @@ import {
   contracts,
   documentCategories,
   documents,
+  esignConsent,
+  esignEvents,
+  esignSigners,
+  esignSubmissions,
+  esignTemplates,
   insurancePolicies,
   leaseDeposits,
   leaseRenewalOffers,
@@ -52,7 +57,7 @@ import {
   workOrders,
 } from '@propertypro/db';
 import type { PgTable } from '@propertypro/db';
-import { isNotNull, type SQL } from '@propertypro/db/filters';
+import { isNotNull, sql, type SQL } from '@propertypro/db/filters';
 
 export interface ExportColumn {
   /** Property name on the selected row. */
@@ -82,6 +87,11 @@ export interface ExportTableSpec {
    * `auditColumns`).
    */
   rowFilter?: SQL;
+  /**
+   * Managers-only records: written only into an archive a manager requested,
+   * which only managers can then download (export-worker, download route).
+   */
+  managersOnly?: true;
 }
 
 function col(key: string, label: string, column: unknown): ExportColumn {
@@ -620,6 +630,104 @@ export const EXPORT_TABLES: ExportTableSpec[] = [
       ...auditColumns(amenityReservations as unknown as Record<string, unknown>),
     ],
   },
+  // ── E-Sign ───────────────────────────────────────────────────────────────
+  // A signed proxy or agreement is an association record, and a community whose
+  // plan lost E-Sign cannot download it any other way. The signed PDFs travel in
+  // esign/ (export-worker's e-sign phase); these files say who signed what, when.
+  // Managers only (owner, 2026-11-30): a board-designated resident can run the
+  // export, so these ride only in a manager's archive.
+  // Never exported: signing-link slugs and external ids (a link is a credential),
+  // emailed-code hashes and access tokens, the signed values themselves (the PDF
+  // carries them), and IP address and browser (our evidence, as notice_consent).
+  {
+    tableName: 'esign_submissions',
+    managersOnly: true,
+    file: 'data/esign-requests.csv',
+    table: esignSubmissions as PgTable,
+    why: 'Every signature request: what was sent, its status, when it completed, and the SHA-256 hash of the signed PDF in esign/. Filed As Document ID appears in documents.csv only once a manager has posted that document. A request still marked pending whose Expires At has passed has expired.',
+    columns: [
+      col('id', 'ID', esignSubmissions.id),
+      col('messageSubject', 'Subject', esignSubmissions.messageSubject),
+      col('templateId', 'Template ID', esignSubmissions.templateId),
+      col('status', 'Status', esignSubmissions.status),
+      col('signingOrder', 'Signing Order', esignSubmissions.signingOrder),
+      col('requireCode', 'Emailed Code Required', esignSubmissions.requireCode),
+      col('createdBy', 'Sent By User ID', esignSubmissions.createdBy),
+      col('expiresAt', 'Expires At', esignSubmissions.expiresAt),
+      col('completedAt', 'Completed At', esignSubmissions.completedAt),
+      col('documentHash', 'Signed PDF SHA-256', esignSubmissions.documentHash),
+      col('linkedDocumentId', 'Filed As Document ID', esignSubmissions.linkedDocumentId),
+      ...auditColumns(esignSubmissions as unknown as Record<string, unknown>),
+    ],
+  },
+  {
+    tableName: 'esign_signers',
+    managersOnly: true,
+    file: 'data/esign-signers.csv',
+    table: esignSigners as PgTable,
+    why: 'Who was asked to sign each request, in what order, and when they opened and signed it.',
+    columns: [
+      col('id', 'ID', esignSigners.id),
+      col('submissionId', 'Request ID', esignSigners.submissionId),
+      col('userId', 'User ID', esignSigners.userId),
+      col('name', 'Name', esignSigners.name),
+      col('email', 'Email', esignSigners.email),
+      col('role', 'Signer Role', esignSigners.role),
+      col('sortOrder', 'Order', esignSigners.sortOrder),
+      col('status', 'Status', esignSigners.status),
+      col('openedAt', 'Opened At', esignSigners.openedAt),
+      col('completedAt', 'Signed At', esignSigners.completedAt),
+      col('codeWaivedAt', 'Let Through Without Code At', esignSigners.codeWaivedAt),
+      col('reminderCount', 'Reminders Sent', esignSigners.reminderCount),
+      ...auditColumns(esignSigners as unknown as Record<string, unknown>),
+    ],
+  },
+  {
+    tableName: 'esign_events',
+    managersOnly: true,
+    file: 'data/esign-events.csv',
+    table: esignEvents as PgTable,
+    why: 'The history of each request: sent, opened, consented, signed, declined, canceled, completed, filed. Details is the event\'s own record (reasons, who acted), without internal error text.',
+    columns: [
+      col('id', 'ID', esignEvents.id),
+      col('submissionId', 'Request ID', esignEvents.submissionId),
+      col('signerId', 'Signer ID', esignEvents.signerId),
+      col('eventType', 'Event', esignEvents.eventType),
+      // jsonb as JSON text, or the CSV would read "[object Object]". `error` is a
+      // raw exception message and can carry query parameters.
+      col('eventData', 'Details', sql<string>`(${esignEvents.eventData} - 'error')::text`),
+      ...auditColumns(esignEvents as unknown as Record<string, unknown>),
+    ],
+  },
+  {
+    tableName: 'esign_consent',
+    managersOnly: true,
+    file: 'data/esign-consent.csv',
+    table: esignConsent as PgTable,
+    why: 'Which users agreed to sign electronically, to what wording, and who withdrew.',
+    columns: [
+      col('id', 'ID', esignConsent.id),
+      col('userId', 'User ID', esignConsent.userId),
+      col('consentGiven', 'Consent Given', esignConsent.consentGiven),
+      col('consentText', 'Consent Text', esignConsent.consentText),
+      col('givenAt', 'Given At', esignConsent.givenAt),
+      col('revokedAt', 'Withdrawn At', esignConsent.revokedAt),
+    ],
+  },
+  {
+    tableName: 'esign_templates',
+    managersOnly: true,
+    file: 'data/esign-templates.csv',
+    table: esignTemplates as PgTable,
+    why: 'Names the template each request in esign-requests.csv was sent from. The blank forms themselves are not records.',
+    columns: [
+      col('id', 'ID', esignTemplates.id),
+      col('name', 'Name', esignTemplates.name),
+      col('description', 'Description', esignTemplates.description),
+      col('status', 'Status', esignTemplates.status),
+      ...auditColumns(esignTemplates as unknown as Record<string, unknown>),
+    ],
+  },
 ];
 
 /**
@@ -671,13 +779,6 @@ export const INTENTIONALLY_EXCLUDED: Record<string, string> = {
   site_page_redirects: 'Website URL redirects — presentation routing, regenerable, not a statutory record.',
   site_publish_snapshots: 'Website publish history — versioning of presentation content, not a record.',
   document_drafts: 'In-progress unpublished drafts; the published documents themselves are exported.',
-
-  // ── E-sign (separate custody chain) ───────────────────────────────────────
-  esign_templates: 'E-sign templates — blank forms; the executed documents land in the document library.',
-  esign_submissions: 'E-sign envelope state; executed documents are exported as documents.',
-  esign_signers: 'E-sign signer PII tied to envelope state.',
-  esign_events: 'E-sign envelope event log — signing-ceremony telemetry; the executed document is exported.',
-  esign_consent: 'E-sign consent records tied to envelope state.',
 
   // ── Access / invitation workflow ──────────────────────────────────────────
   invitations: 'Contains live invitation TOKENS. Exporting them would be a credential leak.',

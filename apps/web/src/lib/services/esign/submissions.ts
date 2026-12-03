@@ -183,7 +183,6 @@ export async function createSubmission(
         // A one-off has no template to name it, so the document's own name is its title.
         messageSubject: input.messageSubject ?? (template ? null : documentName),
         messageBody: input.messageBody ?? null,
-        linkedDocumentId: input.linkedDocumentId ?? null,
         createdBy: userId,
       });
       const row = subRows[0] as EsignSubmissionRecord;

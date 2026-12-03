@@ -15,6 +15,7 @@ import {
   FileSignature,
   Send,
   Download,
+  FolderCheck,
   Mail,
   MailX,
   KeyRound,
@@ -82,6 +83,8 @@ export const EVENT_ICONS: Record<string, typeof Clock> = {
   signer_corrected: Pencil,
   expiry_changed: CalendarClock,
   link_revealed: Link2,
+  filed_in_documents: FolderCheck,
+  filing_failed: AlertTriangle,
 };
 
 /**
