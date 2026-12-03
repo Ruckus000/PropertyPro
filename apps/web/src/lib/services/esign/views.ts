@@ -356,7 +356,7 @@ function actorIdOf(event: Pick<EsignEventRecord, 'eventData'>): string | null {
   return typeof id === 'string' && id ? id : null;
 }
 
-async function lookUpActorNames(communityId: number, ids: string[]): Promise<Map<string, string>> {
+export async function lookUpActorNames(communityId: number, ids: string[]): Promise<Map<string, string>> {
   const names = new Map<string, string>();
   if (ids.length === 0) return names;
   try {

@@ -58,6 +58,7 @@ vi.mock('@/lib/services/esign-service', async () => ({
   )).isLongClosed,
   getSignerContext: getSignerContextMock,
   getCancelReason: vi.fn().mockResolvedValue(null),
+  askedForPaper: vi.fn().mockResolvedValue(false),
   getCodeState: vi.fn().mockReturnValue({ required: false, sentTo: 'a•••@test.com', codeOut: false, resendIn: 0, lockedOut: false }),
   maskEmail: (email: string) => `•••${email.slice(email.lastIndexOf('@'))}`,
   signerContextCanAct: signerContextCanActMock,
@@ -715,8 +716,49 @@ describe('E-Sign Routes', () => {
         'sub-ext',
         { ipAddress: 'unknown', userAgent: 'unknown' },
         null,
+        { onPaper: false },
       );
       expect(submitSignatureMock).not.toHaveBeenCalled();
+    });
+
+    it('records "Sign on paper instead" as a decline that says so', async () => {
+      declineSigningMock.mockResolvedValue({ success: true });
+      const req = makeRequest('/api/v1/esign/sign/sub-ext/test-slug', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'paper', reason: 'Call me at home' }),
+        headers: { 'content-type': 'application/json' },
+      });
+      const response = await signingPOST(req, makeRouteParams({ submissionExternalId: 'sub-ext', slug: 'test-slug' }));
+
+      expect(response.status).toBe(200);
+      expect(declineSigningMock).toHaveBeenCalledWith(
+        'test-slug',
+        'Call me at home',
+        'sub-ext',
+        { ipAddress: 'unknown', userAgent: 'unknown' },
+        null,
+        { onPaper: true },
+      );
+      expect(submitSignatureMock).not.toHaveBeenCalled();
+    });
+
+    it('passes the consent version the page showed to the service', async () => {
+      submitSignatureMock.mockResolvedValue({ success: true, signerStatus: 'completed', submissionStatus: 'pending' });
+      const req = makeRequest('/api/v1/esign/sign/sub-ext/test-slug', {
+        method: 'POST',
+        body: JSON.stringify({ signedValues: {}, consentGiven: true, consentVersion: '2026-12-02' }),
+        headers: { 'content-type': 'application/json' },
+      });
+      await signingPOST(req, makeRouteParams({ submissionExternalId: 'sub-ext', slug: 'test-slug' }));
+
+      expect(submitSignatureMock).toHaveBeenCalledWith(
+        'test-slug',
+        expect.objectContaining({ consentVersion: '2026-12-02' }),
+        'unknown',
+        'unknown',
+        'sub-ext',
+        null,
+      );
     });
   });
 

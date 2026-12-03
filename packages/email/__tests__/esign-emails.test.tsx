@@ -56,6 +56,20 @@ describe('update email', () => {
     expect(t).toContain('Wrong pet section');
   });
 
+  it('sender paper: names who will sign on paper, quotes their note, says the request is closed', async () => {
+    const t = await text(<E.EsignUpdateEmail {...base} kind="paper" audience="sender" actorName="Priya Raman" reason="Mail it to unit 4" actionUrl="https://x.test/o" />);
+    expect(t).toContain('Priya Raman chose to sign');
+    expect(t).toContain('on paper instead. The electronic request is closed.');
+    expect(t).toContain('Mail it to unit 4');
+  });
+
+  it('signer paper: says why it closed, never who or what they wrote', async () => {
+    const t = await text(<E.EsignUpdateEmail {...base} kind="paper" audience="signer" actorName="Priya Raman" reason="Mail it to unit 4" />);
+    expect(t).toContain('because another signer chose to sign on paper');
+    expect(t).not.toContain('Priya');
+    expect(t).not.toContain('Mail it to unit 4');
+  });
+
   it('signer declined: never shows who or why even when passed', async () => {
     const t = await text(<E.EsignUpdateEmail {...base} kind="declined" audience="signer" actorName="Priya Raman" reason="Wrong pet section" actionUrl="https://x.test/o" />);
     expect(t).toContain('Another signer declined');

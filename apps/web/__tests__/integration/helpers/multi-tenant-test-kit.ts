@@ -230,6 +230,17 @@ export async function teardownTestKit(state: TestKitState): Promise<void> {
         await tx
           .delete(state.dbModule.conversionEvents)
           .where(inArray(state.dbModule.conversionEvents.communityId, communityIds));
+        // The e-sign history refuses deletes except a demo community's (0109), and a
+        // cascade from the community runs after its row is gone. Mark these demo and
+        // remove their requests first: no table lock, so no deadlock with a test
+        // in another worker that is writing e-sign rows.
+        await tx
+          .update(state.dbModule.communities)
+          .set({ isDemo: true })
+          .where(inArray(state.dbModule.communities.id, communityIds));
+        await tx
+          .delete(state.dbModule.esignSubmissions)
+          .where(inArray(state.dbModule.esignSubmissions.communityId, communityIds));
         // Remaining children cascade on community delete.
         await tx
           .delete(state.dbModule.communities)

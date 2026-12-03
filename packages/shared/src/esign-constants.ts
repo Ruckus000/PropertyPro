@@ -115,16 +115,67 @@ export const ESIGN_COPY_LINK_DAYS = 30;
 // ---------------------------------------------------------------------------
 
 /**
+ * Names the consent sentence and the disclosure below, together. Change either
+ * one and this must change too: it is stored with every consent, so a record can
+ * always say which words were shown. The page sends it back with the signature
+ * and the server refuses a page showing older words.
+ */
+export const ESIGN_CONSENT_VERSION = '2026-12-02';
+
+/**
+ * Shown before the first field: one entry for each item of ESIGN §7001(c) that
+ * applies to one document signed from an emailed link. Every sentence must be
+ * something the product does today. Written without an attorney; it lowers
+ * risk and is not legal advice.
+ */
+export const ESIGN_DISCLOSURE: ReadonlyArray<{ heading: string; body: string }> = [
+  {
+    heading: 'You can sign on paper instead',
+    body:
+      'You do not have to sign electronically. Choose "Sign on paper instead" and we tell the ' +
+      'association. This electronic request then ends, and the association will need to arrange ' +
+      'a paper copy with you.',
+  },
+  {
+    heading: 'What you are agreeing to',
+    body: 'Signing electronically covers only this document, not other documents or later requests.',
+  },
+  {
+    heading: 'Changing your mind',
+    body:
+      'Until you choose Finish, you can stop: choose "Sign on paper instead" or Decline. After you ' +
+      'finish, this page cannot undo your signature.',
+  },
+  {
+    heading: 'If your email address changes',
+    body:
+      'Tell the person who sent this request. They can correct your address and send you a new link.',
+  },
+  {
+    heading: 'Getting a copy',
+    body:
+      `After everyone signs, you can download the signed copy from your link for ${ESIGN_COPY_LINK_DAYS} ` +
+      'days. For a paper copy, ask the association. PropertyPro does not charge for copies; ask the ' +
+      'association whether it does.',
+  },
+  {
+    heading: 'What you need',
+    body:
+      'An internet connection, a current web browser (such as Safari, Chrome, Edge or Firefox), and ' +
+      'the email address this request was sent to. To keep a copy, a way to open and save a PDF file.',
+  },
+];
+
+/**
  * The sentence a signer agrees to. It must promise nothing the product cannot
  * do: an earlier version offered withdrawal "at any time" and a paper process,
  * and neither existed for someone signing from an emailed link.
  */
 export const ESIGN_CONSENT_TEXT =
-  'I agree to sign this document electronically, under the Florida Uniform ' +
-  'Electronic Transaction Act (§668.50, Florida Statutes) and the federal ' +
-  'Electronic Signatures in Global and National Commerce Act (ESIGN Act). ' +
-  'If I do not want to sign electronically, I can select Decline and contact ' +
-  'the association.';
+  'I have read "About signing electronically" above. I can open and read this document on this ' +
+  'device, and I agree to sign it electronically, under the Florida Uniform Electronic Transaction ' +
+  'Act (§668.50, Florida Statutes) and the federal Electronic Signatures in Global and National ' +
+  'Commerce Act (ESIGN Act).';
 
 // ---------------------------------------------------------------------------
 // Signing orders

@@ -325,7 +325,7 @@ describe('a code asked for in the middle of signing', () => {
     };
     renderPage([open(), locked(), open()]);
     await user.type(await screen.findByLabelText(/Unit number/), 'Unit 9');
-    await user.click(screen.getByLabelText(/I agree to sign this document electronically/));
+    await user.click(screen.getByLabelText(/I agree to sign it electronically/));
     await user.click(screen.getByRole('button', { name: 'Finish' }));
 
     // The code screen replaces the page; nothing is told to the signer as an error.

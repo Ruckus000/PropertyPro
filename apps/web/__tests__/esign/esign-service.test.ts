@@ -158,6 +158,7 @@ import {
   getConsentStatus,
   revokeConsent,
 } from '../../src/lib/services/esign-service';
+import { ESIGN_CONSENT_VERSION } from '@propertypro/shared';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -1728,6 +1729,7 @@ describe('esign-service', () => {
           {
             signedValues: { f1: { fieldId: 'f1', type: 'signature', value: TINY_PNG, signedAt: '2026-01-01T00:00:00Z' } },
             consentGiven: true,
+          consentVersion: ESIGN_CONSENT_VERSION,
           },
           '127.0.0.1',
           'TestAgent/1.0',

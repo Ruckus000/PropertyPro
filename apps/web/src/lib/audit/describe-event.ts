@@ -248,6 +248,18 @@ const ACTION_PHRASES: Record<AuditAction, PhraseSpec> = {
   esign_submission_completed: { verb: 'received every signature on a signature request', object: 'none' },
   esign_submission_cancelled: { verb: 'canceled a signature request', object: 'none' },
   esign_submission_finalize_retried: { verb: 'retried finalizing a signature request', object: 'none' },
+  esign_submission_declined: {
+    verb: (e) =>
+      e.metadata?.['onPaper'] === true
+        ? 'recorded that a signer chose to sign on paper instead'
+        : 'recorded that a signer declined a signature request',
+    object: 'none',
+  },
+  esign_submission_finalize_failed: {
+    verb: 'could not create the signed copy of a signature request',
+    object: 'none',
+    badge: { tone: 'warning', label: 'Needs attention' },
+  },
   esign_reminder_sent: { verb: 'sent a signing reminder', object: 'none' },
   esign_signer_corrected: { verb: 'corrected a signer on a signature request', object: 'none' },
   esign_invitation_resent: { verb: 'sent a signing invitation again', object: 'none' },

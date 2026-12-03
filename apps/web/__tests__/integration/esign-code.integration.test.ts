@@ -20,6 +20,7 @@ import {
   correctSigner, createSubmission, enterSigningCode, getSignerContext, requestSigningCode,
   resendCode, revealLink, setCodeRequired, submitSignature, waiveCode,
 } from '@/lib/services/esign-service';
+import { ESIGN_CONSENT_VERSION } from '@propertypro/shared';
 
 requireDatabaseUrlInCI('esign-code');
 const describeDb = getDescribeDb();
@@ -76,7 +77,7 @@ describeDb('esign emailed code', () => {
   };
   const ask = async (r: Sent) => { await requestSigningCode(r.slug, r.ext, meta); return codeFromInbox(); };
   const sign = (r: Sent, token?: string) =>
-    submitSignature(r.slug, { signedValues: { k: { fieldId: 'sig', type: 'signature', value: PNG, signedAt: new Date().toISOString() } }, consentGiven: true }, '203.0.113.1', 'code-test', r.ext, token);
+    submitSignature(r.slug, { signedValues: { k: { fieldId: 'sig', type: 'signature', value: PNG, signedAt: new Date().toISOString() } }, consentGiven: true, consentVersion: ESIGN_CONSENT_VERSION }, '203.0.113.1', 'code-test', r.ext, token);
 
   it('a link alone opens nothing; the code from the mailbox does, and the signature says so', async () => {
     const r = await send(true);

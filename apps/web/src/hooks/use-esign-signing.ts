@@ -41,6 +41,8 @@ export interface SigningContext {
   access?: SigningAccess;
   /** Why the sender canceled, as they wrote it. Plain text. */
   cancelReason?: string | null;
+  /** This signer closed the request by choosing to sign on paper. */
+  onPaper?: boolean;
 }
 
 export interface SigningAccess {
@@ -67,6 +69,11 @@ export interface SignedCopyInfo {
 /** True when the server refused a second signature from a signer who already signed. */
 export function isAlreadySignedError(error: unknown): boolean {
   return error instanceof ApiRequestError && error.code === 'ESIGN_ALREADY_SIGNED';
+}
+
+/** True when the page showed older consent words than the server now asks for. */
+export function isConsentStaleError(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.code === 'ESIGN_CONSENT_STALE';
 }
 
 /** True when the server wants an emailed code before it will act on this link. */
@@ -101,6 +108,8 @@ export function useSubmitSignature(submissionExternalId: string, slug: string) {
         signedAt: string;
       }>;
       consentGiven: true;
+      /** The ESIGN_CONSENT_VERSION this page showed. */
+      consentVersion: string;
     }) =>
       requestJson<SubmitSignatureResult>(
         `/api/v1/esign/sign/${submissionExternalId}/${slug}`,
@@ -122,6 +131,21 @@ export function useDeclineSigning(submissionExternalId: string, slug: string) {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ action: 'decline', reason }),
+        },
+      ),
+  });
+}
+
+/** Ends the electronic request because this signer will sign on paper. */
+export function useSignOnPaper(submissionExternalId: string, slug: string) {
+  return useMutation({
+    mutationFn: async (note?: string) =>
+      requestJson<{ success: boolean }>(
+        `/api/v1/esign/sign/${submissionExternalId}/${slug}`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'paper', reason: note }),
         },
       ),
   });

@@ -159,3 +159,21 @@ describe('describeEvent, filing in Documents', () => {
     );
   });
 });
+
+describe('describeEvent, proof (C23) and paper (C22)', () => {
+  it.each([
+    [event('declined', { reason: 'x', paper: true }, { actorName: null }), 'Ann chose to sign on paper instead'],
+    [event('declined', { reason: 'x' }, { actorName: null }), 'Declined by Ann'],
+    [event('consent_given', {}, { actorName: null }), 'Ann agreed to sign electronically'],
+    [event('submission_completed', {}, { signerId: null, actorName: null }), 'Everyone signed, and the signed document was created'],
+    [event('submission_processing_failed', {}, { signerId: null, actorName: null }), 'The signed document could not be created'],
+    [event('notice_sent', { kind: 'sender_paper' }, { signerId: null, actorName: null }), 'Email about signing on paper sent to the sender'],
+    [event('notice_sent', { kind: 'paper' }, { actorName: null }), 'Email that the request closed for paper signing sent to Ann'],
+  ])('%#', (e, line) => {
+    expect(describeEvent(e, [ann])).toBe(line);
+  });
+
+  it('quotes what a signer wrote when they chose paper', () => {
+    expect(declineReason(event('declined', { reason: 'Call me at home', paper: true }))).toBe('Call me at home');
+  });
+});

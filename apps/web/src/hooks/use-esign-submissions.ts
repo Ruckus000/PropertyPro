@@ -61,6 +61,9 @@ export interface EsignDetailEvent {
   signerId: number | null;
   eventType: string;
   eventData: Record<string, unknown> | null;
+  /** Where a signer's own action came from, as recorded. */
+  ipAddress?: string | null;
+  userAgent?: string | null;
   createdAt: string;
   /** The manager behind an action they took; null when the row has no actor. */
   actorName: string | null;
@@ -82,6 +85,8 @@ export interface EsignDetailSubmission {
   requireCode: boolean;
   expiresAt: string | null;
   completedAt: string | null;
+  /** SHA-256 of the signed PDF, set when it was created. */
+  documentHash?: string | null;
   messageSubject: string | null;
   messageBody: string | null;
   /** The managers-only document the signed PDF was filed as; null until it is filed. */

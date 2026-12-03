@@ -614,6 +614,16 @@ describe('notifyDeclined', () => {
     });
   });
 
+  it('says "on paper" to the sender and the others when the signer chose paper, and records it as such', async () => {
+    await notifyDeclined({ communityId: COMMUNITY, submission: sequential, signers: rows(), declinerId: 2, reason: 'Mail it', onPaper: true });
+    const toSender = sent().find((m) => m.to === 'pat@example.test')!;
+    expect(toSender.subject).toMatch(/^Will sign on paper: /);
+    expect(toSender.react.props).toMatchObject({ kind: 'paper', audience: 'sender', actorName: 'Signer 2', reason: 'Mail it' });
+    const toSigner = sent().find((m) => m.to === 'signer1@example.test')!;
+    expect(toSigner.react.props).toMatchObject({ kind: 'paper', audience: 'signer' });
+    expect(toSigner.react.props.reason).toBeUndefined();
+  });
+
   it('tells the invited others only that it closed: no name, no reason', async () => {
     await decline(2, rows());
     const signerMessages = sent().filter((m) => m.react.props.audience === 'signer');

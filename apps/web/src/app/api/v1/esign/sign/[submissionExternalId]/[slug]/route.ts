@@ -12,6 +12,7 @@ import { readAccessToken, refuseCrossOrigin } from '@/lib/esign/access-cookie';
 import { refuseUnderSupportSession } from '@/lib/support/support-scope';
 import type { SubmitSignatureInput } from '@/lib/services/esign-service';
 import {
+  askedForPaper,
   getCancelReason,
   getCodeState,
   getSignerContext,
@@ -125,6 +126,7 @@ export const GET = withErrorHandler(
       isWaiting: signerContext.isWaiting,
       waitingFor: locked ? null : signerContext.waitingFor,
       cancelReason: await getCancelReason(signerContext).catch(() => null),
+      onPaper: await askedForPaper(signerContext).catch(() => false),
       access: getCodeState(signerContext),
       copy: locked
         ? { state: copy.state, until: null, emailed: false, willEmail: false }
@@ -142,26 +144,25 @@ export const POST = withErrorHandler(
     const ipAddress = resolveClientIp(req);
     const userAgent = req.headers.get('user-agent') ?? 'unknown';
 
-    if ('action' in body && body.action === 'decline') {
+    if ('action' in body) {
       return declineSigning(
         params.slug,
         body.reason,
         params.submissionExternalId,
         { ipAddress, userAgent },
         accessToken,
+        { onPaper: body.action === 'paper' },
       );
     }
 
-    const submitBody = body as {
-      signedValues: SubmitSignatureInput['signedValues'];
-      consentGiven: true;
-    };
+    const submitBody = body as SubmitSignatureInput;
 
     return submitSignature(
       params.slug,
       {
         signedValues: submitBody.signedValues,
         consentGiven: submitBody.consentGiven,
+        consentVersion: submitBody.consentVersion,
       },
       ipAddress,
       userAgent,
