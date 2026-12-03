@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/app/(authenticated)/dashboard/overview/overview-client.tsx
 import { redirect } from 'next/navigation';
 import { requireAuthenticatedUserId } from '@/lib/api/auth';
 import { getAuthorizedCommunityIds } from '@/lib/queries/cross-community';
