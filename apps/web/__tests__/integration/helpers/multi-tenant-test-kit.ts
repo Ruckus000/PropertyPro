@@ -59,8 +59,14 @@ export interface TestKitState {
 // `compliance_audit_log_append_only_guard` is a database-wide trigger, so test
 // cleanup must serialize the brief privileged override across parallel Vitest
 // workers. This namespace is reserved for audit-log maintenance only.
-const AUDIT_LOG_MAINTENANCE_LOCK_NAMESPACE = 817;
-const AUDIT_LOG_MAINTENANCE_LOCK_KEY = 1;
+//
+// A test that locks a table every teardown cascades into (`user_roles`) must
+// hold this lock too. Otherwise a teardown in another worker can disable the
+// audit trigger, which locks `compliance_audit_log`, then wait on the locked
+// table, and the test's own audit inserts wait on that teardown until the lock
+// is released.
+export const AUDIT_LOG_MAINTENANCE_LOCK_NAMESPACE = 817;
+export const AUDIT_LOG_MAINTENANCE_LOCK_KEY = 1;
 
 // ---------------------------------------------------------------------------
 // Lifecycle: init / teardown
