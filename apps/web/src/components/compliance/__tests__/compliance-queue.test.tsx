@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { ComplianceQueue } from '../compliance-queue';
 import type { FilterKey } from '../compliance-queue';
@@ -144,5 +144,52 @@ describe('ComplianceQueue — a long statute cite leaves the record name readabl
     expect(titles()).toEqual(['Structural / Milestone Inspection Reports', 'Declaration']);
     fireEvent.click(within(header).getByRole('button', { name: /statute/i }));
     expect(titles()).toEqual(['Declaration', 'Structural / Milestone Inspection Reports']);
+  });
+});
+
+describe('ComplianceQueue — the Deadline cell reads the record clock in the community time zone', () => {
+  type Item = React.ComponentProps<typeof ComplianceQueue>['items'][number];
+  const base = ITEMS[1]! as Item;
+  const clock = (over: Record<string, unknown>) => ({
+    state: 'open', deadline: null, postedAt: null, basis: 'statute', ...over,
+  }) as Item['clock'];
+  const renderQueue = (items: Item[], timeZone?: string) =>
+    render(
+      <QueueWithState items={items} timeZone={timeZone} canWrite onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} selectedId={null} onSelect={vi.fn()} />,
+    );
+  const deadlineCellOf = (title: string) =>
+    (screen.getByText(title).closest('tr') as HTMLElement).querySelectorAll('td')[2] as HTMLElement;
+
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-03T12:00:00Z')); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('a record posted late says how late, though its status is still overdue', () => {
+    renderQueue([{ ...base, title: 'Late one', status: 'overdue', deadline: '2026-12-01T00:00:00.000Z',
+      clock: clock({ state: 'met_late', deadline: '2026-12-01T00:00:00.000Z', postedAt: '2026-12-04T00:00:00.000Z' }) }]);
+    const cell = deadlineCellOf('Late one');
+    expect(cell).toHaveTextContent('Posted 3 days late');
+    expect(cell).not.toHaveTextContent(/overdue|over\b/i);
+  });
+
+  it('prints the deadline day in the community zone, not the viewer or UTC', () => {
+    renderQueue([{ ...base, title: 'Open one', status: 'unsatisfied', deadline: '2026-12-04T06:00:00.000Z',
+      clock: clock({ state: 'open', deadline: '2026-12-04T06:00:00.000Z' }) }], 'America/New_York');
+    expect(deadlineCellOf('Open one')).toHaveTextContent('Dec 4');
+    expect(deadlineCellOf('Open one')).toHaveTextContent('1:00 AM');
+  });
+
+  it('marks an HOA record as a product default', () => {
+    renderQueue([{ ...base, title: 'Hoa one', status: 'unsatisfied', deadline: '2026-12-10T06:00:00.000Z',
+      clock: clock({ state: 'open', deadline: '2026-12-10T06:00:00.000Z', basis: 'product_default' }) }], 'America/New_York');
+    expect(deadlineCellOf('Hoa one').querySelector('[data-basis="product_default"]')).not.toBeNull();
+  });
+
+  it('keeps Posted for a satisfied record and a dash when there is no clock', () => {
+    renderQueue([
+      { ...base, id: 7, title: 'Done one', status: 'satisfied', deadline: null, clock: undefined },
+      { ...base, id: 8, title: 'No clock', status: 'unsatisfied', deadline: '2026-12-10T06:00:00.000Z', clock: undefined },
+    ]);
+    expect(deadlineCellOf('Done one')).toHaveTextContent('Posted');
+    expect(deadlineCellOf('No clock')).toHaveTextContent('—');
   });
 });

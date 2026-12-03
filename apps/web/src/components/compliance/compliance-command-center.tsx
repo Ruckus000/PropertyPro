@@ -330,9 +330,11 @@ export function ComplianceCommandCenter({
                     onMarkApplicable={(item) => mutations.markApplicable.mutate({ itemId: item.id })}
                     filter={filter}
                     onFilterChange={setFilter}
+                    timeZone={timeZone}
                   />
                   <ComplianceDetailPanel
                     item={selectedItem}
+                    timeZone={timeZone}
                     communityId={communityId}
                     canWrite={canWrite}
                     designation={designation}

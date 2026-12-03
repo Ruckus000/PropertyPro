@@ -5,6 +5,8 @@ import { Badge } from '@propertypro/ui';
 import type { BoardDesignation } from '@propertypro/shared';
 import { sortByPriority, needsAttention, SEVEN_DAYS_MS } from '@/lib/utils/compliance-calculator';
 import { resolveComplianceCta } from '@/lib/utils/compliance-cta';
+import { TimeLeft } from '@/components/shared/time-left';
+import { deadlineLevel, timeLeftShows } from '@/lib/meetings/meeting-status';
 import type { ChecklistItemData } from './compliance-checklist-item';
 import { getTemplateDefaultVisibility } from './compliance-visibility';
 import { VISIBILITY_LABEL, statusLabel, statusVariant, matchesFilter } from './compliance-pill-mapping';
@@ -25,13 +27,33 @@ export interface ComplianceQueueProps {
   onMarkApplicable: (item: ChecklistItemData) => void;
   filter: FilterKey;
   onFilterChange: (filter: FilterKey) => void;
+  /** The community's IANA time zone, for the deadline stamps. */
+  timeZone?: string;
 }
 
-function deadlineCell(item: ChecklistItemData): string {
+/**
+ * The Deadline cell. A date comes only from the record's clock, in the community's
+ * zone, never from `item.status`: a record posted late keeps `overdue` status for a
+ * year while its clock says `met_late`. When the clock has nothing to show (absent,
+ * or a state the chip draws nothing for) the cell is a dash.
+ */
+function deadlineCell(item: ChecklistItemData, now: Date, timeZone: string | undefined): React.ReactNode {
   if (item.status === 'satisfied') return 'Posted';
   if (item.rollingWindow && !item.deadline) return `Rolling ${item.rollingWindow.months} mo`;
-  if (!item.deadline) return '—';
-  return new Date(item.deadline).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  const clock = item.clock;
+  if (!clock || !timeLeftShows(clock)) return '—';
+  return (
+    <TimeLeft
+      short
+      clock={clock}
+      level={deadlineLevel(clock, now)}
+      basis={clock.basis}
+      now={now}
+      // Optional only because the prop is; the page always passes it. `undefined`
+      // makes Intl use the viewer's zone, as `formatDeadlineStamp` already does.
+      timeZone={timeZone as string}
+    />
+  );
 }
 
 function SortableHeader({
@@ -89,8 +111,9 @@ function FilterChip({
 export function ComplianceQueue({
   items, canWrite, designation, selectedId, onSelect,
   onUpload, onLink, onView, onMarkApplicable,
-  filter, onFilterChange,
+  filter, onFilterChange, timeZone,
 }: ComplianceQueueProps) {
+  const now = new Date();
   const [sortKey, setSortKey] = useState<SortKey>('status');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
 
@@ -255,7 +278,7 @@ export function ComplianceQueue({
                     <td className="px-3 py-4">
                       <Badge variant={statusVariant(item.status)}>{statusLabel(item)}</Badge>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-4 text-right text-sm">{deadlineCell(item)}</td>
+                    <td className="whitespace-nowrap px-3 py-4 text-right text-sm">{deadlineCell(item, now, timeZone)}</td>
                     <td className="px-3 py-4 text-right">
                       {cta ? (
                         <button

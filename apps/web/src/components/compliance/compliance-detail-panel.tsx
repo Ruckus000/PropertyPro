@@ -4,6 +4,8 @@ import React from 'react';
 import { Badge } from '@propertypro/ui';
 import type { BoardDesignation } from '@propertypro/shared';
 import { useComplianceActivityFeed, type AuditEntry } from '@/hooks/use-compliance-activity';
+import { TimeLeft } from '@/components/shared/time-left';
+import { deadlineLevel, timeLeftShows } from '@/lib/meetings/meeting-status';
 import type { ChecklistItemData } from './compliance-checklist-item';
 import { getTemplateDefaultVisibility } from './compliance-visibility';
 import { resolveComplianceCta } from '@/lib/utils/compliance-cta';
@@ -24,6 +26,8 @@ export interface ComplianceDetailPanelProps {
   onMarkNotApplicable?: (item: ChecklistItemData) => void;
   isSelectedHidden?: boolean;
   onClearFilter?: () => void;
+  /** The community's IANA time zone, for the deadline stamp. */
+  timeZone?: string;
 }
 
 export function ComplianceDetailPanel({
@@ -38,6 +42,7 @@ export function ComplianceDetailPanel({
   onMarkNotApplicable,
   isSelectedHidden,
   onClearFilter,
+  timeZone,
 }: ComplianceDetailPanelProps) {
   const activity = useComplianceActivityFeed(communityId);
 
@@ -54,6 +59,8 @@ export function ComplianceDetailPanel({
 
   // item is narrowed to ChecklistItemData here (null case returns above).
   const selectedItem = item;
+  const clock = selectedItem.clock;
+  const now = new Date();
 
   // Use the shared CTA resolver so queue rows and the detail panel can never drift.
   const cta = resolveComplianceCta(selectedItem, canWrite, designation);
@@ -103,6 +110,19 @@ export function ComplianceDetailPanel({
           <Badge variant="neutral">{selectedItem.statuteReference}</Badge>
         )}
       </div>
+
+      {clock && timeLeftShows(clock) ? (
+        <div className="mt-3">
+          <TimeLeft
+            clock={clock}
+            level={deadlineLevel(clock, now)}
+            basis={clock.basis}
+            now={now}
+            // `undefined` falls back to the viewer's zone inside Intl; the page always passes one.
+            timeZone={timeZone as string}
+          />
+        </div>
+      ) : null}
 
       {/* A meeting-notice or minutes row scored from meetings: the document
           checks below did not decide it, so show what did. */}

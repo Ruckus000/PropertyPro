@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ComplianceDetailPanel } from '../compliance-detail-panel';
@@ -231,5 +231,31 @@ describe('ComplianceDetailPanel', () => {
       '/communities/7/meetings',
     );
     expect(screen.queryByText('Document on file')).toBeNull();
+  });
+});
+
+describe('ComplianceDetailPanel — the full time-left chip from the record clock', () => {
+  const withClock = (over: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+    ...ITEM, ...extra,
+    clock: { state: 'open', deadline: null, postedAt: null, basis: 'statute', ...over },
+  }) as unknown as React.ComponentProps<typeof ComplianceDetailPanel>['item'];
+  const panel = (item: React.ComponentProps<typeof ComplianceDetailPanel>['item'], timeZone?: string) =>
+    withQuery(
+      <ComplianceDetailPanel item={item} communityId={1} canWrite timeZone={timeZone}
+        onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} />,
+    );
+
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-03T12:00:00Z')); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('says how late a late-posted record was, whatever its status', () => {
+    panel(withClock({ state: 'met_late', deadline: '2026-12-01T00:00:00.000Z', postedAt: '2026-12-04T00:00:00.000Z' }, { status: 'overdue' }));
+    expect(screen.getByText('Posted 3 days late')).toBeInTheDocument();
+  });
+
+  it('prints the full stamp in the community zone with its basis', () => {
+    const { container } = panel(withClock({ state: 'open', deadline: '2026-12-04T06:00:00.000Z', basis: 'product_default' }), 'America/New_York');
+    expect(screen.getByText(/Dec 4, 2026 · 1:00 AM/)).toBeInTheDocument();
+    expect(container.querySelector('[data-basis="product_default"]')).not.toBeNull();
   });
 });
