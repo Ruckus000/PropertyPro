@@ -76,6 +76,12 @@ const CQ_TOKEN = /(^|[\s"'`])cq(?=[\s"'`]|$)/;
 const NOT_ROOTS: Record<string, string> = {
   'packages/ui/src/components/shared/side-panel.tsx':
     'PanelRegions is only ever rendered by PageLayout (page-layout.tsx), whose root element carries `cq`',
+  'packages/ui/src/components/shared/key-figure-band.tsx':
+    'the band is the first child of a PageLayout body (canvas pages), whose root element carries `cq`',
+  'apps/web/src/app/(authenticated)/dashboard/page.tsx':
+    'DashboardPanels renders its grid inside its own PageLayout, whose root element carries `cq`',
+  'apps/web/src/components/dashboard/overview/quick-actions.tsx':
+    'QuickActions is only rendered inside the dashboard PageLayout, whose root element carries `cq`',
 };
 
 describe('cq-* variants have a .cq container ancestor', () => {

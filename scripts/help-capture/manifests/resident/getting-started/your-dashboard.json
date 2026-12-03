@@ -16,12 +16,12 @@
         },
         {
           "type": "scrollTo",
-          "selector": "section[aria-labelledby=\"this-week-heading\"]"
+          "selector": "section[aria-label=\"This week\"]"
         }
       ],
       "clipTo": [
-        "main section:has(> h2.font-display)",
-        "section[aria-labelledby=\"this-week-heading\"]"
+        "[data-page-template=\"canvas\"] dl",
+        "section[aria-label=\"This week\"]"
       ]
     },
     {
@@ -37,12 +37,12 @@
         },
         {
           "type": "scrollTo",
-          "selector": "section:has(h3:text-is(\"Needs attention\"))"
+          "selector": "section[aria-label=\"Needs attention\"]"
         }
       ],
       "clipTo": [
-        "#needs-attention-heading",
-        "section[aria-labelledby=\"needs-attention-heading\"] > ul"
+        "section[aria-label=\"Needs attention\"] > div:first-child",
+        "section[aria-label=\"Needs attention\"] > ul"
       ],
       "highlight": "role=heading[name=\"Needs attention\"]",
       "step": 1
@@ -60,10 +60,10 @@
         },
         {
           "type": "scrollTo",
-          "selector": "section:has(h3:text-is(\"This week\"))"
+          "selector": "section[aria-label=\"This week\"]"
         }
       ],
-      "clipTo": "section:has(h3:text-is(\"This week\"))",
+      "clipTo": "section[aria-label=\"This week\"]",
       "highlight": "role=heading[name=\"This week\"]",
       "step": 2
     },
@@ -80,7 +80,7 @@
         },
         {
           "type": "scrollTo",
-          "selector": "section:has(> h2:text-is(\"Documents to Sign\"))"
+          "selector": "section:has(h2:text-is(\"Documents to Sign\"))"
         }
       ],
       "clipTo": "section:has(h2:text-is(\"Documents to Sign\"))",

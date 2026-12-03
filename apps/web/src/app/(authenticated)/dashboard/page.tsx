@@ -4,6 +4,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Skeleton } from '@/components/ui/skeleton';
 import { headers } from 'next/headers';
 import Link from 'next/link';
+import { LayoutDashboard } from 'lucide-react';
 import { redirect } from 'next/navigation';
 import {
   getEffectiveFeatures,
@@ -29,16 +30,18 @@ import {
 import { DashboardAnnouncements } from '@/components/dashboard/dashboard-announcements';
 import { DashboardEsignPending } from '@/components/dashboard/dashboard-esign-pending';
 import { ClaimRootBanner } from '@/components/dashboard/ClaimRootBanner';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { KeyFigureBand, type KeyFigure } from '@propertypro/ui/components/shared/key-figure-band';
+import { Section, SectionHeader } from '@propertypro/ui/components/shared/section';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
-import { StatusHero } from '@/components/dashboard/overview/status-hero';
 import { AttentionQueueList } from '@/components/dashboard/overview/attention-queue-list';
 import { WeekAgendaList } from '@/components/dashboard/overview/week-agenda-list';
 import { QuickActions } from '@/components/dashboard/overview/quick-actions';
-import { MetricStrip } from '@/components/dashboard/overview/metric-strip';
 import { loadDashboardOverview } from '@/lib/dashboard/load-dashboard-overview';
-import { buildAttentionQueue, countByTier } from '@/lib/dashboard/attention-queue';
-import { buildStatusSentence, resolveDashboardAudience } from '@/lib/dashboard/status-sentence';
+import { buildAttentionQueue, countOwedByTier } from '@/lib/dashboard/attention-queue';
+import { buildStatusSentence, resolveDashboardAudience, type StatusSentence } from '@/lib/dashboard/status-sentence';
 import { buildWeekAgenda } from '@/lib/dashboard/week-agenda';
 import { buildMetricTiles, buildQuickActions } from '@/lib/dashboard/quick-actions';
 import { buildComplianceSummary } from '@/lib/utils/compliance-calculator';
@@ -52,20 +55,22 @@ const ComplianceActivityFeed = dynamic(() =>
 
 function DashboardSkeleton() {
   return (
-    <div className="space-y-6">
-      <Skeleton className="h-48 w-full rounded-md" />
-      <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
+    <div className="flex flex-col gap-5">
+      <Skeleton className="h-16 w-full rounded-md" />
+      <div className="grid gap-5 cq-lg:grid-cols-2">
         <Skeleton className="h-80 w-full rounded-md" />
         <Skeleton className="h-80 w-full rounded-md" />
       </div>
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        <Skeleton className="h-24 w-full rounded-md" />
-        <Skeleton className="h-24 w-full rounded-md" />
-        <Skeleton className="h-24 w-full rounded-md" />
-      </div>
+      <Skeleton className="h-24 w-full rounded-md" />
     </div>
   );
 }
+
+const TONE_GLYPH: Record<StatusSentence['tone'], StatusGlyphKind> = {
+  critical: 'overdue',
+  attention: 'attention',
+  good: 'done',
+};
 
 /** Statuses the old violations card counted as open. */
 const OPEN_VIOLATION_STATUSES = ['reported', 'noticed', 'hearing_scheduled', 'fined'] as const;
@@ -146,13 +151,21 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
 
   return (
     <ErrorBoundary>
-      <div className="space-y-6">
-        {/* Outside the Suspense boundary: the page names itself for the
-            breadcrumb leaf and assistive tech before the panels stream in, and
-            as the first child it collects no space-y margin above it. */}
-        <PageHeader title="Dashboard" />
+      <div className="flex flex-col gap-5">
+        {/* Outside the Suspense boundary, so the banner shows before the data streams in. */}
         <ClaimRootBanner isAdmin={membership.isAdmin} />
-        <Suspense fallback={<DashboardSkeleton />}>
+        {/* The fallback names the page for the breadcrumb leaf and assistive tech
+            before the panels stream in; the panels bring the real header. */}
+        <Suspense
+          fallback={
+            <PageLayout
+              template="canvas"
+              header={<PageHeader title="Dashboard" icon={<LayoutDashboard />} />}
+            >
+              <DashboardSkeleton />
+            </PageLayout>
+          }
+        >
           <DashboardPanels
             dataPromise={dataPromise}
             overviewPromise={overviewPromise}
@@ -242,7 +255,8 @@ async function DashboardPanels({
           now,
           timeZone,
         });
-  const tiers = countByTier(attention ?? []);
+  // Records posted late are not owed: the headline and the queue header count alike.
+  const tiers = countOwedByTier(attention ?? []);
   // The e-sign card gates on effective features too: a plan without e-sign shows none.
   const pendingSigners = features.hasEsign ? data.pendingSigners : [];
   // A document someone else must sign first is shown, but is not the viewer's to sign yet.
@@ -263,45 +277,62 @@ async function DashboardPanels({
     timeZone,
     incomplete: sourceFailed,
   });
-  // Residents already read the next meeting in the sentence body.
-  const facts =
-    audience !== 'resident' && nextMeetingSummary
-      ? [{ label: 'Next meeting', value: formatDeadlineStamp(nextMeetingSummary.startsAt, timeZone) }]
-      : [];
-
   const violationOpenCount =
     features.hasViolations && data.violationSummary
       ? OPEN_VIOLATION_STATUSES.reduce((sum, status) => sum + (data.violationSummary?.byStatus[status] ?? 0), 0)
       : null;
 
-  const today = new Intl.DateTimeFormat('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
+  const tiles = buildMetricTiles({
+    audience,
+    features,
+    violationOpenCount,
+    openMaintenanceCount: data.openMaintenanceCount,
+    meetings30d: overview.meetings30d.ok ? meetings30d : null,
+    communityId,
     timeZone,
-  }).format(now);
+  });
+  const figures: KeyFigure[] = tiles.map((tile) => ({
+    label: tile.title,
+    ...(tile.value !== undefined ? { value: tile.value } : {}),
+    ...(tile.state ? { state: tile.state } : {}),
+    ...(tile.href ? { href: tile.href } : {}),
+    ...(tile.id === 'meetings' && nextMeetingSummary
+      ? { meta: `Next: ${nextMeetingSummary.title}, ${formatDeadlineStamp(nextMeetingSummary.startsAt, timeZone)}` }
+      : {}),
+  }));
+
+  // Residents have no queue: This week takes the row alone. Two full literal class strings.
+  const columns = attention === null ? 'grid gap-5' : 'grid gap-5 cq-lg:grid-cols-2';
 
   return (
-    <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
-      <div className="min-w-0 flex-1 space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-sm text-content-secondary">{today}</p>
-            <h2 className="mt-1 text-2xl font-semibold text-content">Welcome, {data.firstName}</h2>
-          </div>
-          {audience === 'manager' && !supportSession ? (
-            <Button asChild>
-              <Link href={`/documents?communityId=${communityId}`}>Upload document</Link>
-            </Button>
-          ) : null}
-        </div>
-        <StatusHero sentence={sentence} facts={facts} />
-        {/* Residents have no queue: This week takes the row alone. Two full literal class strings. */}
-        <div className={attention === null ? 'grid gap-6' : 'grid gap-6 lg:grid-cols-[2fr_1fr]'}>
+    <PageLayout
+      template="canvas"
+      header={
+        <PageHeader
+          title="Dashboard"
+          icon={<LayoutDashboard />}
+          description={sentence.headline}
+          status={<StatusGlyph kind={TONE_GLYPH[sentence.tone]} label={sentence.chipLabel} />}
+          actions={
+            audience === 'manager' && !supportSession ? (
+              <Button asChild>
+                <Link href={`/documents?communityId=${communityId}`}>Upload document</Link>
+              </Button>
+            ) : undefined
+          }
+        />
+      }
+    >
+      <div className="flex flex-col gap-5">
+        <KeyFigureBand figures={figures} linkComponent={Link} />
+        <div className={columns}>
           <AttentionQueueList
             items={attention}
             communityId={communityId}
             error={audience !== 'resident' && sourceFailed}
+            now={now}
+            timeZone={timeZone}
+            description={audience === 'resident' ? undefined : sentence.body || undefined}
           />
           <WeekAgendaList
             days={buildWeekAgenda({ meetings30d, attention: attention ?? [], hearings, now, timeZone })}
@@ -318,46 +349,41 @@ async function DashboardPanels({
             supportSession,
           })}
         />
-        <MetricStrip
-          tiles={buildMetricTiles({
-            audience,
-            features,
-            violationOpenCount,
-            openMaintenanceCount: data.openMaintenanceCount,
-            meetings30d: overview.meetings30d.ok ? meetings30d : null,
-            communityId,
-            timeZone,
-          })}
-        />
         {pendingSigners.length > 0 ? <DashboardEsignPending items={pendingSigners} /> : null}
         <DashboardAnnouncements
           items={data.announcements}
           communityId={communityId}
           canWriteAnnouncements={canWriteAnnouncements}
         />
-        {canReadActivity ? <ComplianceActivityFeed communityId={communityId} /> : null}
-      </div>
-      {/* Setup rail, after the main content in the DOM so the reading and tab
-          order match the screen: below it on phones and tablets, a 24rem column
-          on the right from xl. Both cards render nothing once done, dismissed or
-          still loading, so the rail collapses (empty:hidden) and the main column
-          takes the full width. */}
-      <div className="space-y-6 empty:hidden xl:w-96 xl:shrink-0">
-        {websiteCard ? (
-          <WebsiteLiveCard
+        {canReadActivity ? (
+          <Section aria-label="Compliance activity">
+            <SectionHeader title="Compliance activity" />
+            <div className="p-4">
+              <ComplianceActivityFeed communityId={communityId} timeZone={timeZone} />
+            </div>
+          </Section>
+        ) : null}
+        {/* Both cards render nothing once done, dismissed or still loading, so the
+            wrapper collapses (empty:hidden) and leaves no gap. */}
+        <Section bare className="empty:hidden">
+          {websiteCard ? (
+            <WebsiteLiveCard
+              communityId={communityId}
+              communityName={data.communityName}
+              publicUrl={websiteCard.publicUrl}
+            />
+          ) : null}
+        </Section>
+        <Section bare className="empty:hidden">
+          <OnboardingChecklist
             communityId={communityId}
             communityName={data.communityName}
-            publicUrl={websiteCard.publicUrl}
+            userId={userId}
+            nextStep={celebrationNextStep}
+            variant={websiteCard ? 'secondary' : 'primary'}
           />
-        ) : null}
-        <OnboardingChecklist
-          communityId={communityId}
-          communityName={data.communityName}
-          userId={userId}
-          nextStep={celebrationNextStep}
-          variant={websiteCard ? 'secondary' : 'primary'}
-        />
+        </Section>
       </div>
-    </div>
+    </PageLayout>
   );
 }

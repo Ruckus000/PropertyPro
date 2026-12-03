@@ -47,12 +47,12 @@ vi.mock('@/lib/dashboard/load-website-live-card', () => ({ loadWebsiteLiveCard: 
 vi.mock('@/components/website-home/website-live-card', () => ({ WebsiteLiveCard: () => null }));
 vi.mock('@/components/onboarding/onboarding-checklist', () => ({ OnboardingChecklist: () => null }));
 vi.mock('@/components/dashboard/ClaimRootBanner', () => ({ ClaimRootBanner: () => null }));
-vi.mock('@/components/shared/page-header', () => ({ PageHeader: () => null }));
 vi.mock('@/components/ErrorBoundary', () => ({ ErrorBoundary: ({ children }: { children: ReactNode }) => children }));
 vi.mock('@/components/compliance/compliance-activity-feed', () => ({
   ComplianceActivityFeed: () => <section data-testid="activity-feed" />,
 }));
 
+import { formatDeadlineStamp } from '@/lib/meetings/meeting-status';
 import DashboardPage from '@/app/(authenticated)/dashboard/page';
 
 const MANAGER = {
@@ -133,10 +133,15 @@ beforeEach(() => {
   mocks.canWrite.current = () => true;
 });
 
+/** The band cell holding a figure's label. */
+function figureOf(label: string): HTMLElement {
+  return screen.getByText(label, { selector: 'dt' }).parentElement as HTMLElement;
+}
+
 describe('the condo dashboard composition', () => {
   it('manager sees hero, queue, agenda, actions, tiles, activity', async () => {
     await renderPage();
-    expect(screen.getByText('Needs attention', { selector: 'h3' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Needs attention' })).toBeInTheDocument();
     expect(screen.getByText('1 required item is late.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'This week' })).toBeInTheDocument();
     // Quick action + the announcements card's own button.
@@ -146,8 +151,8 @@ describe('the condo dashboard composition', () => {
     expect(await screen.findByTestId('activity-feed')).toBeInTheDocument();
     // Positive control for the "absent on failure" assertion in the checklist-failure test.
     expect(screen.getByText(/checklist documents are posted\./)).toBeInTheDocument();
-    // The maintenance tile links for the manager.
-    expect(screen.getByText('Open maintenance requests').closest('a')).toHaveAttribute(
+    // The maintenance figure links for the manager.
+    expect(figureOf('Open maintenance requests').querySelector('a')).toHaveAttribute(
       'href',
       '/maintenance?communityId=42',
     );
@@ -157,11 +162,10 @@ describe('the condo dashboard composition', () => {
     mocks.membership.current = BOARD;
     mocks.canWrite.current = (_r, _t, resource) => resource !== 'audit';
     await renderPage();
-    expect(screen.getByText('Needs attention', { selector: 'h3' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Needs attention' })).toBeInTheDocument();
     expect(screen.queryByTestId('activity-feed')).toBeNull();
     // Board seats are residents: /maintenance lists only their own requests, so the count is not a link.
-    const tile = screen.getByText('Open maintenance requests');
-    expect(tile.closest('a')).toBeNull();
+    expect(figureOf('Open maintenance requests').querySelector('a')).toBeNull();
   });
 
   it('owner sees no queue and no maintenance tile', async () => {
@@ -169,14 +173,89 @@ describe('the condo dashboard composition', () => {
     mocks.canWrite.current = () => false;
     mocks.overview.current = overviewWith({ checklist: null, hearings: null });
     await renderPage();
-    expect(screen.queryByText('Needs attention', { selector: 'h3' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Needs attention' })).toBeNull();
     expect(screen.queryByText('Open maintenance requests')).toBeNull();
     expect(screen.getByText('Open violations')).toBeInTheDocument();
   });
 
-  it('greeting heading reads Welcome, {firstName}', async () => {
+  it('is a canvas page: an h1 Dashboard, the sentence as its description, a band of three figures, no greeting', async () => {
+    const { container } = await renderPage();
+    expect(container.querySelector('[data-page-template="canvas"]')).not.toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    const header = container.querySelector('[data-page-header]') as HTMLElement;
+    expect(within(header).getByText('1 required item is late.')).toBeInTheDocument();
+    expect(within(header).getByText('Late items')).toBeInTheDocument();
+    const band = container.querySelector('dl') as HTMLElement;
+    expect(within(band).getAllByRole('term').map((t) => t.textContent)).toEqual([
+      'Open violations',
+      'Open maintenance requests',
+      'Upcoming meetings',
+    ]);
+    expect(screen.queryByRole('heading', { name: /Welcome/ })).toBeNull();
+    // The next meeting is the meetings figure's meta line.
+    expect(within(band).getByText(/^Next: Board meeting, /)).toBeInTheDocument();
+  });
+
+  it('a compliance row posted late reads Posted … late, never overdue', async () => {
+    const deadline = new Date(NOW.getTime() - 10 * 86_400_000).toISOString();
+    const postedAt = new Date(NOW.getTime() - 7 * 86_400_000).toISOString();
+    const base = (overviewWith().checklist as { value: Record<string, unknown>[] }).value[0]!;
+    mocks.overview.current = overviewWith({
+      meetings30d: { ok: true, value: [] },
+      checklist: {
+        ok: true,
+        value: [{ ...base, deadline, clock: { state: 'met_late', deadline, postedAt, basis: 'statute' } }],
+      },
+    });
     await renderPage();
-    expect(screen.getByRole('heading', { level: 2, name: 'Welcome, Pat' })).toBeInTheDocument();
+    const row = screen.getByText('Post the budget').closest('li') as HTMLElement;
+    expect(within(row).getByText('Posted 3 days late')).toBeInTheDocument();
+    // The whole section, header counts included: a late-posted record is not overdue.
+    const section = screen.getByRole('region', { name: 'Needs attention' });
+    expect(section.textContent).not.toMatch(/overdue/i);
+    // It keeps its date, because the late chip prints none.
+    expect(within(row).getByText(/^Was due /)).toBeInTheDocument();
+    // The page header counts what the queue header counts: nothing is owed.
+    const header = document.querySelector('[data-page-header]') as HTMLElement;
+    expect(header.textContent).not.toMatch(/required items? (is|are) late/);
+    expect(within(header).queryByText('Late items')).toBeNull();
+  });
+
+  it('a late-posted clock with no posted time keeps its tier word and its words', async () => {
+    const deadline = new Date(NOW.getTime() - 10 * 86_400_000).toISOString();
+    const base = (overviewWith().checklist as { value: Record<string, unknown>[] }).value[0]!;
+    mocks.overview.current = overviewWith({
+      meetings30d: { ok: true, value: [] },
+      checklist: {
+        ok: true,
+        value: [{ ...base, deadline, clock: { state: 'met_late', deadline, postedAt: null, basis: 'statute' } }],
+      },
+    });
+    await renderPage();
+    const row = screen.getByText('Post the budget').closest('li') as HTMLElement;
+    expect(row.querySelector('[data-basis]')).toBeNull();
+    expect(within(row).getByText('Overdue')).toBeInTheDocument();
+    expect(within(row).getByText(/^Was due /)).toBeInTheDocument();
+  });
+
+  it('an open compliance clock draws the chip with the community-zone stamp and no second date line', async () => {
+    const deadline = new Date(NOW.getTime() + 3 * 86_400_000).toISOString();
+    const base = (overviewWith().checklist as { value: Record<string, unknown>[] }).value[0]!;
+    mocks.overview.current = overviewWith({
+      checklist: {
+        ok: true,
+        value: [
+          { ...base, status: 'unsatisfied', deadline, clock: { state: 'open', deadline, postedAt: null, basis: 'product_default' } },
+        ],
+      },
+    });
+    const { container } = await renderPage();
+    const row = screen.getByText('Post the budget').closest('li') as HTMLElement;
+    expect(row.querySelector('[data-basis="product_default"]')).not.toBeNull();
+    // The chip prints the community-zone stamp (New York), and no second date line follows it.
+    expect(within(row).getByText(formatDeadlineStamp(deadline, 'America/New_York'))).toBeInTheDocument();
+    expect(row.textContent).not.toMatch(/Due [A-Z][a-z]{2}/);
+    expect(container.querySelector('[data-page-template="canvas"]')).not.toBeNull();
   });
 
   it('checklist failure keeps queue and agenda', async () => {
@@ -215,18 +294,23 @@ describe('the condo dashboard composition', () => {
     await renderPage();
     expect(screen.queryByText(/No meetings are scheduled/)).toBeNull();
     expect(screen.getByText("We couldn't load this week's schedule. Please refresh the page.")).toBeInTheDocument();
-    expect(screen.queryByText('Upcoming meetings')).toBeNull();
+    // The figure says so in words and draws no number: not a zero, not an omission.
+    const figure = figureOf('Upcoming meetings');
+    expect(within(figure).getByText("Couldn't load")).toBeInTheDocument();
+    expect(figure.textContent).not.toMatch(/\b0\b/);
     // Control: the other tile still renders.
     expect(screen.getByText('Open violations')).toBeInTheDocument();
   });
 
-  it('a resident with no meetings still reads "No meetings are scheduled."', async () => {
+  it('a resident with no meetings sees a zero in the band, not a failure', async () => {
     mocks.membership.current = OWNER;
     mocks.canWrite.current = () => false;
     mocks.overview.current = overviewWith({ checklist: null, hearings: null, meetings30d: { ok: true, value: [] } });
     await renderPage();
-    expect(screen.getByText(/No meetings are scheduled/)).toBeInTheDocument();
-    expect(screen.getByText('Upcoming meetings')).toBeInTheDocument();
+    // The band says it: a zero is a count, and the sentence no longer repeats it.
+    const figure = figureOf('Upcoming meetings');
+    expect(within(figure).getByText('0')).toBeInTheDocument();
+    expect(within(figure).queryByText(/^Next: /)).toBeNull();
   });
 
   it('essentials owner sees no violations tile', async () => {
@@ -238,8 +322,7 @@ describe('the condo dashboard composition', () => {
   });
 
   it('support session hides the primary Upload button', async () => {
-    const greetingRow = () =>
-      screen.getByRole('heading', { level: 2, name: 'Welcome, Pat' }).parentElement!.parentElement!;
+    const greetingRow = () => document.querySelector('[data-page-header]') as HTMLElement;
     await renderPage();
     expect(screen.getByRole('link', { name: 'Schedule meeting' })).toBeInTheDocument();
     expect(within(greetingRow()).getByRole('link', { name: 'Upload document' })).toBeInTheDocument();

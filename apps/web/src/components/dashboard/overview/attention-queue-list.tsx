@@ -1,16 +1,19 @@
 import Link from 'next/link';
+import { Section, SectionHeader } from '@propertypro/ui/components/shared/section';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { EmptyState } from '@/components/shared/empty-state';
+import { TimeLeft } from '@/components/shared/time-left';
 import { PropScene } from '@propertypro/ui';
-import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
-import { countByTier, type AttentionItem } from '@/lib/dashboard/attention-queue';
+import { countOwedByTier, type AttentionItem } from '@/lib/dashboard/attention-queue';
+import { deadlineLevel, timeLeftShows } from '@/lib/meetings/meeting-status';
 
 const MAX_ROWS = 6;
 
 type Tier = AttentionItem['tier'];
 
-const TIER_STATUS: Record<Tier, string> = { critical: 'overdue', urgent: 'due_soon', aware: 'open' };
+const TIER_GLYPH: Record<Tier, StatusGlyphKind> = { critical: 'overdue', urgent: 'attention', aware: 'not-started' };
 const TIER_ROW_LABEL: Record<Tier, string> = { critical: 'Overdue', urgent: 'Due this week', aware: 'Coming up' };
 const TIER_CHIP_SUFFIX: Record<Tier, string> = { critical: 'overdue', urgent: 'due this week', aware: 'coming up' };
 const TIERS: Tier[] = ['critical', 'urgent', 'aware'];
@@ -20,62 +23,95 @@ interface AttentionQueueListProps {
   items: AttentionItem[] | null;
   communityId: number;
   error: boolean;
+  now: Date;
+  timeZone: string;
+  /** The status sentence's second line, shown under the title when it adds to the header's. */
+  description?: string;
 }
 
-export function AttentionQueueList({ items, communityId, error }: AttentionQueueListProps) {
+/**
+ * The row's time-left chip, or null when the row has none to show. A record
+ * posted late has no level (nothing is owed); `TimeLeft` still says how late.
+ */
+function chipFor(item: AttentionItem, now: Date, timeZone: string): React.ReactNode {
+  if (item.clock === null || !timeLeftShows(item.clock)) return null;
+  const level = deadlineLevel(item.clock, now);
+  return <TimeLeft clock={item.clock} level={level} basis={item.basis} now={now} timeZone={timeZone} />;
+}
+
+export function AttentionQueueList({
+  items,
+  communityId,
+  error,
+  now,
+  timeZone,
+  description,
+}: AttentionQueueListProps) {
   if (items === null && !error) return null;
 
   const complianceHref = `/communities/${communityId}/compliance`;
-  const counts = items ? countByTier(items) : null;
+  // A record posted late is no longer overdue: its row says how late, so the header does not count it.
+  const counts = items ? countOwedByTier(items) : null;
 
   return (
-    <section aria-labelledby="needs-attention-heading" className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h3 id="needs-attention-heading" className="text-lg font-semibold text-content">
-          Needs attention
-        </h3>
-        {counts
-          ? TIERS.filter((tier) => counts[tier] > 0).map((tier) => (
-              <StatusBadge
-                key={tier}
-                status={TIER_STATUS[tier]}
-                label={`${counts[tier]} ${TIER_CHIP_SUFFIX[tier]}`}
-                subtle
-              />
-            ))
-          : null}
-      </div>
+    <Section aria-label="Needs attention">
+      <SectionHeader
+        title="Needs attention"
+        description={description}
+        action={
+          counts && TIERS.some((tier) => counts[tier] > 0) ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              {TIERS.filter((tier) => counts[tier] > 0).map((tier) => (
+                <StatusGlyph key={tier} kind={TIER_GLYPH[tier]} label={`${counts[tier]} ${TIER_CHIP_SUFFIX[tier]}`} />
+              ))}
+            </div>
+          ) : undefined
+        }
+      />
 
       {/* A failed source never blanks the rows that did load (D21); it also rules out "all clear". */}
       {error ? (
-        <AlertBanner status="danger" title="We couldn't load your to-do list. Please refresh the page." />
+        <div className="p-4">
+          <AlertBanner status="danger" title="We couldn't load your to-do list. Please refresh the page." />
+        </div>
       ) : null}
       {items && items.length === 0 && !error ? (
-        <EmptyState preset="action_required_clear" size="compact" illustration={<PropScene size="compact" prop="shield" />} />
+        <div className="px-4 py-2">
+          <EmptyState preset="action_required_clear" size="compact" illustration={<PropScene size="compact" prop="shield" />} />
+        </div>
       ) : null}
       {items && items.length > 0 ? (
         <>
-          <ul className="cq divide-y divide-edge rounded-md border border-edge bg-surface-card">
-            {items.slice(0, MAX_ROWS).map((item) => (
-              <li key={item.id} className="flex flex-col gap-3 p-3 cq-sm:flex-row cq-sm:items-center cq-sm:justify-between">
-                <div className="min-w-0 space-y-1">
-                  <StatusBadge status={TIER_STATUS[item.tier]} label={TIER_ROW_LABEL[item.tier]} size="sm" subtle />
-                  <p className="text-base font-medium text-content">{item.title}</p>
-                  <p className="text-sm text-content-secondary">{item.detail}</p>
-                </div>
-                <Button asChild variant="outline">
-                  <Link href={item.action.href}>{item.action.label}</Link>
-                </Button>
-              </li>
-            ))}
+          <ul className="cq divide-y divide-edge">
+            {items.slice(0, MAX_ROWS).map((item) => {
+              const chip = chipFor(item, now, timeZone);
+              return (
+                <li
+                  key={item.id}
+                  className="flex flex-col gap-3 px-4 py-3 cq-sm:flex-row cq-sm:items-center cq-sm:justify-between"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-base font-medium text-content">{item.title}</p>
+                    {/* The chip says how long is left; without one, the tier says it. */}
+                    {chip ?? <StatusGlyph kind={TIER_GLYPH[item.tier]} label={TIER_ROW_LABEL[item.tier]} />}
+                    {item.detail ? <p className="text-sm text-content-secondary">{item.detail}</p> : null}
+                  </div>
+                  <Button asChild variant="outline">
+                    <Link href={item.action.href}>{item.action.label}</Link>
+                  </Button>
+                </li>
+              );
+            })}
           </ul>
           {items.length > MAX_ROWS ? (
-            <Link href={complianceHref} className="inline-flex min-h-11 items-center text-sm font-medium text-content-link hover:underline md:min-h-9">
-              View all in Compliance
-            </Link>
+            <div className="border-t border-edge px-4 py-1">
+              <Link href={complianceHref} className="inline-flex min-h-11 items-center text-sm font-medium text-content-link hover:underline md:min-h-9">
+                View all in Compliance
+              </Link>
+            </div>
           ) : null}
         </>
       ) : null}
-    </section>
+    </Section>
   );
 }

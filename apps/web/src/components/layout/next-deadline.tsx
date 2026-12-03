@@ -12,6 +12,7 @@
 import Link from 'next/link';
 import { formatTimeLeft } from '@propertypro/shared';
 import { useNextDeadline } from '@/hooks/use-next-deadline';
+import { Pips } from '@/components/shared/time-left';
 import { cn } from '@/lib/utils';
 
 interface NextDeadlineProps {
@@ -20,20 +21,6 @@ interface NextDeadlineProps {
   now?: Date;
   /** The drawer passes its close, so a tap on the chip does not leave the drawer over the page. */
   onNavigate?: () => void;
-}
-
-const PIP = 'h-3 w-1 rounded-[0.125rem]';
-
-function Pips({ tone }: { tone: 'danger' | 'warning' }) {
-  const on = tone === 'danger' ? 'bg-status-danger' : 'bg-status-warning';
-  return (
-    <span data-pips aria-hidden="true" className="inline-flex shrink-0 gap-0.5">
-      <i className={cn(PIP, on)} />
-      <i className={cn(PIP, on)} />
-      <i className={cn(PIP, on)} />
-      <i className={cn(PIP, tone === 'danger' ? on : 'bg-edge-strong')} />
-    </span>
-  );
 }
 
 export function NextDeadline({ variant, communityId, now, onNavigate }: NextDeadlineProps) {
@@ -83,7 +70,7 @@ export function NextDeadline({ variant, communityId, now, onNavigate }: NextDead
   return (
     <Link data-next-deadline href={item.href} aria-label={name} className={root} onClick={onNavigate}>
       <span className="hidden shrink-0 lg:inline">Next deadline</span>
-      <Pips tone={red ? 'danger' : 'warning'} />
+      <Pips level={red ? 'critical' : 'urgent'} />
       <span className={cn('shrink-0 font-semibold', red ? 'text-status-danger' : 'text-status-warning')}>{words}</span>
       <span
         className={cn('min-w-0 text-content', drawer ? 'line-clamp-2 break-words' : 'truncate')}

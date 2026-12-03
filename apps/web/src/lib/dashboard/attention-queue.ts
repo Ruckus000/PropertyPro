@@ -12,9 +12,14 @@ import type { CalendarMeetingRecord } from '@/lib/services/calendar-data-service
 import type { DashboardHearing } from '@/lib/dashboard/load-dashboard-overview';
 import { buildMeetingDeadlines } from '@/lib/meetings/meeting-response';
 import {
-  deadlineEscalation,
+  deadlineLevel,
   formatDeadlineStamp,
+  meetingNoticeClock,
   noticeWindowLabel,
+  timeLeftPrintsDate,
+  timeLeftShows,
+  type TimeLeftBasis,
+  type TimeLeftClock,
 } from '@/lib/meetings/meeting-status';
 import { needsAttention } from '@/lib/utils/compliance-calculator';
 import { resolveComplianceCta } from '@/lib/utils/compliance-cta';
@@ -31,23 +36,32 @@ export interface AttentionItem {
   kind: AttentionKind;
   tier: AttentionTier;
   title: string;
+  /**
+   * The row's words. Where the time-left chip prints the date (an open or overdue
+   * clock with a deadline) the date is left out, so a compliance row has nothing
+   * else to say (empty string). A record posted late keeps "Was due {date}": its
+   * chip says how late, not when.
+   */
   detail: string;
   /** ISO. Null for a board-action item with no deadline (and an overdue item missing one). */
   dueAt: string | null;
   action: { label: string; href: string };
+  /** The clock the time-left chip reads. Null when the row has none. */
+  clock: TimeLeftClock | null;
+  basis: TimeLeftBasis;
 }
 
 const DAY_MS = 86_400_000;
 const TIER_RANK: Record<AttentionTier, number> = { critical: 0, urgent: 1, aware: 2 };
 
 /**
- * Tier of a deadline. `deadlineEscalation` is reused so the dashboard can never
- * disagree with the meetings page about what is urgent (D6); its label is the
- * `EscalationTier` name in title case. Calm comes back as `null`.
+ * Tier of an open deadline, from the shared `deadlineLevel` so the dashboard can
+ * never disagree with Compliance or Meetings about what is urgent (D6). Calm
+ * comes back as `null`.
  */
 function tierOf(deadlineIso: string, now: Date): AttentionTier | null {
-  const tier = deadlineEscalation(deadlineIso, now).label.toLowerCase() as EscalationTier;
-  return tier === 'calm' ? null : tier;
+  const level = deadlineLevel({ state: 'open', deadline: deadlineIso, postedAt: null }, now);
+  return level === null || level === 'calm' ? null : level;
 }
 
 function complianceRows(
@@ -68,7 +82,12 @@ function complianceRows(
         ? 'critical'
         : (deadline ? tierOf(deadline, now) : null) ?? 'aware';
       let detail = 'Needs a board action';
-      if (deadline) {
+      const clock = item.clock ?? null;
+      // An open or overdue clock with a deadline is drawn as the time-left chip,
+      // which prints the date itself.
+      if (clock !== null && timeLeftPrintsDate(clock)) {
+        detail = '';
+      } else if (deadline) {
         const stamp = formatDeadlineStamp(deadline, timeZone);
         detail = overdue ? `Was due ${stamp}` : `Due ${stamp}`;
       } else if (overdue) {
@@ -84,6 +103,8 @@ function complianceRows(
         detail,
         dueAt: deadline,
         action: { label, href },
+        clock,
+        basis: item.clock?.basis ?? 'statute',
       };
     });
 }
@@ -92,7 +113,7 @@ function meetingNoticeRows(
   meetings: CalendarMeetingRecord[],
   input: Pick<Args, 'audience' | 'communityId' | 'communityType' | 'now' | 'timeZone'>,
 ): AttentionItem[] {
-  const { audience, communityId, communityType, now, timeZone } = input;
+  const { audience, communityId, communityType, now } = input;
   const rows: AttentionItem[] = [];
   for (const meeting of meetings) {
     if (meeting.noticePostedAt !== null) continue;
@@ -115,12 +136,17 @@ function meetingNoticeRows(
       kind: 'meeting_notice',
       tier,
       title: `Post notice for ${meeting.title}`,
-      detail: `${window} before the meeting · post by ${formatDeadlineStamp(deadlines.noticePostBy, timeZone)}`,
+      detail: `${window} before the meeting`,
       dueAt: deadlines.noticePostBy,
       action: {
         label: audience === 'manager' ? 'Post notice' : 'View',
         href: `/meetings/${meeting.id}?communityId=${communityId}`,
       },
+      clock: meetingNoticeClock(
+        { noticePostBy: deadlines.noticePostBy, noticePostedAt: null },
+        now,
+      ),
+      basis: 'statute',
     });
   }
   return rows;
@@ -130,7 +156,7 @@ function hearingNoticeRows(
   hearings: DashboardHearing[],
   input: Pick<Args, 'audience' | 'communityId' | 'now' | 'timeZone'>,
 ): AttentionItem[] {
-  const { audience, communityId, now, timeZone } = input;
+  const { audience, communityId, now } = input;
   const rows: AttentionItem[] = [];
   for (const hearing of hearings) {
     const sendBy = new Date(new Date(hearing.hearingDate).getTime() - HEARING_NOTICE_DAYS * DAY_MS);
@@ -144,12 +170,14 @@ function hearingNoticeRows(
       kind: 'hearing_notice',
       tier,
       title: `Send hearing notice — ${hearing.unitLabel}`,
-      detail: `${HEARING_NOTICE_DAYS}-day hearing notice · send by ${formatDeadlineStamp(sendByIso, timeZone)}`,
+      detail: `${HEARING_NOTICE_DAYS}-day hearing notice`,
       dueAt: sendByIso,
       action: {
         label: audience === 'manager' ? 'Open case' : 'View',
         href: `/violations/${hearing.violationId}?communityId=${communityId}`,
       },
+      clock: { state: 'open', deadline: sendByIso, postedAt: null },
+      basis: 'governing-docs',
     });
   }
   return rows;
@@ -190,4 +218,17 @@ export function countByTier(items: AttentionItem[]): Record<AttentionTier, numbe
   const counts: Record<AttentionTier, number> = { critical: 0, urgent: 0, aware: 0 };
   for (const item of items) counts[item.tier] += 1;
   return counts;
+}
+
+/**
+ * Whether the row is a record posted late whose chip says how late. Nothing is
+ * owed on it any more, so no header or headline counts it.
+ */
+function isPostedLate(item: AttentionItem): boolean {
+  return item.clock !== null && item.clock.state === 'met_late' && timeLeftShows(item.clock);
+}
+
+/** `countByTier` over what is still owed: records posted late are left out. */
+export function countOwedByTier(items: AttentionItem[]): Record<AttentionTier, number> {
+  return countByTier(items.filter((item) => !isPostedLate(item)));
 }

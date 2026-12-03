@@ -11,6 +11,7 @@ import { formatDeadlineStamp } from '@/lib/meetings/meeting-status';
 import {
   buildAttentionQueue,
   countByTier,
+  countOwedByTier,
   type AttentionItem,
 } from '@/lib/dashboard/attention-queue';
 
@@ -199,10 +200,10 @@ describe('buildAttentionQueue', () => {
 
     expect(board?.title).toBe('Post notice for Meeting 1');
     expect(board?.detail).toBe(
-      `48 hours before the meeting · post by ${formatDeadlineStamp(inDays(2), TZ)}`,
+      '48 hours before the meeting',
     );
     expect(annual?.detail).toBe(
-      `14 days before the meeting · post by ${formatDeadlineStamp(inDays(6), TZ)}`,
+      '14 days before the meeting',
     );
   });
 
@@ -238,7 +239,7 @@ describe('buildAttentionQueue', () => {
     expect(rows[0]).toMatchObject({
       tier: 'urgent',
       title: 'Send hearing notice — Unit 9',
-      detail: `14-day hearing notice · send by ${formatDeadlineStamp(inDays(6), TZ)}`,
+      detail: '14-day hearing notice',
       dueAt: inDays(6).toISOString(),
     });
   });
@@ -260,5 +261,104 @@ describe('countByTier', () => {
     });
     expect(countByTier(items)).toEqual({ critical: 2, urgent: 1, aware: 1 });
     expect(countByTier([])).toEqual({ critical: 0, urgent: 0, aware: 0 });
+  });
+});
+
+describe('buildAttentionQueue clock and basis', () => {
+  it('carries the compliance item clock and its basis', () => {
+    const clock = {
+      state: 'open' as const,
+      deadline: inDays(5).toISOString(),
+      postedAt: null,
+      basis: 'product_default' as const,
+    };
+    const [row] = build({
+      checklist: [checklistItem({ id: 1, deadline: inDays(5).toISOString(), clock })],
+    });
+    expect(row?.clock).toEqual(clock);
+    expect(row?.basis).toBe('product_default');
+  });
+
+  it('leaves a dated compliance clock to the chip and keeps the stamp when there is none', () => {
+    const clock = {
+      state: 'open' as const,
+      deadline: inDays(5).toISOString(),
+      postedAt: null,
+      basis: 'statute' as const,
+    };
+    const [dated] = build({
+      checklist: [checklistItem({ id: 1, deadline: inDays(5).toISOString(), clock })],
+    });
+    expect(dated?.detail).toBe('');
+    const [undated] = build({
+      checklist: [checklistItem({ id: 2, deadline: inDays(5).toISOString() })],
+    });
+    expect(undated?.detail).toBe(`Due ${formatDeadlineStamp(inDays(5), TZ)}`);
+  });
+
+  it('a record posted late keeps its "Was due" date, since its chip prints none', () => {
+    const deadline = inDays(-10).toISOString();
+    const clock = {
+      state: 'met_late' as const,
+      deadline,
+      postedAt: inDays(-7).toISOString(),
+      basis: 'statute' as const,
+    };
+    const [row] = build({ checklist: [checklistItem({ id: 1, status: 'overdue', deadline, clock })] });
+    expect(row?.detail).toBe(`Was due ${formatDeadlineStamp(deadline, TZ)}`);
+  });
+
+  it('gives a compliance row without a clock a null clock', () => {
+    const [row] = build({ checklist: [checklistItem({ id: 5, templateKey: '718_affidavits' })] });
+    expect(row?.clock).toBeNull();
+    expect(row?.basis).toBe('statute');
+  });
+
+  it('marks meeting notices statute and hearing notices governing-docs', () => {
+    const items = build({
+      meetings30d: [meeting({ id: 10, meetingType: 'board', startsAt: inDays(1) })],
+      hearings: [hearing({ violationId: 3, hearingDate: inDays(20).toISOString() })],
+    });
+    const m = items.find((i) => i.kind === 'meeting_notice');
+    const h = items.find((i) => i.kind === 'hearing_notice');
+    expect(m?.basis).toBe('statute');
+    expect(m?.clock).toMatchObject({ state: 'overdue', deadline: m?.dueAt, postedAt: null });
+    expect(h?.basis).toBe('governing-docs');
+    expect(h?.clock).toEqual({ state: 'open', deadline: h?.dueAt, postedAt: null });
+  });
+});
+
+describe('countOwedByTier', () => {
+  it('leaves out a record posted late and counts the rest', () => {
+    const deadline = inDays(-10).toISOString();
+    const lateClock = {
+      state: 'met_late' as const,
+      deadline,
+      postedAt: inDays(-7).toISOString(),
+      basis: 'statute' as const,
+    };
+    const items = build({
+      checklist: [
+        checklistItem({ id: 1, status: 'overdue', deadline, clock: lateClock }),
+        checklistItem({ id: 2, status: 'overdue', deadline: inDays(-1).toISOString() }),
+      ],
+    });
+    expect(countByTier(items)).toEqual({ critical: 2, urgent: 0, aware: 0 });
+    expect(countOwedByTier(items)).toEqual({ critical: 1, urgent: 0, aware: 0 });
+  });
+
+  it('counts a late clock with no posted time, which the chip cannot draw', () => {
+    const deadline = inDays(-10).toISOString();
+    const items = build({
+      checklist: [
+        checklistItem({
+          id: 1,
+          status: 'overdue',
+          deadline,
+          clock: { state: 'met_late', deadline, postedAt: null, basis: 'statute' },
+        }),
+      ],
+    });
+    expect(countOwedByTier(items).critical).toBe(1);
   });
 });

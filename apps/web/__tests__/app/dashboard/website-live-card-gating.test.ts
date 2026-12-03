@@ -249,8 +249,26 @@ describe('the setup cards sit in a side rail', () => {
     loadCardMock.mockResolvedValue({ publicUrl: 'https://sunset-condos.getpropertypro.com/' });
   });
 
+  it('on the main dashboard: the card and the checklist each close up when they render nothing, and come last', async () => {
+    requireMembershipMock.mockResolvedValue({ ...MANAGER, communityType: 'condo_718' });
+    const tree = await elementsOf(await DashboardPage({ searchParams: Promise.resolve({}) }), ['DashboardPanels']);
+
+    const cardWrap = parentOf(tree, WebsiteLiveCard)!;
+    const checklistWrap = parentOf(tree, OnboardingChecklist)!;
+    expect(cardWrap).not.toBe(checklistWrap);
+    for (const wrap of [cardWrap, checklistWrap]) {
+      expect((wrap.props.className ?? '').split(/\s+/)).toContain('empty:hidden');
+    }
+    // Last two sections of the column, in the order they read on the screen.
+    const column = tree.find((e) => {
+      const kids = (e.props as { children?: ReactNode }).children;
+      return Array.isArray(kids) && kids.includes(cardWrap) && kids.includes(checklistWrap);
+    })!;
+    const kids = ((column.props as { children: ReactNode[] }).children).filter(Boolean);
+    expect(kids.slice(-2)).toEqual([cardWrap, checklistWrap]);
+  });
+
   it.each([
-    ['main', () => DashboardPage({ searchParams: Promise.resolve({}) }), 'DashboardPanels', 'condo_718'],
     ['apartment', () => ApartmentDashboardPage({ searchParams: Promise.resolve({}) }), 'ApartmentDashboardPanels', 'apartment'],
   ] as const)('on the %s dashboard: one rail holds the card and checklist, right of the content from xl', async (_n, page, panels, communityType) => {
     requireMembershipMock.mockResolvedValue({ ...MANAGER, communityType });

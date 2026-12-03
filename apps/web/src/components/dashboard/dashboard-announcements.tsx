@@ -2,6 +2,7 @@ import type { DashboardAnnouncement } from '@/lib/dashboard/dashboard-selectors'
 import Link from 'next/link';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PropScene } from '@propertypro/ui';
+import { Section, SectionHeader } from '@propertypro/ui/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { formatShortDate } from '@/lib/utils/format-date';
 
@@ -22,19 +23,22 @@ export function DashboardAnnouncements({
       : null;
 
   return (
-    <section className="rounded-md border border-edge bg-surface-card p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-content">Recent Announcements</h2>
-        {createHref ? (
-          <Button asChild variant="outline" size="sm">
-            <Link href={createHref}>New announcement</Link>
-          </Button>
-        ) : null}
-      </div>
-      <div className="mt-4 space-y-3">
-        {items.length === 0 ? (
+    <Section aria-label="Recent Announcements">
+      <SectionHeader
+        title="Recent Announcements"
+        action={
+          createHref ? (
+            <Button asChild variant="outline" size="sm">
+              <Link href={createHref}>New announcement</Link>
+            </Button>
+          ) : undefined
+        }
+      />
+      {items.length === 0 ? (
+        <div className="cq px-4 py-2">
           <EmptyState
             size="compact"
+            className="flex-col items-start cq-sm:flex-row cq-sm:items-center"
             illustration={<PropScene size="compact" prop="bell" />}
             preset={canWriteAnnouncements ? 'no_announcements' : 'no_announcements_yet'}
             action={
@@ -45,9 +49,11 @@ export function DashboardAnnouncements({
               ) : undefined
             }
           />
-        ) : (
-          items.map((item) => (
-            <article key={item.id} className="rounded-md border border-edge-subtle p-3">
+        </div>
+      ) : (
+        <div className="divide-y divide-edge">
+          {items.map((item) => (
+            <article key={item.id} className="px-4 py-3">
               <div className="flex items-center gap-2">
                 <h3 className="font-medium text-content">{item.title}</h3>
                 {item.isPinned ? (
@@ -58,9 +64,9 @@ export function DashboardAnnouncements({
               </div>
               <p className="mt-1 text-sm text-content-secondary">{formatShortDate(item.publishedAt)}</p>
             </article>
-          ))
-        )}
-      </div>
-    </section>
+          ))}
+        </div>
+      )}
+    </Section>
   );
 }

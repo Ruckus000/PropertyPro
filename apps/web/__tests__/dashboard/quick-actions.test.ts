@@ -133,8 +133,15 @@ describe('buildMetricTiles', () => {
     expect(tiles({ violationOpenCount: null }).map((t) => t.id)).not.toContain('violations');
   });
 
-  it('a failed meetings read omits the meetings tile; the rest stay', () => {
-    expect(tiles({ meetings30d: null }).map((t) => t.id)).toEqual(['violations', 'maintenance']);
+  it('a failed meetings read is an unavailable tile with no value, never 0; the rest stay', () => {
+    const failed = tiles({ meetings30d: null });
+    expect(failed.map((t) => t.id)).toEqual(['violations', 'maintenance', 'meetings']);
+    expect(failed[2]).toEqual({
+      id: 'meetings',
+      title: 'Upcoming meetings',
+      state: 'unavailable',
+      href: '/meetings?communityId=7',
+    });
   });
 
   it('zero is a value, not a missing tile', () => {
