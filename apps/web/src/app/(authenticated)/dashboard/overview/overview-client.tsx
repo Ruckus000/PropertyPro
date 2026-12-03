@@ -53,7 +53,11 @@ function scoreKind(score: number): StatusGlyphKind {
   return 'overdue';
 }
 
-// The payload carries no community zone, so times show in the viewer's own.
+// ponytail: times show in the viewer's zone, as before this page moved; the
+// overview payload (lib/queries/cross-community.ts, frozen for this batch)
+// carries no community zone. Trigger: a portfolio holds a community outside
+// Eastern time (a Central-time panhandle association), or a manager reports a
+// meeting shown at the wrong hour.
 function viewerZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
