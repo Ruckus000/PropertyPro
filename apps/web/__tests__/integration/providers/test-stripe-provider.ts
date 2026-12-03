@@ -335,6 +335,36 @@ export class StripePaymentsDouble {
     } as unknown as Stripe.Event;
   }
 
+  /**
+   * A fresh `payment_intent.payment_failed` event. A bank debit that comes back
+   * carries `us_bank_account`; a declined card carries `card`. `attempt` names
+   * the failed charge, so two failures of one intent are told apart.
+   */
+  failedEvent(
+    id: string,
+    { method = 'us_bank_account', code = 'insufficient_funds', attempt = 1, charged = true }: {
+      method?: 'us_bank_account' | 'card';
+      code?: string;
+      attempt?: number;
+      /** False for a failure before any debit was made (in the form, or bank verification). */
+      charged?: boolean;
+    } = {},
+  ): Stripe.Event {
+    return this.event('payment_intent.payment_failed', {
+      object: {
+        ...this.intent(id),
+        // As Stripe sends a bank debit's failure (checked in test mode): the failed
+        // charge is `latest_charge`, and `last_payment_error.charge` is empty.
+        latest_charge: charged ? `py_${id}_failed_${attempt}` : null,
+        last_payment_error: {
+          type: 'card_error',
+          code,
+          payment_method: { id: `pm_${id}`, type: method },
+        },
+      },
+    });
+  }
+
   /** A fresh `payment_intent.succeeded` event (a new event id each call). */
   succeededEvent(id: string): Stripe.Event {
     return this.event('payment_intent.succeeded', { object: { ...this.intent(id) } });

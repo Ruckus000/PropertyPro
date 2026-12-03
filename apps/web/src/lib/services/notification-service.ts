@@ -231,6 +231,7 @@ const STATUTORY_RESIDENT_NOTICE_TOPICS: Record<ResidentNoticeTopic, boolean> = {
   arc: true,
   package: false,
   visitor: false,
+  payment: false,
 };
 
 export function isStatutoryNotice(event: NotificationEvent): boolean {
