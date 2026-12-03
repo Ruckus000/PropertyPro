@@ -59,7 +59,7 @@ interface TimeLeftProps {
   short?: boolean;
 }
 
-const ROOT = 'inline-flex min-w-0 items-center gap-2 text-sm text-content-secondary';
+const ROOT = 'inline-flex min-w-0 max-w-full items-center gap-2 text-sm text-content-secondary';
 
 export function TimeLeft({ clock, level, basis, now, timeZone, short = false }: TimeLeftProps) {
   if (level === null) return null;
