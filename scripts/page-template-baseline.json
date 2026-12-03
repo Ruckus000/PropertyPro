@@ -4,7 +4,6 @@
   "apps/web/src/app/(authenticated)/communities/[id]/compliance/page.tsx",
   "apps/web/src/app/(authenticated)/communities/[id]/meetings/[meetingId]/minutes/author/page.tsx",
   "apps/web/src/app/(authenticated)/communities/[id]/meetings/page.tsx",
-  "apps/web/src/app/(authenticated)/dashboard/apartment/page.tsx",
   "apps/web/src/app/(authenticated)/dashboard/claim-root/page.tsx",
   "apps/web/src/app/(authenticated)/dashboard/overview/page.tsx",
   "apps/web/src/app/(authenticated)/help/contact/page.tsx",
