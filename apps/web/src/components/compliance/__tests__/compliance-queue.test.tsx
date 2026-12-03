@@ -171,17 +171,34 @@ describe('ComplianceQueue — the Deadline cell reads the record clock in the co
     expect(cell).not.toHaveTextContent(/overdue|over\b/i);
   });
 
+  it('reads the same later, because the clock and not the instant decides', () => {
+    const late = { ...base, title: 'Late one', status: 'overdue' as const, deadline: '2026-12-01T00:00:00.000Z',
+      clock: clock({ state: 'met_late', deadline: '2026-12-01T00:00:00.000Z', postedAt: '2026-12-04T00:00:00.000Z' }) };
+    const { unmount } = renderQueue([late]);
+    expect(deadlineCellOf('Late one')).toHaveTextContent('Posted 3 days late');
+    unmount();
+    vi.setSystemTime(new Date('2027-01-02T12:00:00Z'));
+    renderQueue([late]);
+    expect(deadlineCellOf('Late one')).toHaveTextContent('Posted 3 days late');
+  });
+
+  // 06:00Z is Dec 4 in both UTC and New York, so only a zone west of both tells
+  // the community's day from the machine's. Los Angeles: Dec 3, 10:00 PM.
   it('prints the deadline day in the community zone, not the viewer or UTC', () => {
     renderQueue([{ ...base, title: 'Open one', status: 'unsatisfied', deadline: '2026-12-04T06:00:00.000Z',
-      clock: clock({ state: 'open', deadline: '2026-12-04T06:00:00.000Z' }) }], 'America/New_York');
-    expect(deadlineCellOf('Open one')).toHaveTextContent('Dec 4');
-    expect(deadlineCellOf('Open one')).toHaveTextContent('1:00 AM');
+      clock: clock({ state: 'open', deadline: '2026-12-04T06:00:00.000Z' }) }], 'America/Los_Angeles');
+    expect(deadlineCellOf('Open one')).toHaveTextContent('Dec 3');
+    expect(deadlineCellOf('Open one')).toHaveTextContent('10:00 PM');
+    expect(deadlineCellOf('Open one')).not.toHaveTextContent('Dec 4');
   });
 
   it('marks an HOA record as a product default', () => {
     renderQueue([{ ...base, title: 'Hoa one', status: 'unsatisfied', deadline: '2026-12-10T06:00:00.000Z',
       clock: clock({ state: 'open', deadline: '2026-12-10T06:00:00.000Z', basis: 'product_default' }) }], 'America/New_York');
-    expect(deadlineCellOf('Hoa one').querySelector('[data-basis="product_default"]')).not.toBeNull();
+    const chip = deadlineCellOf('Hoa one').querySelector('[data-basis="product_default"]');
+    expect(chip).not.toBeNull();
+    // The title cell may show a statute cite; the chip must not claim one.
+    expect(chip).not.toHaveTextContent(/statute|§/i);
   });
 
   it('keeps Posted for a satisfied record and a dash when there is no clock', () => {
