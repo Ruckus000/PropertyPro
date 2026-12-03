@@ -35,9 +35,10 @@ export function DashboardAnnouncements({
         }
       />
       {items.length === 0 ? (
-        <div className="px-4 py-2">
+        <div className="cq px-4 py-2">
           <EmptyState
             size="compact"
+            className="flex-col items-start cq-sm:flex-row cq-sm:items-center"
             illustration={<PropScene size="compact" prop="bell" />}
             preset={canWriteAnnouncements ? 'no_announcements' : 'no_announcements_yet'}
             action={
