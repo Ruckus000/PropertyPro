@@ -8,6 +8,10 @@ import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { Skeleton } from '@/components/ui/skeleton';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { KeyFigureBand, type KeyFigure } from '@propertypro/ui/components/shared/key-figure-band';
+import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
+import { SectionError } from '@propertypro/ui/components/shared/section';
 import { useComplianceChecklist } from '@/hooks/use-compliance-checklist';
 import { useComplianceMutations } from '@/hooks/use-compliance-mutations';
 import { buildComplianceSummary, sortByPriority } from '@/lib/utils/compliance-calculator';
@@ -161,41 +165,21 @@ export function ComplianceCommandCenter({
     });
   }, [selectedId]);
 
-  if (error) {
-    return (
-      <AlertBanner
-        status="danger"
-        variant="subtle"
-        title="Couldn't load compliance records"
-        description="Something went wrong while loading your compliance data."
-        action={
-          <button
-            type="button"
-            onClick={() => refetch()}
-            className="rounded-md bg-interactive px-4 py-2 text-sm font-medium text-content-inverse hover:bg-interactive-hover"
-          >
-            Retry
-          </button>
-        }
-      />
-    );
-  }
-
   const actions = (
     <div className="flex items-center gap-2">
       {showToggle(isAdmin, designation) && (
-        <div role="group" aria-label="Audience view" className="inline-flex rounded-[var(--radius-sm)] border border-[var(--border-default)] p-0.5">
+        <div role="group" aria-label="Audience view" className="inline-flex rounded-sm border border-edge-control p-0.5">
           <button
             type="button"
             aria-pressed={view === 'manager'}
             onClick={() => setView('manager')}
-            className={`px-3 py-1.5 text-sm rounded ${view === 'manager' ? 'bg-[var(--interactive-subtle)] text-[var(--interactive-primary)]' : 'text-content-secondary'}`}
+            className={`px-3 py-1.5 text-sm rounded ${view === 'manager' ? 'bg-surface-muted text-content font-medium' : 'text-content-secondary'}`}
           >CAM view</button>
           <button
             type="button"
             aria-pressed={view === 'board'}
             onClick={() => setView('board')}
-            className={`px-3 py-1.5 text-sm rounded ${view === 'board' ? 'bg-[var(--interactive-subtle)] text-[var(--interactive-primary)]' : 'text-content-secondary'}`}
+            className={`px-3 py-1.5 text-sm rounded ${view === 'board' ? 'bg-surface-muted text-content font-medium' : 'text-content-secondary'}`}
           >Board view</button>
         </div>
       )}
@@ -213,54 +197,79 @@ export function ComplianceCommandCenter({
     </div>
   );
 
-  return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Compliance"
-        description="Records and statutory requirements"
-        // While the first run lists each record with its own action, the header's
-        // "Upload record" (which acts on an auto-selected record) steps aside.
-        actions={firstRun ? undefined : actions}
-      />
-
-      {belowPostingThreshold && (
-        <AlertBanner
-          status="info"
-          variant="subtle"
-          title="Website posting is recommended for this association, not required"
-          description={`Florida's website-posting rule (${belowPostingThreshold.statute}) applies to associations with ${belowPostingThreshold.minUnits} or more ${belowPostingThreshold.unitNoun}; this one has ${belowPostingThreshold.unitCount}. These items carry no posting deadline and can't become overdue. Official records must still be kept.`}
-        />
-      )}
-
-      {/* The alarm is for real urgency: something overdue or due within 7 days
-          (audit F-6). A board-action record alone is listed, not alarmed. */}
-      {!belowPostingThreshold && !firstRun && (summary.overdueCount > 0 || summary.postingWindowsDueSoonCount > 0) && (
-        <section
-          aria-labelledby="compliance-banner-title"
-          className="flex items-center justify-between gap-4 rounded-[var(--radius-md)] border-l-4 border-[var(--status-warning)] bg-[var(--status-warning-bg)] px-4 py-3"
-        >
-          <div className="flex items-center gap-3">
-            <span aria-hidden="true" className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--status-warning)] text-white text-xs font-bold">!</span>
-            <div>
-              <div id="compliance-banner-title" className="font-semibold text-[var(--status-warning)]">Requirements are now in effect</div>
-              <div className="text-sm text-content-secondary">Tracking is active for required records, posting windows, and board approvals.</div>
-            </div>
-          </div>
-          <span className="rounded-full bg-[var(--status-warning)] px-3 py-1 text-xs font-semibold text-white">
+  const banner = belowPostingThreshold ? (
+    <AlertBanner
+      status="info"
+      variant="subtle"
+      title="Website posting is recommended for this association, not required"
+      description={`Florida's website-posting rule (${belowPostingThreshold.statute}) applies to associations with ${belowPostingThreshold.minUnits} or more ${belowPostingThreshold.unitNoun}; this one has ${belowPostingThreshold.unitCount}. These items carry no posting deadline and can't become overdue. Official records must still be kept.`}
+    />
+  ) : // The alarm is for real urgency: something overdue or due within 7 days
+  // (audit F-6). A board-action record alone is listed, not alarmed.
+  !error && !firstRun && (summary.overdueCount > 0 || summary.postingWindowsDueSoonCount > 0) ? (
+    <AlertBanner
+      status="warning"
+      variant="subtle"
+      title="Requirements are now in effect"
+      description={
+        <>
+          Tracking is active for required records, posting windows, and board approvals.{' '}
+          <strong className="font-semibold">
             {view === 'board'
               ? `${summary.needsBoardActionCount} need board action`
               : `${summary.overdueCount + summary.postingWindowsDueSoonCount} need attention`}
-          </span>
-        </section>
-      )}
+          </strong>
+        </>
+      }
+    />
+  ) : undefined;
 
-      {isLoading ? (
+  const showBand = !error && !isLoading && items.length > 0 && !firstRun;
+  const figures: KeyFigure[] = [
+    {
+      label: 'Readiness',
+      value: `${summary.readiness.percentage}%`,
+      meta: `${summary.readiness.satisfied} of ${summary.readiness.applicableTotal} items satisfied`,
+    },
+    { label: 'Posting windows', value: summary.postingWindowsDueSoonCount, meta: 'Due inside 7 days' },
+    {
+      label: 'Overdue',
+      value: summary.overdueCount,
+      meta: 'Past deadline',
+      ...(summary.overdueCount > 0
+        ? { status: <StatusGlyph kind="overdue" label="Needs attention" /> }
+        : {}),
+    },
+    { label: 'Needs board action', value: summary.needsBoardActionCount, meta: 'Approvals and reviews pending' },
+  ];
+
+  return (
+    <PageLayout
+      template="canvas"
+      records="table"
+      banner={banner}
+      header={
+        <PageHeader
+          title="Compliance"
+          description="Records and statutory requirements"
+          // While the first run lists each record with its own action, the header's
+          // "Upload record" (which acts on an auto-selected record) steps aside.
+          actions={firstRun || error ? undefined : actions}
+        />
+      }
+    >
+      <div className="flex flex-col gap-5">
+      {error ? (
+        <SectionError message="Couldn't load compliance records. Something went wrong while loading your compliance data." onRetry={() => void refetch()} />
+      ) : null}
+
+      {error ? null : isLoading ? (
         <div
           role="status"
           aria-label="Loading compliance dashboard"
           className="flex flex-col gap-6"
         >
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 cq-md:grid-cols-4">
             {[0, 1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-[104px] rounded-[var(--radius-md)]" />
             ))}
@@ -299,12 +308,11 @@ export function ComplianceCommandCenter({
         />
       ) : (
         <>
-          <section aria-label="Compliance summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <KpiCard label="Readiness" value={`${summary.readiness.percentage}%`} meta={`${summary.readiness.satisfied} of ${summary.readiness.applicableTotal} items satisfied`} />
-            <KpiCard label="Posting windows" value={summary.postingWindowsDueSoonCount} meta="Due inside 7 days" />
-            <KpiCard label="Overdue" value={summary.overdueCount} meta="Past deadline" tone={summary.overdueCount > 0 ? 'alert' : 'default'} />
-            <KpiCard label="Needs board action" value={summary.needsBoardActionCount} meta="Approvals and reviews pending" />
-          </section>
+          {showBand ? (
+            <section aria-label="Compliance summary">
+              <KeyFigureBand figures={figures} />
+            </section>
+          ) : null}
 
           <ComplianceOnboarding communityId={communityId} items={items as ChecklistItemData[]} onUpload={(item) => setUploadItem(item as ChecklistItemData)} />
 
@@ -385,22 +393,13 @@ export function ComplianceCommandCenter({
         />
       )}
 
-      <section id="compliance-activity-feed">
-        <ComplianceActivityFeed communityId={communityId} timeZone={timeZone} />
-      </section>
-    </div>
-  );
-}
-
-function KpiCard({
-  label, value, meta, tone = 'default',
-}: { label: string; value: string | number; meta: string; tone?: 'default' | 'alert' }) {
-  return (
-    <article className="rounded-[var(--radius-md)] border border-edge-subtle bg-surface-card p-5">
-      <div className="text-xs font-semibold uppercase tracking-wider text-content-tertiary">{label}</div>
-      <div className={`mt-2 text-3xl font-bold tabular-nums ${tone === 'alert' ? 'text-[var(--status-danger)]' : 'text-content'}`}>{value}</div>
-      <div className="mt-1 text-sm text-content-secondary">{meta}</div>
-    </article>
+      {error ? null : (
+        <section id="compliance-activity-feed">
+          <ComplianceActivityFeed communityId={communityId} timeZone={timeZone} />
+        </section>
+      )}
+      </div>
+    </PageLayout>
   );
 }
 

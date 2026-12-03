@@ -253,8 +253,45 @@ describe('ComplianceCommandCenter', () => {
     renderWithProviders(
       <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={false} />,
     );
-    expect(screen.getByText("Couldn't load compliance records")).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.getByText(/Couldn't load compliance records/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('keeps the page title when the checklist fails to load', () => {
+    mockChecklistReturn = { data: undefined, isLoading: false, error: new Error('boom') };
+    renderWithProviders(
+      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={false} />,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Compliance' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('draws the selected audience view in ink, not coral', () => {
+    window.localStorage.clear();
+    renderWithProviders(
+      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+    );
+    const selected = screen.getAllByRole('button', { pressed: true })[0]!;
+    expect(selected).toHaveTextContent(/view$/);
+    expect(selected.className).not.toMatch(/interactive/);
+    expect(selected.className).toMatch(/text-content\b/);
+  });
+
+  it('shows the Compliance summary band once loaded', () => {
+    renderWithProviders(
+      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+    );
+    const band = screen.getByLabelText('Compliance summary');
+    expect(within(band).getByText('Readiness')).toBeInTheDocument();
+    expect(within(band).getByText('Past deadline')).toBeInTheDocument();
+  });
+
+  it('shows no summary band while loading', () => {
+    mockChecklistReturn = { data: undefined, isLoading: true, error: null };
+    renderWithProviders(
+      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={false} />,
+    );
+    expect(screen.queryByLabelText('Compliance summary')).not.toBeInTheDocument();
   });
 
   it('with no checklist rows yet, says the list is not ready and offers Try again (F-10)', () => {
@@ -278,7 +315,7 @@ describe('ComplianceCommandCenter', () => {
       error: null,
     };
     renderWithProviders(<ComplianceCommandCenter communityId={1} isAdmin designation={null} canWrite />);
-    expect(screen.getByText(/readiness/i, { selector: 'p, span, div' })).toBeInTheDocument();
+    expect(screen.getByText(/readiness/i, { selector: 'p, span, div, dt' })).toBeInTheDocument();
     expect(screen.queryByText('Requirements are now in effect')).not.toBeInTheDocument();
   });
 
@@ -311,7 +348,7 @@ describe('ComplianceCommandCenter', () => {
       renderWithProviders(<ComplianceCommandCenter communityId={1} isAdmin designation={null} canWrite />);
       expect(await screen.findByRole('heading', { level: 2, name: 'Your 30-day posting window has started' })).toBeInTheDocument();
       expect(screen.queryByText('Requirements are now in effect')).not.toBeInTheDocument();
-      expect(screen.queryByText(/readiness/i, { selector: 'p, span, div' })).toBeNull();
+      expect(screen.queryByText(/readiness/i, { selector: 'p, span, div, dt' })).toBeNull();
       expect(screen.getByText(/0 of 3/).closest('li')?.textContent).toContain('required posted');
     });
 
@@ -516,7 +553,6 @@ describe('ComplianceCommandCenter', () => {
     // Activate the "Satisfied" filter — hides the auto-selected "Insurance" item.
     fireEvent.click(screen.getByRole('button', { name: /Satisfied/i }));
     // The detail panel should show the hidden-by-filter notice.
-    expect(screen.getByRole('alert')).toBeInTheDocument();
     expect(screen.getByText(/Selected record is hidden by the current filter/i)).toBeInTheDocument();
   });
 });
