@@ -13,7 +13,12 @@
 -- refused too, and the app never hard-deletes either. Deleting a demo community
 -- row itself is refused as well (the cascade runs after the row is gone); the
 -- reset keeps communities. Test teardown and scripts/reap-test-communities.ts
--- disable the trigger inside their own transaction, as for compliance_audit_log.
+-- do not disable this trigger: inside their transaction they mark the
+-- communities they delete as demo and delete those communities' requests first,
+-- then the communities. That takes no table lock, so it cannot deadlock with
+-- e-sign writes running beside it.
+--
+-- An UPDATE may not move a demo row into another community's history.
 --
 -- SAFETY: pure EXPAND. The new column is nullable, so no table is rewritten.
 -- No code running today updates or deletes esign_events (grep: only
