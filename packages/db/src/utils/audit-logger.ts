@@ -24,6 +24,9 @@ export type AuditAction =
   | 'esign_submission_created' | 'esign_submission_completed'  // E-sign submission lifecycle
   | 'esign_submission_cancelled' | 'esign_reminder_sent'       // E-sign submission actions
   | 'esign_submission_finalize_retried'                        // E-sign manager re-ran finalization
+  // A signer declined (or chose paper), and the signed copy could not be made.
+  // Written with a null user: the signer may have no account, and a link proves no user id.
+  | 'esign_submission_declined' | 'esign_submission_finalize_failed'
   | 'esign_signer_corrected' | 'esign_invitation_resent'       // E-sign sender fixed or re-invited a signer
   | 'esign_expiry_changed' | 'esign_link_revealed'             // E-sign sender moved the expiry or copied a link
   | 'esign_code_required' | 'esign_code_not_required'          // E-sign emailed code asked of everyone, or not

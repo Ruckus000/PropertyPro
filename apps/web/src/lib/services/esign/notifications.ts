@@ -488,10 +488,11 @@ export async function sendInvitations(args: {
 // Notices to the sender and the signers
 // ---------------------------------------------------------------------------
 
-type UpdateKind = 'declined' | 'canceled' | 'finalize_failed' | 'invitation_failed';
+type UpdateKind = 'declined' | 'paper' | 'canceled' | 'finalize_failed' | 'invitation_failed';
 
 const SUBJECTS: Record<UpdateKind, string> = {
   declined: 'Declined',
+  paper: 'Will sign on paper',
   canceled: 'Canceled',
   finalize_failed: 'Signed copy not ready',
   invitation_failed: 'Invitation not sent',
@@ -625,8 +626,11 @@ export async function notifyDeclined(args: {
   signers: EsignSignerRecord[];
   declinerId: number;
   reason?: string | null;
+  /** The signer chose to sign on paper instead. */
+  onPaper?: boolean;
 }): Promise<void> {
   const { communityId, submission, signers, declinerId } = args;
+  const kind = args.onPaper ? 'paper' : 'declined';
   await runNotice('decline notices', undefined, async (budget) => {
     const context = await loadContext(communityId, submission);
     const decliner = signers.find((signer) => signer.id === declinerId);
@@ -634,8 +638,8 @@ export async function notifyDeclined(args: {
     const messages: Outgoing[] = [];
 
     const toSender = senderUpdate(communityId, submission, context, {
-      kind: 'declined',
-      eventKind: 'sender_declined',
+      kind,
+      eventKind: `sender_${kind}`,
       actorName: decliner ? signerLabel(decliner) : undefined,
       reason,
     });
@@ -643,7 +647,7 @@ export async function notifyDeclined(args: {
     if (submission.sendEmail) {
       for (const signer of signers) {
         if (signer.id === declinerId || !isInvited(submission.signingOrder, signers, signer)) continue;
-        messages.push(signerClosedMessage(context, signer, 'declined'));
+        messages.push(signerClosedMessage(context, signer, kind));
       }
     }
     await deliver(budget, communityId, submission.id, withoutSenderAddress(messages, context.sender));
@@ -673,7 +677,7 @@ export async function notifyCanceled(args: {
 function signerClosedMessage(
   context: NoticeContext,
   signer: EsignSignerRecord,
-  kind: 'declined' | 'canceled',
+  kind: 'declined' | 'paper' | 'canceled',
   reason?: string,
 ): Outgoing {
   return {

@@ -21,6 +21,7 @@ vi.mock('@/lib/services/esign-service', () => ({
   signerContextCanAct: () => h.status === 'pending',
   getCodeState: (context: { locked: boolean }) => ({ required: context.locked, sentTo: 'a•••@example.com', codeOut: false, resendIn: 0, lockedOut: false }),
   getCancelReason: h.cancelReason,
+  askedForPaper: async () => false,
   maskEmail: () => 'a•••@example.com',
   getSignedCopyInfo: async () => ({ state: 'available', until: '2026-11-11T00:00:00.000Z', emailed: true, willEmail: true }),
   isLongClosed: () => false,
@@ -71,6 +72,7 @@ describe('a link whose code has not been entered', () => {
       isWaiting: false,
       waitingFor: null,
       cancelReason: null,
+      onPaper: false,
       access: { required: true, sentTo: 'a•••@example.com', codeOut: false, resendIn: 0, lockedOut: false },
       copy: { state: 'available', until: null, emailed: false, willEmail: false },
     });

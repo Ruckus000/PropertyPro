@@ -229,6 +229,8 @@ export const esignConsent = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     consentGiven: boolean('consent_given').notNull().default(true),
     consentText: text('consent_text').notNull(),
+    /** `ESIGN_CONSENT_VERSION` when this consent was given (0109). Null before then. */
+    consentVersion: text('consent_version'),
     ipAddress: text('ip_address'),
     userAgent: text('user_agent'),
     givenAt: timestamp('given_at', { withTimezone: true }).notNull().defaultNow(),

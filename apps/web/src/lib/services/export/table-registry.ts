@@ -710,6 +710,7 @@ export const EXPORT_TABLES: ExportTableSpec[] = [
       col('userId', 'User ID', esignConsent.userId),
       col('consentGiven', 'Consent Given', esignConsent.consentGiven),
       col('consentText', 'Consent Text', esignConsent.consentText),
+      col('consentVersion', 'Consent Version', esignConsent.consentVersion),
       col('givenAt', 'Given At', esignConsent.givenAt),
       col('revokedAt', 'Withdrawn At', esignConsent.revokedAt),
     ],

@@ -31,10 +31,13 @@ const submitSignatureBodySchema = z.object({
   // nothing but consent, and the service checks every required field.
   signedValues: z.record(z.string(), signedFieldSchema),
   consentGiven: z.literal(true),
+  // Optional on the wire so an old page gets the service's sentence, not a bare 400.
+  consentVersion: z.string().max(40).optional(),
 });
 
 const declineBodySchema = z.object({
-  action: z.literal('decline'),
+  // `paper`: the signer chose to sign on paper instead. It closes the request as a decline does.
+  action: z.enum(['decline', 'paper']),
   reason: z.string().max(2000).optional(),
 });
 

@@ -89,6 +89,7 @@ import {
   getSignerContext,
   submitSignature,
 } from '../../src/lib/services/esign-service';
+import { ESIGN_CONSENT_VERSION } from '@propertypro/shared';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 
@@ -179,6 +180,7 @@ const signInput = (values: SubmitSignatureInput['signedValues'] = {}): SubmitSig
     ...values,
   },
   consentGiven: true,
+  consentVersion: ESIGN_CONSENT_VERSION,
 });
 
 beforeEach(() => {
@@ -672,7 +674,8 @@ describe('finalizeSubmission', () => {
     h.uploadSignedDocument.mockResolvedValue('p');
     const scoped = scopedStub(
       [[{ ...subRow }], []], // the final conditional write matches nothing
-      [[subRow], [{ id: 1, role: 'signer', status: 'completed', signedValues }], [{ status: 'completed' }]],
+      // The request, its signers, the certificate's community and history, then the status re-read.
+      [[subRow], [{ id: 1, role: 'signer', status: 'completed', signedValues }], [], [], [{ status: 'completed' }]],
     );
     const result = await finalizeSubmission(7, 10, actor);
     expect(result.status).toBe('completed');

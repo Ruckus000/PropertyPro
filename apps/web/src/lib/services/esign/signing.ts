@@ -9,6 +9,7 @@ import {
   communities,
   createScopedClient,
   esignConsent,
+  logAuditEvent,
   esignEvents,
   esignSigners,
   esignSubmissions,
@@ -23,7 +24,12 @@ import {
 } from '@propertypro/db/filters';
 // AUTHZ: Public e-sign links are authorized by possession of submissionExternalId + signer slug and must resolve across tenants before any community context exists.
 import { createUnscopedClient } from '@propertypro/db/unsafe';
-import { ESIGN_CONSENT_TEXT, type EsignFieldsSchema } from '@propertypro/shared';
+import {
+  ESIGN_CONSENT_TEXT,
+  ESIGN_CONSENT_VERSION,
+  ESIGN_DISCLOSURE,
+  type EsignFieldsSchema,
+} from '@propertypro/shared';
 import { AppError, BadRequestError, NotFoundError, UnprocessableEntityError } from '@/lib/api/errors';
 import {
   type EsignSignerRecord,
@@ -44,6 +50,7 @@ import {
 import { codeRequiredError, identifiedBy, isLockedFor } from './access';
 import { formatErrorForLog } from '@propertypro/shared/observability';
 import { cleanSignerText, clipUserAgent } from './text';
+import { logFailure } from './log';
 
 // ---------------------------------------------------------------------------
 // Signing flow (token-authenticated — admin client for unscoped SELECTs, scoped client for mutations)
@@ -290,6 +297,19 @@ export async function getSignerContext(
   };
 }
 
+/** This signer closed the request by choosing to sign on paper instead. */
+export async function askedForPaper(
+  context: Pick<Awaited<ReturnType<typeof getSignerContext>>, 'signer' | 'locked'>,
+): Promise<boolean> {
+  if (context.locked || context.signer.status !== 'declined') return false;
+  const rows = (await createScopedClient(context.signer.communityId).selectFrom(
+    esignEvents,
+    { eventData: esignEvents.eventData },
+    and(eq(esignEvents.signerId, context.signer.id), eq(esignEvents.eventType, 'declined')),
+  )) as Array<{ eventData: { paper?: unknown } | null }>;
+  return rows.some((row) => row.eventData?.paper === true);
+}
+
 /** Why the sender canceled, in their words, when they gave a reason. */
 export async function getCancelReason(
   context: Pick<Awaited<ReturnType<typeof getSignerContext>>, 'signer' | 'submission' | 'locked'>,
@@ -441,6 +461,15 @@ export async function submitSignature(
   const userAgent = clipUserAgent(rawUserAgent);
   const context = await getSignerContext(slug, expectedSubmissionExternalId, { accessToken });
   assertSignerContextCanAct(context);
+  // Consent is a record of the words shown. A page loaded before they changed
+  // showed other words, so it reloads (what was filled in is kept) and shows these.
+  if (input.consentVersion !== ESIGN_CONSENT_VERSION) {
+    throw new AppError(
+      'The terms on this page were updated. Reload the page to read them; what you filled in is kept.',
+      400,
+      'ESIGN_CONSENT_STALE',
+    );
+  }
   const { signer, fieldsSchema, community } = context;
 
   const now = new Date();
@@ -516,6 +545,7 @@ export async function submitSignature(
           userId: signer.userId,
           consentGiven: true,
           consentText: ESIGN_CONSENT_TEXT,
+          consentVersion: ESIGN_CONSENT_VERSION,
           ipAddress,
           userAgent,
         });
@@ -527,7 +557,12 @@ export async function submitSignature(
       submissionId: signer.submissionId,
       signerId: signer.id,
       eventType: 'consent_given',
-      eventData: { consentText: ESIGN_CONSENT_TEXT },
+      // The words shown, kept whole: the version names them, these prove them.
+      eventData: {
+        consentText: ESIGN_CONSENT_TEXT,
+        consentVersion: ESIGN_CONSENT_VERSION,
+        disclosure: ESIGN_DISCLOSURE,
+      },
       ipAddress,
       userAgent,
     });
@@ -624,7 +659,10 @@ export async function declineSigning(
   expectedSubmissionExternalId?: string,
   meta?: { ipAddress: string; userAgent: string },
   accessToken?: string | null,
+  /** The signer chose to sign on paper instead: recorded, and the sender told, as such. */
+  options?: { onPaper?: boolean },
 ): Promise<{ success: boolean }> {
+  const onPaper = options?.onPaper === true;
   const context = await getSignerContext(slug, expectedSubmissionExternalId, { accessToken });
   assertSignerContextCanAct(context);
   const { signer } = context;
@@ -680,12 +718,26 @@ export async function declineSigning(
       submissionId: signer.submissionId,
       signerId: signer.id,
       eventType: 'declined',
-      eventData: { reason: cleanReason },
+      eventData: onPaper ? { reason: cleanReason, paper: true } : { reason: cleanReason },
       ipAddress: meta?.ipAddress ?? null,
       userAgent: meta ? clipUserAgent(meta.userAgent) : null,
     });
     return rows;
   });
+
+  // The decline is committed: a lost audit row must not tell the signer it failed.
+  try {
+    await logAuditEvent({
+      userId: null,
+      action: 'esign_submission_declined',
+      resourceType: 'esign_submission',
+      resourceId: String(signer.submissionId),
+      communityId: signer.communityId,
+      metadata: { signerId: signer.id, onPaper },
+    });
+  } catch (error) {
+    logFailure('[esign-service] could not audit a decline', error);
+  }
 
   await notifyDeclined({
     communityId: signer.communityId,
@@ -693,6 +745,7 @@ export async function declineSigning(
     signers: signersBefore,
     declinerId: signer.id,
     reason: cleanReason,
+    onPaper,
   });
 
   return { success: true };

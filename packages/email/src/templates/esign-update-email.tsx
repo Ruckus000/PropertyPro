@@ -5,17 +5,17 @@ import type { EmailTone } from '../components/theme';
 import type { BaseEmailProps } from '../types';
 import { EsignContactLine, Wrap, type EsignContact } from './esign-invitation-email';
 
-export type EsignUpdateKind = 'declined' | 'canceled' | 'finalize_failed' | 'invitation_failed';
+export type EsignUpdateKind = 'declined' | 'paper' | 'canceled' | 'finalize_failed' | 'invitation_failed';
 
 export interface EsignUpdateEmailProps extends BaseEmailProps {
   recipientName: string;
   documentName: string;
-  /** Sender kinds: declined, finalize_failed, invitation_failed. Signer kinds: declined, canceled. */
+  /** Sender kinds: declined, paper, finalize_failed, invitation_failed. Signer kinds: declined, paper, canceled. */
   kind: EsignUpdateKind;
   audience: 'sender' | 'signer';
   /** Who declined, or whose invitation failed. Never shown to a signer. */
   actorName?: string;
-  /** The decline reason (sender only), or what the sender wrote when they canceled (signers see this one). */
+  /** The decline or paper reason (sender only), or what the sender wrote when they canceled (signers see this one). */
   reason?: string;
   /** Where the button goes (the request, for the sender). */
   actionUrl?: string;
@@ -34,6 +34,7 @@ interface Copy {
 
 const COPY: Record<EsignUpdateKind, Copy> = {
   declined: { chip: { label: 'Declined', tone: 'red' }, tone: 'red', mark: 'Signature declined', title: 'The request was declined' },
+  paper: { chip: { label: 'Paper', tone: 'amber' }, tone: 'amber', mark: 'Signing on paper', title: 'A signer will sign on paper' },
   canceled: { chip: { label: 'Canceled', tone: 'neutral' }, tone: 'neutral', mark: 'Request canceled', title: 'The request was canceled' },
   finalize_failed: { chip: { label: 'Needs attention', tone: 'amber' }, tone: 'amber', mark: 'Signed copy not created', title: 'The signed copy could not be created' },
   invitation_failed: { chip: { label: 'Not sent', tone: 'amber' }, tone: 'amber', mark: 'Email not sent', title: 'A signer was not emailed' },
@@ -73,6 +74,18 @@ export function EsignUpdateEmail({
     ) : (
       <>Another signer declined to sign {doc}, so the request is closed. Nothing more is needed from you.</>
     );
+  } else if (kind === 'paper') {
+    lede = forSender ? (
+      <>
+        {actorName ? <Wrap>{actorName}</Wrap> : 'A signer'} chose to sign {doc} on paper instead. The electronic
+        request is closed. Arrange a paper copy with them, and with anyone else who still needs to sign.
+      </>
+    ) : (
+      <>
+        The electronic request for {doc} is closed because another signer chose to sign on paper. Nothing more is
+        needed from you here. Ask the association if it still needs your signature.
+      </>
+    );
   } else if (kind === 'canceled') {
     lede = alreadySigned ? (
       <>
@@ -108,7 +121,7 @@ export function EsignUpdateEmail({
     >
       <CategoryMark icon="pen-violet" label={copy.mark} tone="violet" />
       <Headline lede={<>Hi <Wrap>{recipientName}</Wrap> — {lede}</>}>{copy.title}</Headline>
-      {forSender && kind === 'declined' && reason && (
+      {forSender && (kind === 'declined' || kind === 'paper') && reason && (
         <Quote attribution={actorName ? <>— <Wrap>{actorName}</Wrap></> : undefined}>
           <Wrap>{reason}</Wrap>
         </Quote>

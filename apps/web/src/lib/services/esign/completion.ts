@@ -22,6 +22,27 @@ import { type EsignSignerRecord, type EsignSubmissionRecord, type EsignTemplateR
 import { notifyCompleted } from './notifications';
 import { fileCompletedRequest, fileSignedRecord } from './filing';
 import { STALE_PROCESSING_MS } from './helpers';
+import { buildCertificateFacts } from './certificate';
+import { logFailure } from './log';
+
+/** The state change is committed: a lost audit row is logged, never reported to a signer as a failure. */
+async function auditQuietly(
+  communityId: number,
+  submissionId: number,
+  action: 'esign_submission_completed' | 'esign_submission_finalize_failed',
+): Promise<void> {
+  try {
+    await logAuditEvent({
+      userId: null,
+      action,
+      resourceType: 'esign_submission',
+      resourceId: String(submissionId),
+      communityId,
+    });
+  } catch (error) {
+    logFailure('[esign-service] could not audit finalizing', error);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Completion logic
@@ -226,6 +247,7 @@ async function runFinalization(
       });
       return true;
     });
+    if (failedHere) await auditQuietly(communityId, submissionId, 'esign_submission_finalize_failed');
     return { status: 'processing_failed', message, failedHere };
   };
 
@@ -239,7 +261,19 @@ async function runFinalization(
       signed_values: row.signedValues as Record<string, { fieldId: string; type: string; value: string; signedAt: string }> | null,
     }));
 
-    const pdfBytes = await flattenSignedPdf(finalSourcePath, signers, finalSchema);
+    // One instant for the certificate and the row, so the two never disagree.
+    // A certificate that cannot be read fails the attempt on purpose: a signed
+    // copy without its proof is worse than one the manager retries.
+    const completedAt = new Date();
+    const certificate = await buildCertificateFacts({
+      scoped,
+      communityId,
+      submission: sub,
+      signerRows,
+      documentName,
+      completedAt,
+    });
+    const pdfBytes = await flattenSignedPdf(finalSourcePath, signers, finalSchema, certificate);
 
     const hash = computeDocumentHash(pdfBytes);
     const safeName = documentName.replace(/[^a-zA-Z0-9-_]/g, '_');
@@ -260,7 +294,7 @@ async function runFinalization(
         esignSubmissions,
         {
           status: 'completed',
-          completedAt: new Date(),
+          completedAt,
           documentHash: hash,
           signedDocumentPath: storagePath,
           updatedAt: new Date(),
@@ -281,6 +315,7 @@ async function runFinalization(
       const current = await currentStatus(scoped, submissionId);
       return { status: current === 'completed' ? 'completed' : 'processing' };
     }
+    await auditQuietly(communityId, submissionId, 'esign_submission_completed');
     // Only the attempt that wrote the result tells people, so the emails go out once.
     await notifyCompleted({
       communityId,

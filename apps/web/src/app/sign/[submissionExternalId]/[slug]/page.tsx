@@ -20,13 +20,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { ESIGN_CONSENT_TEXT, type EsignFieldDefinition } from '@propertypro/shared';
+import {
+  ESIGN_CONSENT_TEXT,
+  ESIGN_CONSENT_VERSION,
+  ESIGN_DISCLOSURE,
+  type EsignFieldDefinition,
+} from '@propertypro/shared';
 import {
   isAlreadySignedError,
   isCodeRequiredError,
+  isConsentStaleError,
   useSigningContext,
   useSubmitSignature,
   useDeclineSigning,
+  useSignOnPaper,
   type SignedCopyInfo,
 } from '@/hooks/use-esign-signing';
 import { PdfViewer } from '@/components/pdf/pdf-viewer';
@@ -54,7 +61,7 @@ import { CodeGate } from '@/components/esign/sign/code-gate';
 import { ApiRequestError } from '@/lib/api/request-json';
 import { failureMessage } from '@/lib/api/failure-message';
 import { initialsFromName } from '@/lib/esign/signature-image';
-import { CheckCircle2, Clock, XCircle, AlertTriangle } from 'lucide-react';
+import { CheckCircle2, Clock, XCircle, AlertTriangle, FileText } from 'lucide-react';
 
 type CompletionState = 'idle' | 'completed' | 'processing' | 'processing_failed';
 
@@ -118,6 +125,7 @@ export default function SigningPage() {
   const { data, isLoading, error, refetch } = useSigningContext(submissionExternalId, slug);
   const submitMutation = useSubmitSignature(submissionExternalId, slug);
   const declineMutation = useDeclineSigning(submissionExternalId, slug);
+  const paperMutation = useSignOnPaper(submissionExternalId, slug);
 
   const [signedValues, setSignedValues] = useState<FieldValues>({});
   const [consentChecked, setConsentChecked] = useState(false);
@@ -129,6 +137,8 @@ export default function SigningPage() {
   const [pendingFocusId, setPendingFocusId] = useState<string | null>(null);
   const [showDecline, setShowDecline] = useState(false);
   const [declineReason, setDeclineReason] = useState('');
+  const [showPaper, setShowPaper] = useState(false);
+  const [paperNote, setPaperNote] = useState('');
   const [completionState, setCompletionState] = useState<CompletionState>('idle');
   const [justFinished, setJustFinished] = useState(false);
   const [alreadySigned, setAlreadySigned] = useState(false);
@@ -180,6 +190,7 @@ export default function SigningPage() {
     completionState === 'idle' &&
     !alreadySigned &&
     !declineMutation.isSuccess &&
+    !paperMutation.isSuccess &&
     data.signer.status !== 'completed' &&
     data.signer.status !== 'declined' &&
     (submissionStatus === 'pending' || submissionStatus === undefined);
@@ -406,7 +417,11 @@ export default function SigningPage() {
     }
 
     try {
-      const result = await submitMutation.mutateAsync({ signedValues: toSend, consentGiven: true });
+      const result = await submitMutation.mutateAsync({
+        signedValues: toSend,
+        consentGiven: true,
+        consentVersion: ESIGN_CONSENT_VERSION,
+      });
       writeStored(storageKey, null);
       setJustFinished(true);
       // The copy facts (who can download, what was emailed) come from the server;
@@ -422,6 +437,11 @@ export default function SigningPage() {
     } catch (err) {
       if (isCodeRequiredError(err)) {
         await askForCodeAgain();
+        return;
+      }
+      if (isConsentStaleError(err)) {
+        // The answers are already in this tab's storage; the reload shows the new words to agree to.
+        window.location.reload();
         return;
       }
       if (isAlreadySignedError(err)) {
@@ -461,6 +481,21 @@ export default function SigningPage() {
       // Otherwise the dialog shows the mutation's error.
     }
   }, [declineReason, declineMutation, storageKey, askForCodeAgain]);
+
+  const handlePaper = useCallback(async () => {
+    try {
+      await paperMutation.mutateAsync(paperNote || undefined);
+      writeStored(storageKey, null);
+      setShowPaper(false);
+    } catch (err) {
+      if (isCodeRequiredError(err)) {
+        setShowPaper(false);
+        paperMutation.reset();
+        await askForCodeAgain();
+      }
+      // Otherwise the dialog shows the mutation's error.
+    }
+  }, [paperNote, paperMutation, storageKey, askForCodeAgain]);
 
   const handleDocumentLoad = useCallback(({ totalPages }: { totalPages: number }) => {
     setPageCount(totalPages);
@@ -608,6 +643,15 @@ export default function SigningPage() {
     );
   }
 
+  if (paperMutation.isSuccess || (data.signer.status === 'declined' && data.onPaper)) {
+    return card(
+      `You chose to sign ${documentName} on paper`,
+      'We told the association, and this electronic request is closed. If you do not hear from them, contact them.',
+      <FileText className="h-12 w-12 text-content-secondary" aria-hidden="true" />,
+      contactAndFrom,
+    );
+  }
+
   if (data.signer.status === 'declined' || declineMutation.isSuccess) {
     return card(
       `You declined to sign ${documentName}`,
@@ -752,6 +796,25 @@ export default function SigningPage() {
         </details>
       )}
 
+      <details open className="mx-auto mt-4 w-full max-w-4xl px-4">
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-content md:min-h-0">
+          About signing electronically
+        </summary>
+        <div className="mt-2 rounded-md border bg-surface-card p-4 text-sm text-content-secondary">
+          <dl className="space-y-2">
+            {ESIGN_DISCLOSURE.map((item) => (
+              <div key={item.heading}>
+                <dt className="font-medium text-content">{item.heading}</dt>
+                <dd>{item.body}</dd>
+              </div>
+            ))}
+          </dl>
+          <Button variant="outline" className="mt-3" onClick={() => setShowPaper(true)}>
+            Sign on paper instead
+          </Button>
+        </div>
+      </details>
+
       {restored && (
         <p role="status" className="mx-auto mt-4 w-full max-w-4xl px-4 text-sm text-content-secondary">
           We kept what you filled in.
@@ -841,6 +904,41 @@ export default function SigningPage() {
           onCloseAutoFocus={handleCloseAutoFocus}
         />
       )}
+
+      <Dialog open={showPaper} onOpenChange={setShowPaper}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Sign on paper instead?</DialogTitle>
+            <DialogDescription>
+              We will tell {association ?? 'the association'} that you want to sign on paper. This
+              electronic request then ends for everyone on it, and it cannot be signed here.
+            </DialogDescription>
+          </DialogHeader>
+          <label htmlFor="paper-note" className="text-sm font-medium text-content">
+            Note for the association (optional)
+          </label>
+          <textarea
+            id="paper-note"
+            value={paperNote}
+            onChange={(e) => setPaperNote(e.target.value)}
+            placeholder="For example, the best way to reach you"
+            className="h-24 w-full resize-none rounded-sm border border-edge-control px-3 py-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          />
+          {paperMutation.isError && (
+            <p role="alert" className="text-sm text-status-danger">
+              {describeError(paperMutation.error, 'We could not send your request.')}
+            </p>
+          )}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setShowPaper(false)}>
+              Go back
+            </Button>
+            <Button onClick={handlePaper} loading={paperMutation.isPending}>
+              {paperMutation.isPending ? 'Sending...' : 'Sign on paper'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={showDecline} onOpenChange={setShowDecline}>
         <DialogContent>

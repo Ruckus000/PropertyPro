@@ -24,6 +24,7 @@ import { formatEnteredDate } from './esign/dates';
 import { cleanSignerText } from './esign/text';
 import { ESIGN_IMAGE_MAX_CHARS, ESIGN_PNG_DATA_URL_PREFIX } from './esign/image-limits';
 import { formatErrorForLog } from '@propertypro/shared/observability';
+import { describeDevice } from '@/lib/esign/device';
 
 interface StoredValue {
   fieldId: string;
@@ -522,6 +523,181 @@ function valueKey(role: string, fieldId: string): string {
   return JSON.stringify([role, fieldId]);
 }
 
+// ---------------------------------------------------------------------------
+// Certificate page (C23)
+// ---------------------------------------------------------------------------
+
+/**
+ * Every signer downloads this file, so it carries no one's full email, IP
+ * address or raw browser string: those stay in the request's history, which
+ * the association's managers see.
+ * ponytail: identifiers masked on the shared certificate (coordinating session,
+ * 2026-12-02: the owner's safest-path rule; masking can be undone, publishing
+ * cannot). Trigger: an owner or counsel asks for full identifiers on the certificate.
+ */
+export interface CertificateSigner {
+  name: string | null;
+  /** Masked: enough to recognise, not enough to learn. */
+  email: string;
+  signedAt: Date | null;
+  /** Read for the device's short name only. */
+  userAgent: string | null;
+  /** From the signature's event: how the person was identified. Null on rows from before it was recorded. */
+  identifiedBy: 'emailed_code' | 'code_waived' | 'link' | null;
+  /** The manager who let them through without a code, when one did and their name could be read. */
+  waivedBy: string | null;
+  consentText: string | null;
+  consentVersion: string | null;
+  disclosure: Array<{ heading: string; body: string }> | null;
+}
+
+export interface CertificateFacts {
+  documentName: string;
+  association: string;
+  timeZone: string;
+  requestId: string;
+  sentAt: Date | null;
+  completedAt: Date;
+  signers: CertificateSigner[];
+}
+
+const CERT_PAGE: [number, number] = [612, 792];
+const CERT_MARGIN = 54;
+const CERT_SIZE = 9;
+
+function formatInstant(date: Date | null, timeZone: string): string {
+  if (!date || Number.isNaN(date.getTime())) return 'Not recorded';
+  let local: string;
+  try {
+    local = date.toLocaleString('en-US', {
+      timeZone,
+      dateStyle: 'medium',
+      timeStyle: 'long',
+    });
+  } catch {
+    local = date.toUTCString();
+  }
+  return `${local} (${date.toISOString()})`;
+}
+
+function identifiedLine(signer: CertificateSigner): string {
+  switch (signer.identifiedBy) {
+    case 'emailed_code':
+      return 'Entered a code emailed to the address above.';
+    case 'code_waived':
+      return `No code: let through by ${signer.waivedBy ?? 'a manager whose name could not be read'}.`;
+    case 'link':
+      return 'Link only. The request did not ask for an emailed code.';
+    default:
+      return 'Not recorded.';
+  }
+}
+
+/**
+ * Adds the certificate pages after the document. Text the font cannot draw is
+ * printed as "?" rather than stopping a document everyone has signed.
+ * ponytail: a name in a script the font lacks prints as "?". Trigger: a
+ * certificate shows "?" where a name should be.
+ */
+function appendCertificate(
+  pdfDoc: PDFDocument,
+  font: PDFFont,
+  characters: Set<number>,
+  facts: CertificateFacts,
+  sourceHash: string,
+): void {
+  const width = CERT_PAGE[0] - CERT_MARGIN * 2;
+  const printable = (value: string) =>
+    Array.from(cleanSignerText(value), (char) =>
+      characters.has(char.codePointAt(0)!) && !RIGHT_TO_LEFT.test(char) ? char : '?',
+    ).join('');
+  const charWidth = (char: string) => font.widthOfTextAtSize(char, 1);
+
+  let page = pdfDoc.addPage(CERT_PAGE);
+  let y = CERT_PAGE[1] - CERT_MARGIN;
+  const newPage = () => {
+    page = pdfDoc.addPage(CERT_PAGE);
+    y = CERT_PAGE[1] - CERT_MARGIN;
+    write('Certificate of signing, continued', { size: 11 });
+    gap(6);
+  };
+  const gap = (points: number) => {
+    y -= points;
+  };
+  function write(value: string, options: { size?: number; indent?: number } = {}) {
+    const size = options.size ?? CERT_SIZE;
+    const indent = options.indent ?? 0;
+    const lines = wrapText(charWidth, printable(value), (width - indent) / size);
+    for (const line of lines.length > 0 ? lines : ['']) {
+      if (y - size < CERT_MARGIN) newPage();
+      y -= size * LINE_HEIGHT;
+      page.drawText(line, { x: CERT_MARGIN + indent, y, size, font });
+    }
+  }
+  const field = (label: string, value: string, indent = 0) => write(`${label}: ${value}`, { indent });
+
+  write('Certificate of signing', { size: 16 });
+  gap(4);
+  write(
+    `PropertyPro added this page when every signer had signed. It records what PropertyPro saw for ${facts.association}. ` +
+      'It is not a cryptographic seal or a digital signature.',
+  );
+  gap(10);
+
+  write('The document', { size: 11 });
+  field('Name', facts.documentName);
+  field('Association', facts.association);
+  field('Request', facts.requestId);
+  field('Sent', formatInstant(facts.sentAt, facts.timeZone));
+  field('Completed', formatInstant(facts.completedAt, facts.timeZone));
+  field('SHA-256 of the PDF that was sent for signing', sourceHash);
+  gap(10);
+
+  write('Signers', { size: 11 });
+  write(
+    "Each signer's full email address, IP address and browser are kept in the request's history, " +
+      `which ${facts.association}'s managers can see. They are left off this page because every signer gets a copy.`,
+  );
+  for (const signer of facts.signers) {
+    gap(4);
+    write(signer.name ? `${signer.name} <${signer.email}>` : signer.email);
+    field('Signed', formatInstant(signer.signedAt, facts.timeZone), 12);
+    field('Device', describeDevice(signer.userAgent) ?? 'Not recorded', 12);
+    field('How they were identified', identifiedLine(signer), 12);
+    field(
+      'Agreed to sign electronically',
+      signer.consentText
+        ? `yes, wording version ${signer.consentVersion ?? 'not recorded (given before versions were kept)'}`
+        : 'Not recorded',
+      12,
+    );
+  }
+  gap(10);
+
+  // Each wording once, with the disclosure that was shown beside it.
+  const seen = new Set<string>();
+  for (const signer of facts.signers) {
+    if (!signer.consentText) continue;
+    const key = `${signer.consentVersion ?? ''} ${signer.consentText}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    write(`Consent wording, version ${signer.consentVersion ?? 'not recorded'}`, { size: 11 });
+    write(signer.consentText);
+    if (signer.disclosure && signer.disclosure.length > 0) {
+      gap(4);
+      write('Shown before the first field, under "About signing electronically":');
+      for (const item of signer.disclosure) write(`${item.heading}. ${item.body}`, { indent: 12 });
+    }
+    gap(10);
+  }
+
+  write('Checking this file', { size: 11 });
+  write(
+    'A file cannot contain its own fingerprint. The SHA-256 of this whole file, this page included, is kept in ' +
+      `PropertyPro and shown to ${facts.association}'s managers on the request's page, where they can check a copy against it.`,
+  );
+}
+
 /**
  * Embeds every signed value into the source PDF bytes. Throws rather than
  * produce a document with a missing mark: a value that cannot be drawn, or a
@@ -531,6 +707,7 @@ async function renderSignedPdf(
   sourceBytes: Uint8Array,
   signers: SignerData[],
   fieldsSchema: EsignFieldsSchema,
+  certificate?: CertificateFacts,
 ): Promise<Uint8Array> {
   const pdfDoc = await openSourceForSigning(sourceBytes);
   const pages = pdfDoc.getPages();
@@ -648,17 +825,20 @@ async function renderSignedPdf(
     }
   }
 
+  if (certificate) appendCertificate(pdfDoc, font, characters, certificate, computeDocumentHash(sourceBytes));
+
   return saveSigned(pdfDoc);
 }
 
 /**
  * Downloads a PDF from Supabase Storage, embeds all signatures and field
- * values, and returns the flattened PDF as a Uint8Array.
+ * values, appends the certificate page when given one, and returns the PDF.
  */
 export async function flattenSignedPdf(
   sourceDocumentPath: string,
   signers: SignerData[],
   fieldsSchema: EsignFieldsSchema,
+  certificate?: CertificateFacts,
 ): Promise<Uint8Array> {
   const admin = createAdminClient();
 
@@ -670,7 +850,7 @@ export async function flattenSignedPdf(
     throw new Error(`Failed to download source PDF: ${downloadError?.message ?? 'No data returned'}`);
   }
 
-  return renderSignedPdf(new Uint8Array(await fileData.arrayBuffer()), signers, fieldsSchema);
+  return renderSignedPdf(new Uint8Array(await fileData.arrayBuffer()), signers, fieldsSchema, certificate);
 }
 
 /**

@@ -298,7 +298,7 @@ test.describe('E-Sign send flow (CAM)', () => {
     await page.mouse.up();
     await page.getByRole('button', { name: 'Confirm' }).click();
 
-    await page.getByRole('checkbox', { name: /I agree to sign this document/i }).check();
+    await page.getByRole('checkbox', { name: /I agree to sign it electronically/i }).check();
     // Bare click: every control above has already responded, so hydration is
     // not in question.
     await page.getByRole('button', { name: 'Finish' }).click();

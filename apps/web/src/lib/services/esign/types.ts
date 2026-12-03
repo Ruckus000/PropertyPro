@@ -174,6 +174,8 @@ export interface SubmitSignatureInput {
     signedAt: string;
   }>;
   consentGiven: true;
+  /** The `ESIGN_CONSENT_VERSION` the page showed. Any other value is refused. */
+  consentVersion?: string;
 }
 
 export interface SubmitSignatureResult {

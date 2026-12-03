@@ -22,6 +22,8 @@ import {
   getDescribeDb,
   requireDatabaseUrlInCI,
   type TestKitState,
+  AUDIT_LOG_MAINTENANCE_LOCK_KEY,
+  AUDIT_LOG_MAINTENANCE_LOCK_NAMESPACE,
 } from './helpers/multi-tenant-test-kit';
 import { MULTI_TENANT_COMMUNITIES } from '../fixtures/multi-tenant-communities';
 import { MULTI_TENANT_USERS } from '../fixtures/multi-tenant-users';
@@ -38,6 +40,7 @@ import {
   getSignerContext,
   submitSignature,
 } from '@/lib/services/esign-service';
+import { ESIGN_CONSENT_VERSION } from '@propertypro/shared';
 
 requireDatabaseUrlInCI('esign-notifications');
 
@@ -122,6 +125,7 @@ describeDb('esign notifications', () => {
       {
         signedValues: { k: { fieldId: `sig-${i}`, type: 'signature', value: PNG, signedAt: new Date().toISOString() } },
         consentGiven: true,
+      consentVersion: ESIGN_CONSENT_VERSION,
       },
       META.ipAddress,
       META.userAgent,
@@ -668,6 +672,7 @@ describeDb('esign notifications', () => {
       {
         signedValues: { k: { fieldId: 'sig-0', type: 'signature', value: PNG, signedAt: new Date().toISOString() } },
         consentGiven: true,
+      consentVersion: ESIGN_CONSENT_VERSION,
       },
       META.ipAddress,
       'u'.repeat(8000),
@@ -717,12 +722,25 @@ describeDb('esign notifications', () => {
     const lockTaken = new Promise<void>((resolve) => {
       locked = resolve;
     });
-    const holder = state.sqlClient.begin(async (tx) => {
-      await (tx as unknown as typeof state.sqlClient)`lock table user_roles in access exclusive mode`;
+    const holder = state.sqlClient.begin(async (transaction) => {
+      const tx = transaction as unknown as typeof state.sqlClient;
+      // Every teardown cascades into user_roles after locking the audit log, so
+      // keep them out while this lock is held (see the kit's lock constants).
+      await tx`select pg_advisory_xact_lock(${AUDIT_LOG_MAINTENANCE_LOCK_NAMESPACE}, ${AUDIT_LOG_MAINTENANCE_LOCK_KEY})`;
+      await tx`lock table user_roles in access exclusive mode`;
       locked();
       await held;
     });
     await lockTaken;
+    // Another test file's teardown starting now, as one did in CI: it must wait
+    // for the lock without first locking the audit log that finishing writes to.
+    const otherWorkerTeardown = state.sqlClient.begin(async (transaction) => {
+      const tx = transaction as unknown as typeof state.sqlClient;
+      await tx`select pg_advisory_xact_lock(${AUDIT_LOG_MAINTENANCE_LOCK_NAMESPACE}, ${AUDIT_LOG_MAINTENANCE_LOCK_KEY})`;
+      // The lock a teardown's trigger override takes, without overriding anything.
+      await tx`lock table compliance_audit_log in share row exclusive mode`;
+      await tx`delete from user_roles where false`;
+    });
     clearTestInbox();
     // If the notice were not bounded, nothing would ever let go of the lock.
     const watchdog = setTimeout(release, 15_000);
@@ -737,6 +755,7 @@ describeDb('esign notifications', () => {
       clearTimeout(watchdog);
       release();
       await holder;
+      await otherWorkerTeardown;
     }
 
     // The lock really did hold the notice up for its whole budget, and no longer.
@@ -767,8 +786,14 @@ describeDb('esign notifications', () => {
     expect(recorded).toHaveLength(1);
     expect(recorded[0]!.userAgent).toHaveLength(300);
 
-    // Five minutes and a little later it is a new download.
-    await state.sqlClient`update esign_events set created_at = now() - interval '301 seconds' where submission_id = ${sent.submission.id} and event_type = 'signed_copy_downloaded'`;
+    // Five minutes and a little later it is a new download. The history is
+    // append-only (0109), so aging a row is done with triggers off, in this
+    // transaction only.
+    await state.sqlClient.begin(async (transaction) => {
+      const tx = transaction as unknown as typeof state.sqlClient;
+      await tx`set local session_replication_role = replica`;
+      await tx`update esign_events set created_at = now() - interval '301 seconds' where submission_id = ${sent.submission.id} and event_type = 'signed_copy_downloaded'`;
+    });
     await createSignedCopyLink(sent.signers[0]!.slug as string, sent.submission.externalId, meta);
     expect((await events(sent)).filter((row) => row.eventType === 'signed_copy_downloaded')).toHaveLength(2);
   });

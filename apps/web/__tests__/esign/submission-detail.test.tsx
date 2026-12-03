@@ -297,6 +297,42 @@ describe('SubmissionDetail email outcomes', () => {
     expect(text).not.toMatch(/Invitation Sent|Notice Sent|Notice Failed/);
   });
 
+  it('words paper, consent, completion and failure, and says where a signer acted from', () => {
+    const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+    withPeople(
+      [signer(1, 'Ann'), signer(2, 'Bo')],
+      [
+        { ...event(1, 'signer_completed', 1, '2026-11-01T12:00:00Z', {}), ipAddress: '203.0.113.7', userAgent: iphone },
+        { ...event(2, 'consent_given', 1, '2026-11-01T12:00:00Z', {}), ipAddress: '203.0.113.7', userAgent: iphone },
+        event(3, 'declined', 2, '2026-11-01T12:03:00Z', { reason: 'Call me', paper: true }),
+        event(4, 'submission_processing_failed', null, '2026-11-01T12:04:00Z', {}),
+        event(5, 'submission_completed', null, '2026-11-01T12:05:00Z', {}),
+      ],
+    );
+    renderDetail();
+    const timeline = screen.getByText('Activity Timeline').closest('div')!;
+    const text = timeline.textContent ?? '';
+    expect(text).toContain('Ann agreed to sign electronically');
+    expect(text).toContain('Bo chose to sign on paper instead');
+    expect(within(timeline).getByText('\u201cCall me\u201d')).toBeDefined();
+    expect(text).toContain('The signed document could not be created');
+    expect(text).toContain('Everyone signed, and the signed document was created');
+    // Once, on the signature; consent is the same moment and is not repeated.
+    expect(within(timeline).getAllByText('From IP 203.0.113.7, Safari on iPhone')).toHaveLength(1);
+    expect(text).not.toMatch(/Submission Completed|Consent Given|Submission Processing Failed/);
+  });
+
+  it('shows the signed file\'s SHA-256 once it exists, and only then', () => {
+    withPeople([], [], { status: 'completed', effectiveStatus: 'completed', documentHash: 'ab'.repeat(32) });
+    renderDetail();
+    expect(screen.getByText('ab'.repeat(32))).toBeDefined();
+    expect(screen.getByLabelText('Choose a PDF to compare')).toBeDefined();
+
+    withPeople([], [], { documentHash: null });
+    renderDetail();
+    expect(screen.getAllByText('Check a copy')).toHaveLength(1);
+  });
+
   it('tells the canceler who will be emailed when the request sends email, and that nobody will when it does not', async () => {
     const user = userEvent.setup();
     withPeople([signer(1, 'Ann')], []);

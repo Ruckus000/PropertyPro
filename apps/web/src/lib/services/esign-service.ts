@@ -80,6 +80,7 @@ export {
   listMyPendingForActor,
 } from './esign/my-pending';
 export {
+  askedForPaper,
   getCancelReason,
   getSignerContext,
   signerContextCanAct,

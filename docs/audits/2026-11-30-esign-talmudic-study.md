@@ -31,6 +31,18 @@ read, finished and canceled. A resident's card names the document and the person
 apartment dashboard too, and a support session gets no link. Needs migration 0108. Two independent reviews
 found 2 P1 and 6 P2 in security and 14 in wording and access; all were fixed, one UX finding was wrong.
 
+**Slice 6 built 2026-12-02 (C22, C23, C50; teiku answers 4 and 5).** A finished request's PDF ends with a
+certificate page: each signer's name, email, time, IP, device, how they were identified, the consent wording
+and its version, and the SHA-256 of the PDF that was sent. The request page shows the signed file's SHA-256
+and checks a copy in the browser (nothing is uploaded). Before the first field the signer reads "About signing
+electronically", one entry per ESIGN 7001(c) item that applies, and can choose "Sign on paper instead", which
+closes the request, tells the sender, and is recorded. Every consent stores its version and the disclosure
+shown, and a page showing older words is refused. Completed, declined and failed are in the audit log, and the
+timeline names paper, consent and completion and shows where each signer acted from. C50: slice 5's
+conditional write already holds (8 loads at once write one "opened"); nothing more was needed. Migration 0109
+makes `esign_events` refuse UPDATE, DELETE and TRUNCATE, except for demo communities, which the nightly
+reset clears. None of this is legal advice; the wording was written without an attorney.
+
 ## Verdict
 
 **No. On core jobs it is not close, and the reason is not the design.** The manager pages are

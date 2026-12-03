@@ -59,8 +59,14 @@ export interface TestKitState {
 // `compliance_audit_log_append_only_guard` is a database-wide trigger, so test
 // cleanup must serialize the brief privileged override across parallel Vitest
 // workers. This namespace is reserved for audit-log maintenance only.
-const AUDIT_LOG_MAINTENANCE_LOCK_NAMESPACE = 817;
-const AUDIT_LOG_MAINTENANCE_LOCK_KEY = 1;
+//
+// A test that locks a table every teardown cascades into (`user_roles`) must
+// hold this lock too. Otherwise a teardown in another worker can disable the
+// audit trigger, which locks `compliance_audit_log`, then wait on the locked
+// table, and the test's own audit inserts wait on that teardown until the lock
+// is released.
+export const AUDIT_LOG_MAINTENANCE_LOCK_NAMESPACE = 817;
+export const AUDIT_LOG_MAINTENANCE_LOCK_KEY = 1;
 
 // ---------------------------------------------------------------------------
 // Lifecycle: init / teardown
@@ -230,6 +236,17 @@ export async function teardownTestKit(state: TestKitState): Promise<void> {
         await tx
           .delete(state.dbModule.conversionEvents)
           .where(inArray(state.dbModule.conversionEvents.communityId, communityIds));
+        // The e-sign history refuses deletes except a demo community's (0109), and a
+        // cascade from the community runs after its row is gone. Mark these demo and
+        // remove their requests first: no table lock, so no deadlock with a test
+        // in another worker that is writing e-sign rows.
+        await tx
+          .update(state.dbModule.communities)
+          .set({ isDemo: true })
+          .where(inArray(state.dbModule.communities.id, communityIds));
+        await tx
+          .delete(state.dbModule.esignSubmissions)
+          .where(inArray(state.dbModule.esignSubmissions.communityId, communityIds));
         // Remaining children cascade on community delete.
         await tx
           .delete(state.dbModule.communities)

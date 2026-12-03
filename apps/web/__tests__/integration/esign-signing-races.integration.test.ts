@@ -36,6 +36,7 @@ import {
   finalizeSubmission,
   submitSignature,
 } from '@/lib/services/esign-service';
+import { ESIGN_CONSENT_VERSION } from '@propertypro/shared';
 
 requireDatabaseUrlInCI('esign-signing-races');
 
@@ -113,6 +114,7 @@ describeDb('esign signing races', () => {
   const signBody = (i: number) => ({
     signedValues: { [`k${i}`]: { fieldId: `sig-${i}`, type: 'signature' as const, value: PNG, signedAt: new Date().toISOString() } },
     consentGiven: true as const,
+    consentVersion: ESIGN_CONSENT_VERSION,
   });
   const sign = (seeded: Seeded, i: number) =>
     submitSignature(seeded.signers[i]!.slug, signBody(i), '203.0.113.1', 'race-test', seeded.externalId);
@@ -310,7 +312,8 @@ describeDb('esign signing races', () => {
     expect(count('submission_completed')).toBe(1);
     // What was stored is a real PDF with the signatures drawn on it.
     const signed = await PDFDocument.load(signedUploads(seeded)[0]!.bytes);
-    expect(signed.getPageCount()).toBe(1);
+    // The document's one page, then the certificate page (C23).
+    expect(signed.getPageCount()).toBe(2);
   });
 
   it('after one signer declines, the other can no longer sign and nothing of theirs is stored', async () => {

@@ -31,6 +31,7 @@ import {
   communities,
   complianceAuditLog,
   conversionEvents,
+  esignSubmissions,
   provisioningJobs,
 } from '@propertypro/db';
 import { and, inArray, notInArray, or, sql } from '@propertypro/db/filters';
@@ -135,6 +136,11 @@ export async function reapOrphanedTestCommunities(options: ReapOptions = {}): Pr
       await tx.delete(complianceAuditLog).where(inArray(complianceAuditLog.communityId, ids));
       await tx.delete(provisioningJobs).where(inArray(provisioningJobs.communityId, ids));
       await tx.delete(conversionEvents).where(inArray(conversionEvents.communityId, ids));
+      // The e-sign history refuses deletes except a demo community's (0109), and a
+      // cascade from the community runs after its row is gone. So mark these demo
+      // and remove their requests first. No table lock, unlike disabling the trigger.
+      await tx.update(communities).set({ isDemo: true }).where(inArray(communities.id, ids));
+      await tx.delete(esignSubmissions).where(inArray(esignSubmissions.communityId, ids));
       // Everything else cascades on the community delete.
       await tx.delete(communities).where(inArray(communities.id, ids));
       await tx.execute(

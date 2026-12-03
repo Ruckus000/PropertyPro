@@ -3,6 +3,8 @@ import {
   ESIGN_FIELD_TYPES,
   ESIGN_SIGNING_ORDERS,
   ESIGN_CONSENT_TEXT,
+  ESIGN_CONSENT_VERSION,
+  ESIGN_DISCLOSURE,
   ESIGN_MAX_REMINDERS,
   ESIGN_TEMPLATE_TYPES,
   ESIGN_TEMPLATE_STATUSES,
@@ -55,13 +57,34 @@ describe('e-sign constants', () => {
       expect(ESIGN_CONSENT_TEXT).toContain('ESIGN Act');
     });
 
-    it('says what someone who does not want to sign electronically can do', () => {
-      expect(ESIGN_CONSENT_TEXT).toContain('select Decline');
+    it('points at the disclosure shown above it, by its heading', () => {
+      expect(ESIGN_CONSENT_TEXT).toContain('"About signing electronically"');
     });
 
-    it('promises nothing the product cannot do', () => {
-      // No withdrawal route and no paper process exist for a link signer.
-      expect(ESIGN_CONSENT_TEXT).not.toMatch(/withdraw|paper/i);
+    it('asks the signer to confirm they can read the document on this device', () => {
+      expect(ESIGN_CONSENT_TEXT).toContain('I can open and read this document on this device');
+    });
+  });
+
+  describe('ESIGN_DISCLOSURE', () => {
+    // ESIGN §7001(c): paper option, scope, withdrawal, updating contact, paper copy and fee, hardware/software.
+    it.each([
+      ['paper option', /sign on paper instead/i],
+      ['scope', /covers only this document/i],
+      ['withdrawal and its consequence', /Until you choose Finish.*cannot undo/i],
+      ['updating contact details', /correct your address/i],
+      ['a copy and whether a fee is charged', /does not charge/i],
+      ['hardware and software', /web browser.*PDF/i],
+    ])('covers %s', (_item, pattern) => {
+      expect(ESIGN_DISCLOSURE.map((entry) => entry.body).join(' ')).toMatch(pattern);
+    });
+
+    it('promises the paper path only through the button the page has', () => {
+      expect(ESIGN_DISCLOSURE[0]!.body).toContain('"Sign on paper instead"');
+    });
+
+    it('has a version to store with each consent', () => {
+      expect(ESIGN_CONSENT_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
   });
 

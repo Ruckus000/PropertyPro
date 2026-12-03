@@ -28,6 +28,7 @@ vi.mock('@/lib/esign/signature-image', async (importActual) => ({
 
 import { __setPdfJsRuntimeImportForTests, type PdfJsModule } from '../../src/lib/pdfjs/browser';
 import SigningPage from '../../src/app/sign/[submissionExternalId]/[slug]/page';
+import { ESIGN_CONSENT_VERSION, ESIGN_DISCLOSURE } from '@propertypro/shared';
 
 const field = (over: Record<string, unknown>) => ({
   signerRole: 'owner', page: 0, x: 10, y: 10, width: 30, height: 5, required: true, ...over,
@@ -207,7 +208,7 @@ describe('signing page', () => {
     await user.click(screen.getByRole('button', { name: /Date signed/ }));
     await user.click(screen.getByRole('button', { name: 'Next field' }));
     await user.click(await screen.findByRole('checkbox', { name: /I have read this/ }));
-    await user.click(screen.getByLabelText(/I agree to sign this document electronically/));
+    await user.click(screen.getByLabelText(/I agree to sign it electronically/));
     await user.click(screen.getByRole('button', { name: 'Finish' }));
     expect(await screen.findByRole('button', { name: 'Submitting...' })).toBeDisabled();
     release();
@@ -259,7 +260,7 @@ describe('signing page', () => {
     await user.click(screen.getByRole('button', { name: /Date signed/ }));
     await user.click(screen.getByRole('button', { name: 'Next field' }));
     await user.click(await screen.findByRole('checkbox', { name: /I have read this/ }));
-    await user.click(screen.getByLabelText(/I agree to sign this document electronically/));
+    await user.click(screen.getByLabelText(/I agree to sign it electronically/));
     await user.click(screen.getByRole('button', { name: 'Finish' }));
 
     const heading = await screen.findByRole('heading', { level: 1 });
@@ -269,7 +270,39 @@ describe('signing page', () => {
     const values = (posted[0]?.signedValues ?? {}) as Record<string, { value: string }>;
     expect(values.dt?.value).toBe('2026-11-30');
     expect(values.txt).toBeUndefined();
+    expect(posted[0]?.consentVersion).toBe(ESIGN_CONSENT_VERSION);
     expect(window.sessionStorage.getItem('esign-signing:sub-1:abc')).toBeNull();
+  });
+
+  it('shows the disclosure about signing electronically before the first field', async () => {
+    renderPage();
+    const firstField = await screen.findByLabelText(/Unit number/);
+    const summary = screen.getByText('About signing electronically');
+    expect(summary.closest('details')).toHaveAttribute('open');
+    for (const item of ESIGN_DISCLOSURE) expect(screen.getByText(item.body)).toBeVisible();
+    // Before, in reading order: the disclosure precedes every field.
+    expect(summary.compareDocumentPosition(firstField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('lets the signer sign on paper instead: asks first, sends the note, and says what happens next', async () => {
+    const user = userEvent.setup();
+    postHandler = () => json({ data: { success: true } });
+    renderPage();
+    await ready();
+    await user.click(screen.getByRole('button', { name: 'Sign on paper instead' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Sign on paper instead?' });
+    expect(dialog).toHaveTextContent('This electronic request then ends for everyone on it');
+    expect(posted).toHaveLength(0);
+    await user.type(within(dialog).getByLabelText(/Note for the association/), 'Mail it to my unit');
+    await user.click(within(dialog).getByRole('button', { name: 'Sign on paper' }));
+
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('You chose to sign Lease Addendum on paper');
+    expect(posted).toEqual([{ action: 'paper', reason: 'Mail it to my unit' }]);
+  });
+
+  it('remembers on a later visit that this signer chose paper', async () => {
+    renderPage(context({ signer: { ...context().signer, status: 'declined' }, onPaper: true, fields: [], pdfUrl: null }));
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('You chose to sign Lease Addendum on paper');
   });
 
   it('removes an emptied text value from what is sent', async () => {
@@ -283,6 +316,23 @@ describe('signing page', () => {
     await waitFor(() => expect(read().values).toEqual({}));
   });
 
+  it('reloads, keeping the answers, when the consent words changed since the page loaded', async () => {
+    const user = userEvent.setup();
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    postHandler = () => json({ error: { code: 'ESIGN_CONSENT_STALE', message: 'The terms on this page were updated.' } }, 400);
+    renderPage();
+    await signFirst(user);
+    await user.click(screen.getByRole('button', { name: /Date signed/ }));
+    await user.click(screen.getByRole('button', { name: 'Next field' }));
+    await user.click(await screen.findByRole('checkbox', { name: /I have read this/ }));
+    await user.click(screen.getByLabelText(/I agree to sign it electronically/));
+    await user.click(screen.getByRole('button', { name: 'Finish' }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    const stored = JSON.parse(window.sessionStorage.getItem('esign-signing:sub-1:abc') ?? '{}');
+    expect(Object.keys(stored.values ?? {})).toEqual(expect.arrayContaining(['sig', 'dt', 'chk']));
+  });
+
   it('shows the done state and refetches when the server says already signed', async () => {
     const user = userEvent.setup();
     postHandler = () => json({ error: { code: 'ESIGN_ALREADY_SIGNED', message: 'You have already signed.' } }, 422);
@@ -292,7 +342,7 @@ describe('signing page', () => {
     await user.click(screen.getByRole('button', { name: /Date signed/ }));
     await user.click(screen.getByRole('button', { name: 'Next field' }));
     await user.click(await screen.findByRole('checkbox', { name: /I have read this/ }));
-    await user.click(screen.getByLabelText(/I agree to sign this document electronically/));
+    await user.click(screen.getByLabelText(/I agree to sign it electronically/));
     await user.click(screen.getByRole('button', { name: 'Finish' }));
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('You have already signed Lease Addendum');
     // The refetch is what brings the copy facts; without it no download is offered.
@@ -308,7 +358,7 @@ describe('signing page', () => {
     await user.click(screen.getByRole('button', { name: /Date signed/ }));
     await user.click(screen.getByRole('button', { name: 'Next field' }));
     await user.click(await screen.findByRole('checkbox', { name: /I have read this/ }));
-    await user.click(screen.getByLabelText(/I agree to sign this document electronically/));
+    await user.click(screen.getByLabelText(/I agree to sign it electronically/));
     await user.click(screen.getByRole('button', { name: 'Finish' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'We could not reach the server. Your answers are still here. Try again.',
@@ -434,7 +484,7 @@ describe('signing page', () => {
     await user.click(screen.getByRole('button', { name: /Date signed/ }));
     await user.click(screen.getByRole('button', { name: 'Next field' }));
     await user.click(await screen.findByRole('checkbox', { name: /I have read this/ }));
-    await user.click(screen.getByLabelText(/I agree to sign this document electronically/));
+    await user.click(screen.getByLabelText(/I agree to sign it electronically/));
     await user.click(screen.getByRole('button', { name: 'Finish' }));
     await screen.findByRole('heading', { level: 1 });
     expect(screen.getAllByText('You signed Lease Addendum')).toHaveLength(1);
@@ -472,7 +522,7 @@ describe('signing page', () => {
     await user.click(screen.getByRole('button', { name: /Date signed/ }));
     await user.click(screen.getByRole('button', { name: 'Next field' }));
     await user.click(await screen.findByRole('checkbox', { name: /I have read this/ }));
-    await user.click(screen.getByLabelText(/I agree to sign this document electronically/));
+    await user.click(screen.getByLabelText(/I agree to sign it electronically/));
     await user.click(screen.getByRole('button', { name: 'Finish' }));
     // Already signed is shown, and a failed refetch does not swap it for the error card.
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('You have already signed');
@@ -534,7 +584,7 @@ async function fillAndFinish(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: /Date signed/ }));
   await user.click(screen.getByRole('button', { name: 'Next field' }));
   await user.click(await screen.findByRole('checkbox', { name: /I have read this/ }));
-  await user.click(screen.getByLabelText(/I agree to sign this document electronically/));
+  await user.click(screen.getByLabelText(/I agree to sign it electronically/));
   await user.click(screen.getByRole('button', { name: 'Finish' }));
 }
 

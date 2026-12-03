@@ -27,6 +27,8 @@ import { ChangeExpiryDialog } from './request/change-expiry-dialog';
 import { RequireCodeSwitch } from './request/code-switch';
 import { PlanLostBanner } from './request/plan-lost-banner';
 import { RequestSignerCard } from './request/signer-card';
+import { CheckCopy } from './request/check-copy';
+import { describeDevice } from '@/lib/esign/device';
 
 // pdfjs is the heaviest module on this route and the preview is only one half
 // of the page, so it loads on demand and never in the initial bundle.
@@ -339,6 +341,8 @@ export function SubmissionDetail({
             </dl>
           </Card>
 
+          {submission.documentHash ? <CheckCopy documentHash={submission.documentHash} /> : null}
+
           {/* Signer cards */}
           <Card className="p-4">
             <h2 className="text-sm font-medium text-content mb-3">
@@ -391,6 +395,12 @@ export function SubmissionDetail({
                 const Icon = EVENT_ICONS[event.eventType] ?? Clock;
                 const isLast = idx === events.length - 1;
                 const reason = declineReason(event);
+                // A signer's own act (opening, signing, declining) records where it came from.
+                const device = describeDevice(event.userAgent);
+                const from =
+                  event.signerId !== null && event.eventType !== 'consent_given' && (event.ipAddress || device)
+                    ? [event.ipAddress ? `IP ${event.ipAddress}` : null, device].filter(Boolean).join(', ')
+                    : null;
 
                 return (
                   <div key={event.id} className="flex gap-3 pb-4 last:pb-0">
@@ -411,6 +421,7 @@ export function SubmissionDetail({
                           &ldquo;{reason}&rdquo;
                         </p>
                       )}
+                      {from && <p className="text-xs text-content-secondary">From {from}</p>}
                       <p className="text-xs text-content-secondary">
                         {formatDateTime(event.createdAt)}
                       </p>

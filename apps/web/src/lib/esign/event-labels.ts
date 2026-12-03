@@ -35,18 +35,22 @@ function kindOf(event: TimelineEvent): string | null {
 const NOTICE_SENT: Record<string, (to: string) => string> = {
   completed: (to) => `Completion email sent to ${to}`,
   declined: (to) => `Decline notice sent to ${to}`,
+  paper: (to) => `Email that the request closed for paper signing sent to ${to}`,
   canceled: (to) => `Cancellation notice sent to ${to}`,
   sender_completed: () => 'Completion email sent to the sender',
   sender_declined: () => 'Decline notice sent to the sender',
+  sender_paper: () => 'Email about signing on paper sent to the sender',
   sender_finalize_failed: () => 'Email about the unfinished document sent to the sender',
   sender_invitation_failed: () => 'Email about an invitation that failed sent to the sender',
 };
 const NOTICE_FAILED: Record<string, (to: string) => string> = {
   completed: (to) => `The completion email to ${to} may not have been sent`,
   declined: (to) => `The decline notice to ${to} may not have been sent`,
+  paper: (to) => `The email to ${to} about paper signing may not have been sent`,
   canceled: (to) => `The cancellation notice to ${to} may not have been sent`,
   sender_completed: () => 'The completion email to the sender may not have been sent',
   sender_declined: () => 'The decline notice to the sender may not have been sent',
+  sender_paper: () => 'The email about signing on paper to the sender may not have been sent',
   sender_finalize_failed: () => 'The email about the unfinished document to the sender may not have been sent',
   sender_invitation_failed: () => 'The email about the failed invitation to the sender may not have been sent',
 };
@@ -123,7 +127,16 @@ export function describeEvent(event: TimelineEvent, signers: TimelineSigner[]): 
       return `Signed by ${who}${how}`;
     }
     case 'declined':
+      if (event.eventData?.paper === true) {
+        return who ? `${who} chose to sign on paper instead` : 'A signer chose to sign on paper instead';
+      }
       return who ? `Declined by ${who}` : 'Declined';
+    case 'consent_given':
+      return who ? `${who} agreed to sign electronically` : 'A signer agreed to sign electronically';
+    case 'submission_completed':
+      return 'Everyone signed, and the signed document was created';
+    case 'submission_processing_failed':
+      return 'The signed document could not be created';
     case 'reminder_sent':
       return who ? `Reminder sent to ${who}` : 'Reminder sent';
     case 'cancelled':
