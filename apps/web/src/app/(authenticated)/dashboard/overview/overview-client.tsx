@@ -63,14 +63,23 @@ function viewerZone(): string {
 }
 
 function CommunityRow({ card }: { card: CommunityCard }) {
-  const scored = card.complianceScore != null;
-  const word = scored ? `${card.complianceScore}% compliant` : 'Not scored yet';
-  const meta = [TYPE_LABELS[card.communityType]];
+  // No score means no checklist (an apartment) or none this viewer may see. Claim
+  // nothing: the type stands in for the word, with a blank where the glyph goes.
+  const score = card.complianceScore;
+  const type = TYPE_LABELS[card.communityType];
+  const word = score != null ? `${score}% compliant` : type;
+  const meta = score != null ? [type] : [];
   if (card.criticalItemCount > 0) meta.push(`${card.criticalItemCount} critical`);
   if (card.urgentItemCount > 0) meta.push(`${card.urgentItemCount} urgent`);
   return (
     <RecordRow
-      lead={<StatusGlyph kind={scored ? scoreKind(card.complianceScore!) : 'not-started'} label={word} hideLabel />}
+      lead={
+        score != null ? (
+          <StatusGlyph kind={scoreKind(score)} label={word} hideLabel />
+        ) : (
+          <span className="block size-4" />
+        )
+      }
       title={
         // Cross-subdomain navigation: a plain <a> gives a clean full-page transition.
         <a href={buildCommunityDashboardUrl(card.communitySlug)} className={RECORD_TITLE_LINK}>

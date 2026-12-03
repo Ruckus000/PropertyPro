@@ -53,7 +53,9 @@ describe('OverviewClient', () => {
     expect(link.className).toContain('text-content');
     expect(within(rows[0]!).getByText('95% compliant · Condo (§718) · 1 critical · 2 urgent')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('50% compliant · HOA (§720)')).toBeInTheDocument();
-    expect(within(rows[2]!).getByText('Not scored yet · Apartment')).toBeInTheDocument();
+    // No score: the type alone, no invented status.
+    expect(within(rows[2]!).getByText('Apartment')).toBeInTheDocument();
+    expect(within(rows[2]!).queryByText(/scored|compliant/)).toBeNull();
   });
 
   it('renders activity and upcoming events as sections', () => {
