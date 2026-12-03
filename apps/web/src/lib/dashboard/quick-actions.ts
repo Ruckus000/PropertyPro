@@ -79,11 +79,12 @@ export function buildQuickActions(input: {
     .slice(0, MAX_ACTIONS);
 }
 
-/** No subtitle: the shared KpiCard has no slot for one (R3). */
 export interface MetricTileData {
   id: 'violations' | 'maintenance' | 'meetings';
   title: string;
-  value: string;
+  /** Absent only when `state` is `unavailable`: a failed read has no number, not a zero. */
+  value?: string;
+  state?: 'unavailable';
   /** Absent: the tile renders without a link. */
   href?: string;
 }
@@ -93,7 +94,7 @@ export function buildMetricTiles(input: {
   features: CommunityFeatures;
   violationOpenCount: number | null;
   openMaintenanceCount: number;
-  /** null: the read failed, so the meetings tile is omitted rather than shown as 0 (D21). */
+  /** null: the read failed, so the meetings tile says it is unavailable rather than showing 0 (D21). */
   meetings30d: CalendarMeetingRecord[] | null;
   communityId: number;
   timeZone: string;
@@ -123,13 +124,15 @@ export function buildMetricTiles(input: {
       ...(audience === 'manager' ? { href: `/maintenance${cid}` } : {}),
     });
   }
-  if (input.meetings30d !== null) {
-    tiles.push({
-      id: 'meetings',
-      title: 'Upcoming meetings',
-      value: String(input.meetings30d.length),
-      href: `/meetings${cid}`,
-    });
-  }
+  tiles.push(
+    input.meetings30d !== null
+      ? {
+          id: 'meetings',
+          title: 'Upcoming meetings',
+          value: String(input.meetings30d.length),
+          href: `/meetings${cid}`,
+        }
+      : { id: 'meetings', title: 'Upcoming meetings', state: 'unavailable', href: `/meetings${cid}` },
+  );
   return tiles;
 }

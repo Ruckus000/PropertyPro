@@ -34,6 +34,10 @@ export interface AttentionItem {
   kind: AttentionKind;
   tier: AttentionTier;
   title: string;
+  /**
+   * The row's words without its date: the time-left chip carries the date, so
+   * a dated clock leaves nothing to say for a compliance row (empty string).
+   */
   detail: string;
   /** ISO. Null for a board-action item with no deadline (and an overdue item missing one). */
   dueAt: string | null;
@@ -74,7 +78,15 @@ function complianceRows(
         ? 'critical'
         : (deadline ? tierOf(deadline, now) : null) ?? 'aware';
       let detail = 'Needs a board action';
-      if (deadline) {
+      const clock = item.clock ?? null;
+      // A clock with a date is drawn as the time-left chip, which says the date itself.
+      const chipSaysWhen =
+        clock !== null &&
+        clock.deadline !== null &&
+        (clock.state === 'open' || clock.state === 'overdue' || clock.state === 'met_late');
+      if (chipSaysWhen) {
+        detail = '';
+      } else if (deadline) {
         const stamp = formatDeadlineStamp(deadline, timeZone);
         detail = overdue ? `Was due ${stamp}` : `Due ${stamp}`;
       } else if (overdue) {
@@ -90,7 +102,7 @@ function complianceRows(
         detail,
         dueAt: deadline,
         action: { label, href },
-        clock: item.clock ?? null,
+        clock,
         basis: item.clock?.basis ?? 'statute',
       };
     });
@@ -100,7 +112,7 @@ function meetingNoticeRows(
   meetings: CalendarMeetingRecord[],
   input: Pick<Args, 'audience' | 'communityId' | 'communityType' | 'now' | 'timeZone'>,
 ): AttentionItem[] {
-  const { audience, communityId, communityType, now, timeZone } = input;
+  const { audience, communityId, communityType, now } = input;
   const rows: AttentionItem[] = [];
   for (const meeting of meetings) {
     if (meeting.noticePostedAt !== null) continue;
@@ -123,7 +135,7 @@ function meetingNoticeRows(
       kind: 'meeting_notice',
       tier,
       title: `Post notice for ${meeting.title}`,
-      detail: `${window} before the meeting · post by ${formatDeadlineStamp(deadlines.noticePostBy, timeZone)}`,
+      detail: `${window} before the meeting`,
       dueAt: deadlines.noticePostBy,
       action: {
         label: audience === 'manager' ? 'Post notice' : 'View',
@@ -143,7 +155,7 @@ function hearingNoticeRows(
   hearings: DashboardHearing[],
   input: Pick<Args, 'audience' | 'communityId' | 'now' | 'timeZone'>,
 ): AttentionItem[] {
-  const { audience, communityId, now, timeZone } = input;
+  const { audience, communityId, now } = input;
   const rows: AttentionItem[] = [];
   for (const hearing of hearings) {
     const sendBy = new Date(new Date(hearing.hearingDate).getTime() - HEARING_NOTICE_DAYS * DAY_MS);
@@ -157,7 +169,7 @@ function hearingNoticeRows(
       kind: 'hearing_notice',
       tier,
       title: `Send hearing notice — ${hearing.unitLabel}`,
-      detail: `${HEARING_NOTICE_DAYS}-day hearing notice · send by ${formatDeadlineStamp(sendByIso, timeZone)}`,
+      detail: `${HEARING_NOTICE_DAYS}-day hearing notice`,
       dueAt: sendByIso,
       action: {
         label: audience === 'manager' ? 'Open case' : 'View',

@@ -199,10 +199,10 @@ describe('buildAttentionQueue', () => {
 
     expect(board?.title).toBe('Post notice for Meeting 1');
     expect(board?.detail).toBe(
-      `48 hours before the meeting · post by ${formatDeadlineStamp(inDays(2), TZ)}`,
+      '48 hours before the meeting',
     );
     expect(annual?.detail).toBe(
-      `14 days before the meeting · post by ${formatDeadlineStamp(inDays(6), TZ)}`,
+      '14 days before the meeting',
     );
   });
 
@@ -238,7 +238,7 @@ describe('buildAttentionQueue', () => {
     expect(rows[0]).toMatchObject({
       tier: 'urgent',
       title: 'Send hearing notice — Unit 9',
-      detail: `14-day hearing notice · send by ${formatDeadlineStamp(inDays(6), TZ)}`,
+      detail: '14-day hearing notice',
       dueAt: inDays(6).toISOString(),
     });
   });
@@ -276,6 +276,23 @@ describe('buildAttentionQueue clock and basis', () => {
     });
     expect(row?.clock).toEqual(clock);
     expect(row?.basis).toBe('product_default');
+  });
+
+  it('leaves a dated compliance clock to the chip and keeps the stamp when there is none', () => {
+    const clock = {
+      state: 'open' as const,
+      deadline: inDays(5).toISOString(),
+      postedAt: null,
+      basis: 'statute' as const,
+    };
+    const [dated] = build({
+      checklist: [checklistItem({ id: 1, deadline: inDays(5).toISOString(), clock })],
+    });
+    expect(dated?.detail).toBe('');
+    const [undated] = build({
+      checklist: [checklistItem({ id: 2, deadline: inDays(5).toISOString() })],
+    });
+    expect(undated?.detail).toBe(`Due ${formatDeadlineStamp(inDays(5), TZ)}`);
   });
 
   it('gives a compliance row without a clock a null clock', () => {
