@@ -4,14 +4,13 @@ import { render, screen, within } from '@testing-library/react';
 import { axe } from 'vitest-axe';
 import type { AttentionItem } from '@/lib/dashboard/attention-queue';
 import type { AgendaDay } from '@/lib/dashboard/week-agenda';
-import type { StatusSentence } from '@/lib/dashboard/status-sentence';
-import { StatusHero } from '@/components/dashboard/overview/status-hero';
 import { AttentionQueueList } from '@/components/dashboard/overview/attention-queue-list';
 import { WeekAgendaList } from '@/components/dashboard/overview/week-agenda-list';
 import { QuickActions } from '@/components/dashboard/overview/quick-actions';
-import { MetricStrip } from '@/components/dashboard/overview/metric-strip';
 
 const COMMUNITY_ID = 42;
+const NOW = new Date('2026-11-02T12:00:00Z');
+const CLOCK = { now: NOW, timeZone: 'America/New_York' };
 
 function item(n: number, tier: AttentionItem['tier'] = 'urgent'): AttentionItem {
   return {
@@ -27,13 +26,6 @@ function item(n: number, tier: AttentionItem['tier'] = 'urgent'): AttentionItem 
   };
 }
 
-const SENTENCE: StatusSentence = {
-  tone: 'attention',
-  chipLabel: 'Needs attention',
-  headline: 'Two things are due this week.',
-  body: 'Post the minutes and the budget.',
-};
-
 const DAYS: AgendaDay[] = Array.from({ length: 7 }, (_, i) => ({
   dateKey: `2026-11-0${i + 2}`,
   weekdayLabel: `Day ${i + 2}`,
@@ -41,68 +33,81 @@ const DAYS: AgendaDay[] = Array.from({ length: 7 }, (_, i) => ({
   entries: i === 1 ? [{ id: 'm1', label: 'Board meeting', kind: 'event', at: '2026-11-03T23:00:00.000Z' }] : [],
 }));
 
-describe('StatusHero', () => {
-  it('hero headline is an h2', () => {
-    render(<StatusHero sentence={SENTENCE} facts={[{ label: 'Checklist', value: '8 of 10 posted' }]} />);
-    expect(screen.getByRole('heading', { level: 2, name: SENTENCE.headline })).toBeInTheDocument();
-    expect(screen.getByText('Needs attention')).toBeInTheDocument();
-    expect(screen.getByText('8 of 10 posted')).toBeInTheDocument();
-  });
-
-  it('renders no body paragraph when the body is empty', () => {
-    const { container } = render(<StatusHero sentence={{ ...SENTENCE, body: '' }} facts={[]} />);
-    expect(container.querySelector('p')).toBeNull();
-  });
-});
-
 describe('AttentionQueueList', () => {
   it('queue caps at 6 with a View all link to /communities/{id}/compliance', () => {
     const items = Array.from({ length: 9 }, (_, i) => item(i + 1));
-    render(<AttentionQueueList items={items} communityId={COMMUNITY_ID} error={false} />);
+    render(<AttentionQueueList items={items} communityId={COMMUNITY_ID} error={false} {...CLOCK} />);
     expect(screen.getAllByRole('listitem')).toHaveLength(6);
     const link = screen.getByRole('link', { name: 'View all in Compliance' });
     expect(link).toHaveAttribute('href', `/communities/${COMMUNITY_ID}/compliance`);
   });
 
   it('shows no View all link at 6 or fewer', () => {
-    render(<AttentionQueueList items={[item(1)]} communityId={COMMUNITY_ID} error={false} />);
+    render(<AttentionQueueList items={[item(1)]} communityId={COMMUNITY_ID} error={false} {...CLOCK} />);
     expect(screen.queryByRole('link', { name: /View all/ })).toBeNull();
   });
 
   it('zero tiers have no chip', () => {
-    render(<AttentionQueueList items={[item(1, 'urgent'), item(2, 'urgent')]} communityId={COMMUNITY_ID} error={false} />);
+    render(<AttentionQueueList items={[item(1, 'urgent'), item(2, 'urgent')]} communityId={COMMUNITY_ID} error={false} {...CLOCK} />);
     expect(screen.getByText('2 due this week')).toBeInTheDocument();
     expect(screen.queryByText(/overdue/i)).toBeNull();
     expect(screen.queryByText(/coming up/i)).toBeNull();
   });
 
   it('row status has visible text', () => {
-    render(<AttentionQueueList items={[item(1, 'critical')]} communityId={COMMUNITY_ID} error={false} />);
+    render(<AttentionQueueList items={[item(1, 'critical')]} communityId={COMMUNITY_ID} error={false} {...CLOCK} />);
     const row = screen.getByRole('listitem');
     expect(within(row).getByText('Overdue')).toBeVisible();
     expect(within(row).getByText('Post item 1')).toBeInTheDocument();
     expect(within(row).getByRole('link', { name: 'Upload' })).toHaveAttribute('href', `/communities/${COMMUNITY_ID}/compliance`);
   });
 
-  it('coming-up tag and chip use the calm info variant, never the brand (coral) variant', () => {
+  it('tier marks are status glyphs with words, and never draw in the brand (coral) colour', () => {
     const { container } = render(
-      <AttentionQueueList items={[item(1, 'critical'), item(2, 'aware')]} communityId={COMMUNITY_ID} error={false} />,
+      <AttentionQueueList items={[item(1, 'critical'), item(2, 'aware')]} communityId={COMMUNITY_ID} error={false} {...CLOCK} />,
     );
-    const chip = screen.getByText('1 coming up').closest('span.inline-flex');
-    const tag = within(screen.getAllByRole('listitem')[1]!).getByText('Coming up').closest('span.inline-flex');
-    for (const el of [chip, tag]) {
-      expect(el).not.toBeNull();
-      expect(el!.className).toContain('text-status-info');
-      expect(el!.className).not.toContain('status-brand');
-    }
-    // The red "Overdue" tier is still distinct from the calm one.
-    expect(screen.getByText('1 overdue').closest('span.inline-flex')!.className).not.toContain('text-status-info');
+    expect(screen.getByText('1 coming up')).toBeInTheDocument();
+    expect(screen.getByText('1 overdue')).toBeInTheDocument();
+    expect(within(screen.getAllByRole('listitem')[1]!).getByText('Coming up')).toBeInTheDocument();
     expect(container.innerHTML).not.toContain('status-brand');
+    expect(container.innerHTML).not.toContain('text-interactive');
+  });
+
+  it('a row with a clock shows the time-left chip in place of the tier word and the date line', () => {
+    const clock = { state: 'open' as const, deadline: '2026-11-05T17:00:00.000Z', postedAt: null };
+    render(
+      <AttentionQueueList
+        items={[{ ...item(1, 'urgent'), detail: '14 days before the meeting', clock, basis: 'governing-docs' }]}
+        communityId={COMMUNITY_ID}
+        error={false}
+        {...CLOCK}
+      />,
+    );
+    const row = screen.getByRole('listitem');
+    expect(row.querySelector('[data-basis="governing-docs"]')).not.toBeNull();
+    expect(within(row).getByText('3 days left')).toBeInTheDocument();
+    expect(within(row).queryByText('Due this week')).toBeNull();
+    expect(within(row).getByText('14 days before the meeting')).toBeInTheDocument();
+  });
+
+  it('a row with no clock keeps its tier word and its detail words', () => {
+    render(<AttentionQueueList items={[item(1, 'urgent')]} communityId={COMMUNITY_ID} error={false} {...CLOCK} />);
+    const row = screen.getByRole('listitem');
+    expect(row.querySelector('[data-basis]')).toBeNull();
+    expect(within(row).getByText('Due this week')).toBeInTheDocument();
+    expect(within(row).getByText('Due Fri Nov 1')).toBeInTheDocument();
+  });
+
+  it('shows the status sentence body under the title when one is given', () => {
+    render(
+      <AttentionQueueList items={[item(1)]} communityId={COMMUNITY_ID} error={false} description="8 of 10 checklist documents are posted." {...CLOCK} />,
+    );
+    expect(screen.getByText('8 of 10 checklist documents are posted.')).toBeInTheDocument();
   });
 
   it('row action and View all link meet the touch-target minimums (44px mobile, 32px md+ for the row action, 36px md+ for View all)', () => {
     const items = Array.from({ length: 7 }, (_, i) => item(i + 1));
-    render(<AttentionQueueList items={items} communityId={COMMUNITY_ID} error={false} />);
+    render(<AttentionQueueList items={items} communityId={COMMUNITY_ID} error={false} {...CLOCK} />);
     const action = within(screen.getAllByRole('listitem')[0]!).getByRole('link', { name: 'Upload' });
     expect(action.className).toContain('h-11');
     expect(action.className).toContain('md:h-8');
@@ -113,30 +118,30 @@ describe('AttentionQueueList', () => {
   });
 
   it('empty queue shows the all-set preset', () => {
-    render(<AttentionQueueList items={[]} communityId={COMMUNITY_ID} error={false} />);
+    render(<AttentionQueueList items={[]} communityId={COMMUNITY_ID} error={false} {...CLOCK} />);
     expect(screen.getByText("You're all set!")).toBeInTheDocument();
   });
 
   it('error keeps the rows that loaded, under the banner', () => {
-    render(<AttentionQueueList items={[item(1)]} communityId={COMMUNITY_ID} error />);
+    render(<AttentionQueueList items={[item(1)]} communityId={COMMUNITY_ID} error {...CLOCK} />);
     expect(screen.getByText(/couldn't load your to-do list/i)).toBeInTheDocument();
     expect(screen.getByText('Post item 1')).toBeInTheDocument();
   });
 
   it('error with no rows never shows the all-clear empty state', () => {
-    render(<AttentionQueueList items={[]} communityId={COMMUNITY_ID} error />);
+    render(<AttentionQueueList items={[]} communityId={COMMUNITY_ID} error {...CLOCK} />);
     expect(screen.getByText(/couldn't load your to-do list/i)).toBeInTheDocument();
     expect(screen.queryAllByRole('listitem')).toHaveLength(0);
     expect(screen.queryByText(/all set|require your attention/i)).toBeNull();
   });
 
   it('error shows the danger banner', () => {
-    render(<AttentionQueueList items={null} communityId={COMMUNITY_ID} error />);
+    render(<AttentionQueueList items={null} communityId={COMMUNITY_ID} error {...CLOCK} />);
     expect(screen.getByText("We couldn't load your to-do list. Please refresh the page.")).toBeInTheDocument();
   });
 
   it('null queue renders nothing', () => {
-    const { container } = render(<AttentionQueueList items={null} communityId={COMMUNITY_ID} error={false} />);
+    const { container } = render(<AttentionQueueList items={null} communityId={COMMUNITY_ID} error={false} {...CLOCK} />);
     expect(container).toBeEmptyDOMElement();
   });
 });
@@ -174,40 +179,12 @@ describe('QuickActions', () => {
   });
 });
 
-describe('MetricStrip', () => {
-  it('metric strip with no tiles renders nothing', () => {
-    const { container } = render(<MetricStrip tiles={[]} />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it('renders a KpiCard per tile', () => {
-    render(<MetricStrip tiles={[{ id: 'meetings', title: 'Meetings', value: '3', href: '/meetings' }]} />);
-    expect(screen.getByText('Meetings')).toBeInTheDocument();
-    expect(screen.getByText('3')).toBeInTheDocument();
-  });
-
-  it('a tile without an href renders no link; one with an href does', () => {
-    render(
-      <MetricStrip
-        tiles={[
-          { id: 'maintenance', title: 'Open maintenance requests', value: '5' },
-          { id: 'meetings', title: 'Meetings', value: '3', href: '/meetings' },
-        ]}
-      />,
-    );
-    expect(screen.getAllByRole('link')).toHaveLength(1);
-    expect(screen.getByRole('link')).toHaveAttribute('href', '/meetings');
-    expect(screen.getByText('Open maintenance requests')).toBeInTheDocument();
-  });
-});
-
 describe('overview components — axe', () => {
-  it('hero + queue + agenda have no violations', async () => {
+  it('queue + agenda have no violations', async () => {
     const items = [item(1, 'critical'), item(2, 'urgent'), item(3, 'aware')];
     const { container } = render(
       <div>
-        <StatusHero sentence={SENTENCE} facts={[{ label: 'Next meeting', value: 'Tue Nov 3' }]} />
-        <AttentionQueueList items={items} communityId={COMMUNITY_ID} error={false} />
+        <AttentionQueueList items={items} communityId={COMMUNITY_ID} error={false} {...CLOCK} />
         <WeekAgendaList days={DAYS} />
       </div>,
     );

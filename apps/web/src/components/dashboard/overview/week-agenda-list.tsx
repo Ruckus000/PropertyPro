@@ -1,21 +1,22 @@
+import { Section, SectionHeader } from '@propertypro/ui/components/shared/section';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import type { AgendaDay } from '@/lib/dashboard/week-agenda';
 
 export function WeekAgendaList({ days, error = false }: { days: AgendaDay[]; error?: boolean }) {
   return (
-    <section aria-labelledby="this-week-heading" className="space-y-4">
-      <h3 id="this-week-heading" className="text-lg font-semibold text-content">
-        This week
-      </h3>
+    <Section aria-label="This week">
+      <SectionHeader title="This week" />
       {error ? (
-        <AlertBanner status="danger" title="We couldn't load this week's schedule. Please refresh the page." />
+        <div className="p-4">
+          <AlertBanner status="danger" title="We couldn't load this week's schedule. Please refresh the page." />
+        </div>
       ) : null}
-      <ol className="divide-y divide-edge rounded-md border border-edge bg-surface-card">
+      <ol className="divide-y divide-edge">
         {days.map((day) => (
           <li
             key={day.dateKey}
             aria-current={day.isToday ? 'date' : undefined}
-            className={day.isToday ? 'flex gap-4 bg-surface-muted p-4' : 'flex gap-4 p-4'}
+            className={day.isToday ? 'flex gap-4 bg-surface-muted px-4 py-3' : 'flex gap-4 px-4 py-3'}
           >
             <span className="w-20 shrink-0 text-base font-medium text-content">
               {day.weekdayLabel}
@@ -35,6 +36,6 @@ export function WeekAgendaList({ days, error = false }: { days: AgendaDay[]; err
           </li>
         ))}
       </ol>
-    </section>
+    </Section>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { FileSignature } from 'lucide-react';
+import { Section, SectionHeader } from '@propertypro/ui/components/shared/section';
 
 /** One request waiting on the viewer, as the dashboard loader reports it. */
 export interface EsignPendingItem {
@@ -48,15 +49,12 @@ function expiryLine(expiresAt: string): string {
 
 export function DashboardEsignPending({ items }: DashboardEsignPendingProps) {
   return (
-    <section id="documents-to-sign" className="rounded-md border border-edge bg-surface-card p-5">
-      <h2 className="text-lg font-semibold text-content">Documents to Sign</h2>
-      <div className="mt-4 space-y-3">
+    <Section id="documents-to-sign" aria-label="Documents to Sign">
+      <SectionHeader title="Documents to Sign" />
+      <div className="divide-y divide-edge">
         {/* Mounted only when something waits (dashboard/page.tsx), so it has no empty state (audit R-8). */}
         {items.map((item) => (
-          <article
-            key={item.signerId}
-            className="rounded-md border border-edge-subtle p-3"
-          >
+          <article key={item.signerId} className="px-4 py-3">
             <div className="flex items-center gap-2">
               <FileSignature className="h-4 w-4 shrink-0 text-interactive" aria-hidden="true" />
               <h3 className="truncate font-medium text-content">{item.title}</h3>
@@ -85,6 +83,6 @@ export function DashboardEsignPending({ items }: DashboardEsignPendingProps) {
           </article>
         ))}
       </div>
-    </section>
+    </Section>
   );
 }

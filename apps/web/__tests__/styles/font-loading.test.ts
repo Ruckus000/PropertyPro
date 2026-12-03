@@ -80,7 +80,7 @@ describe('marketing keeps Inter', () => {
 
 describe('authenticated components no longer use the Fraunces display class (D3)', () => {
   const FILES = [
-    'components/dashboard/overview/status-hero.tsx',
+    'components/dashboard/overview/attention-queue-list.tsx',
     'components/audit/AuditTrailViewer.tsx',
     'components/pm/site-editor-v3/settings/SettingsView.tsx',
     'components/pm/site-editor-v3/EditorTopBar.tsx',

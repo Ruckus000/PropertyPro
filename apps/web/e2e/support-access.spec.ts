@@ -216,12 +216,6 @@ test.describe('support access flow', () => {
         supportPage.getByRole('alert').getByText('Support Mode — Read-Only'),
       ).toBeVisible();
       await expect(
-        // Copy is "Welcome, {firstName}" (components/dashboard/dashboard-welcome.tsx).
-        // The spec said "Welcome back, Olivia" until this was fixed; the greeting
-        // was renamed in ec8fb6c9 and this assertion had never run since.
-        supportPage.getByRole('heading', { name: /Welcome, Olivia/i }),
-      ).toBeVisible();
-      await expect(
         supportPage.getByRole('button', { name: /Olivia Owner/i }),
       ).toBeVisible();
 
@@ -260,11 +254,10 @@ test.describe('support access flow', () => {
         supportPage.getByText('Support Mode — Read-Only'),
       ).toHaveCount(0);
       await expect(
-        // Same "Welcome back" → "Welcome" rename as above (ec8fb6c9). After the
-        // session ends this popup falls back to the board president's own
-        // session — it shares a browser context with `boardPage` — so the
+        // After the session ends this popup falls back to the board president's
+        // own session — it shares a browser context with `boardPage` — so the
         // expected name is Sam President, not the impersonated resident.
-        supportPage.getByRole('heading', { name: /Welcome, Sam/i }),
+        supportPage.getByRole('button', { name: /Sam President/i }),
       ).toBeVisible();
     } finally {
       try {
