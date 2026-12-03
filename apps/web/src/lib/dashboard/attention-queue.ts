@@ -17,7 +17,7 @@ import {
   meetingNoticeClock,
   noticeWindowLabel,
   timeLeftPrintsDate,
-  timeLeftShows,
+  isPostedLate,
   type TimeLeftBasis,
   type TimeLeftClock,
 } from '@/lib/meetings/meeting-status';
@@ -224,11 +224,11 @@ export function countByTier(items: AttentionItem[]): Record<AttentionTier, numbe
  * Whether the row is a record posted late whose chip says how late. Nothing is
  * owed on it any more, so no header or headline counts it.
  */
-function isPostedLate(item: AttentionItem): boolean {
-  return item.clock !== null && item.clock.state === 'met_late' && timeLeftShows(item.clock);
+function isPostedLateItem(item: AttentionItem): boolean {
+  return item.clock !== null && isPostedLate(item.clock);
 }
 
 /** `countByTier` over what is still owed: records posted late are left out. */
 export function countOwedByTier(items: AttentionItem[]): Record<AttentionTier, number> {
-  return countByTier(items.filter((item) => !isPostedLate(item)));
+  return countByTier(items.filter((item) => !isPostedLateItem(item)));
 }

@@ -122,7 +122,7 @@ beforeEach(() => {
 describe('ComplianceCommandCenter', () => {
   it('renders the page header and title', () => {
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={true} />,
     );
     expect(screen.getByRole('heading', { level: 1, name: 'Compliance' })).toBeInTheDocument();
     // The breadcrumb trail is now rendered by the app shell (ShellBreadcrumbs),
@@ -133,7 +133,7 @@ describe('ComplianceCommandCenter', () => {
 
   it('shows all four KPI labels', () => {
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={true} />,
     );
     // Use getAllByText since KPI label text may also appear in the attention banner copy
     expect(screen.getAllByText(/readiness/i).length).toBeGreaterThanOrEqual(1);
@@ -144,7 +144,7 @@ describe('ComplianceCommandCenter', () => {
 
   it('shows the CAM/Board view toggle for cam role', () => {
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={true} />,
     );
     expect(screen.getByRole('button', { name: 'CAM view' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Board view' })).toHaveAttribute('aria-pressed', 'false');
@@ -152,14 +152,14 @@ describe('ComplianceCommandCenter', () => {
 
   it('hides the view toggle for owner role', () => {
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={false} designation={null} canWrite={false} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={false} designation={null} canWrite={false} />,
     );
     expect(screen.queryByRole('button', { name: 'CAM view' })).not.toBeInTheDocument();
   });
 
   it('shows the view toggle for the new manager role', () => {
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={true} />,
     );
     expect(screen.getByRole('button', { name: 'CAM view' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Board view' })).toHaveAttribute('aria-pressed', 'false');
@@ -169,6 +169,7 @@ describe('ComplianceCommandCenter', () => {
     window.localStorage.clear();
     renderWithProviders(
       <ComplianceCommandCenter
+        timeZone="America/New_York"
         communityId={1}
         isAdmin={true}
         designation={BOARD_DESIGNATIONS[0]}
@@ -183,6 +184,7 @@ describe('ComplianceCommandCenter', () => {
     window.localStorage.clear();
     renderWithProviders(
       <ComplianceCommandCenter
+        timeZone="America/New_York"
         communityId={1}
         isAdmin={false}
         designation={BOARD_DESIGNATIONS[1]}
@@ -207,7 +209,7 @@ describe('ComplianceCommandCenter', () => {
       error: null,
     };
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={false} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={false} />,
     );
     expect(screen.queryByText('Requirements are now in effect')).not.toBeInTheDocument();
   });
@@ -216,6 +218,7 @@ describe('ComplianceCommandCenter', () => {
     // A 12-unit condo: the API already dropped the posting clock; the page says why.
     renderWithProviders(
       <ComplianceCommandCenter
+        timeZone="America/New_York"
         communityId={1}
         isAdmin={true}
         designation={null}
@@ -232,7 +235,7 @@ describe('ComplianceCommandCenter', () => {
 
   it('shows no threshold notice when the posting rule applies', () => {
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={false} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={false} />,
     );
     expect(screen.queryByText(/recommended for this association/)).not.toBeInTheDocument();
     expect(screen.getByText('Requirements are now in effect')).toBeInTheDocument();
@@ -241,7 +244,7 @@ describe('ComplianceCommandCenter', () => {
   it('renders the loading skeleton when data is loading', () => {
     mockChecklistReturn = { data: undefined, isLoading: true, error: null };
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={false} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={false} />,
     );
     expect(
       screen.getByRole('status', { name: /loading compliance dashboard/i }),
@@ -251,7 +254,7 @@ describe('ComplianceCommandCenter', () => {
   it('renders an error banner with a retry action when the checklist fails to load', () => {
     mockChecklistReturn = { data: undefined, isLoading: false, error: new Error('boom') };
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={false} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={false} />,
     );
     expect(screen.getByText(/Couldn't load compliance records/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
@@ -260,7 +263,7 @@ describe('ComplianceCommandCenter', () => {
   it('keeps the page title when the checklist fails to load', () => {
     mockChecklistReturn = { data: undefined, isLoading: false, error: new Error('boom') };
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={false} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={false} />,
     );
     expect(screen.getByRole('heading', { level: 1, name: 'Compliance' })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toBeInTheDocument();
@@ -269,17 +272,17 @@ describe('ComplianceCommandCenter', () => {
   it('draws the selected audience view in ink, not coral', () => {
     window.localStorage.clear();
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={true} />,
     );
     const selected = screen.getAllByRole('button', { pressed: true })[0]!;
     expect(selected).toHaveTextContent(/view$/);
     expect(selected.className).not.toMatch(/interactive/);
-    expect(selected.className).toMatch(/text-content\b/);
+    expect(selected.className).toMatch(/(^|\s)text-content(\s|$)/);
   });
 
   it('shows the Compliance summary band once loaded', () => {
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={true} />,
     );
     const band = screen.getByLabelText('Compliance summary');
     expect(within(band).getByText('Readiness')).toBeInTheDocument();
@@ -289,7 +292,7 @@ describe('ComplianceCommandCenter', () => {
   it('shows no summary band while loading', () => {
     mockChecklistReturn = { data: undefined, isLoading: true, error: null };
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={false} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={false} />,
     );
     expect(screen.queryByLabelText('Compliance summary')).not.toBeInTheDocument();
   });
@@ -298,7 +301,7 @@ describe('ComplianceCommandCenter', () => {
     const refetch = vi.fn();
     mockChecklistReturn = { data: [], isLoading: false, error: null, refetch } as typeof mockChecklistReturn;
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={true} />,
     );
     expect(screen.getByText("Your record list isn't ready yet")).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -314,7 +317,7 @@ describe('ComplianceCommandCenter', () => {
       isLoading: false,
       error: null,
     };
-    renderWithProviders(<ComplianceCommandCenter communityId={1} isAdmin designation={null} canWrite />);
+    renderWithProviders(<ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin designation={null} canWrite />);
     expect(screen.getByText(/readiness/i, { selector: 'p, span, div, dt' })).toBeInTheDocument();
     expect(screen.queryByText('Requirements are now in effect')).not.toBeInTheDocument();
   });
@@ -328,10 +331,41 @@ describe('ComplianceCommandCenter', () => {
       isLoading: false,
       error: null,
     };
-    renderWithProviders(<ComplianceCommandCenter communityId={1} isAdmin designation={null} canWrite />);
+    renderWithProviders(<ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin designation={null} canWrite />);
     const panel = screen.getByRole('complementary', { name: 'Selected record details' });
     fireEvent.click(within(panel).getByRole('button', { name: "Doesn't apply to us" }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  describe('the banner and the Overdue glyph count what is owed, by the record clock', () => {
+    const row = (over: Record<string, unknown>) => ({
+      id: 2, templateKey: '718_insurance', title: 'Insurance', category: 'insurance', status: 'overdue',
+      documentId: null, deadline: '2026-05-01T00:00:00.000Z', rollingWindow: null, isApplicable: true, ...over,
+    });
+    const posted = { id: 1, templateKey: '718_declaration', title: 'Declaration', category: 'governing_documents', status: 'satisfied', documentId: 99, documentState: 'posted', documentPostedAt: '2026-05-01T00:00:00.000Z', deadline: null, rollingWindow: null, isApplicable: true };
+
+    it('a record posted late (status overdue, clock met_late) raises no banner and no "Needs attention" glyph', () => {
+      mockChecklistReturn = {
+        data: [posted, row({ clock: { state: 'met_late', deadline: '2026-05-01T00:00:00.000Z', postedAt: '2026-05-04T00:00:00.000Z', basis: 'statute' } })],
+        isLoading: false, error: null,
+      };
+      renderWithProviders(<ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin designation={null} canWrite />);
+      const band = screen.getByLabelText('Compliance summary');
+      expect(screen.queryByText('Requirements are now in effect')).not.toBeInTheDocument();
+      expect(within(band).queryByText('Needs attention')).not.toBeInTheDocument();
+      // The figure's value is still the status count, matching the Overdue filter.
+      expect(screen.getByRole('button', { name: /^Overdue 1/ })).toBeInTheDocument();
+    });
+
+    it('an aged-out record (status unsatisfied, clock out_of_window) raises the banner', () => {
+      mockChecklistReturn = {
+        data: [posted, row({ status: 'unsatisfied', deadline: null, clock: { state: 'out_of_window', deadline: null, postedAt: null, basis: 'statute' } })],
+        isLoading: false, error: null,
+      };
+      renderWithProviders(<ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin designation={null} canWrite />);
+      expect(screen.getByText('Requirements are now in effect')).toBeInTheDocument();
+      expect(screen.getByText('1 need attention')).toBeInTheDocument();
+    });
   });
 
   describe('first run (nothing posted, nothing overdue)', () => {
@@ -345,7 +379,7 @@ describe('ComplianceCommandCenter', () => {
 
     it('is a calm countdown: no 0% score, no "requirements are now in effect" (F-6)', async () => {
       mockChecklistReturn = { data: dayZero(), isLoading: false, error: null };
-      renderWithProviders(<ComplianceCommandCenter communityId={1} isAdmin designation={null} canWrite />);
+      renderWithProviders(<ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin designation={null} canWrite />);
       expect(await screen.findByRole('heading', { level: 2, name: 'Your 30-day posting window has started' })).toBeInTheDocument();
       expect(screen.queryByText('Requirements are now in effect')).not.toBeInTheDocument();
       expect(screen.queryByText(/readiness/i, { selector: 'p, span, div, dt' })).toBeNull();
@@ -354,7 +388,7 @@ describe('ComplianceCommandCenter', () => {
 
     it('groups by when records are due, a conditional one only under "if they apply"', async () => {
       mockChecklistReturn = { data: dayZero(), isLoading: false, error: null };
-      renderWithProviders(<ComplianceCommandCenter communityId={1} isAdmin designation={null} canWrite />);
+      renderWithProviders(<ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin designation={null} canWrite />);
       const due = await screen.findByRole('region', { name: 'Post by the deadline' });
       const rolling = screen.getByRole('region', { name: 'Keep current, rolling 12 months' });
       const conditional = screen.getByRole('region', { name: 'Only if they apply' });
@@ -372,14 +406,14 @@ describe('ComplianceCommandCenter', () => {
         isLoading: false,
         error: null,
       };
-      renderWithProviders(<ComplianceCommandCenter communityId={1} isAdmin designation={null} canWrite />);
+      renderWithProviders(<ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin designation={null} canWrite />);
       expect(screen.queryByRole('heading', { name: 'Your 30-day posting window has started' })).toBeNull();
       expect(screen.getByText('Requirements are now in effect')).toBeInTheDocument();
     });
 
     it('an owner (read only) gets the waiting state: no counts, no to-dos', async () => {
       mockChecklistReturn = { data: dayZero(), isLoading: false, error: null };
-      renderWithProviders(<ComplianceCommandCenter communityId={1} isAdmin={false} designation={null} canWrite={false} />);
+      renderWithProviders(<ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={false} designation={null} canWrite={false} />);
       expect(await screen.findByRole('heading', { level: 2, name: "Your association's posted records appear here" })).toBeInTheDocument();
       expect(screen.queryByText(/need your board to act/)).toBeNull();
       expect(screen.queryByRole('button', { name: /Upload/ })).toBeNull();
@@ -391,7 +425,7 @@ describe('ComplianceCommandCenter', () => {
         isLoading: false,
         error: null,
       };
-      renderWithProviders(<ComplianceCommandCenter communityId={1} isAdmin designation={null} canWrite />);
+      renderWithProviders(<ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin designation={null} canWrite />);
       const conditional = await screen.findByRole('region', { name: 'Only if they apply' });
       expect(conditional.textContent).toMatch(/Post it, or mark it as not applying, by December 11/);
     });
@@ -407,13 +441,13 @@ describe('ComplianceCommandCenter', () => {
         isLoading: false,
         error: null,
       };
-      renderWithProviders(<ComplianceCommandCenter communityId={1} isAdmin designation={null} canWrite />);
+      renderWithProviders(<ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin designation={null} canWrite />);
       expect(await screen.findByText(/1 record needs your board to act/)).toBeInTheDocument();
     });
 
     it('offers "Doesn\'t apply to us" on a conditional record (F-8)', async () => {
       mockChecklistReturn = { data: dayZero(), isLoading: false, error: null };
-      renderWithProviders(<ComplianceCommandCenter communityId={1} isAdmin designation={null} canWrite />);
+      renderWithProviders(<ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin designation={null} canWrite />);
       fireEvent.click(await screen.findByRole('button', { name: "Doesn't apply to us: Bids" }));
       expect(await screen.findByRole('dialog')).toBeInTheDocument();
     });
@@ -423,7 +457,7 @@ describe('ComplianceCommandCenter', () => {
   it('auto-selects the highest-priority item on initial render', () => {
     // sortByPriority puts overdue (id=2, "Insurance") before satisfied (id=1, "Declaration").
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={true} />,
     );
     // The detail panel should show the selected item's title.
     // "Insurance" appears multiple times (table row + panel header), so use getAllByText.
@@ -433,7 +467,7 @@ describe('ComplianceCommandCenter', () => {
   it('updates the detail panel when a row CTA is clicked', async () => {
     const user = userEvent.setup();
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={true} />,
     );
     // "Declaration" (satisfied, id=1) has a "View document" CTA in the queue row.
     // Clicking it should select that item and show its title in the detail panel.
@@ -446,7 +480,7 @@ describe('ComplianceCommandCenter', () => {
 
   it('renders the detail panel with the selected item title', () => {
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={true} />,
     );
     // The detail panel's "Selected record" heading and the item title are both visible.
     expect(screen.getByText('Selected record')).toBeInTheDocument();
@@ -457,7 +491,7 @@ describe('ComplianceCommandCenter', () => {
   it('opens the upload modal for the selected item when "Upload record" is clicked', async () => {
     const user = userEvent.setup();
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={true} />,
     );
     // Auto-selected item is the overdue "Insurance" record (id=2).
     await user.click(screen.getByRole('button', { name: 'Upload record' }));
@@ -480,7 +514,7 @@ describe('ComplianceCommandCenter', () => {
       ],
     };
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={true} />,
     );
 
     await user.click(screen.getAllByRole('button', { name: 'Re-link or replace' })[0]!);
@@ -496,6 +530,7 @@ describe('ComplianceCommandCenter', () => {
     const user = userEvent.setup();
     renderWithProviders(
       <ComplianceCommandCenter
+        timeZone="America/New_York"
         communityId={1}
         isAdmin={true}
         designation={BOARD_DESIGNATIONS[0]}
@@ -515,7 +550,7 @@ describe('ComplianceCommandCenter', () => {
   it('an upload is linked only to the record chosen: the server is told not to link it itself', async () => {
     const user = userEvent.setup();
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={true} />,
     );
 
     await user.click(screen.getByRole('button', { name: 'Upload record' }));
@@ -530,14 +565,14 @@ describe('ComplianceCommandCenter', () => {
 
   it('hides the "Upload record" button when canWrite is false', () => {
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={false} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={false} />,
     );
     expect(screen.queryByRole('button', { name: 'Upload record' })).not.toBeInTheDocument();
   });
 
   it('does not render the unimplemented "Export readiness PDF" button', () => {
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={true} />,
     );
     expect(
       screen.queryByRole('button', { name: /Export readiness PDF/i }),
@@ -548,7 +583,7 @@ describe('ComplianceCommandCenter', () => {
     // Default fixture: "Insurance" (overdue, id=2) is auto-selected as the top-priority item.
     // Clicking the "Satisfied" filter chip excludes it (it is 'overdue', not 'satisfied').
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={true} />,
     );
     // Activate the "Satisfied" filter — hides the auto-selected "Insurance" item.
     fireEvent.click(screen.getByRole('button', { name: /Satisfied/i }));
@@ -566,14 +601,14 @@ describe('ComplianceCommandCenter — view persistence', () => {
   it('reads view preference from localStorage on mount', () => {
     window.localStorage.setItem('compliance.audienceView.1', 'board');
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={true} />,
     );
     expect(screen.getByRole('button', { name: 'Board view' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('writes view preference to localStorage on toggle', () => {
     renderWithProviders(
-      <ComplianceCommandCenter communityId={1} isAdmin={true} designation={null} canWrite={true} />,
+      <ComplianceCommandCenter timeZone="America/New_York" communityId={1} isAdmin={true} designation={null} canWrite={true} />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Board view' }));
     expect(window.localStorage.getItem('compliance.audienceView.1')).toBe('board');

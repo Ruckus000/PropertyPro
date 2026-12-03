@@ -27,6 +27,7 @@ import { LinkDocumentModal } from './link-document-modal';
 import { hasBoardDesignation, type BoardDesignation, type CommunityType } from '@propertypro/shared';
 import type { ChecklistItemData } from './compliance-checklist-item';
 import { isComplianceFirstRun } from '@/lib/compliance/first-run';
+import { isPostedLate } from '@/lib/meetings/meeting-status';
 
 // Both render only conditionally (a new community's first run; a dialog opened
 // on demand), so their code — the illustration kit among it — loads only then.
@@ -57,8 +58,8 @@ export interface ComplianceCommandCenterProps {
   designation: BoardDesignation | null;
   canWrite: boolean;
   belowPostingThreshold?: BelowPostingThreshold | null;
-  /** The community's IANA time zone, for the activity history's times. */
-  timeZone?: string;
+  /** The community's IANA time zone, for the activity history's times and deadline stamps. */
+  timeZone: string;
   /** For the first run's legal sentence (statute and size threshold come from the shared table). */
   communityType?: CommunityType;
 }
@@ -120,6 +121,19 @@ export function ComplianceCommandCenter({
   }
 
   const summary = useMemo(() => buildComplianceSummary(items, new Date()), [items]);
+  // What is owed now, by the record's clock (the same word the rows show): an
+  // `overdue` status posted late is not owed, and an aged-out record is, whatever
+  // its status says. Each row counts once. The Overdue figure's value stays the
+  // status count so it matches the Overdue filter.
+  const owedCount = useMemo(
+    () =>
+      items.filter((i) => {
+        const clock = i.clock;
+        if (clock?.state === 'out_of_window') return true;
+        return i.status === 'overdue' && !(clock && isPostedLate(clock));
+      }).length,
+    [items],
+  );
   // Day one: nothing posted, nothing overdue. A calm countdown, not the
   // dashboard's 0% and "requirements are now in effect" (audit F-6).
   // Ends as soon as anything is due within 7 days: that warning must show.
@@ -206,7 +220,7 @@ export function ComplianceCommandCenter({
     />
   ) : // The alarm is for real urgency: something overdue or due within 7 days
   // (audit F-6). A board-action record alone is listed, not alarmed.
-  !error && !firstRun && (summary.overdueCount > 0 || summary.postingWindowsDueSoonCount > 0) ? (
+  !error && !firstRun && (owedCount > 0 || summary.postingWindowsDueSoonCount > 0) ? (
     <AlertBanner
       status="warning"
       variant="subtle"
@@ -217,7 +231,7 @@ export function ComplianceCommandCenter({
           <strong className="font-semibold">
             {view === 'board'
               ? `${summary.needsBoardActionCount} need board action`
-              : `${summary.overdueCount + summary.postingWindowsDueSoonCount} need attention`}
+              : `${owedCount + summary.postingWindowsDueSoonCount} need attention`}
           </strong>
         </>
       }
@@ -235,7 +249,7 @@ export function ComplianceCommandCenter({
       label: 'Overdue',
       value: summary.overdueCount,
       meta: 'Past deadline',
-      ...(summary.overdueCount > 0
+      ...(owedCount > 0
         ? { status: <StatusGlyph kind="overdue" label="Needs attention" /> }
         : {}),
     },
