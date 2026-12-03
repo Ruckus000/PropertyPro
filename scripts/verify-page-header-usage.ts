@@ -46,7 +46,6 @@ const PAGE_SHELL_COMPONENTS = [
   'apps/web/src/components/board/board-chrome.tsx',
   'apps/web/src/components/settings/billing-page-client.tsx',
   'apps/web/src/components/settings/account-settings-client.tsx',
-  'apps/web/src/components/dashboard/dashboard-welcome.tsx',
 ];
 
 // `<h1` unless a word character follows: catches `<h1>`, `<h1 …`, and a bare

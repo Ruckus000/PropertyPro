@@ -81,7 +81,6 @@ vi.mock('@/lib/dashboard/load-website-live-card', () => ({
 }));
 vi.mock('@/components/website-home/website-live-card', () => ({ WebsiteLiveCard: function WebsiteLiveCard() { return null; } }));
 vi.mock('@/components/onboarding/onboarding-checklist', () => ({ OnboardingChecklist: function OnboardingChecklist() { return null; } }));
-vi.mock('@/components/dashboard/dashboard-welcome', () => ({ DashboardWelcome: function DashboardWelcome() { return null; } }));
 vi.mock('@/components/dashboard/apartment-dashboard', () => ({ ApartmentDashboard: function ApartmentDashboard() { return null; } }));
 vi.mock('@/components/dashboard/dashboard-announcements', () => ({ DashboardAnnouncements: () => null }));
 vi.mock('@/components/dashboard/dashboard-esign-pending', () => ({ DashboardEsignPending: () => null }));
