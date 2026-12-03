@@ -133,13 +133,16 @@ describe('TimeLeft', () => {
 });
 
 describe('TimeLeft width', () => {
-  // An inline-flex root's min-content is its nowrap stamp's full width, so without a cap it
-  // is wider than a 288px phone column (dashboard bled 32px at 320, CI 2026-12-02).
-  it('is capped at its container so the stamp truncates instead of overflowing', () => {
+  // The root is capped at its container and wraps, so the stamp drops to its own line
+  // rather than being cut off: a statutory deadline is never truncated.
+  it('wraps the stamp instead of truncating it', () => {
     const { container } = chip({
       clock: { state: 'open', deadline: iso(NOW.getTime() + 9 * DAY), postedAt: null },
     });
-    expect(container.firstElementChild?.classList.contains('max-w-full')).toBe(true);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.classList.contains('flex-wrap')).toBe(true);
+    expect(root.classList.contains('max-w-full')).toBe(true);
+    expect(container.querySelector('.truncate')).toBeNull();
   });
 });
 
