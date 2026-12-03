@@ -54,7 +54,7 @@ export function KeyFigureBand({
                 <span className="font-display text-3xl text-content">
                   {f.href ? (
                     <LinkComp href={f.href} className={LINK_CLASS}>
-                      <span className="sr-only">{f.label}: </span>
+                      <span className="sr-only">{f.label}:</span>{" "}
                       {f.value}
                     </LinkComp>
                   ) : (
