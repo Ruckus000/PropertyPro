@@ -47,4 +47,29 @@ describe('KeyFigureBand', () => {
     expect(screen.getByText('next Friday')).toBeTruthy();
     expect(screen.getByText('Soon')).toBeTruthy();
   });
+
+  it('loading carries screen-reader text', () => {
+    render(<KeyFigureBand figures={[{ label: 'Open', state: 'loading' }]} />);
+    expect(screen.getByText('Loading').className).toContain('sr-only');
+  });
+
+  it('a figure with no value and no state reads as unavailable', () => {
+    render(<KeyFigureBand figures={[{ label: 'Open' }]} />);
+    expect(screen.getByText("Couldn't load")).toBeTruthy();
+  });
+
+  it('two figures with the same label both render', () => {
+    render(<KeyFigureBand figures={[{ label: 'Open', value: 1 }, { label: 'Open', value: 2 }]} />);
+    expect(document.querySelectorAll('dt')).toHaveLength(2);
+  });
+
+  it('unavailable hides meta and status', () => {
+    render(
+      <KeyFigureBand
+        figures={[{ label: 'Open', state: 'unavailable', meta: 'stale meta', status: <span>stale status</span> }]}
+      />,
+    );
+    expect(screen.queryByText('stale meta')).toBeNull();
+    expect(screen.queryByText('stale status')).toBeNull();
+  });
 });
