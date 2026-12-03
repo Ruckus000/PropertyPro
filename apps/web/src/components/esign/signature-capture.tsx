@@ -3,8 +3,12 @@
 /**
  * SignatureCapture — Modal for capturing signatures or initials.
  *
- * Three tabs: Draw (signature_pad canvas), Type (cursive preview), Upload (file input).
- * On mobile (<768px) renders as a full-height sheet instead of a centered modal.
+ * Three tabs: Type (the signer's name, drawn in the shipped signature face), Draw
+ * (signature_pad canvas) and Upload (file input). Type comes first when the name is
+ * known, so adopting a signature is the field tap and Confirm.
+ * On mobile (<768px) renders as a bottom sheet instead of a centered modal. On a
+ * short window (`short:`, a phone on its side or a zoomed page) the chrome tightens
+ * and the pad shrinks, so the pad, Undo and Clear stay on screen with Confirm.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -25,8 +29,14 @@ import {
   SignatureImageError,
   canvasToSignaturePng,
   imageFileToSignaturePng,
+  initialsFromName,
   renderTypedSignature,
 } from '@/lib/esign/signature-image';
+import {
+  SIGNATURE_FONT_FAMILY,
+  SIGNATURE_FONT_STYLE,
+  loadSignatureFont,
+} from '@/lib/esign/signature-font';
 
 export interface SignatureCaptureProps {
   mode: 'signature' | 'initials';
@@ -34,7 +44,13 @@ export interface SignatureCaptureProps {
   defaultText?: string;
   /** True when this replaces a signature the signer already placed. */
   isChange?: boolean;
-  onCapture: (dataUrl: string) => void;
+  /**
+   * The document also asks for initials and none are adopted yet: the Type tab
+   * shows initials made from the typed name too, and Confirm adopts both.
+   */
+  adoptInitials?: boolean;
+  /** `initials` is set only when initials were adopted along with the signature. */
+  onCapture: (dataUrl: string, initials?: string) => void;
   onCancel: () => void;
   /** Runs when the dialog closes, so the page can put focus back on the field. */
   onCloseAutoFocus?: (event: Event) => void;
@@ -43,23 +59,29 @@ export interface SignatureCaptureProps {
 type TabId = 'draw' | 'type' | 'upload';
 
 const TABS: { id: TabId; label: string; icon: typeof Pencil }[] = [
-  { id: 'draw', label: 'Draw', icon: Pencil },
   { id: 'type', label: 'Type', icon: Type },
+  { id: 'draw', label: 'Draw', icon: Pencil },
   { id: 'upload', label: 'Upload', icon: Upload },
 ];
 
-const CURSIVE_FONT_STACK = "'Brush Script MT', 'Segoe Script', cursive";
+function typed(text: string): string {
+  return renderTypedSignature(text, SIGNATURE_FONT_FAMILY, SIGNATURE_FONT_STYLE);
+}
 
 export function SignatureCapture({
   mode,
   defaultText = '',
   isChange = false,
+  adoptInitials = false,
   onCapture,
   onCancel,
   onCloseAutoFocus,
 }: SignatureCaptureProps) {
-  const [activeTab, setActiveTab] = useState<TabId>('draw');
+  // A known name opens on Type, already filled in.
+  const [activeTab, setActiveTab] = useState<TabId>(defaultText.trim() ? 'type' : 'draw');
   const [typedText, setTypedText] = useState(defaultText);
+  // The face is drawn on a canvas, which does not wait for a web font.
+  const [fontReady, setFontReady] = useState(false);
   const [uploadPreview, setUploadPreview] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -157,14 +179,34 @@ export function SignatureCapture({
   );
 
   // ------- Type tab: the preview is the exact image that gets stored -------
+  useEffect(() => {
+    let live = true;
+    void loadSignatureFont().then(() => {
+      if (live) setFontReady(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
   const typedImage = useMemo(() => {
-    if (!typedText.trim()) return null;
+    if (!fontReady || !typedText.trim()) return null;
     try {
-      return renderTypedSignature(typedText, CURSIVE_FONT_STACK);
+      return typed(typedText);
     } catch {
       return null;
     }
-  }, [typedText]);
+  }, [typedText, fontReady]);
+
+  const typedInitials = adoptInitials && mode === 'signature' ? initialsFromName(typedText) : '';
+  const initialsImage = useMemo(() => {
+    if (!fontReady || !typedInitials) return null;
+    try {
+      return typed(typedInitials);
+    } catch {
+      return null;
+    }
+  }, [typedInitials, fontReady]);
 
   // ------- Submit -------
   const handleConfirm = useCallback(() => {
@@ -174,8 +216,10 @@ export function SignatureCapture({
         if (!canvasEl || !hasInk) return;
         onCapture(canvasToSignaturePng(canvasEl));
       } else if (activeTab === 'type') {
-        if (!typedText.trim()) return;
-        onCapture(typedImage ?? renderTypedSignature(typedText, CURSIVE_FONT_STACK));
+        if (!typedText.trim() || !fontReady) return;
+        const signature = typedImage ?? typed(typedText);
+        if (typedInitials) onCapture(signature, initialsImage ?? typed(typedInitials));
+        else onCapture(signature);
       } else if (uploadPreview) {
         onCapture(uploadPreview);
       }
@@ -186,11 +230,11 @@ export function SignatureCapture({
           : 'We could not save that signature. Try again, or type it instead.',
       );
     }
-  }, [activeTab, canvasEl, hasInk, typedText, typedImage, uploadPreview, onCapture]);
+  }, [activeTab, canvasEl, hasInk, typedText, typedImage, typedInitials, initialsImage, fontReady, uploadPreview, onCapture]);
 
   const isConfirmDisabled =
     (activeTab === 'draw' && !hasInk) ||
-    (activeTab === 'type' && !typedText.trim()) ||
+    (activeTab === 'type' && (!typedText.trim() || !fontReady)) ||
     (activeTab === 'upload' && !uploadPreview);
 
   return (
@@ -199,8 +243,11 @@ export function SignatureCapture({
        * Override DialogContent defaults:
        * - Remove default padding/gap (p-0, gap-0) — inner layout owns spacing
        * - Remove default centering transform on mobile — align to bottom instead
-       * - Mobile: full-width, 85vh, rounded top only, slide from bottom
-       * - Desktop (md+): centered modal, max-w-lg, full rounding, max-h-[80vh]
+       * - Mobile: full-width, 85dvh, rounded top only, slide from bottom
+       * - Desktop (md+): centered modal, max-w-lg, full rounding, as tall as the window allows
+       * - short: (a window under 32rem tall) the header, tabs, panel and footer
+       *   tighten so the pad and Confirm both fit; below md the sheet also takes
+       *   the window (from md, `md:h-auto` wins and the modal hugs its content)
        */}
       <DialogContent
         onCloseAutoFocus={onCloseAutoFocus}
@@ -214,23 +261,29 @@ export function SignatureCapture({
           // `max-w-none` is load-bearing: DialogContent's base sets
           // `max-w-[calc(100vw-2rem)]`, which beats this `w-full`, and with
           // `left-0` the 2rem lands entirely on the right — a "full-width"
-          // sheet that stops 36px short of the edge.
-          'w-full max-w-none h-[85vh]',
+          // sheet that stops 36px short of the edge. `sm:max-w-none` likewise
+          // drops the base's 35rem from 640px, so a phone on its side still gets
+          // an edge-to-edge sheet until `md:` makes it a modal.
+          // The base caps the height at `100dvh-2rem`, and `sm:85dvh`; both are
+          // replaced, because a `short:` class cannot beat an `sm:` one (it is
+          // emitted first). On a tall window `h-[85dvh]` is below either cap.
+          'w-full max-w-none h-[85dvh] short:h-[calc(100dvh-0.5rem)]',
+          'max-h-[calc(100dvh-0.5rem)] sm:max-h-[calc(100dvh-0.5rem)] sm:max-w-none',
           'rounded-t-2xl rounded-b-none',
           // Desktop: centered modal
           'md:top-1/2 md:bottom-auto md:left-1/2 md:right-auto',
           'md:translate-x-[-50%] md:translate-y-[-50%]',
-          'md:max-w-lg md:h-auto md:max-h-[80vh]',
+          'md:max-w-lg md:h-auto md:max-h-[calc(100dvh-1rem)]',
           'md:rounded-2xl',
         )}
       >
         {/* Header */}
-        <DialogHeader className="flex-row items-center justify-between px-5 py-4 border-b space-y-0">
+        <DialogHeader className="flex-row items-center justify-between px-5 py-4 short:py-1 border-b space-y-0">
           <DialogTitle className="text-lg font-semibold text-content">
             {title}
           </DialogTitle>
           <DialogDescription className="sr-only">
-            Draw, type or upload your {mode === 'signature' ? 'signature' : 'initials'}, then choose Confirm.
+            Type, draw or upload your {mode === 'signature' ? 'signature' : 'initials'}, then choose Confirm.
           </DialogDescription>
         </DialogHeader>
 
@@ -256,7 +309,8 @@ export function SignatureCapture({
                   value={tab.id}
                   className={cn(
                     // Override shadcn trigger defaults
-                    'rounded-none bg-transparent shadow-none px-4 py-2.5 text-sm font-medium',
+                    // short:py-1 only helps from md: below it the 44px touch floor holds the height.
+                    'rounded-none bg-transparent shadow-none px-4 py-2.5 short:py-1 text-sm font-medium',
                     'border-b-2 -mb-px',
                     'text-content-tertiary hover:text-content-secondary',
                     'data-[state=active]:border-interactive data-[state=active]:text-content-link data-[state=active]:bg-transparent data-[state=active]:shadow-none',
@@ -272,21 +326,14 @@ export function SignatureCapture({
           </TabsList>
 
           {/* Tab content panels */}
-          <div className="flex-1 overflow-auto p-5">
+          <div className="flex-1 overflow-auto p-5 short:p-2">
             <TabsContent value="draw" className="mt-0">
               <div>
-                <div className="border-2 border-dashed border-edge-strong rounded-md overflow-hidden bg-surface-card">
-                  <canvas
-                    ref={setCanvasEl}
-                    aria-label="Signature drawing area. Draw with your finger or mouse. You can also type your signature on the Type tab."
-                    className="w-full"
-                    style={{ height: 200, touchAction: 'none' }}
-                  />
-                </div>
-                <p className="mt-2 text-sm text-content-secondary">
-                  Not working for you? Choose the Type tab to type it instead.
-                </p>
-                <div className="flex gap-2 mt-3">
+                {/* Above the pad, not below it: a finger on the pad cannot scroll, so controls under it could be out of reach. */}
+                <div className="mb-2 flex items-center gap-2">
+                  <p className="flex-1 text-sm text-content-secondary short:sr-only">
+                    Not working for you? Choose the Type tab.
+                  </p>
                   <Button size="sm" variant="ghost" onClick={handleUndo}>
                     <Undo2 className="h-4 w-4 mr-1" aria-hidden="true" />
                     Undo
@@ -295,6 +342,14 @@ export function SignatureCapture({
                     <Trash2 className="h-4 w-4 mr-1" aria-hidden="true" />
                     Clear
                   </Button>
+                </div>
+                <div className="border-2 border-dashed border-edge-strong rounded-md overflow-hidden bg-surface-card">
+                  <canvas
+                    ref={setCanvasEl}
+                    aria-label="Signature drawing area. Draw with your finger or mouse. You can also type your signature on the Type tab."
+                    className="h-48 w-full short:h-24"
+                    style={{ touchAction: 'none' }}
+                  />
                 </div>
               </div>
             </TabsContent>
@@ -311,15 +366,24 @@ export function SignatureCapture({
                   onChange={(e) => setTypedText(e.target.value)}
                   className="w-full border border-edge-control rounded-sm px-4 py-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                   maxLength={mode === 'initials' ? 5 : 100}
-                  autoFocus
                 />
                 {typedImage && (
-                  <div className="mt-4 p-4 bg-surface-card border-2 border-dashed border-edge-strong rounded-md flex items-center justify-center min-h-20">
+                  <div className="mt-4 short:mt-2 p-4 short:p-1 bg-surface-card border-2 border-dashed border-edge-strong rounded-md flex items-center justify-center min-h-20 short:min-h-0">
                     <img
                       src={typedImage}
                       alt={`Preview of your typed ${mode}`}
-                      className="max-h-24 max-w-full object-contain"
+                      className="max-h-24 short:max-h-12 max-w-full object-contain"
                     />
+                  </div>
+                )}
+                {initialsImage && (
+                  <div className="mt-3 short:mt-2 flex items-center gap-3">
+                    <div className="flex h-12 w-20 shrink-0 items-center justify-center rounded-md border-2 border-dashed border-edge-strong bg-surface-card p-1">
+                      <img src={initialsImage} alt={`Preview of your initials, ${typedInitials}`} className="max-h-full max-w-full object-contain" />
+                    </div>
+                    <p className="text-sm text-content-secondary">
+                      Confirm also adopts these initials. Then tap each initials box to place them.
+                    </p>
                   </div>
                 )}
               </div>
@@ -365,7 +429,7 @@ export function SignatureCapture({
         {confirmError && (
           <p className="px-5 pb-2 text-sm text-status-danger" role="alert">{confirmError}</p>
         )}
-        <div className="border-t px-5 py-4 flex gap-3">
+        <div className="border-t px-5 py-4 short:py-1 flex gap-3">
           <Button
             variant="ghost"
             onClick={onCancel}

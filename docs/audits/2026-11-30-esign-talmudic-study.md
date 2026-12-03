@@ -43,6 +43,22 @@ conditional write already holds (8 loads at once write one "opened"); nothing mo
 makes `esign_events` refuse UPDATE, DELETE and TRUNCATE, except for demo communities, which the nightly
 reset clears. None of this is legal advice; the wording was written without an attorney.
 
+**Slice 8 built 2026-12-03 (C20, C33 to C36, C38, C45).** Slices 1 to 6 had already fixed most of these;
+each was measured again on the live page (375 portrait, 812x375 and 667x375 landscape, 768, 1440, 200% and
+400% zoom, axe at each) and only what was still wrong was changed. The footer stays pinned only on a window
+taller than 32rem: at 400% zoom it covered 43% of the window and on a phone on its side 22%; now it sits after
+the consent box there, and axe's one target-size failure at 400% is gone. On a phone on its side the signature
+dialog showed half the pad with Undo and Clear below it; Undo and Clear now sit above the pad, the pad and the
+dialog's chrome shrink, and pad, Undo, Clear and Confirm are all on screen at 812x375 and 667x375. At 400% the
+pad still needs a scroll inside the dialog; Type needs none. The page arrows are 44px on a phone. "Change
+signature" was coral at 4.28:1 on the page sand and is now the link colour. The tab title names every state
+(it said "Sign ..." after signing, and "PropertyPro Florida" on a dead link). The dialog opens on Type with the
+name filled in; when the document has initials, the same Confirm adopts initials made from the typed name,
+and each initials box then takes one tap: about 6 taps for the study's tenant, against 11. A typed signature
+is drawn in the Fraunces italic the app already ships, after it loads, so it no longer depends on the
+device's script font. No server, consent, code or certificate behavior changed. Not done: a real VoiceOver or
+TalkBack session and a physical phone; the page was driven in Chromium with phone viewports and touch.
+
 ## Verdict
 
 **No. On core jobs it is not close, and the reason is not the design.** The manager pages are

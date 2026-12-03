@@ -848,3 +848,99 @@ describe('signing page: contacting the sender', () => {
     expect(document.body.textContent).not.toMatch(/emailed|told|notified/i);
   });
 });
+
+describe('signing page: phone and access (E-Sign study slice 8)', () => {
+  beforeEach(() => {
+    posted = [];
+    postedUrls = [];
+    postHandler = null;
+    window.sessionStorage.clear();
+    stubPdfJs();
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    __setPdfJsRuntimeImportForTests(null);
+  });
+
+  // C33: at 400% zoom (320x256) the pinned footer covered 43% of the window, and on a
+  // phone on its side 22%. On a short window it now sits after the consent box.
+  it('pins the footer only where the window has height to spare', async () => {
+    renderPage();
+    await ready();
+    const footer = screen.getByRole('contentinfo');
+    expect(footer).toHaveClass('sticky', 'bottom-0', 'short:relative');
+  });
+
+  // C34: the page arrows were 28px squares on a phone.
+  it('gives the page arrows a 44px tap target below md, with the md twin', async () => {
+    renderPage();
+    await ready();
+    for (const name of ['Previous page', 'Next page']) {
+      expect(await screen.findByRole('button', { name })).toHaveClass('min-h-11', 'min-w-11', 'md:min-h-0', 'md:min-w-0');
+    }
+  });
+
+  // C38: "Change signature" was coral-600 on the page sand, 4.28:1.
+  it('draws Change signature and Change initials in the link colour, which meets contrast on the page', async () => {
+    const user = userEvent.setup();
+    renderPage(context({ fields: [...FIELDS, field({ id: 'ini', type: 'initials', label: '', y: 85 })] }));
+    await signFirst(user);
+    await user.click(screen.getByRole('button', { name: /^Initial here/ }));
+    for (const name of ['Change signature', 'Change initials']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toHaveClass('text-content-link');
+      expect(button).not.toHaveClass('text-interactive');
+    }
+  });
+
+  // C38 / C20: the tab said "Sign Lease Addendum" after signing, and "PropertyPro Florida" on a dead link.
+  it('names each state in the tab title', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await ready();
+    expect(document.title).toBe('Sign Lease Addendum');
+    await fillAndFinish(user);
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('You signed Lease Addendum'));
+    expect(document.title).toBe('You signed Lease Addendum');
+  });
+
+  it('names an expired request in the tab title', async () => {
+    renderPage(context({ submission: { ...context().submission, status: 'expired', effectiveStatus: 'expired' } }));
+    await screen.findByRole('heading', { level: 1, name: 'This request has expired' });
+    expect(document.title).toBe('This request has expired');
+  });
+
+  it('gives the route a title of its own before the page has drawn', async () => {
+    const layout = await import('../../src/app/sign/layout');
+    expect(layout.metadata.title).toBe('Signing request');
+  });
+
+  // C45: the initials were a second dialog with another blank field.
+  it('adopts initials with a typed signature, so each initials box then takes one tap', async () => {
+    const user = userEvent.setup();
+    const withInitials = [...FIELDS, field({ id: 'ini', type: 'initials', label: '', y: 85 })];
+    renderPage(context({ fields: withInitials }));
+    await user.click(await ready());
+    expect(screen.getByRole('tab', { name: /Type/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('Your full name')).toHaveValue('Ana Ruiz');
+    expect(await screen.findByAltText(/^Preview of your initials/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: /^Initial here/ }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Initial here, signed/ })).toBeInTheDocument();
+  });
+
+  it('does not offer initials when the document asks for none', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await ready());
+    expect(await screen.findByAltText(/Preview of your typed signature/)).toBeInTheDocument();
+    expect(screen.queryByAltText(/^Preview of your initials/)).not.toBeInTheDocument();
+  });
+});
