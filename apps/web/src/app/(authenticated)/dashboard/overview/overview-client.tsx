@@ -90,8 +90,10 @@ export function OverviewClient() {
   if (isLoading) {
     return (
       <PageLayout template="list" header={header}>
-        <Skeleton className="h-48" />
-        <Skeleton className="h-48" />
+        <div className="flex flex-col gap-5">
+          <Skeleton className="h-48" />
+          <Skeleton className="h-48" />
+        </div>
       </PageLayout>
     );
   }
@@ -109,63 +111,65 @@ export function OverviewClient() {
   const zone = viewerZone();
   return (
     <PageLayout template="list" header={header}>
-      <Section aria-label="My Properties">
-        <SectionHeader title="My Properties" />
-        {data.cards.length === 0 ? (
-          <SectionFirstRun
-            title="No communities yet"
-            description="Communities you belong to appear here."
-          />
-        ) : (
-          <RecordList>
-            {data.cards.map((card) => (
-              <CommunityRow key={card.communityId} card={card} />
-            ))}
-          </RecordList>
-        )}
-      </Section>
-      <Section aria-label="Recent Activity">
-        <SectionHeader title="Recent Activity" />
-        {data.activity.length === 0 ? (
-          <SectionFirstRun
-            title="No recent activity"
-            description="Your communities are quiet right now. Check back soon."
-          />
-        ) : (
-          <RecordList>
-            {data.activity.slice(0, 20).map((item) => (
-              <RecordRow
-                key={item.id}
-                lead={null}
-                title={<span className="truncate">{item.title}</span>}
-                statusWord={ACTIVITY_LABELS[item.type]}
-                meta={[item.communityName, formatDeadlineStamp(item.occurredAt, zone)]}
-              />
-            ))}
-          </RecordList>
-        )}
-      </Section>
-      <Section aria-label="Upcoming">
-        <SectionHeader title="Upcoming" />
-        {data.events.length === 0 ? (
-          <SectionFirstRun
-            title="No upcoming events"
-            description="Nothing scheduled across your communities in the next 30 days."
-          />
-        ) : (
-          <RecordList>
-            {data.events.map((event) => (
-              <RecordRow
-                key={event.id}
-                lead={null}
-                title={<span className="truncate">{event.title}</span>}
-                statusWord={EVENT_LABELS[event.type]}
-                meta={[event.communityName, formatDeadlineStamp(event.scheduledFor, zone)]}
-              />
-            ))}
-          </RecordList>
-        )}
-      </Section>
+      <div className="flex flex-col gap-5">
+        <Section aria-label="Communities">
+          <SectionHeader title="Communities" />
+          {data.cards.length === 0 ? (
+            <SectionFirstRun
+              title="No communities yet"
+              description="Communities you belong to appear here."
+            />
+          ) : (
+            <RecordList>
+              {data.cards.map((card) => (
+                <CommunityRow key={card.communityId} card={card} />
+              ))}
+            </RecordList>
+          )}
+        </Section>
+        <Section aria-label="Recent activity">
+          <SectionHeader title="Recent activity" />
+          {data.activity.length === 0 ? (
+            <SectionFirstRun
+              title="No recent activity"
+              description="Your communities are quiet right now. Check back soon."
+            />
+          ) : (
+            <RecordList>
+              {data.activity.slice(0, 20).map((item) => (
+                <RecordRow
+                  key={item.id}
+                  lead={null}
+                  title={<span className="truncate">{item.title}</span>}
+                  statusWord={ACTIVITY_LABELS[item.type]}
+                  meta={[item.communityName, formatDeadlineStamp(item.occurredAt, zone)]}
+                />
+              ))}
+            </RecordList>
+          )}
+        </Section>
+        <Section aria-label="Upcoming">
+          <SectionHeader title="Upcoming" />
+          {data.events.length === 0 ? (
+            <SectionFirstRun
+              title="No upcoming events"
+              description="Nothing scheduled across your communities in the next 30 days."
+            />
+          ) : (
+            <RecordList>
+              {data.events.map((event) => (
+                <RecordRow
+                  key={event.id}
+                  lead={null}
+                  title={<span className="truncate">{event.title}</span>}
+                  statusWord={EVENT_LABELS[event.type]}
+                  meta={[event.communityName, formatDeadlineStamp(event.scheduledFor, zone)]}
+                />
+              ))}
+            </RecordList>
+          )}
+        </Section>
+      </div>
     </PageLayout>
   );
 }

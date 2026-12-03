@@ -45,7 +45,7 @@ describe('OverviewClient', () => {
   it('renders one row per community, titled as a link to its dashboard, with score word and counts', () => {
     useOverviewMock.mockReturnValue({ data: PAYLOAD, isLoading: false, isError: false, refetch: vi.fn() });
     render(<OverviewClient />);
-    const section = screen.getByRole('region', { name: 'My Properties' });
+    const section = screen.getByRole('region', { name: 'Communities' });
     const rows = within(section).getAllByRole('listitem');
     expect(rows).toHaveLength(3);
     const link = within(rows[0]!).getByRole('link', { name: 'Sunset Condos' });
@@ -59,7 +59,7 @@ describe('OverviewClient', () => {
   it('renders activity and upcoming events as sections', () => {
     useOverviewMock.mockReturnValue({ data: PAYLOAD, isLoading: false, isError: false, refetch: vi.fn() });
     render(<OverviewClient />);
-    expect(within(screen.getByRole('region', { name: 'Recent Activity' })).getByText('Pool closed')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Recent activity' })).getByText('Pool closed')).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Upcoming' })).getByText('Board meeting')).toBeInTheDocument();
   });
 
