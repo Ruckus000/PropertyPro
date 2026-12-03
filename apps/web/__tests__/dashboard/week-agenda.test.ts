@@ -29,6 +29,8 @@ function item(over: Partial<AttentionItem> & { id: string; kind: AttentionItem['
     detail: '',
     dueAt: null,
     action: { label: 'View', href: '/x' },
+    clock: null,
+    basis: 'statute',
     ...over,
   };
 }

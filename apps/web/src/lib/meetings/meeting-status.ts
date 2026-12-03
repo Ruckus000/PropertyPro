@@ -12,7 +12,9 @@
  * shown beside it. Elapsed time is exact milliseconds, like every other
  * deadline in the app: no calendar arithmetic, no DST-shortened days.
  */
+import type { EscalationTier } from '@propertypro/ui/tokens';
 import { noticeShortfall } from '@/lib/compliance/notice-window';
+import type { ChecklistClock } from '@/lib/utils/compliance-calculator';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -191,6 +193,53 @@ export function deadlineEscalation(
     return { variant: 'warning', label: 'Aware' };
   }
   return { variant: 'neutral', label: 'Calm' };
+}
+
+/** Whose rule a deadline comes from: the statute, a product default, or the governing documents. */
+export type TimeLeftBasis = 'statute' | 'product_default' | 'governing-docs';
+
+/** The three clock fields a time-left reading needs. */
+export type TimeLeftClock = Pick<ChecklistClock, 'state' | 'deadline' | 'postedAt'>;
+
+/**
+ * Past due by the clock's own word, or by the instant when the fetched clock
+ * still says `open` (a page left open past a deadline).
+ */
+export function isPastDue(clock: TimeLeftClock, now: Date): boolean {
+  if (clock.state === 'overdue' || clock.state === 'out_of_window') return true;
+  return (
+    clock.state === 'open' && clock.deadline !== null && Date.parse(clock.deadline) <= now.getTime()
+  );
+}
+
+/**
+ * The one place a deadline's urgency level is decided. Reads the clock, never
+ * a row's status: a record posted late keeps `overdue` status for a year while
+ * its clock says `met_late`. `null` when nothing is owed.
+ */
+export function deadlineLevel(clock: TimeLeftClock, now: Date): EscalationTier | null {
+  if (isPastDue(clock, now)) return 'critical';
+  if (clock.state !== 'open' || clock.deadline === null) return null;
+  return deadlineEscalation(clock.deadline, now).label.toLowerCase() as EscalationTier;
+}
+
+/**
+ * A meeting's notice as a clock: unposted is `open` (`overdue` once the post-by
+ * passes); posted is `met_late` when it went up after the post-by, else `met`.
+ */
+export function meetingNoticeClock(
+  input: { noticePostBy: string; noticePostedAt: string | null },
+  now: Date,
+): TimeLeftClock {
+  const { noticePostBy, noticePostedAt } = input;
+  let state: TimeLeftClock['state'];
+  if (noticePostedAt === null) {
+    state = Date.parse(noticePostBy) <= now.getTime() ? 'overdue' : 'open';
+  } else {
+    state =
+      noticeShortfall(new Date(noticePostBy), new Date(noticePostedAt)) !== null ? 'met_late' : 'met';
+  }
+  return { state, deadline: noticePostBy, postedAt: noticePostedAt };
 }
 
 /** Upcoming soonest-first, past most-recent-first. */

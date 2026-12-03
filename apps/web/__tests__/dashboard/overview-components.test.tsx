@@ -22,6 +22,8 @@ function item(n: number, tier: AttentionItem['tier'] = 'urgent'): AttentionItem 
     detail: `Due Fri Nov ${n}`,
     dueAt: '2026-11-06T17:00:00.000Z',
     action: { label: 'Upload', href: `/communities/${COMMUNITY_ID}/compliance` },
+    clock: null,
+    basis: 'statute',
   };
 }
 

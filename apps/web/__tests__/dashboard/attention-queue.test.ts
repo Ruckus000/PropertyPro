@@ -262,3 +262,38 @@ describe('countByTier', () => {
     expect(countByTier([])).toEqual({ critical: 0, urgent: 0, aware: 0 });
   });
 });
+
+describe('buildAttentionQueue clock and basis', () => {
+  it('carries the compliance item clock and its basis', () => {
+    const clock = {
+      state: 'open' as const,
+      deadline: inDays(5).toISOString(),
+      postedAt: null,
+      basis: 'product_default' as const,
+    };
+    const [row] = build({
+      checklist: [checklistItem({ id: 1, deadline: inDays(5).toISOString(), clock })],
+    });
+    expect(row?.clock).toEqual(clock);
+    expect(row?.basis).toBe('product_default');
+  });
+
+  it('gives a compliance row without a clock a null clock', () => {
+    const [row] = build({ checklist: [checklistItem({ id: 5, templateKey: '718_affidavits' })] });
+    expect(row?.clock).toBeNull();
+    expect(row?.basis).toBe('statute');
+  });
+
+  it('marks meeting notices statute and hearing notices governing-docs', () => {
+    const items = build({
+      meetings30d: [meeting({ id: 10, meetingType: 'board', startsAt: inDays(1) })],
+      hearings: [hearing({ violationId: 3, hearingDate: inDays(20).toISOString() })],
+    });
+    const m = items.find((i) => i.kind === 'meeting_notice');
+    const h = items.find((i) => i.kind === 'hearing_notice');
+    expect(m?.basis).toBe('statute');
+    expect(m?.clock).toMatchObject({ state: 'overdue', deadline: m?.dueAt, postedAt: null });
+    expect(h?.basis).toBe('governing-docs');
+    expect(h?.clock).toEqual({ state: 'open', deadline: h?.dueAt, postedAt: null });
+  });
+});

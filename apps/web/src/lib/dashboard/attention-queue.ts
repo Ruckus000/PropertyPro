@@ -12,9 +12,12 @@ import type { CalendarMeetingRecord } from '@/lib/services/calendar-data-service
 import type { DashboardHearing } from '@/lib/dashboard/load-dashboard-overview';
 import { buildMeetingDeadlines } from '@/lib/meetings/meeting-response';
 import {
-  deadlineEscalation,
+  deadlineLevel,
   formatDeadlineStamp,
+  meetingNoticeClock,
   noticeWindowLabel,
+  type TimeLeftBasis,
+  type TimeLeftClock,
 } from '@/lib/meetings/meeting-status';
 import { needsAttention } from '@/lib/utils/compliance-calculator';
 import { resolveComplianceCta } from '@/lib/utils/compliance-cta';
@@ -35,19 +38,22 @@ export interface AttentionItem {
   /** ISO. Null for a board-action item with no deadline (and an overdue item missing one). */
   dueAt: string | null;
   action: { label: string; href: string };
+  /** The clock the time-left chip reads. Null when the row has none. */
+  clock: TimeLeftClock | null;
+  basis: TimeLeftBasis;
 }
 
 const DAY_MS = 86_400_000;
 const TIER_RANK: Record<AttentionTier, number> = { critical: 0, urgent: 1, aware: 2 };
 
 /**
- * Tier of a deadline. `deadlineEscalation` is reused so the dashboard can never
- * disagree with the meetings page about what is urgent (D6); its label is the
- * `EscalationTier` name in title case. Calm comes back as `null`.
+ * Tier of an open deadline, from the shared `deadlineLevel` so the dashboard can
+ * never disagree with Compliance or Meetings about what is urgent (D6). Calm
+ * comes back as `null`.
  */
 function tierOf(deadlineIso: string, now: Date): AttentionTier | null {
-  const tier = deadlineEscalation(deadlineIso, now).label.toLowerCase() as EscalationTier;
-  return tier === 'calm' ? null : tier;
+  const level = deadlineLevel({ state: 'open', deadline: deadlineIso, postedAt: null }, now);
+  return level === null || level === 'calm' ? null : level;
 }
 
 function complianceRows(
@@ -84,6 +90,8 @@ function complianceRows(
         detail,
         dueAt: deadline,
         action: { label, href },
+        clock: item.clock ?? null,
+        basis: item.clock?.basis ?? 'statute',
       };
     });
 }
@@ -121,6 +129,11 @@ function meetingNoticeRows(
         label: audience === 'manager' ? 'Post notice' : 'View',
         href: `/meetings/${meeting.id}?communityId=${communityId}`,
       },
+      clock: meetingNoticeClock(
+        { noticePostBy: deadlines.noticePostBy, noticePostedAt: null },
+        now,
+      ),
+      basis: 'statute',
     });
   }
   return rows;
@@ -150,6 +163,8 @@ function hearingNoticeRows(
         label: audience === 'manager' ? 'Open case' : 'View',
         href: `/violations/${hearing.violationId}?communityId=${communityId}`,
       },
+      clock: { state: 'open', deadline: sendByIso, postedAt: null },
+      basis: 'governing-docs',
     });
   }
   return rows;
