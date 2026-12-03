@@ -46,7 +46,7 @@ vi.mock('@/lib/api/reauth-guard', () => ({
   requireFreshReauth: requireFreshReauthMock,
 }));
 
-const { requireExportAccess, requireExportPermission } = await import(
+const { requireArchiveReadable, requireExportAccess, requireExportPermission } = await import(
   '@/lib/services/export/export-route-auth'
 );
 
@@ -161,5 +161,20 @@ describe('requireExportAccess', () => {
     const ctx = await requireExportAccess(request(), 42);
 
     expect(ctx).toMatchObject({ actorUserId: 'user-1', communityId: 42 });
+  });
+});
+
+describe('requireArchiveReadable', () => {
+  // A board member can run the export; signed E-Sign documents are managers-only.
+  it('refuses a non-manager an archive that holds managers-only records', () => {
+    expect(() => requireArchiveReadable({ manifest: { managersOnly: true } }, { isAdmin: false })).toThrow(
+      /only managers/,
+    );
+  });
+
+  it('lets a manager have it, and anyone eligible have an archive without them', () => {
+    expect(() => requireArchiveReadable({ manifest: { managersOnly: true } }, { isAdmin: true })).not.toThrow();
+    expect(() => requireArchiveReadable({ manifest: { managersOnly: false } }, { isAdmin: false })).not.toThrow();
+    expect(() => requireArchiveReadable({ manifest: {} }, { isAdmin: false })).not.toThrow();
   });
 });

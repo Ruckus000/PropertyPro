@@ -69,7 +69,7 @@ export const EXPORT_JOB_ACTIVE_STATUSES = ['queued', 'running'] as const;
  */
 export interface ExportJobCursor {
   /** Which stage of the export we are in. */
-  phase?: 'metadata' | 'documents' | 'finalize';
+  phase?: 'metadata' | 'documents' | 'esign' | 'finalize';
   /** Table currently being written (phase `metadata`). */
   tableName?: string;
   /** Highest id already written for `tableName` — keyset resume point. */
@@ -100,6 +100,14 @@ export interface ExportJobManifest {
     files?: string[];
   }>;
   documents?: { expected: number; included: number; bytes: number };
+  /**
+   * The archive carries managers-only records (signed E-Sign documents and their
+   * history) because a manager requested it, so only a manager may download it.
+   * Decided on the first tick and never changed.
+   */
+  managersOnly?: boolean;
+  /** Signed E-Sign PDFs, under esign/ in the archive. */
+  esign?: { expected: number; included: number; bytes: number };
   warnings?: Array<{ code: string; detail: string; documentId?: number }>;
   parts?: Array<{ index: number; file: string; bytes: number }>;
 }

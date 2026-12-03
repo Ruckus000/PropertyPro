@@ -31,10 +31,13 @@ import {
   uploadStorageObject,
   createScopedClient,
   documents as documentsTable,
+  esignSubmissions,
   openStorageObjectStream,
+  userRoles,
 } from '@propertypro/db';
 import type { CommunityExportJob, ExportJobCursor, ExportJobManifest } from '@propertypro/db';
-import { and, asc, gt, isNotNull } from '@propertypro/db/filters';
+import { and, asc, eq, gt, isNotNull } from '@propertypro/db/filters';
+import { ADMIN_TIER_DB_ROLES } from '@propertypro/shared';
 import { redactParams } from '@propertypro/shared/observability';
 import { generateCSVHeaderLine, generateCSVRowLine } from '@/lib/services/csv-export';
 import { EXPORT_TABLES, type ExportTableSpec } from './table-registry';
@@ -217,6 +220,11 @@ export async function runExportJob(
     ...(job.manifest ?? {}),
   };
 
+  // Decided once, on the first tick, so every volume of one archive agrees.
+  if (manifest.managersOnly === undefined) {
+    manifest.managersOnly = await requesterIsManager(scoped, job.requestedBy);
+  }
+
   let partIndex = cursor.partIndex ?? 0;
   let builder = startPart();
   let partsWritten = 0;
@@ -285,6 +293,12 @@ export async function runExportJob(
     for (let i = startTableIndex; i < EXPORT_TABLES.length; i += 1) {
       const spec = EXPORT_TABLES[i]!;
       const resumingThisTable = cursor.tableName === spec.tableName;
+
+      if (spec.managersOnly && !manifest.managersOnly) {
+        cursor.tableName = EXPORT_TABLES[i + 1]?.tableName;
+        cursor.lastId = 0;
+        continue;
+      }
 
       const startAfterId = resumingThisTable ? (cursor.lastId ?? 0) : 0;
 
@@ -381,6 +395,59 @@ export async function runExportJob(
     cursor.lastId = 0;
   }
 
+  const yieldNow = async (phase: 'documents' | 'esign', lastId: number): Promise<WorkerRunResult> => {
+    cursor.phase = phase;
+    cursor.lastId = lastId;
+    await flushPart();
+    await saveJobProgress(job.id, cursor, manifest, now);
+    return {
+      status: 'yielded',
+      partsWritten,
+      bytesWritten,
+      ...cumulative(),
+      warnings: manifest.warnings?.length ?? 0,
+      manifest,
+    };
+  };
+
+  /**
+   * Stream one stored file into the volume. Per file, deliberately: a single
+   * missing object must never fail an entire statutory export. Returns true when
+   * the volume should be flushed right after it.
+   */
+  const appendStoredFile = async (
+    path: string,
+    name: string,
+    counts: { expected: number; included: number; bytes: number },
+    onMissing: (detail: string) => void,
+  ): Promise<boolean> => {
+    let unknownSize = false;
+    try {
+      const { stream, contentLength } = await openStorageObjectStream(DOCUMENTS_BUCKET, path);
+      builder.archive.append(stream, { name });
+      builder.entries += 1;
+      // Counted at APPEND time from the length the storage response
+      // advertised — see PartBuilder.queuedBytes for why the drained
+      // counter cannot bound this loop.
+      if (typeof contentLength === 'number') {
+        builder.queuedBytes += contentLength;
+        counts.bytes += contentLength;
+      } else {
+        // No content-length header. Any assumed size is a guess that a large
+        // file still blows past, so flush right after this one instead: the
+        // volume then holds at most a single unmeasured file beyond the
+        // ceiling, which is a bound rather than a hope.
+        unknownSize = true;
+      }
+      counts.included += 1;
+    } catch (error) {
+      // Detail redacted — same PM-visible surface as TABLE_READ_FAILED above
+      // (#951 residual).
+      onMissing(redactParams(error instanceof Error ? error.message : String(error)));
+    }
+    return unknownSize || builder.queuedBytes >= MAX_PART_BYTES;
+  };
+
   // ── Phase: document bytes ─────────────────────────────────────────────────
   if (cursor.phase === 'documents') {
     let lastId = cursor.lastId ?? 0;
@@ -416,60 +483,68 @@ export async function runExportJob(
           continue;
         }
 
-        let unknownSize = false;
-        try {
-          const { stream, contentLength } = await openStorageObjectStream(
-            DOCUMENTS_BUCKET,
-            row.filePath,
-          );
-          const name = `documents/${row.id}-${safeEntryName(row.fileName ?? row.filePath, `document-${row.id}`)}`;
-          builder.archive.append(stream, { name });
-          builder.entries += 1;
-          // Counted at APPEND time from the length the storage response
-          // advertised — see PartBuilder.queuedBytes for why the drained
-          // counter cannot bound this loop.
-          if (typeof contentLength === 'number') {
-            builder.queuedBytes += contentLength;
-            manifest.documents.bytes += contentLength;
-          } else {
-            // No content-length header. Any assumed size is a guess that a large
-            // file still blows past, so flush right after this one instead: the
-            // volume then holds at most a single unmeasured document beyond the
-            // ceiling, which is a bound rather than a hope.
-            unknownSize = true;
-          }
-          manifest.documents.included += 1;
-        } catch (error) {
-          // Per-file, deliberately. A single missing object must never fail an
-          // entire statutory export. Detail redacted — same PM-visible surface
-          // as TABLE_READ_FAILED above (#951 residual).
-          pushWarning(
-            manifest,
-            'DOCUMENT_FILE_MISSING',
-            `document ${row.id}: ${redactParams(error instanceof Error ? error.message : String(error))}`,
-            row.id,
-          );
-        }
+        const flush = await appendStoredFile(
+          row.filePath,
+          `documents/${row.id}-${safeEntryName(row.fileName ?? row.filePath, `document-${row.id}`)}`,
+          manifest.documents,
+          (detail) => pushWarning(manifest, 'DOCUMENT_FILE_MISSING', `document ${row.id}: ${detail}`, row.id),
+        );
 
-        if (unknownSize || builder.queuedBytes >= MAX_PART_BYTES) {
+        if (flush) {
           cursor.lastId = lastId;
           await flushPart();
         }
 
-        if (outOfTime()) {
-          cursor.phase = 'documents';
+        if (outOfTime()) return yieldNow('documents', lastId);
+      }
+
+      if (rows.length < ROW_PAGE_SIZE) break;
+    }
+
+    // The PDFs follow their CSVs: only a manager's archive wrote those, and a
+    // job already running when this shipped wrote none.
+    cursor.phase = (manifest.tables ?? []).some((t) => t.name === 'esign_submissions') ? 'esign' : 'finalize';
+    cursor.lastId = 0;
+  }
+
+  // ── Phase: signed E-Sign PDFs ─────────────────────────────────────────────
+  //
+  // From the request itself, not from Documents: the filed copy is a
+  // managers-only draft (excluded above), may have been deleted or replaced,
+  // or filing may have failed. This is the file whose hash the request records.
+  if (cursor.phase === 'esign') {
+    let lastId = cursor.lastId ?? 0;
+
+    for (;;) {
+      const rows = (await scoped
+        .selectFrom(
+          esignSubmissions,
+          { id: esignSubmissions.id, signedDocumentPath: esignSubmissions.signedDocumentPath },
+          and(gt(esignSubmissions.id, lastId), isNotNull(esignSubmissions.signedDocumentPath)),
+        )
+        .orderBy(asc(esignSubmissions.id))
+        .limit(ROW_PAGE_SIZE)) as unknown as Array<{ id: number; signedDocumentPath: string }>;
+
+      if (rows.length === 0) break;
+
+      for (const row of rows) {
+        lastId = row.id;
+        manifest.esign = manifest.esign ?? { expected: 0, included: 0, bytes: 0 };
+        manifest.esign.expected += 1;
+
+        const flush = await appendStoredFile(
+          row.signedDocumentPath,
+          `esign/${row.id}-${safeEntryName(row.signedDocumentPath, `request-${row.id}.pdf`)}`,
+          manifest.esign,
+          (detail) => pushWarning(manifest, 'ESIGN_FILE_MISSING', `signature request ${row.id}: ${detail}`),
+        );
+
+        if (flush) {
           cursor.lastId = lastId;
           await flushPart();
-          await saveJobProgress(job.id, cursor, manifest, now);
-          return {
-          status: 'yielded',
-          partsWritten,
-          bytesWritten,
-          ...cumulative(),
-          warnings: manifest.warnings?.length ?? 0,
-          manifest,
-        };
         }
+
+        if (outOfTime()) return yieldNow('esign', lastId);
       }
 
       if (rows.length < ROW_PAGE_SIZE) break;
@@ -571,6 +646,41 @@ export async function buildTableCsv(
   return { csv: lines.join('\r\n') + '\r\n', rowCount, lastId, complete };
 }
 
+/** True when the export's requester holds a management role here now. */
+async function requesterIsManager(
+  scoped: ReturnType<typeof createScopedClient>,
+  userId: string | null,
+): Promise<boolean> {
+  if (!userId) return false;
+  const rows = (await scoped.selectFrom(
+    userRoles,
+    { role: userRoles.role },
+    eq(userRoles.userId, userId),
+  )) as unknown as Array<{ role: string }>;
+  return rows.some((row) => (ADMIN_TIER_DB_ROLES as readonly string[]).includes(row.role));
+}
+
+/** What the archive says about signed E-Sign documents, which only managers may see. */
+function esignReadme(manifest: ExportJobManifest): string[] {
+  if (!manifest.managersOnly) {
+    return [
+      '  Signed E-Sign documents and their records are not here: only managers',
+      '  can see them, so they are only in an export a manager requests.',
+    ];
+  }
+  return [
+    '  E-SIGN: a manager requested this export, so it holds signed E-Sign',
+    '  documents, which only managers can see. Only managers can download it.',
+    '  esign/ has every signed PDF, named <request id>-<file name>.',
+    '  data/esign-requests.csv holds each request and the SHA-256 hash of its',
+    '  signed PDF; esign-signers.csv says who signed and when; esign-events.csv',
+    '  is each request\'s history; esign-consent.csv is each signer\'s agreement',
+    '  to sign electronically. A signed PDF is also filed in Documents as a',
+    '  draft, so it is in documents/ only once a manager has posted it. Signing',
+    '  links, emailed codes and blank template PDFs are not exported.',
+  ];
+}
+
 /** Plain-English orientation for whoever opens the archive. */
 function buildReadme(manifest: ExportJobManifest): string {
   const lines = [
@@ -598,7 +708,10 @@ function buildReadme(manifest: ExportJobManifest): string {
     'WHAT IS NOT HERE',
     '  Election ballots and poll votes are excluded to preserve ballot secrecy.',
     '  Invitation tokens, OAuth credentials and PropertyPro-internal operational',
-    '  logs are excluded. See manifest.json for anything skipped unexpectedly.',
+    '  logs are excluded. Document drafts are excluded: only managers can see',
+    '  them and they are not posted records yet.',
+    ...esignReadme(manifest),
+    '  See manifest.json for anything skipped unexpectedly.',
     '',
     'This export is provided as a convenience. PropertyPro is not a law firm and',
     'does not provide legal advice; your association remains responsible for its',

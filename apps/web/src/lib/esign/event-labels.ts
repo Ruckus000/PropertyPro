@@ -157,6 +157,10 @@ export function describeEvent(event: TimelineEvent, signers: TimelineSigner[]): 
     }
     case 'link_revealed':
       return who ? `${actor} got ${who}'s signing link` : `${actor} got a signing link`;
+    case 'filed_in_documents':
+      return 'Filed in Documents. Only managers can see it until it is posted';
+    case 'filing_failed':
+      return 'Could not be filed in Documents';
     default:
       return who ? `${titleCase(event.eventType)}: ${who}` : titleCase(event.eventType);
   }

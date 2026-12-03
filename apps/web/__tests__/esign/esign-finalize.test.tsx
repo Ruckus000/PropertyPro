@@ -5,7 +5,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { finalizeReason, isStuckRequest } from '@/lib/esign/finalize-reason';
+import { filingReason, finalizeReason, isStuckRequest } from '@/lib/esign/finalize-reason';
 
 const { mutateMock, toastSuccess, toastError, hookState } = vi.hoisted(() => ({
   mutateMock: vi.fn(),
@@ -78,6 +78,18 @@ describe('finalizeReason', () => {
   });
 });
 
+describe('filingReason', () => {
+  it('offers filing for a completed request not in Documents', () => {
+    expect(filingReason({ status: 'completed', linkedDocumentId: null })).toMatch(/not filed in Documents/);
+  });
+
+  it('stays quiet once it is filed, and for a request that is not complete', () => {
+    expect(filingReason({ status: 'completed', linkedDocumentId: 12 })).toBeNull();
+    expect(filingReason({ status: 'pending', linkedDocumentId: null })).toBeNull();
+    expect(filingReason({ status: 'processing_failed', linkedDocumentId: null })).toBeNull();
+  });
+});
+
 describe('FinalizeBanner', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -128,5 +140,16 @@ describe('FinalizeBanner', () => {
     hookState.isPending = true;
     render(<FinalizeBanner communityId={1} submissionId={9} reason="r" />);
     expect(screen.getByRole('button', { name: 'Finish the document' })).toBeDisabled();
+  });
+
+  it('files a completed request in Documents and says so', async () => {
+    mutateMock.mockImplementation((_id, opts) => opts.onSuccess({ status: 'completed' }));
+    render(<FinalizeBanner communityId={1} submissionId={9} reason="r" step="file" />);
+
+    expect(screen.getByRole('alert').textContent).toContain('Not filed in Documents');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'File in Documents' }));
+
+    expect(mutateMock).toHaveBeenCalledWith(9, expect.any(Object));
+    expect(toastSuccess).toHaveBeenCalledWith('Filed in Documents.');
   });
 });

@@ -44,3 +44,13 @@ export function finalizeReason(
   }
   return null;
 }
+
+/**
+ * A completed request whose signed PDF is not in Documents: filing failed, or the
+ * request completed before filing existed. Running the finish step again files it.
+ */
+export function filingReason(submission: { status: string; linkedDocumentId?: number | null }): string | null {
+  return submission.status === 'completed' && submission.linkedDocumentId === null
+    ? 'Everyone has signed and the signed document is ready, but it is not filed in Documents yet.'
+    : null;
+}

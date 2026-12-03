@@ -159,3 +159,19 @@ export async function requireExportAccess(
 
   return { actorUserId, communityId, membership };
 }
+
+/**
+ * An archive a manager requested carries managers-only records (signed E-Sign
+ * documents and their history), so only a manager may download it. A board
+ * member can request their own export, which leaves those records out.
+ */
+export function requireArchiveReadable(
+  job: { manifest?: { managersOnly?: boolean } | null },
+  membership: Pick<CommunityMembership, 'isAdmin'>,
+): void {
+  if (job.manifest?.managersOnly && !membership.isAdmin) {
+    throw new ForbiddenError(
+      'This export holds signed E-Sign documents, which only managers can see. Request your own export to get everything else.',
+    );
+  }
+}

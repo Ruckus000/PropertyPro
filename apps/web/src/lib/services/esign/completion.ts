@@ -20,6 +20,7 @@ import { flattenSignedPdf, computeDocumentHash, uploadSignedDocument } from '../
 import { NotFoundError, UnprocessableEntityError } from '@/lib/api/errors';
 import { type EsignSignerRecord, type EsignSubmissionRecord, type EsignTemplateRecord } from './types';
 import { notifyCompleted } from './notifications';
+import { fileCompletedRequest, fileSignedRecord } from './filing';
 import { STALE_PROCESSING_MS } from './helpers';
 
 // ---------------------------------------------------------------------------
@@ -104,6 +105,10 @@ export async function finalizeSubmission(
   );
   if (submissionRows.length === 0) {
     throw new NotFoundError('Signing request not found');
+  }
+  const existing = submissionRows[0] as Row;
+  if (existing.status === 'completed' && existing.linkedDocumentId == null) {
+    return fileCompletedRequest(communityId, submissionId, actor);
   }
 
   const signerRows = (await scoped.selectFrom(
@@ -282,6 +287,8 @@ async function runFinalization(
       submission: completedRow,
       signers: signerRows as unknown as EsignSignerRecord[],
     });
+    // Never throws: a request that could not be filed is still complete.
+    await fileSignedRecord(communityId, submissionId);
     return { status: 'completed' };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
