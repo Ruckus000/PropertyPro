@@ -73,6 +73,12 @@ describe('export table registry — column references', () => {
     expect(spec?.columns.find((c) => c.key === 'agendaPublished')).toMatchObject({ label: 'Agenda On Website' });
   });
 
+  // Which consent wording someone agreed to is part of the consent (0109).
+  it('exports the version of the wording each e-sign consent agreed to', () => {
+    const spec = EXPORT_TABLES.find((t) => t.tableName === 'esign_consent');
+    expect(spec?.columns.find((c) => c.key === 'consentVersion')).toMatchObject({ label: 'Consent Version' });
+  });
+
   it('exports posted documents only — drafts are managers-only and not records yet', () => {
     const spec = EXPORT_TABLES.find((t) => t.tableName === 'documents');
     expect(spec?.rowFilter, 'documents export has no draft filter').toBeDefined();

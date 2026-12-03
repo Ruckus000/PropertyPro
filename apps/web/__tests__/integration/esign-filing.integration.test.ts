@@ -42,6 +42,7 @@ import { solidPngDataUrl } from '../esign/helpers/solid-png';
 
 import { createSubmission, finalizeSubmission, submitSignature } from '@/lib/services/esign-service';
 import { fileSignedRecord } from '@/lib/services/esign/filing';
+import { ESIGN_CONSENT_VERSION } from '@propertypro/shared';
 
 requireDatabaseUrlInCI('esign-filing');
 
@@ -94,6 +95,7 @@ describeDb('esign filing into Documents', () => {
       {
         signedValues: { k: { fieldId: 'sig', type: 'signature', value: PNG, signedAt: new Date().toISOString() } },
         consentGiven: true,
+        consentVersion: ESIGN_CONSENT_VERSION,
       },
       '203.0.113.9',
       'filing-test',
