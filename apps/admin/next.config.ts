@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next';
-import { withSentryConfig } from '@sentry/nextjs';
+// Sentry v11 moved the build wrapper to its own entry point.
+import { withSentryConfig } from '@sentry/nextjs/config';
 
 const nextConfig: NextConfig = {
   // The dev server's own folder (see apps/web/next.config.ts).
