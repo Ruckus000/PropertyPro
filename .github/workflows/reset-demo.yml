@@ -18,6 +18,11 @@ jobs:
   reset-demo:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Its database and Supabase secrets are `production` environment secrets
+    # (docs/DEPLOYMENT.md §3). `deployment: false`: a reset is not a deployment.
+    environment:
+      name: production
+      deployment: false
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

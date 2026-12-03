@@ -40,6 +40,11 @@ jobs:
     name: probe-production
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # READINESS_CHECK_SECRET is a `production` environment secret (docs/DEPLOYMENT.md
+    # §3). `deployment: false`: a probe is not a deployment.
+    environment:
+      name: production
+      deployment: false
 
     env:
       WEB: https://www.getpropertypro.com
@@ -63,8 +68,8 @@ jobs:
         run: |
           set -uo pipefail
           if [ -z "${READINESS_CHECK_SECRET:-}" ]; then
-            echo "::error::READINESS_CHECK_SECRET is not set as a repository secret."
-            echo "Add it under Settings > Secrets and variables > Actions. Until then this"
+            echo "::error::READINESS_CHECK_SECRET is not set as a production environment secret."
+            echo "Add it under Settings > Environments > Production. Until then this"
             echo "workflow cannot read the probe, which is the gap it exists to close."
             exit 1
           fi

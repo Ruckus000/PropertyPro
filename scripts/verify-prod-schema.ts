@@ -364,7 +364,7 @@ async function run(): Promise<number> {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
     couldNotCheck(
-      "Missing DATABASE_URL. In Deploy this is the SCHEMA_CHECK_DATABASE_URL repository secret " +
+      "Missing DATABASE_URL. In Deploy this is the SCHEMA_CHECK_DATABASE_URL production environment secret " +
         "(see docs/DEPLOYMENT.md). Refusing to pass a comparison that was never made.",
     );
   }

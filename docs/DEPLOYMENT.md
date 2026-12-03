@@ -1,6 +1,7 @@
 # Deployment Runbook — PropertyPro Florida
 
-**Last Updated:** 2026-12-01 — §2, §4 and §4.1: no Vercel previews, variables in Production only.
+**Last Updated:** 2026-12-02 — §3: production secrets in the `Production` GitHub environment.
+2026-12-01 — §2, §4 and §4.1: no Vercel previews, variables in Production only.
 Before that, 2026-09-09 — §6 rewritten, plus the environment table, §4.2's opening
 line, §7.1 and the *Subdomain Not Resolving* steps. Dated correction notes are inline.
 **Phase:** P4-60
@@ -30,24 +31,41 @@ PR branch ──push──► GitHub Actions CI only (no Vercel deployment)
 
 ## 3. Required GitHub Secrets
 
-Configure these in GitHub repository Settings > Secrets and Variables > Actions.
+Production secrets live in the GitHub environment **`Production`**, which only
+`main` may use (Settings > Environments > Production > Deployment branches and
+tags). A job reads them only if it names the environment, so every job that
+reads one carries `environment: production`; jobs that are not deployments add
+`deployment: false`. `scripts/__tests__/production-secrets-environment.test.ts`
+fails if a job reads one without it. Add or replace a value with
+`gh secret set <NAME> --env Production --repo Ruckus000/PropertyPro`, which asks
+for it without echoing. Deploy, Production Health and Nightly Demo Reset
+therefore run only from `main`: a manual run from another branch is refused, so
+an edit to one of these jobs is first exercised after it merges.
 
-### Repository Secrets
+### Production environment secrets
 
-| Secret | Description | Where to get it |
-|--------|-------------|-----------------|
-| `VERCEL_TOKEN` | Vercel personal access token | Vercel Dashboard > Settings > Tokens |
-| `VERCEL_ORG_ID` | Vercel team/org identifier | `.vercel/project.json` after `vercel link` |
-| `VERCEL_PROJECT_ID` | Vercel project identifier | `.vercel/project.json` after `vercel link` |
-| `DATABASE_URL` | Supabase pooled connection string (port 6543) | Supabase Dashboard > Project Settings > Database |
-| `DIRECT_URL` | Supabase direct connection string (port 5432) | Supabase Dashboard > Project Settings > Database |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key | Supabase Dashboard > Project Settings > API |
-| `DEMO_TOKEN_ENCRYPTION_KEY_HEX` | AES-256-GCM key for demo token-secret encryption | Generated via `openssl rand -hex 32` |
-| `DEMO_DEFAULT_PASSWORD` | Password for demo seed users | Internal documentation |
-| `NOTIFICATION_DIGEST_CRON_SECRET` | Bearer token for digest cron endpoint | Generated shared secret |
-| `COUPON_SYNC_RETRY_CRON_SECRET` | Bearer token for coupon sync retry cron endpoint | Generated shared secret |
-| `READINESS_CHECK_SECRET` | Bearer token for `/api/v1/internal/readiness` and `/api/v1/internal/cron-health`, read by `production-health.yml` | Same value as the Vercel variable of the same name |
-| `SCHEMA_CHECK_DATABASE_URL` | **Required by every deploy.** Production connection for `deploy.yml`'s `schema` job (`pnpm db:schema:verify`), as the no-grant `schema_check` role below. Unset, every deploy is refused | §3.1 |
+| Secret | Read by | Where to get it |
+|--------|---------|-----------------|
+| `VERCEL_TOKEN` | `deploy.yml` (both deploy jobs) | Vercel > Account Settings > Tokens: scoped to the team, with an expiry date. Deploys stop when it expires |
+| `SCHEMA_CHECK_DATABASE_URL` | `deploy.yml` `schema`. **Required by every deploy**: unset, every deploy is refused | §3.1 |
+| `READINESS_CHECK_SECRET` | `production-health.yml` | Same value as the Vercel variable of the same name |
+| `DATABASE_URL` | `reset-demo.yml` | Same value as the web project's Vercel variable |
+| `SUPABASE_SERVICE_ROLE_KEY` | `reset-demo.yml` | Same value as the web project's Vercel variable |
+| `DEMO_DEFAULT_PASSWORD` | `reset-demo.yml` | Same value as the web project's Vercel variable |
+
+### Repository secrets
+
+Identifiers and public values, which any workflow may read.
+
+| Secret | Read by | Where to get it |
+|--------|---------|-----------------|
+| `VERCEL_ORG_ID` | `deploy.yml` | `.vercel/project.json` after `vercel link` |
+| `VERCEL_PROJECT_ID` | `deploy.yml` (web) | `.vercel/project.json` after `vercel link` |
+| `VERCEL_PROJECT_ID_ADMIN` | `deploy.yml` (admin) | Vercel > `property-pro-admin` > Settings > General (Project ID) |
+| `NEXT_PUBLIC_SUPABASE_URL` | `reset-demo.yml` | Supabase Dashboard > Project Settings > API |
+
+`stripe-e2e.yml` also reads `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY`
+(test mode only) as repository secrets. They are not set today; see that file.
 
 ### 3.1 `SCHEMA_CHECK_DATABASE_URL`
 
@@ -68,8 +86,8 @@ alter role schema_check set default_transaction_read_only = on;
 alter role schema_check set statement_timeout = '15s';
 ```
 
-Then add the repository secret (not an environment secret: the `schema` job
-has no `environment:`) as the **Session pooler** string from the dashboard's
+Then add it as a `Production` environment secret (the `schema` job names that
+environment) as the **Session pooler** string from the dashboard's
 Connect panel, with the user swapped for `schema_check.<project-ref>` and that
 password.
 

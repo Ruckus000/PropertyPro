@@ -123,6 +123,11 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Its secret is a `production` environment secret (docs/DEPLOYMENT.md §3).
+    # `deployment: false` reads it without adding a record to the deployment history.
+    environment:
+      name: production
+      deployment: false
     permissions:
       contents: read
     env:
