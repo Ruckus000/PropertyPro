@@ -8,7 +8,7 @@
  * `compliance:read`, apartments have no compliance feature).
  */
 
-export type ResidentNoticeTopic = 'package' | 'visitor' | 'violation' | 'arc';
+export type ResidentNoticeTopic = 'package' | 'visitor' | 'violation' | 'arc' | 'payment';
 
 export interface ResidentNoticeTopicConfig {
   /** Short label for the email, e.g. "Package delivery". */
@@ -40,6 +40,12 @@ export const RESIDENT_NOTICE_TOPICS: Record<ResidentNoticeTopic, ResidentNoticeT
     category: 'ARC request',
     actionLabel: 'View my ARC requests',
     path: (communityId) => `/arc-requests?communityId=${communityId}`,
+  },
+  // A payment of the resident's that did not go through; the charge is open again.
+  payment: {
+    category: 'Payment',
+    actionLabel: 'View my payments',
+    path: (communityId) => `/communities/${communityId}/payments`,
   },
 };
 

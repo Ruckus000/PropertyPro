@@ -13,7 +13,8 @@ export type DigestSourceType =
   | 'package'
   | 'visitor'
   | 'violation'
-  | 'arc';
+  | 'arc'
+  | 'payment';
 
 export interface EnqueueDigestItemInput {
   communityId: number;

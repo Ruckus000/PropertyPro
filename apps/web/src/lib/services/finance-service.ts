@@ -17,6 +17,7 @@ import {
   rentPayments,
   stripeConnectedAccounts,
   units,
+  userRoles,
   users,
   type PaginatedResult,
   type ScopedClient,
@@ -65,6 +66,7 @@ import {
   generateCommunityFinanceStatementPdf,
   generateFinanceStatementPdf,
 } from '@/lib/utils/finance-pdf';
+import { createNotificationsForEvent, queueNotification } from '@/lib/services/notification-service';
 import { getBaseUrl } from '@/lib/utils/url';
 import { resolveTimezone } from '@/lib/utils/timezone';
 import { calendarDaysBetween, dateOnlyInTimeZone } from '@/lib/utils/zoned-datetime';
@@ -236,6 +238,7 @@ const VALID_LINE_ITEM_STATUSES: readonly AssessmentLineItemStatus[] = [
 
 const STRIPE_FINANCE_EVENT_TYPES: ReadonlySet<string> = new Set([
   'payment_intent.succeeded',
+  'payment_intent.payment_failed',
   'charge.refunded',
   'refund.updated',
   'refund.failed',
@@ -3274,6 +3277,156 @@ async function resolveDisputeContext(event: Stripe.Event): Promise<DisputeContex
   };
 }
 
+/** Why a bank sent a payment back, in the resident's words. Stripe's own message is for developers. */
+const BANK_FAILURE_REASONS: Readonly<Record<string, string>> = {
+  insufficient_funds: 'the account did not have enough money',
+  account_closed: 'the account is closed',
+  no_account: 'the bank could not find the account',
+  debit_not_authorized: 'the account holder told the bank it was not authorized',
+  bank_account_restricted: 'the account does not allow this kind of payment',
+};
+
+/**
+ * A bank (ACH) payment the bank sent back, days after the resident paid.
+ *
+ * Nothing was posted to the ledger (that waits for `payment_intent.succeeded`),
+ * so the charge is simply open again and the intent can be paid once more.
+ * What was missing is anyone being told: the resident thinks they paid, and the
+ * managers see a charge go from "processing" back to unpaid.
+ *
+ * Card failures are left alone: a card is declined while the resident is still
+ * in the payment form, which shows the reason there and then.
+ *
+ * The in-app notices are keyed by intent and failed charge, so a redelivery
+ * adds none; if one cannot be saved the event is retried. The email is sent
+ * once per event, after the fence.
+ */
+async function handleBankPaymentFailed(event: Stripe.Event): Promise<void> {
+  const intent = event.data.object as Stripe.PaymentIntent;
+  const failure = intent.last_payment_error;
+  if (failure?.payment_method?.type !== 'us_bank_account') return;
+  // Only a debit the bank sent back has a charge (Stripe leaves
+  // `last_payment_error.charge` empty for one; checked against a test-mode
+  // event, 2026-12-02). A failure while the resident is still in the form, or a
+  // bank account that never passed verification, has none and needs no notice.
+  const failedCharge =
+    typeof intent.latest_charge === 'string' ? intent.latest_charge : intent.latest_charge?.id;
+  if (!failedCharge) return;
+
+  const metadata = intent.metadata ?? {};
+  const communityId = parseMetadataInt(metadata, 'communityId');
+  const payableType = parsePayableType(metadata);
+  const payableId = payableType ? parsePayableId(metadata, payableType) : null;
+  const payerUserId = parseMetadataString(metadata, 'userId');
+  if (!communityId || !payableType || !payableId || !payerUserId) {
+    logFinanceWebhookEvent('warn', 'Skipping payment_intent.payment_failed due to missing metadata', {
+      eventId: event.id,
+      eventType: event.type,
+      communityId: communityId ?? null,
+      payableType,
+      payableId,
+      errorCode: FINANCE_WEBHOOK_ERROR_CODES.MISSING_REQUIRED_METADATA,
+      category: 'validation',
+      metricName: 'finance_webhook_event',
+      outcome: 'skipped',
+      payloadSnippet: { paymentIntentId: intent.id },
+    });
+    return;
+  }
+  if (!(await eventAccountOwnsCommunity(event, communityId))) return;
+
+  const payable = await getPayableById(communityId, payableType, payableId);
+  if (!payable) {
+    logFinanceWebhookEvent('warn', 'Skipping payment_intent.payment_failed; payable not found', {
+      eventId: event.id,
+      eventType: event.type,
+      communityId,
+      payableType,
+      payableId,
+      errorCode: FINANCE_WEBHOOK_ERROR_CODES.PAYABLE_NOT_FOUND,
+      category: 'reconciliation',
+      metricName: 'finance_webhook_event',
+      outcome: 'skipped',
+      payloadSnippet: { paymentIntentId: intent.id },
+    });
+    return;
+  }
+  // Paid another way since (Stripe does not order events, and this one may be a
+  // retry): "the charge is still open" would be untrue.
+  if (payable.status === 'paid' || payable.status === 'waived') return;
+  // Only a member of this community is told about it.
+  const scoped = createScopedClient(communityId);
+  const membership = await scoped.selectFrom<{ id: number }>(
+    userRoles,
+    { id: userRoles.id },
+    eq(userRoles.userId, payerUserId),
+  );
+  if (membership.length === 0) return;
+
+  const [labelled] = await withUnitLabels(scoped, [{ unitId: payable.unitId }]);
+  const unitLabel = labelled?.unitLabel ?? `Unit #${payable.unitId}`;
+  const amount = `$${centsToDollars(intent.amount)}`;
+  const due = formatDateOnly(payable.dueDate);
+  const reason = failure.code ? BANK_FAILURE_REASONS[failure.code] : undefined;
+  const because = reason ? ` because ${reason}` : '';
+  const paymentsPage = `/communities/${communityId}/payments`;
+  // One notice per failed debit: the same intent can be paid, and fail, again.
+  const attemptKey = `${intent.id}:${failedCharge}`;
+
+  const resident = await createNotificationsForEvent(
+    communityId,
+    {
+      category: 'system',
+      title: 'Your bank payment did not go through',
+      body: `Your ${amount} bank payment for the charge due ${due} was returned by your bank${because}. The charge is still open. You can pay it again by card or bank.`,
+      actionUrl: paymentsPage,
+      sourceType: 'bank_payment_failed',
+      sourceId: attemptKey,
+      priority: 'high',
+    },
+    { type: 'specific_user', userId: payerUserId },
+  );
+  const managers = await createNotificationsForEvent(
+    communityId,
+    {
+      category: 'system',
+      title: 'A bank payment did not go through',
+      body: `The ${amount} bank payment from ${unitLabel} for the charge due ${due} was returned by the bank${because}. The charge is open again, and the resident has been told.`,
+      actionUrl: paymentsPage,
+      sourceType: 'bank_payment_failed',
+      sourceId: attemptKey,
+      priority: 'high',
+    },
+    'community_admins',
+  );
+  if (resident.failed || managers.failed) {
+    throw new Error('A failed bank payment notice could not be saved; retrying the event');
+  }
+
+  // A redelivery stops here, so the resident is emailed once.
+  if (!(await runFinanceEventWrites(communityId, event, async () => {}))) return;
+  try {
+    await queueNotification(
+      communityId,
+      {
+        type: 'resident_notice',
+        topic: 'payment',
+        title: 'Your bank payment did not go through',
+        description: `Your ${amount} bank payment for the charge due ${due} was returned by your bank${because}. The charge is still open. You can pay it again by card or bank.`,
+        severity: 'warning',
+        recordId: String(payable.payableId),
+      },
+      { type: 'specific_user', userId: payerUserId },
+    );
+  } catch (err) {
+    console.warn('[finance] failed bank payment email not sent', {
+      communityId,
+      paymentIntentId: intent.id,
+      error: formatErrorForLog(err),
+    });
+  }
+}
+
 async function handleChargeDisputeCreated(event: Stripe.Event): Promise<void> {
   const ctx = await resolveDisputeContext(event);
   if (!ctx) return;
@@ -3441,6 +3594,9 @@ export async function processFinanceStripeEvent(event: Stripe.Event): Promise<vo
     switch (event.type) {
       case 'payment_intent.succeeded':
         await handlePaymentIntentSucceeded(event);
+        break;
+      case 'payment_intent.payment_failed':
+        await handleBankPaymentFailed(event);
         break;
       case 'charge.refunded':
         await handleChargeRefunded(event);

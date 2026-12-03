@@ -22,7 +22,7 @@ import {
   teardownTestKit,
   trackUserForCleanup,
 } from './helpers/multi-tenant-test-kit';
-import { setInAppNoticesFailing } from './providers/test-capture-sinks';
+import { getCapturedNotifications, setInAppNoticesFailing } from './providers/test-capture-sinks';
 import { StripePaymentsDouble, installTestStripe } from './providers/test-stripe-provider';
 
 requireDatabaseUrlInCI('Payment double-charge integration tests');
@@ -663,6 +663,158 @@ describeDb('one charge is paid once (db-backed integration)', () => {
       const id = await newCharge('assessment_line_item');
       await openForm('assessment_line_item', id);
       expect(stripe.calls).not.toContain('account');
+    });
+  });
+
+  describe('a bank payment the bank sends back', () => {
+    const failureNotices = (userId: string, paymentIntentId: string) =>
+      scoped().selectFrom<{ title: string; body: string | null; sourceId: string }>(
+        kit.dbModule.notifications,
+        {},
+        and(
+          eq(kit.dbModule.notifications.userId, userId),
+          eq(kit.dbModule.notifications.sourceType, 'bank_payment_failed'),
+        ),
+      ).then((rows) => rows.filter((row) => row.sourceId.startsWith(`${paymentIntentId}:`)));
+
+    /** The emails queued to the resident about failed bank payments. */
+    const failureEmails = () =>
+      getCapturedNotifications().filter(
+        (n) => n.event.type === 'resident_notice' && n.event.topic === 'payment',
+      );
+
+    async function bounced() {
+      const id = await newCharge('assessment_line_item');
+      const { paymentIntentId, clientSecret } = await openForm('assessment_line_item', id);
+      stripe.confirmBank(clientSecret);
+      stripe.failBank(paymentIntentId);
+      return { id, paymentIntentId };
+    }
+
+    it('tells the resident and the managers once, and leaves the charge open', async () => {
+      const { id, paymentIntentId } = await bounced();
+      const event = stripe.failedEvent(paymentIntentId);
+      const before = failureEmails().length;
+
+      await finance.processFinanceStripeEvent(event);
+      await finance.processFinanceStripeEvent(event); // redelivered
+      await finance.processFinanceStripeEvent(stripe.failedEvent(paymentIntentId)); // same attempt, new event
+
+      const [resident] = await failureNotices(ownerId, paymentIntentId);
+      expect(await failureNotices(ownerId, paymentIntentId)).toHaveLength(1);
+      expect(resident).toMatchObject({ title: 'Your bank payment did not go through' });
+      expect(resident!.body).toContain('because the account did not have enough money');
+      expect(resident!.body).toContain('The charge is still open');
+      const managers = await failureNotices(managerId, paymentIntentId);
+      expect(managers.map((n) => n.title)).toEqual(['A bank payment did not go through']);
+
+      // The second event for the same attempt is a new event id, so it passes the
+      // fence; its notices are already there, and only its email is new.
+      expect(failureEmails().length - before).toBe(2);
+
+      expect((await chargeRow('assessment_line_item', id))['status']).toBe('pending');
+      expect(await ledgerFor('assessment_line_item', id)).toEqual([]);
+    });
+
+    it('emails the resident who paid', async () => {
+      const { id, paymentIntentId } = await bounced();
+      const before = failureEmails().length;
+      await finance.processFinanceStripeEvent(stripe.failedEvent(paymentIntentId));
+
+      const sent = failureEmails().slice(before);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.recipientFilter).toEqual({ type: 'specific_user', userId: ownerId });
+      expect(sent[0]!.event).toMatchObject({
+        title: 'Your bank payment did not go through',
+        severity: 'warning',
+        recordId: String(id),
+      });
+    });
+
+    it('a second failure of the same payment is its own notice', async () => {
+      const { paymentIntentId } = await bounced();
+      await finance.processFinanceStripeEvent(stripe.failedEvent(paymentIntentId, { attempt: 1 }));
+      await finance.processFinanceStripeEvent(stripe.failedEvent(paymentIntentId, { attempt: 2 }));
+
+      expect(await failureNotices(ownerId, paymentIntentId)).toHaveLength(2);
+    });
+
+    it('says nothing about a declined card, which the payment form already showed', async () => {
+      const { paymentIntentId } = await bounced();
+      const before = failureEmails().length;
+      await finance.processFinanceStripeEvent(
+        stripe.failedEvent(paymentIntentId, { method: 'card', code: 'card_declined' }),
+      );
+
+      expect(await failureNotices(ownerId, paymentIntentId)).toEqual([]);
+      expect(await failureNotices(managerId, paymentIntentId)).toEqual([]);
+      expect(failureEmails().length).toBe(before);
+    });
+
+    it('a notice that cannot be saved retries the event, and the resident is still emailed once', async () => {
+      const { paymentIntentId } = await bounced();
+      const event = stripe.failedEvent(paymentIntentId);
+      const before = failureEmails().length;
+
+      setInAppNoticesFailing(true);
+      try {
+        await expect(finance.processFinanceStripeEvent(event)).rejects.toThrow(
+          'A failed bank payment notice could not be saved',
+        );
+      } finally {
+        setInAppNoticesFailing(false);
+      }
+      expect(failureEmails().length).toBe(before);
+
+      await finance.processFinanceStripeEvent(event);
+      expect(await failureNotices(ownerId, paymentIntentId)).toHaveLength(1);
+      expect(failureEmails().length).toBe(before + 1);
+    });
+
+    it('says nothing when no debit was made: a failure in the form, or a bank account never verified', async () => {
+      const { paymentIntentId } = await bounced();
+      const before = failureEmails().length;
+      await finance.processFinanceStripeEvent(
+        stripe.failedEvent(paymentIntentId, { code: 'payment_method_microdeposit_verification_attempts_exceeded', charged: false }),
+      );
+
+      expect(await failureNotices(ownerId, paymentIntentId)).toEqual([]);
+      expect(failureEmails().length).toBe(before);
+    });
+
+    it('says nothing when the charge was paid another way before the failure arrived', async () => {
+      const { id, paymentIntentId } = await bounced();
+      // The resident paid again by card; that success was recorded first.
+      const again = await openForm('assessment_line_item', id);
+      stripe.confirmCard(again.clientSecret);
+      await finance.processFinanceStripeEvent(stripe.succeededEvent(again.paymentIntentId));
+      expect((await chargeRow('assessment_line_item', id))['status']).toBe('paid');
+
+      await finance.processFinanceStripeEvent(stripe.failedEvent(paymentIntentId));
+
+      expect(await failureNotices(ownerId, paymentIntentId)).toEqual([]);
+      expect(await failureNotices(managerId, paymentIntentId)).toEqual([]);
+    });
+
+    it('tells no one when the payer named on the payment is not a member here', async () => {
+      const { paymentIntentId } = await bounced();
+      stripe.intent(paymentIntentId).metadata = { ...stripe.intent(paymentIntentId).metadata, userId: coOwnerId };
+      const before = failureEmails().length;
+      await finance.processFinanceStripeEvent(stripe.failedEvent(paymentIntentId));
+
+      expect(await failureNotices(coOwnerId, paymentIntentId)).toEqual([]);
+      expect(await failureNotices(managerId, paymentIntentId)).toEqual([]);
+      expect(failureEmails().length).toBe(before);
+    });
+
+    it('gives no reason it does not know', async () => {
+      const { paymentIntentId } = await bounced();
+      await finance.processFinanceStripeEvent(
+        stripe.failedEvent(paymentIntentId, { code: 'some_new_code' }),
+      );
+
+      const [resident] = await failureNotices(ownerId, paymentIntentId);
+      expect(resident!.body).toContain('was returned by your bank. The charge is still open');
     });
   });
 

@@ -228,13 +228,18 @@ operation that has already half-completed.
    **Resident payments need a second endpoint.** Under direct charges, payments,
    refunds and disputes happen on each association's connected account, so Stripe
    sends them only to a **Connect** endpoint ("Events on connected accounts").
-   Create one at the **same URL**, subscribed to exactly these six:
+   Create one at the **same URL**, subscribed to exactly these seven:
 
    | | |
    |---|---|
-   | `payment_intent.succeeded` | `charge.refunded` |
-   | `charge.dispute.created` | `charge.dispute.closed` |
-   | `refund.updated` | `refund.failed` |
+   | `payment_intent.succeeded` | `payment_intent.payment_failed` |
+   | `charge.refunded` | `charge.dispute.created` |
+   | `charge.dispute.closed` | `refund.updated` |
+   | `refund.failed` | |
+
+   `payment_intent.payment_failed` is how a bank payment the bank sends back,
+   days after the resident paid, reaches the resident and the managers. Without
+   it nobody is told: the charge just reopens.
 
    The two `refund.*` events say what became of a refund the bank had to accept.
    Without them a bank refund reads "under way" until a manager clicks "Check with
