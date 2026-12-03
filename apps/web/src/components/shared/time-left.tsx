@@ -88,17 +88,27 @@ export function TimeLeft({ clock, level, basis, now, timeZone, short = false }: 
   const overdue = isPastDue(clock, now);
   const words = formatTimeLeft(clock.deadline, now, { overdue });
   const stamp = formatDeadlineStamp(clock.deadline, timeZone);
-  const label = short
-    ? `${overdue ? words : `Due in ${words.replace(/ left$/, '')}`}, ${stamp}, ${level}`
-    : undefined;
+  const sentence = `${overdue ? words : `Due in ${words.replace(/ left$/, '')}`}, ${stamp}, ${level}`;
+
+  if (short) {
+    return (
+      <span data-basis={basis} className={ROOT}>
+        <span aria-hidden="true" className="inline-flex min-w-0 items-center gap-2">
+          <Pips level={level} />
+          <span className={cn('shrink-0 font-semibold', overdue ? 'text-status-danger' : 'text-content')}>
+            {shortWords(clock.deadline, now, overdue)}
+          </span>
+        </span>
+        <span className="sr-only">{sentence}</span>
+      </span>
+    );
+  }
 
   return (
-    <span data-basis={basis} aria-label={label} className={ROOT}>
+    <span data-basis={basis} className={ROOT}>
       <Pips level={level} />
-      <span className={cn('shrink-0 font-semibold', overdue ? 'text-status-danger' : 'text-content')}>
-        {short ? shortWords(clock.deadline, now, overdue) : words}
-      </span>
-      {short ? null : <span className="min-w-0 truncate">{stamp}</span>}
+      <span className={cn('shrink-0 font-semibold', overdue ? 'text-status-danger' : 'text-content')}>{words}</span>
+      <span className="min-w-0 truncate">{stamp}</span>
     </span>
   );
 }

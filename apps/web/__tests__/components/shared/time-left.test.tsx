@@ -75,11 +75,11 @@ describe('TimeLeft', () => {
       short: true,
       clock: { state: 'open', deadline: iso(NOW.getTime() + 9 * DAY + 3_600_000), postedAt: null },
     });
-    expect(container.textContent).toContain('9d');
-    expect(container.textContent).not.toContain('days');
-    expect(container.firstElementChild?.getAttribute('aria-label')).toMatch(
-      /^Due in 9 days, .*urgent$/,
-    );
+    expect(container.querySelector('.sr-only')?.textContent).toMatch(/^Due in 9 days, .*urgent$/);
+    expect(container.querySelector('[aria-label]')).toBeNull();
+    const visible = container.querySelector('[aria-hidden="true"]:not([data-pips])');
+    expect(visible?.textContent).toBe('9d');
+    expect(visible?.textContent).not.toContain('Dec');
   });
 
   it('short overdue and hours forms', () => {
@@ -89,7 +89,7 @@ describe('TimeLeft', () => {
       clock: { state: 'overdue', deadline: iso(NOW.getTime() - 2 * DAY - 1000), postedAt: null },
     });
     expect(over.container.textContent).toContain('2d over');
-    expect(over.container.firstElementChild?.getAttribute('aria-label')).toMatch(
+    expect(over.container.querySelector('.sr-only')?.textContent).toMatch(
       /^2 days overdue, .*critical$/,
     );
     const hrs = chip({
@@ -102,6 +102,25 @@ describe('TimeLeft', () => {
       clock: { state: 'open', deadline: iso(NOW.getTime() + 600_000), postedAt: null },
     });
     expect(soon.container.textContent).toContain('<1h');
+  });
+
+  it('renders nothing when it would have to invent words', () => {
+    const d = iso(NOW.getTime() - DAY);
+    expect(chip({ clock: { state: 'met_late', deadline: d, postedAt: null } }).container.firstChild).toBeNull();
+    expect(
+      chip({ clock: { state: 'met_late', deadline: d, postedAt: iso(NOW.getTime() - 2 * DAY) } }).container
+        .firstChild,
+    ).toBeNull();
+    expect(chip({ clock: { state: 'open', deadline: null, postedAt: null } }).container.firstChild).toBeNull();
+  });
+
+  it('overdue long form reads overdue with four critical pips', () => {
+    const { container } = chip({
+      level: 'critical',
+      clock: { state: 'overdue', deadline: iso(NOW.getTime() - 2 * DAY - 1000), postedAt: null },
+    });
+    expect(container.textContent).toContain('2 days overdue');
+    expect(container.querySelectorAll('[data-pips] i.bg-status-danger')).toHaveLength(4);
   });
 
   it('carries data-basis', () => {
