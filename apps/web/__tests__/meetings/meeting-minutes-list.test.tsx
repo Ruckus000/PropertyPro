@@ -175,6 +175,19 @@ describe('MeetingMinutesList', () => {
   });
 });
 
+describe('MeetingMinutesList — a failed load', () => {
+  it('draws no owed count and no All posted badge, with or without stale rows', () => {
+    const empty = renderList({ meetings: [], isError: true });
+    expect(screen.queryByText('All posted')).not.toBeInTheDocument();
+    expect(screen.queryByText(/owed/)).not.toBeInTheDocument();
+    empty.unmount();
+
+    renderList({ isError: true });
+    expect(screen.queryByText('All posted')).not.toBeInTheDocument();
+    expect(screen.queryByText(/owed/)).not.toBeInTheDocument();
+  });
+});
+
 describe('MeetingMinutesList — time left', () => {
   it('carries the product-default basis, never the statute one', () => {
     const { container } = renderList();

@@ -160,7 +160,7 @@ export function MeetingMinutesList({
     <Card className="border-edge-subtle bg-surface-card">
       <CardHeader className="flex-row items-center justify-between space-y-0 border-b border-edge-subtle">
         <h2 className="font-semibold leading-none tracking-tight">Minutes</h2>
-        {!canWrite ? null : owed > 0 ? (
+        {!canWrite || isError ? null : owed > 0 ? (
           <StatusBadge status="pending" label={`${owed} ${owed === 1 ? 'set' : 'sets'} owed`} subtle />
         ) : (
           <StatusBadge status="completed" label="All posted" subtle />

@@ -1,5 +1,4 @@
 // page-template: delegated to apps/web/src/components/documents/author/author-pages.tsx
-// breadcrumbs:exempt — redirect-only page
 //
 // Entry point #2: creates a draft seeded from the meeting (target_meeting_id
 // + auto-titled) and replaces the route with the editor.

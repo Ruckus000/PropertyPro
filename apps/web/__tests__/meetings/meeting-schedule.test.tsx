@@ -129,7 +129,7 @@ describe('MeetingSchedule', () => {
     expect(second.getByRole('button', { name: 'Annual Meeting' })).toBeInTheDocument();
     expect(second.getByText('14 days')).toBeInTheDocument();
     expect(second.getByText(/posted Aug 20 · 10:00 AM/)).toBeInTheDocument();
-    expect(second.getByText('Noticed')).toBeInTheDocument();
+    expect(second.getByText('Noticed Aug 20')).toBeInTheDocument();
   });
 
   it('shows a reader the meeting and when, without the notice window or status (D4)', async () => {
@@ -190,6 +190,9 @@ describe('MeetingSchedule', () => {
 
     renderSchedule({ meetings: [], isError: true });
     expect(screen.getByText("Couldn't load meetings")).toBeInTheDocument();
+    // A failed read is not a zero: the range buttons carry no counts.
+    expect(screen.getByRole('button', { name: 'Upcoming' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Past' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
@@ -289,7 +292,7 @@ describe('MeetingSchedule — one urgency signal per row', () => {
 
     const [row] = screen.getAllByRole('row').slice(1);
     const cells = within(row!).getAllByRole('cell');
-    expect(within(cells[cells.length - 1]!).getByText('Noticed')).toBeInTheDocument();
+    expect(within(cells[cells.length - 1]!).getByText('Noticed Aug 20')).toBeInTheDocument();
   });
 
   it('an upcoming unposted notice past its post-by reads critical and over in the Status cell', () => {

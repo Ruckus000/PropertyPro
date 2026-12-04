@@ -64,12 +64,18 @@ function RangeButton({
 }: {
   active: boolean;
   label: string;
-  count: number;
+  count: number | null;
   onClick: () => void;
 }) {
   return (
     <Button variant={active ? 'outline' : 'ghost'} size="sm" aria-pressed={active} onClick={onClick}>
-      {label} <span className="text-content-tertiary">{count}</span>
+      {label}
+      {count === null ? null : (
+        <>
+          {' '}
+          <span className="text-content-tertiary">{count}</span>
+        </>
+      )}
     </Button>
   );
 }
@@ -164,7 +170,6 @@ export function MeetingSchedule({
         <TableBody>
           {shown.map((meeting) => {
             const isUpcoming = new Date(meeting.startsAt).getTime() >= now.getTime();
-            const status = describeMeetingStatus(meeting, now, timeZone);
             const endsAt = resolveEndsAt(new Date(meeting.startsAt), meeting.endsAt);
             const { noticePostBy } = meeting.deadlines;
             const noticeClock = meetingNoticeClock(
@@ -232,10 +237,21 @@ export function MeetingSchedule({
                             timeZone={timeZone}
                           />
                         ) : (
-                          <StatusBadge status="compliant" label="Noticed" subtle />
+                          <StatusBadge
+                            status="compliant"
+                            label={
+                              meeting.noticePostedAt
+                                ? `Noticed ${formatShortDate(meeting.noticePostedAt, timeZone)}`
+                                : 'Noticed'
+                            }
+                            subtle
+                          />
                         )
                       ) : (
-                        <StatusBadge status={status.badge} label={status.label} subtle />
+                        (() => {
+                          const status = describeMeetingStatus(meeting, now, timeZone);
+                          return <StatusBadge status={status.badge} label={status.label} subtle />;
+                        })()
                       )}
                     </TableCell>
                   </>
@@ -256,13 +272,13 @@ export function MeetingSchedule({
           <RangeButton
             active={range === 'upcoming'}
             label="Upcoming"
-            count={upcoming.length}
+            count={isError ? null : upcoming.length}
             onClick={() => setRange('upcoming')}
           />
           <RangeButton
             active={range === 'past'}
             label="Past"
-            count={past.length}
+            count={isError ? null : past.length}
             onClick={() => setRange('past')}
           />
         </div>

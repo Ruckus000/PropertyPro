@@ -31,6 +31,9 @@ vi.mock('@/lib/tenant/community-resolution', () => ({ toUrlSearchParams: () => n
 import MeetingsRedirectPage from '../../src/app/(authenticated)/meetings/page';
 import AuthorMeetingMinutesPage from '../../src/app/(authenticated)/communities/[id]/meetings/[meetingId]/minutes/author/page';
 import { AuthorMessagePage, AuthorNewPage } from '@/components/documents/author/author-pages';
+import { requirePageAuthenticatedUserId } from '@/lib/request/page-auth-context';
+import { requirePageCommunityMembership } from '@/lib/request/page-community-context';
+import { requirePermission } from '@/lib/db/access-control';
 
 describe('/meetings', () => {
   beforeEach(() => {
@@ -51,17 +54,21 @@ describe('/meetings', () => {
     ctxMock.mockReturnValue({ communityId: 7 });
     await expect(MeetingsRedirectPage({ searchParams: Promise.resolve({}) })).rejects.toThrow('NEXT_REDIRECT');
     expect(redirectMock).toHaveBeenCalledWith('/communities/7/meetings');
-    expect(redirectMock).not.toHaveBeenCalledWith('/select-community');
   });
 });
 
 describe('minutes author page', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it('invalid meeting id renders the message with the minutes title', async () => {
     const el = (await AuthorMeetingMinutesPage({
       params: Promise.resolve({ id: '3', meetingId: 'x' }),
     })) as React.ReactElement<{ message: string; title: string }>;
     expect(el.type).toBe(AuthorMessagePage);
     expect(el.props).toMatchObject({ message: 'Invalid meeting ID.', title: 'Author minutes' });
+    expect(requirePageAuthenticatedUserId).not.toHaveBeenCalled();
   });
 
   it('create path passes targetMeetingId', async () => {
@@ -70,5 +77,11 @@ describe('minutes author page', () => {
     })) as React.ReactElement<Record<string, unknown>>;
     expect(el.type).toBe(AuthorNewPage);
     expect(el.props).toMatchObject({ communityId: 3, targetMeetingId: 12, title: 'Author minutes' });
+    expect(requirePermission).toHaveBeenCalledWith({ role: 'property_manager' }, 'documents', 'write');
+    const order = (m: { mock: { invocationCallOrder: number[] } }) => m.mock.invocationCallOrder[0]!;
+    expect(order(vi.mocked(requirePageAuthenticatedUserId))).toBeLessThan(
+      order(vi.mocked(requirePageCommunityMembership)),
+    );
+    expect(order(vi.mocked(requirePageCommunityMembership))).toBeLessThan(order(vi.mocked(requirePermission)));
   });
 });
