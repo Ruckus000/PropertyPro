@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { EmptyState } from '@/components/shared/empty-state';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { TimeLeft } from '@/components/shared/time-left';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -18,10 +19,13 @@ import {
 import type { MeetingListItem } from '@/hooks/use-meetings';
 import { MEETING_TYPE_TOKENS, resolveEndsAt } from '@/lib/calendar/event-types';
 import {
+  deadlineLevel,
   describeMeetingStatus,
   formatShortDate,
+  meetingNoticeClock,
   noticeWindowLabel,
   splitSchedule,
+  timeLeftShows,
 } from '@/lib/meetings/meeting-status';
 import type { MeetingType } from '@/lib/utils/meeting-calculator';
 import { formatShortDate as formatDateWithYear } from '@/lib/utils/format-date';
@@ -60,12 +64,18 @@ function RangeButton({
 }: {
   active: boolean;
   label: string;
-  count: number;
+  count: number | null;
   onClick: () => void;
 }) {
   return (
     <Button variant={active ? 'outline' : 'ghost'} size="sm" aria-pressed={active} onClick={onClick}>
-      {label} <span className="text-content-tertiary">{count}</span>
+      {label}
+      {count === null ? null : (
+        <>
+          {' '}
+          <span className="text-content-tertiary">{count}</span>
+        </>
+      )}
     </Button>
   );
 }
@@ -159,9 +169,13 @@ export function MeetingSchedule({
         </TableHeader>
         <TableBody>
           {shown.map((meeting) => {
-            const status = describeMeetingStatus(meeting, now, timeZone);
+            const isUpcoming = new Date(meeting.startsAt).getTime() >= now.getTime();
             const endsAt = resolveEndsAt(new Date(meeting.startsAt), meeting.endsAt);
             const { noticePostBy } = meeting.deadlines;
+            const noticeClock = meetingNoticeClock(
+              { noticePostBy, noticePostedAt: meeting.noticePostedAt },
+              now,
+            );
             return (
               <TableRow key={meeting.id}>
                 <TableCell>
@@ -190,13 +204,55 @@ export function MeetingSchedule({
                     <TableCell className="hidden lg:table-cell">
                       {noticeWindowLabel(meeting)}
                       <div className="text-xs text-content-tertiary">
-                        {meeting.noticePostedAt
-                          ? `posted ${formatShortDate(meeting.noticePostedAt, timeZone)} · ${formatTime(meeting.noticePostedAt, timeZone)}`
-                          : `post by ${formatShortDate(noticePostBy, timeZone)} · ${formatTime(noticePostBy, timeZone)}`}
+                        {!isUpcoming && timeLeftShows(noticeClock) && noticeClock.state === 'met_late' ? (
+                          <TimeLeft
+                            short
+                            clock={noticeClock}
+                            level={deadlineLevel(noticeClock, now)}
+                            basis="statute"
+                            now={now}
+                            timeZone={timeZone}
+                          />
+                        ) : meeting.noticePostedAt ? (
+                          `posted ${formatShortDate(meeting.noticePostedAt, timeZone)} · ${formatTime(meeting.noticePostedAt, timeZone)}`
+                        ) : !isUpcoming ? (
+                          'No notice on record'
+                        ) : (
+                          `post by ${formatShortDate(noticePostBy, timeZone)} · ${formatTime(noticePostBy, timeZone)}`
+                        )}
                       </div>
                     </TableCell>
                     <TableCell>
-                      <StatusBadge status={status.badge} label={status.label} subtle />
+                      {isUpcoming ? (
+                        // One urgency signal per row, in the one cell shown at
+                        // every width: the chip while notice is owed or was late,
+                        // "Noticed" only for a notice posted in time.
+                        timeLeftShows(noticeClock) ? (
+                          <TimeLeft
+                            short
+                            clock={noticeClock}
+                            level={deadlineLevel(noticeClock, now)}
+                            basis="statute"
+                            now={now}
+                            timeZone={timeZone}
+                          />
+                        ) : (
+                          <StatusBadge
+                            status="compliant"
+                            label={
+                              meeting.noticePostedAt
+                                ? `Noticed ${formatShortDate(meeting.noticePostedAt, timeZone)}`
+                                : 'Noticed'
+                            }
+                            subtle
+                          />
+                        )
+                      ) : (
+                        (() => {
+                          const status = describeMeetingStatus(meeting, now, timeZone);
+                          return <StatusBadge status={status.badge} label={status.label} subtle />;
+                        })()
+                      )}
                     </TableCell>
                   </>
                 ) : null}
@@ -216,13 +272,13 @@ export function MeetingSchedule({
           <RangeButton
             active={range === 'upcoming'}
             label="Upcoming"
-            count={upcoming.length}
+            count={isError ? null : upcoming.length}
             onClick={() => setRange('upcoming')}
           />
           <RangeButton
             active={range === 'past'}
             label="Past"
-            count={past.length}
+            count={isError ? null : past.length}
             onClick={() => setRange('past')}
           />
         </div>

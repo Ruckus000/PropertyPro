@@ -81,7 +81,6 @@ vi.mock('@/lib/dashboard/load-website-live-card', () => ({
 }));
 vi.mock('@/components/website-home/website-live-card', () => ({ WebsiteLiveCard: function WebsiteLiveCard() { return null; } }));
 vi.mock('@/components/onboarding/onboarding-checklist', () => ({ OnboardingChecklist: function OnboardingChecklist() { return null; } }));
-vi.mock('@/components/dashboard/dashboard-welcome', () => ({ DashboardWelcome: function DashboardWelcome() { return null; } }));
 vi.mock('@/components/dashboard/apartment-dashboard', () => ({ ApartmentDashboard: function ApartmentDashboard() { return null; } }));
 vi.mock('@/components/dashboard/dashboard-announcements', () => ({ DashboardAnnouncements: () => null }));
 vi.mock('@/components/dashboard/dashboard-esign-pending', () => ({ DashboardEsignPending: () => null }));
@@ -242,7 +241,7 @@ function parentOf(tree: ReactElement[], type: unknown): ReactElement<{ className
   }) as ReactElement<{ className?: string }> | undefined;
 }
 
-describe('the setup cards sit in a side rail', () => {
+describe('the setup cards close up when empty and come last', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     requireAuthMock.mockResolvedValue('user-1');
@@ -268,26 +267,25 @@ describe('the setup cards sit in a side rail', () => {
     expect(kids.slice(-2)).toEqual([cardWrap, checklistWrap]);
   });
 
-  it.each([
-    ['apartment', () => ApartmentDashboardPage({ searchParams: Promise.resolve({}) }), 'ApartmentDashboardPanels', 'apartment'],
-  ] as const)('on the %s dashboard: one rail holds the card and checklist, right of the content from xl', async (_n, page, panels, communityType) => {
-    requireMembershipMock.mockResolvedValue({ ...MANAGER, communityType });
-    const tree = await elementsOf(await page(), [panels]);
+  it('on the apartment dashboard: the card and the checklist each close up when they render nothing, and come last', async () => {
+    requireMembershipMock.mockResolvedValue({ ...MANAGER, communityType: 'apartment' });
+    const tree = await elementsOf(await ApartmentDashboardPage({ searchParams: Promise.resolve({}) }), [
+      'ApartmentDashboardPanels',
+    ]);
 
-    const rail = parentOf(tree, OnboardingChecklist)!;
-    expect(parentOf(tree, WebsiteLiveCard)).toBe(rail);
-    const cls = (rail.props.className ?? '').split(/\s+/);
-    // Collapses once both cards are done, dismissed or loading; 24rem from xl.
-    expect(cls).toEqual(expect.arrayContaining(['empty:hidden', 'xl:w-96']));
+    const cardWrap = parentOf(tree, WebsiteLiveCard)!;
+    const checklistWrap = parentOf(tree, OnboardingChecklist)!;
+    expect(cardWrap).not.toBe(checklistWrap);
+    for (const wrap of [cardWrap, checklistWrap]) {
+      expect((wrap.props.className ?? '').split(/\s+/)).toContain('empty:hidden');
+    }
     // Last in the DOM, so reading and tab order match the screen (no `order-*`).
-    const row = tree.find((e) => {
+    const column = tree.find((e) => {
       const kids = (e.props as { children?: ReactNode }).children;
-      return Array.isArray(kids) && kids.includes(rail);
+      return Array.isArray(kids) && kids.includes(cardWrap) && kids.includes(checklistWrap);
     })!;
-    const kids = ((row.props as { children: ReactNode[] }).children).filter(Boolean);
-    expect(kids[kids.length - 1]).toBe(rail);
-    expect(cls.filter((c) => /(^|:)order-/.test(c))).toEqual([]);
-    // Nothing else lives in the rail.
-    expect((rail.props as { children: ReactNode[] }).children.filter(Boolean)).toHaveLength(2);
+    const kids = ((column.props as { children: ReactNode[] }).children).filter(Boolean);
+    expect(kids.slice(-2)).toEqual([cardWrap, checklistWrap]);
+    expect((cardWrap.props.className ?? '').split(/\s+/).filter((c: string) => /(^|:)order-/.test(c))).toEqual([]);
   });
 });

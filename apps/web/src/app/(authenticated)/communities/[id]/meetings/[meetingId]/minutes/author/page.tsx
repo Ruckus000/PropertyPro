@@ -1,12 +1,11 @@
-// breadcrumbs:exempt — redirect-only page
+// page-template: delegated to apps/web/src/components/documents/author/author-pages.tsx
 //
 // Entry point #2: creates a draft seeded from the meeting (target_meeting_id
 // + auto-titled) and replaces the route with the editor.
 import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/lib/request/page-auth-context';
 import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
 import { requirePermission } from '@/lib/db/access-control';
-import { CreateAndRedirect } from '@/components/documents/author/create-and-redirect';
-import { PageHeader } from '@/components/shared/page-header';
+import { AuthorMessagePage, AuthorNewPage } from '@/components/documents/author/author-pages';
 
 interface PageProps {
   params: Promise<{ id: string; meetingId: string }>;
@@ -17,31 +16,15 @@ export default async function AuthorMeetingMinutesPage({ params }: PageProps) {
   const communityId = Number(id);
   const meetingId = Number(rawMeetingId);
   if (!Number.isInteger(communityId) || communityId <= 0) {
-    return (
-      <div className="mx-auto max-w-2xl">
-        <PageHeader title="Author minutes" />
-        <p className="mt-2 text-sm text-status-danger">Invalid community ID.</p>
-      </div>
-    );
+    return <AuthorMessagePage title="Author minutes" message="Invalid community ID." />;
   }
   if (!Number.isInteger(meetingId) || meetingId <= 0) {
-    return (
-      <div className="mx-auto max-w-2xl">
-        <PageHeader title="Author minutes" />
-        <p className="mt-2 text-sm text-status-danger">Invalid meeting ID.</p>
-      </div>
-    );
+    return <AuthorMessagePage title="Author minutes" message="Invalid meeting ID." />;
   }
 
   const userId = await requireAuthenticatedUserId();
   const membership = await requireCommunityMembership(communityId, userId);
   requirePermission(membership, 'documents', 'write');
 
-  return (
-    <CreateAndRedirect
-      communityId={communityId}
-      targetMeetingId={meetingId}
-      redirectTo={`/communities/${communityId}/documents/author/__DRAFT_ID__`}
-    />
-  );
+  return <AuthorNewPage title="Author minutes" communityId={communityId} targetMeetingId={meetingId} />;
 }

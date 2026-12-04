@@ -41,7 +41,6 @@ vi.mock('@/lib/services/esign/log', () => ({ logFailure: logFailureMock }));
 vi.mock('@/lib/dashboard/load-website-live-card', () => ({ loadWebsiteLiveCard: vi.fn(async () => null) }));
 vi.mock('@/components/website-home/website-live-card', () => ({ WebsiteLiveCard: () => null }));
 vi.mock('@/components/onboarding/onboarding-checklist', () => ({ OnboardingChecklist: () => null }));
-vi.mock('@/components/dashboard/dashboard-welcome', () => ({ DashboardWelcome: () => null }));
 vi.mock('@/components/dashboard/apartment-dashboard', () => ({
   ApartmentDashboard: function ApartmentDashboard() {
     return null;
@@ -78,7 +77,7 @@ async function dashboardProps(plan: string) {
   ]);
   const dashboard = tree.find((e) => e.type === ApartmentDashboard);
   if (!dashboard) throw new Error('ApartmentDashboard was not rendered');
-  return dashboard.props as { pendingSigners: unknown[] };
+  return dashboard.props as { pendingSigners: unknown[] | null };
 }
 
 const ROW = {
@@ -117,10 +116,11 @@ describe('apartment dashboard: Documents to Sign', () => {
     expect(pendingMock).toHaveBeenCalledWith(42, 'user-1', { support: true });
   });
 
-  it('renders the rest of the dashboard when the read fails', async () => {
+  it('renders the rest of the dashboard when the read fails, and says the read failed', async () => {
     pendingMock.mockRejectedValue(new Error('db down'));
     const props = await dashboardProps('operations_plus');
-    expect(props.pendingSigners).toEqual([]);
+    // null is "could not read"; [] is "nobody is waiting". The dashboard draws them differently.
+    expect(props.pendingSigners).toBeNull();
     expect(logFailureMock).toHaveBeenCalledTimes(1);
   });
 });

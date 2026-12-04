@@ -11,13 +11,19 @@ import { Section } from '@propertypro/ui/components/shared/section';
 import { PageHeader } from '@/components/shared/page-header';
 import { CreateAndRedirect } from '@/components/documents/author/create-and-redirect';
 
-function AuthorHeader() {
-  return <PageHeader title="Author document" icon={<FileText />} />;
+function AuthorHeader({ title }: { title: string }) {
+  return <PageHeader title={title} icon={<FileText />} />;
 }
 
-export function AuthorMessagePage({ message }: { message: string }) {
+export function AuthorMessagePage({
+  message,
+  title = 'Author document',
+}: {
+  message: string;
+  title?: string;
+}) {
   return (
-    <PageLayout template="focus" header={<AuthorHeader />}>
+    <PageLayout template="focus" header={<AuthorHeader title={title} />}>
       <Section>
         <p className="px-4 py-4 text-sm text-status-danger">{message}</p>
       </Section>
@@ -27,17 +33,22 @@ export function AuthorMessagePage({ message }: { message: string }) {
 
 export function AuthorNewPage({
   communityId,
-  sourceDocumentId,
+  sourceDocumentId = null,
+  targetMeetingId,
+  title = 'Author document',
 }: {
   communityId: number;
-  sourceDocumentId: number | null;
+  sourceDocumentId?: number | null;
+  targetMeetingId?: number;
+  title?: string;
 }) {
   return (
-    <PageLayout template="focus" header={<AuthorHeader />}>
+    <PageLayout template="focus" header={<AuthorHeader title={title} />}>
       <Section bare>
         <CreateAndRedirect
           communityId={communityId}
           sourceDocumentId={sourceDocumentId}
+          targetMeetingId={targetMeetingId}
           redirectTo={`/communities/${communityId}/documents/author/__DRAFT_ID__`}
         />
       </Section>

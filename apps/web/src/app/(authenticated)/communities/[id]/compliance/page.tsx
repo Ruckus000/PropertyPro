@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/components/compliance/compliance-command-center.tsx
 /**
  * Compliance page.
  *

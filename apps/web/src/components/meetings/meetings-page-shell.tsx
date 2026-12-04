@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { PageHeader } from '@/components/shared/page-header';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { Section, SectionError } from '@propertypro/ui/components/shared/section';
 import { MonthGrid } from '@/components/calendar/month-grid';
 import { DayDetailPanel } from '@/components/calendar/day-detail-panel';
 import { MeetingDetailModal } from '@/components/calendar/meeting-detail-modal';
@@ -55,6 +57,12 @@ function coerceMeetingsView(value: string | null): MeetingsView {
       return 'calendar';
   }
 }
+
+// The view switch as underline tabs, the same look as Documents' (ink, not coral).
+const VIEW_TABS_LIST =
+  'h-auto w-full justify-start gap-1 rounded-none border-b border-edge-strong bg-transparent p-0 text-content-tertiary';
+const VIEW_TAB =
+  'rounded-none border-b-2 border-transparent px-3 py-2 hover:text-content data-[state=active]:border-content data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-content data-[state=active]:shadow-none';
 
 interface MeetingsPageShellProps {
   communityId: number;
@@ -114,8 +122,10 @@ export function MeetingsPageShell({
   const meetings = meetingsQuery.data ?? [];
   // Deadline tracking — the owed-minutes count and the next notice owed — is
   // the manager's to-do list, so only a viewer who can write sees it (D4).
-  const owedMinutes = canWrite ? minutesOwedCount(meetings, now) : 0;
-  const noticeOwed = canWrite ? nextNoticeOwed(meetings, now) : null;
+  // A failed read is not "nothing owed": the strip's place says so instead.
+  const owedUnknown = canWrite && meetingsQuery.isError;
+  const owedMinutes = canWrite && !owedUnknown ? minutesOwedCount(meetings, now) : 0;
+  const noticeOwed = canWrite && !owedUnknown ? nextNoticeOwed(meetings, now) : null;
   // First run is the ALL-TIME count, not the month on screen (audit F-11).
   const firstRun = meetingsQuery.isSuccess && meetings.length === 0;
   // Until the count is known, neither the guide nor the full page: no flash
@@ -157,180 +167,195 @@ export function MeetingsPageShell({
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Meetings & Calendar"
-        actions={canWrite && !firstRun && !meetingsPending ? <Button onClick={() => setShowCreateForm(true)}>Create Meeting</Button> : undefined}
+    <Tabs value={view} onValueChange={handleViewChange}>
+      <PageLayout
+        template="canvas"
+        header={
+          <PageHeader
+            title="Meetings & Calendar"
+            actions={canWrite && !firstRun && !meetingsPending ? <Button onClick={() => setShowCreateForm(true)}>Create Meeting</Button> : undefined}
+          />
+        }
+        tabs={
+          firstRun || meetingsPending ? undefined : (
+            <TabsList aria-label="View" className={VIEW_TABS_LIST}>
+              {VIEWS.map((option) => (
+                <TabsTrigger key={option.value} value={option.value} className={VIEW_TAB}>
+                  {option.label}
+                  {option.value === 'minutes' && owedMinutes > 0 ? (
+                    <>
+                      {' '}
+                      <span className="rounded-full bg-status-warning-subtle px-1.5 text-xs font-semibold text-status-warning">
+                        {owedMinutes}
+                      </span>
+                      <span className="sr-only"> owed</span>
+                    </>
+                  ) : null}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          )
+        }
       >
-        {firstRun || meetingsPending ? null : (
-        <Tabs value={view} onValueChange={handleViewChange}>
-          <TabsList aria-label="View">
-            {VIEWS.map((option) => (
-              <TabsTrigger key={option.value} value={option.value}>
-                {option.label}
-                {option.value === 'minutes' && owedMinutes > 0 ? (
-                  <>
-                    {' '}
-                    <span className="rounded-full bg-status-warning-subtle px-1.5 text-xs font-semibold text-status-warning">
-                      {owedMinutes}
-                    </span>
-                    <span className="sr-only"> owed</span>
-                  </>
-                ) : null}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        )}
-      </PageHeader>
-
-      {firstRun && canWrite ? (
-        <MeetingsSetup
-          onSchedule={(type) => {
-            setCreateType(type);
-            setShowCreateForm(true);
-          }}
-        />
-      ) : null}
-      {firstRun && !canWrite ? <MeetingsWaiting communityId={communityId} /> : null}
-
-      {noticeOwed ? (
-        <NextNoticeStrip
-          communityId={communityId}
-          meeting={noticeOwed}
-          now={now}
-          timeZone={timezone}
-          canWrite={canWrite}
-          onOpen={setActiveMeetingId}
-        />
-      ) : null}
-
-      {meetingsPending ? <div className="min-h-96 animate-pulse rounded-md bg-surface-muted" aria-hidden="true" /> : null}
-
-      {/* During the first run the calendar still shows if this month has
-          other events (assessment due dates come through the same feed). */}
-      {view === 'calendar' && !meetingsPending && (!firstRun || events.length > 0) && (
-        <>
-          <p className="text-sm text-content-secondary">Calendar timezone: {timezone}.</p>
-
-          {eventsQuery.isError ? (
-            <AlertBanner
-              status="danger"
-              variant="subtle"
-              title="Couldn't load calendar events"
-              description="Something went wrong while loading your meetings."
-              action={
-                <Button size="sm" onClick={() => eventsQuery.refetch()}>
-                  Try again
-                </Button>
-              }
+        <div className="flex flex-col gap-5">
+          {firstRun && canWrite ? (
+            <MeetingsSetup
+              onSchedule={(type) => {
+                setCreateType(type);
+                setShowCreateForm(true);
+              }}
             />
-          ) : (
-            <MonthGrid
-              events={events}
-              selectedDate={selectedDate}
-              onSelectDate={setSelectedDate}
-              currentMonth={currentMonth}
-              onMonthChange={handleMonthChange}
-              communityTimezone={timezone}
-              isLoading={eventsQuery.isLoading}
+          ) : null}
+          {firstRun && !canWrite ? <MeetingsWaiting communityId={communityId} /> : null}
+
+          {owedUnknown && view === 'calendar' ? (
+            <Section>
+              <SectionError
+                message="We couldn't check notices and minutes owed"
+                onRetry={() => meetingsQuery.refetch()}
+              />
+            </Section>
+          ) : null}
+
+          {noticeOwed ? (
+            <NextNoticeStrip
+              communityId={communityId}
+              meeting={noticeOwed}
+              now={now}
+              timeZone={timezone}
+              canWrite={canWrite}
+              onOpen={setActiveMeetingId}
+            />
+          ) : null}
+
+          {meetingsPending ? <div className="min-h-96 animate-pulse rounded-md bg-surface-muted" aria-hidden="true" /> : null}
+
+          {/* During the first run the calendar still shows if this month has
+              other events (assessment due dates come through the same feed). */}
+          {view === 'calendar' && !meetingsPending && (!firstRun || events.length > 0) && (
+            <Section bare className="flex flex-col gap-5">
+              <p className="text-sm text-content-secondary">Calendar timezone: {timezone}.</p>
+
+              {eventsQuery.isError ? (
+                <AlertBanner
+                  status="danger"
+                  variant="subtle"
+                  title="Couldn't load calendar events"
+                  description="Something went wrong while loading your meetings."
+                  action={
+                    <Button size="sm" onClick={() => eventsQuery.refetch()}>
+                      Try again
+                    </Button>
+                  }
+                />
+              ) : (
+                <MonthGrid
+                  events={events}
+                  selectedDate={selectedDate}
+                  onSelectDate={setSelectedDate}
+                  currentMonth={currentMonth}
+                  onMonthChange={handleMonthChange}
+                  communityTimezone={timezone}
+                  isLoading={eventsQuery.isLoading}
+                />
+              )}
+
+              {!eventsQuery.isError && !eventsQuery.isLoading && !eventsQuery.isPlaceholderData && events.length === 0 ? (
+                // Meetings exist, just not this month: say so plainly (audit F-11).
+                <p className="rounded-md border border-edge-subtle bg-surface-card p-4 text-sm text-content-secondary">
+                  Nothing scheduled in {format(deferredMonth, 'MMMM yyyy')}.
+                </p>
+              ) : selectedDate ? (
+                <DayDetailPanel
+                  date={selectedDate}
+                  events={selectedDateEvents}
+                  communityId={communityId}
+                  communityTimezone={timezone}
+                  canCreateMeeting={canWrite}
+                  onCreateMeeting={() => setShowCreateForm(true)}
+                  onViewMeetingDetail={setActiveMeetingId}
+                  onClose={() => setSelectedDate(null)}
+                />
+              ) : null}
+            </Section>
+          )}
+
+          {view === 'schedule' && !firstRun && !meetingsPending && (
+            <MeetingSchedule
+              meetings={meetings}
+              now={now}
+              timeZone={timezone}
+              isLoading={meetingsQuery.isLoading}
+              isError={meetingsQuery.isError}
+              onRetry={() => meetingsQuery.refetch()}
+              canWrite={canWrite}
+              onOpenMeeting={setActiveMeetingId}
+              onCreateMeeting={() => setShowCreateForm(true)}
             />
           )}
 
-          {!eventsQuery.isError && !eventsQuery.isLoading && !eventsQuery.isPlaceholderData && events.length === 0 ? (
-            // Meetings exist, just not this month: say so plainly (audit F-11).
-            <p className="rounded-md border border-edge-subtle bg-surface-card p-4 text-sm text-content-secondary">
-              Nothing scheduled in {format(deferredMonth, 'MMMM yyyy')}.
-            </p>
-          ) : selectedDate ? (
-            <DayDetailPanel
-              date={selectedDate}
-              events={selectedDateEvents}
+          {view === 'minutes' && !firstRun && !meetingsPending && (
+            <MeetingMinutesList
+              communityId={communityId}
+              meetings={meetings}
+              now={now}
+              timeZone={timezone}
+              isLoading={meetingsQuery.isLoading}
+              isError={meetingsQuery.isError}
+              onRetry={() => meetingsQuery.refetch()}
+              canWrite={canWrite}
+              onOpenMeeting={setActiveMeetingId}
+            />
+          )}
+
+          {showCreateForm ? (
+            <MeetingForm
               communityId={communityId}
               communityTimezone={timezone}
-              canCreateMeeting={canWrite}
-              onCreateMeeting={() => setShowCreateForm(true)}
-              onViewMeetingDetail={setActiveMeetingId}
-              onClose={() => setSelectedDate(null)}
+              communityType={communityType}
+              initialMeetingType={createType}
+              onClose={() => {
+                setShowCreateForm(false);
+                setCreateType(undefined);
+              }}
+              onSuccess={() => {
+                setShowCreateForm(false);
+                setCreateType(undefined);
+              }}
             />
           ) : null}
-        </>
-      )}
 
-      {view === 'schedule' && !firstRun && !meetingsPending && (
-        <MeetingSchedule
-          meetings={meetings}
-          now={now}
-          timeZone={timezone}
-          isLoading={meetingsQuery.isLoading}
-          isError={meetingsQuery.isError}
-          onRetry={() => meetingsQuery.refetch()}
-          canWrite={canWrite}
-          onOpenMeeting={setActiveMeetingId}
-          onCreateMeeting={() => setShowCreateForm(true)}
-        />
-      )}
+          {editingMeetingId ? (
+            <MeetingForm
+              communityId={communityId}
+              communityTimezone={timezone}
+              communityType={communityType}
+              meetingId={editingMeetingId}
+              onClose={() => setEditingMeetingId(null)}
+              onSuccess={() => {
+                setEditingMeetingId(null);
+              }}
+            />
+          ) : null}
 
-      {view === 'minutes' && !firstRun && !meetingsPending && (
-        <MeetingMinutesList
-          communityId={communityId}
-          meetings={meetings}
-          now={now}
-          timeZone={timezone}
-          isLoading={meetingsQuery.isLoading}
-          isError={meetingsQuery.isError}
-          onRetry={() => meetingsQuery.refetch()}
-          canWrite={canWrite}
-          onOpenMeeting={setActiveMeetingId}
-        />
-      )}
-
-      {showCreateForm ? (
-        <MeetingForm
-          communityId={communityId}
-          communityTimezone={timezone}
-          communityType={communityType}
-          initialMeetingType={createType}
-          onClose={() => {
-            setShowCreateForm(false);
-            setCreateType(undefined);
-          }}
-          onSuccess={() => {
-            setShowCreateForm(false);
-            setCreateType(undefined);
-          }}
-        />
-      ) : null}
-
-      {editingMeetingId ? (
-        <MeetingForm
-          communityId={communityId}
-          communityTimezone={timezone}
-          communityType={communityType}
-          meetingId={editingMeetingId}
-          onClose={() => setEditingMeetingId(null)}
-          onSuccess={() => {
-            setEditingMeetingId(null);
-          }}
-        />
-      ) : null}
-
-      {activeMeetingId ? (
-        <MeetingDetailModal
-          communityId={communityId}
-          communityTimezone={timezone}
-          meetingId={activeMeetingId}
-          canWrite={canWrite}
-          onClose={() => setActiveMeetingId(null)}
-          onEdit={(meetingId) => {
-            setActiveMeetingId(null);
-            setEditingMeetingId(meetingId);
-          }}
-          onDeleted={() => {
-            setActiveMeetingId(null);
-          }}
-        />
-      ) : null}
-    </div>
+          {activeMeetingId ? (
+            <MeetingDetailModal
+              communityId={communityId}
+              communityTimezone={timezone}
+              meetingId={activeMeetingId}
+              canWrite={canWrite}
+              onClose={() => setActiveMeetingId(null)}
+              onEdit={(meetingId) => {
+                setActiveMeetingId(null);
+                setEditingMeetingId(meetingId);
+              }}
+              onDeleted={() => {
+                setActiveMeetingId(null);
+              }}
+            />
+          ) : null}
+        </div>
+      </PageLayout>
+    </Tabs>
   );
 }

@@ -140,4 +140,18 @@ describe('author pages on the page kit', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Author document' })).toBeInTheDocument();
     expect(screen.getByText('Invalid community ID.')).toBeInTheDocument();
   });
+
+  it('minutes: keeps its own title and seeds the draft from the meeting', async () => {
+    render(<AuthorNewPage communityId={9} targetMeetingId={4} title="Author minutes" />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Author minutes' })).toBeInTheDocument();
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+    expect(createMock.mock.calls[0]![0]).toMatchObject({ targetMeetingId: 4, sourceDocumentId: null });
+  });
+
+  it('minutes: an invalid id message carries the custom title in the focus layout', () => {
+    render(<AuthorMessagePage title="Author minutes" message="Invalid meeting ID." />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Author minutes' })).toBeInTheDocument();
+    expect(document.querySelector('[data-page-template="focus"]')).not.toBeNull();
+    expect(screen.getByText('Invalid meeting ID.')).toBeInTheDocument();
+  });
 });

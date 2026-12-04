@@ -9,6 +9,7 @@
 import { Suspense } from 'react';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { LayoutDashboard } from 'lucide-react';
 import {
   getEffectiveFeatures,
   getFeaturesForCommunity,
@@ -24,27 +25,24 @@ import { checkPermissionV2 } from '@/lib/db/access-control';
 import { loadApartmentMetrics } from '@/lib/queries/apartment-metrics';
 import { resolvePageCommunityContext } from '@/lib/tenant/resolve-community-context';
 import { toUrlSearchParams } from '@/lib/tenant/community-resolution';
-import { DashboardWelcome } from '@/components/dashboard/dashboard-welcome';
-import { OnboardingChecklist } from '@/components/onboarding/onboarding-checklist';
-import {
-  celebrationNextStepFor,
-  type CelebrationNextStep,
-} from '@/lib/onboarding/celebration-next-step';
-import { WebsiteLiveCard } from '@/components/website-home/website-live-card';
+import { celebrationNextStepFor } from '@/lib/onboarding/celebration-next-step';
 import { loadWebsiteLiveCard } from '@/lib/dashboard/load-website-live-card';
-import { ApartmentDashboard } from '@/components/dashboard/apartment-dashboard';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { ApartmentDashboardPanels } from '@/components/dashboard/apartment-dashboard-panels';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 
 /**
- * Requests waiting on the viewer, for the card. A failed read leaves the card
- * out rather than blanking the dashboard around it.
+ * Requests waiting on the viewer, for the card. A failed read returns null, so
+ * the dashboard says "Couldn't load signatures" instead of hiding the section or
+ * drawing it as "nobody is waiting", and the rest of the page still renders.
  */
 async function loadPendingSigners(
   communityId: number,
   userId: string,
   support: boolean,
-): Promise<EsignPendingItem[]> {
+): Promise<EsignPendingItem[] | null> {
   try {
     const rows = await listMyPendingForActor(communityId, userId, { support });
     return rows.map((r) => ({
@@ -58,7 +56,7 @@ async function loadPendingSigners(
     }));
   } catch (error) {
     logFailure('apartment dashboard: could not read requests waiting on the viewer', error);
-    return [];
+    return null;
   }
 }
 
@@ -122,105 +120,40 @@ export default async function ApartmentDashboardPage({
     membership.communityType,
     resolvePlanId(membership.subscriptionPlan),
   );
-  const pendingPromise: Promise<EsignPendingItem[]> = effective.hasEsign
+  const pendingPromise: Promise<EsignPendingItem[] | null> = effective.hasEsign
     ? loadPendingSigners(context.communityId, userId, getSupportScope(requestHeaders) !== null)
     : Promise.resolve([]);
   // Null unless a manager's website setup is not done (D18); resolves with the page.
   const websiteCardPromise = loadWebsiteLiveCard(context.communityId, membership.role, features);
 
   return (
-    <div className="space-y-6">
-      {/* As on the condo dashboard: names the page (sr-only) outside the Suspense
-          boundary, and shows the labelled Help when the help modal is on. */}
-      <PageHeader title="Dashboard" />
-      <Suspense fallback={<ApartmentDashboardSkeleton />}>
-        <ApartmentDashboardPanels
-          metricsPromise={metricsPromise}
-          pendingPromise={pendingPromise}
-          websiteCardPromise={websiteCardPromise}
-          communityId={context.communityId}
-          userId={userId}
-          celebrationNextStep={celebrationNextStep}
-          canWriteAnnouncements={canWriteAnnouncements}
-          canManageResidents={canManageResidents}
-        />
-      </Suspense>
-    </div>
+    <PageLayout template="canvas" header={<PageHeader title="Dashboard" icon={<LayoutDashboard />} />}>
+      {/* Inside the frame, so a failed read keeps the header and says so below it. */}
+      <ErrorBoundary>
+        <Suspense fallback={<ApartmentDashboardSkeleton />}>
+          <ApartmentDashboardPanels
+            metricsPromise={metricsPromise}
+            pendingPromise={pendingPromise}
+            websiteCardPromise={websiteCardPromise}
+            communityId={context.communityId}
+            userId={userId}
+            celebrationNextStep={celebrationNextStep}
+            canWriteAnnouncements={canWriteAnnouncements}
+            canManageResidents={canManageResidents}
+          />
+        </Suspense>
+      </ErrorBoundary>
+    </PageLayout>
   );
 }
 
 function ApartmentDashboardSkeleton() {
   return (
-    <div className="space-y-6" role="status" aria-label="Loading dashboard">
+    <div className="flex flex-col gap-5" role="status" aria-label="Loading dashboard">
       <Skeleton className="h-16 w-full rounded-md" />
-      <Skeleton className="h-10 w-[200px]" />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-5 cq-lg:grid-cols-2">
         <Skeleton className="h-64 w-full rounded-md" />
         <Skeleton className="h-64 w-full rounded-md" />
-      </div>
-    </div>
-  );
-}
-
-interface ApartmentDashboardPanelsProps {
-  metricsPromise: ReturnType<typeof loadApartmentMetrics>;
-  pendingPromise: Promise<EsignPendingItem[]>;
-  websiteCardPromise: ReturnType<typeof loadWebsiteLiveCard>;
-  communityId: number;
-  userId: string;
-  celebrationNextStep: CelebrationNextStep | null;
-  canWriteAnnouncements: boolean;
-  canManageResidents: boolean;
-}
-
-async function ApartmentDashboardPanels({
-  metricsPromise,
-  pendingPromise,
-  websiteCardPromise,
-  communityId,
-  userId,
-  celebrationNextStep,
-  canWriteAnnouncements,
-  canManageResidents,
-}: ApartmentDashboardPanelsProps) {
-  const [metrics, pendingSigners, websiteCard] = await Promise.all([
-    metricsPromise,
-    pendingPromise,
-    websiteCardPromise,
-  ]);
-
-  return (
-    <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
-      <div className="min-w-0 flex-1 space-y-6">
-        <DashboardWelcome firstName={metrics.firstName} communityName={metrics.communityName} />
-        <ApartmentDashboard
-          metrics={metrics}
-          communityId={communityId}
-          canWriteAnnouncements={canWriteAnnouncements}
-          canManageResidents={canManageResidents}
-          pendingSigners={pendingSigners}
-        />
-      </div>
-      {/* Setup rail, after the main content in the DOM so the reading and tab
-          order match the screen: below it on phones and tablets, a 24rem column
-          on the right from xl. Both cards render nothing once done, dismissed or
-          still loading, so the rail collapses (empty:hidden) and the main column
-          takes the full width. */}
-      <div className="space-y-6 empty:hidden xl:w-96 xl:shrink-0">
-        {websiteCard ? (
-          <WebsiteLiveCard
-            communityId={communityId}
-            communityName={metrics.communityName}
-            publicUrl={websiteCard.publicUrl}
-          />
-        ) : null}
-        <OnboardingChecklist
-          communityId={communityId}
-          communityName={metrics.communityName}
-          userId={userId}
-          nextStep={celebrationNextStep}
-          variant={websiteCard ? 'secondary' : 'primary'}
-        />
       </div>
     </div>
   );

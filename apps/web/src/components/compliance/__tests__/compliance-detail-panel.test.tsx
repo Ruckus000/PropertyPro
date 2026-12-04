@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ComplianceDetailPanel } from '../compliance-detail-panel';
@@ -78,6 +78,7 @@ describe('ComplianceDetailPanel', () => {
   it('renders the selected item title and pills', () => {
     withQuery(
       <ComplianceDetailPanel
+        timeZone="America/New_York"
         item={ITEM}
         communityId={1}
         canWrite
@@ -95,6 +96,7 @@ describe('ComplianceDetailPanel', () => {
   it('renders the resolved CTA for unsatisfied + no document + CAM', () => {
     withQuery(
       <ComplianceDetailPanel
+        timeZone="America/New_York"
         item={ITEM}
         communityId={1}
         canWrite
@@ -111,6 +113,7 @@ describe('ComplianceDetailPanel', () => {
   it('renders the empty-selection state when item is null', () => {
     withQuery(
       <ComplianceDetailPanel
+        timeZone="America/New_York"
         item={null}
         communityId={1}
         canWrite
@@ -135,6 +138,7 @@ describe('ComplianceDetailPanel', () => {
     };
     withQuery(
       <ComplianceDetailPanel
+        timeZone="America/New_York"
         item={ITEM}
         communityId={1}
         canWrite
@@ -151,6 +155,7 @@ describe('ComplianceDetailPanel', () => {
   it('renders hidden-by-filter notice with Clear filter button when isSelectedHidden=true', () => {
     withQuery(
       <ComplianceDetailPanel
+        timeZone="America/New_York"
         item={ITEM}
         communityId={1}
         canWrite
@@ -172,6 +177,7 @@ describe('ComplianceDetailPanel', () => {
     const onClearFilter = vi.fn();
     withQuery(
       <ComplianceDetailPanel
+        timeZone="America/New_York"
         item={ITEM}
         communityId={1}
         canWrite
@@ -193,6 +199,7 @@ describe('ComplianceDetailPanel', () => {
   it('shows the per-meeting notice result instead of the document checks', () => {
     withQuery(
       <ComplianceDetailPanel
+        timeZone="America/New_York"
         item={{
           ...ITEM,
           templateKey: '718_meeting_notices',
@@ -231,5 +238,45 @@ describe('ComplianceDetailPanel', () => {
       '/communities/7/meetings',
     );
     expect(screen.queryByText('Document on file')).toBeNull();
+  });
+});
+
+describe('ComplianceDetailPanel — the full time-left chip from the record clock', () => {
+  const withClock = (over: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+    ...ITEM, ...extra,
+    clock: { state: 'open', deadline: null, postedAt: null, basis: 'statute', ...over },
+  }) as unknown as React.ComponentProps<typeof ComplianceDetailPanel>['item'];
+  const panel = (item: React.ComponentProps<typeof ComplianceDetailPanel>['item'], timeZone = "America/New_York") =>
+    withQuery(
+      <ComplianceDetailPanel item={item} communityId={1} canWrite timeZone={timeZone}
+        onUpload={vi.fn()} onLink={vi.fn()} onView={vi.fn()} onMarkApplicable={vi.fn()} />,
+    );
+
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-03T12:00:00Z')); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('says how late a late-posted record was, whatever its status', () => {
+    panel(withClock({ state: 'met_late', deadline: '2026-12-01T00:00:00.000Z', postedAt: '2026-12-04T00:00:00.000Z' }, { status: 'overdue' }));
+    expect(screen.getByText('Posted 3 days late')).toBeInTheDocument();
+  });
+
+  it('reads the same later, because the clock and not the instant decides', () => {
+    const late = withClock({ state: 'met_late', deadline: '2026-12-01T00:00:00.000Z', postedAt: '2026-12-04T00:00:00.000Z' }, { status: 'overdue' });
+    const { unmount } = panel(late);
+    expect(screen.getByText('Posted 3 days late')).toBeInTheDocument();
+    unmount();
+    vi.setSystemTime(new Date('2027-01-02T12:00:00Z'));
+    panel(late);
+    expect(screen.getByText('Posted 3 days late')).toBeInTheDocument();
+  });
+
+  it('prints the full stamp in the community zone with its basis', () => {
+    // Los Angeles, because 06:00Z is Dec 4 in UTC and New York alike: only a west-coast
+    // zone separates the community's day from the machine's.
+    const { container } = panel(withClock({ state: 'open', deadline: '2026-12-04T06:00:00.000Z', basis: 'product_default' }), 'America/Los_Angeles');
+    expect(screen.getByText(/Dec 3, 2026 · 10:00 PM/)).toBeInTheDocument();
+    const chip = container.querySelector('[data-basis="product_default"]');
+    expect(chip).not.toBeNull();
+    expect(chip).not.toHaveTextContent(/statute|§/i);
   });
 });

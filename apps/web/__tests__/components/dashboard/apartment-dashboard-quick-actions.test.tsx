@@ -55,8 +55,8 @@ const METRICS = { announcements: [] } as unknown as ApartmentMetrics;
 
 function quickActionLinks(props: { canWriteAnnouncements: boolean; canManageResidents: boolean }) {
   render(<ApartmentDashboard metrics={METRICS} communityId={7} {...props} />);
-  const section = screen.getByRole('heading', { name: 'Quick Actions' }).closest('section');
-  if (!section) throw new Error('Quick Actions section not rendered');
+  const section = screen.getByRole('heading', { name: 'Quick actions' }).closest('section');
+  if (!section) throw new Error('Quick actions section not rendered');
   return within(section).getAllByRole('link');
 }
 

@@ -1,16 +1,24 @@
 /**
- * Apartment metrics card grid — P2-36
+ * Apartment key figures — P2-36
  *
- * Renders four metric cards consistent with the existing dashboard card style
- * (rounded-md border border-edge bg-surface-card p-5).
+ * The band across the top of the apartment dashboard: occupancy, lease
+ * expirations, monthly revenue and maintenance for managers, maintenance alone
+ * for everyone else (occupancy, lease expirations and revenue are never computed
+ * for them, see loadApartmentMetrics).
  *
- * Non-managers receive only the maintenance card: occupancy, lease expirations
- * and revenue are never computed for them (see loadApartmentMetrics).
+ * Each figure is a `KeyFigure`, which wraps its own words, so no figure or its
+ * status is clipped at a narrow width. A figure that is flagged carries a
+ * `StatusGlyph` with its word, never colour alone.
  */
+import Link from 'next/link';
+import { KeyFigureBand, type KeyFigure } from '@propertypro/ui/components/shared/key-figure-band';
+import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import type { ApartmentMetrics } from '@/lib/queries/apartment-metrics';
+import { operationsHubHref } from '@/lib/operations/routes';
 
 interface ApartmentMetricsProps {
   metrics: ApartmentMetrics;
+  communityId: number;
 }
 
 function formatCurrency(amount: number): string {
@@ -21,77 +29,47 @@ function formatCurrency(amount: number): string {
   }).format(amount);
 }
 
-interface MetricCardProps {
-  title: string;
-  value: string;
-  detail: string;
-  subDetail?: string;
-  badge?: 'warning' | 'urgent';
-}
-
-function MetricCard({ title, value, detail, subDetail, badge }: MetricCardProps) {
-  return (
-    <div className="rounded-md border border-edge bg-surface-card p-5">
-      <p className="text-sm font-medium text-content-secondary">{title}</p>
-      <div className="mt-1 flex items-baseline gap-2">
-        <p className="text-3xl font-semibold text-content">{value}</p>
-        {badge === 'urgent' && (
-          <span className="rounded-full bg-status-danger-bg px-2 py-0.5 text-xs font-semibold text-status-danger">
-            Action needed
-          </span>
-        )}
-        {badge === 'warning' && (
-          <span className="rounded-full bg-status-warning-bg px-2 py-0.5 text-xs font-semibold text-status-warning">
-            Review
-          </span>
-        )}
-      </div>
-      <p className="mt-1 text-sm text-content-secondary">{detail}</p>
-      {subDetail && <p className="mt-0.5 text-xs text-content-disabled">{subDetail}</p>}
-    </div>
-  );
-}
-
-export function ApartmentMetricsCards({ metrics }: ApartmentMetricsProps) {
-  const maintenanceCard = (
-    <MetricCard
-      title="Maintenance"
-      value={String(metrics.openMaintenanceRequests)}
-      detail="open requests"
-      badge={metrics.openMaintenanceRequests > 5 ? 'warning' : undefined}
-    />
-  );
+export function apartmentFigures(metrics: ApartmentMetrics, communityId: number): KeyFigure[] {
+  const maintenance: KeyFigure = {
+    label: 'Maintenance',
+    value: metrics.openMaintenanceRequests,
+    meta: 'open requests',
+    href: operationsHubHref(communityId, 'requests'),
+    ...(metrics.openMaintenanceRequests > 5
+      ? { status: <StatusGlyph kind="attention" label="Review" /> }
+      : {}),
+  };
 
   // Lease-derived metrics are withheld server-side for non-managers
   // (see loadApartmentMetrics); this branch only reflects that.
-  if (!metrics.leaseMetricsVisible) {
-    return <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{maintenanceCard}</div>;
-  }
+  if (!metrics.leaseMetricsVisible) return [maintenance];
 
   const { within30Days, within60Days, within90Days } = metrics.leaseExpirations;
 
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <MetricCard
-        title="Occupancy"
-        value={`${metrics.occupancyRate}%`}
-        detail={`${metrics.occupiedUnits} occupied · ${metrics.vacantUnits} vacant`}
-        subDetail={`${metrics.totalUnits} total units`}
-        badge={metrics.vacantUnits > 0 && metrics.occupancyRate < 80 ? 'warning' : undefined}
-      />
-      <MetricCard
-        title="Lease Expirations"
-        value={String(within30Days)}
-        detail="expiring within 30 days"
-        subDetail={`60d: ${within60Days} · 90d: ${within90Days}`}
-        badge={within30Days > 0 ? 'urgent' : undefined}
-      />
-      <MetricCard
-        title="Monthly Revenue"
-        value={formatCurrency(metrics.totalMonthlyRevenue)}
-        detail="from active leases"
-      />
-      {maintenanceCard}
-    </div>
-  );
+  return [
+    {
+      label: 'Occupancy',
+      value: `${metrics.occupancyRate}%`,
+      meta: `${metrics.occupiedUnits} occupied, ${metrics.vacantUnits} vacant of ${metrics.totalUnits} units`,
+      ...(metrics.vacantUnits > 0 && metrics.occupancyRate < 80
+        ? { status: <StatusGlyph kind="attention" label="Review" /> }
+        : {}),
+    },
+    {
+      label: 'Lease expirations',
+      value: within30Days,
+      meta: `expiring within 30 days. In 60 days: ${within60Days}. In 90 days: ${within90Days}`,
+      ...(within30Days > 0 ? { status: <StatusGlyph kind="overdue" label="Action needed" /> } : {}),
+    },
+    {
+      label: 'Monthly revenue',
+      value: formatCurrency(metrics.totalMonthlyRevenue),
+      meta: 'from active leases',
+    },
+    maintenance,
+  ];
+}
+
+export function ApartmentMetricsCards({ metrics, communityId }: ApartmentMetricsProps) {
+  return <KeyFigureBand figures={apartmentFigures(metrics, communityId)} linkComponent={Link} />;
 }

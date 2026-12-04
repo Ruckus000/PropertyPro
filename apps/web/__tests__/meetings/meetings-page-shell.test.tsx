@@ -26,14 +26,16 @@ const refetchEvents = vi.fn();
 const refetchMeetings = vi.fn();
 let meetingsData: MeetingListItem[] = [];
 let meetingsLoading = false;
+let meetingsError = false;
+let staleOnError = false;
 
 vi.mock('@/hooks/use-meetings', () => ({
   useCalendarEvents: () => ({ data: [], isLoading: false, isError: false, refetch: refetchEvents }),
   useMeetings: () => ({
-    data: meetingsLoading ? undefined : meetingsData,
+    data: meetingsLoading || (meetingsError && !staleOnError) ? undefined : meetingsData,
     isLoading: meetingsLoading,
-    isSuccess: !meetingsLoading,
-    isError: false,
+    isSuccess: !meetingsLoading && !meetingsError,
+    isError: meetingsError,
     refetch: refetchMeetings,
   }),
   usePostMeetingNotice: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -146,6 +148,8 @@ beforeEach(() => {
   search = new URLSearchParams();
   meetingsData = [UPCOMING_BOARD, UPCOMING_ANNUAL, PAST_OWED];
   meetingsLoading = false;
+  meetingsError = false;
+  staleOnError = false;
   routerReplace.mockReset();
   monthGridSpy.mockReset();
 });
@@ -245,7 +249,7 @@ describe('MeetingsPageShell — one switcher, one view at a time', () => {
     // meeting's 14-day one (Oct 6), so it is the one carried.
     expect(within(strip).getByText(/September Board Meeting/)).toBeInTheDocument();
     expect(within(strip).getByText(/Tue, Sep 1, 2026 · 6:30 PM/)).toBeInTheDocument();
-    expect(within(strip).getByText('Notice posts Sep 1')).toBeInTheDocument();
+    expect(within(strip).getByText(/days left/)).toBeInTheDocument();
 
     await user.click(within(strip).getByRole('button', { name: 'Open' }));
 
@@ -363,5 +367,49 @@ describe('MeetingsPageShell — first run and empty months', () => {
     renderShell();
     expect(screen.getByText(/^Nothing scheduled in /)).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Run meetings residents can follow' })).toBeNull();
+  });
+});
+
+// ── A failed read must not look like nothing is owed ──
+
+describe('MeetingsPageShell — a failed meetings read', () => {
+  it('tells a writer the notices and minutes owed could not be checked, and retries', () => {
+    meetingsError = true;
+    renderShell();
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent("We couldn't check notices and minutes owed");
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(refetchMeetings).toHaveBeenCalled();
+    expect(screen.queryByRole('region', { name: 'Next notice owed' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Minutes' })).toHaveTextContent(/^Minutes$/);
+  });
+
+  it('does not show a reader a notices error they never had a strip for', () => {
+    meetingsError = true;
+    renderShell({ canWrite: false });
+
+    expect(screen.queryByText(/couldn't check notices/)).not.toBeInTheDocument();
+  });
+
+  it('shows one alert, not two, on the Schedule and Minutes views', () => {
+    meetingsError = true;
+    search = new URLSearchParams('view=schedule');
+    const { unmount } = renderShell();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    unmount();
+
+    search = new URLSearchParams('view=minutes');
+    renderShell();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('keeps stale meetings from drawing a strip or a count after a failed refetch', () => {
+    meetingsError = true;
+    staleOnError = true;
+    renderShell();
+
+    expect(screen.queryByRole('region', { name: 'Next notice owed' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Minutes' })).toHaveTextContent(/^Minutes$/);
   });
 });

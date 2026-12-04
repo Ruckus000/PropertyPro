@@ -80,6 +80,10 @@ const NOT_ROOTS: Record<string, string> = {
     'the band is the first child of a PageLayout body (canvas pages), whose root element carries `cq`',
   'apps/web/src/app/(authenticated)/dashboard/page.tsx':
     'DashboardPanels renders its grid inside its own PageLayout, whose root element carries `cq`',
+  'apps/web/src/app/(authenticated)/dashboard/apartment/page.tsx':
+    'ApartmentDashboardSkeleton is only the Suspense fallback inside the page PageLayout, whose root element carries `cq`',
+  'apps/web/src/components/dashboard/apartment-dashboard.tsx':
+    'ApartmentDashboard is only rendered by ApartmentDashboardPanels, inside the apartment page PageLayout, whose root element carries `cq`',
   'apps/web/src/components/dashboard/overview/quick-actions.tsx':
     'QuickActions is only rendered inside the dashboard PageLayout, whose root element carries `cq`',
 };
