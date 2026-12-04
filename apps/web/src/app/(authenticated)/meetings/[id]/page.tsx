@@ -1,3 +1,4 @@
+// page-template:exempt — redirects via redirectIntoCommunity
 // breadcrumbs:exempt — redirect-only page
 import { notFound } from 'next/navigation';
 import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/lib/request/page-auth-context';
