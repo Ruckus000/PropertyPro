@@ -100,9 +100,10 @@ describe('MeetingMinutesList', () => {
 
     const august = within(items[0]!);
     expect(august.getByRole('button', { name: 'Aug 12, 2026 · August Board Meeting' })).toBeInTheDocument();
-    expect(august.getByText(/No minutes on record · post by Fri, Sep 11, 2026 · 6:30 PM/)).toBeInTheDocument();
-    // 16 days out: the escalation reads "Aware".
-    expect(august.getByText('Aware')).toBeInTheDocument();
+    expect(august.getByText('No minutes on record')).toBeInTheDocument();
+    // 16 days out: a short chip on the product-default basis, in place of the badge.
+    expect(august.getByText(/16 days left/)).toBeInTheDocument();
+    expect(august.queryByText('Aware')).not.toBeInTheDocument();
     expect(august.getByRole('link', { name: 'Author minutes' })).toHaveAttribute(
       'href',
       '/communities/3/meetings/13/minutes/author',
@@ -173,3 +174,43 @@ describe('MeetingMinutesList', () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('MeetingMinutesList — a failed load', () => {
+  it('draws no owed count and no All posted badge, with or without stale rows', () => {
+    const empty = renderList({ meetings: [], isError: true });
+    expect(screen.queryByText('All posted')).not.toBeInTheDocument();
+    expect(screen.queryByText(/owed/)).not.toBeInTheDocument();
+    empty.unmount();
+
+    renderList({ isError: true });
+    expect(screen.queryByText('All posted')).not.toBeInTheDocument();
+    expect(screen.queryByText(/owed/)).not.toBeInTheDocument();
+  });
+});
+
+describe('MeetingMinutesList — time left', () => {
+  it('carries the product-default basis, never the statute one', () => {
+    const { container } = renderList();
+
+    expect(container.querySelector('[data-basis="product_default"]')).not.toBeNull();
+    expect(container.querySelector('[data-basis="statute"]')).toBeNull();
+  });
+
+  it('reads owed minutes past their post-by as overdue', () => {
+    const LATE: MeetingListItem = {
+      ...AUGUST_OWED,
+      deadlines: { ...AUGUST_OWED.deadlines, minutesPostBy: '2026-08-20T22:30:00.000Z' },
+    };
+    const { container } = renderList({ meetings: [LATE] });
+
+    expect(screen.getByText(/overdue/i)).toBeInTheDocument();
+    expect(container.querySelectorAll('[data-pips] i.bg-status-danger')).toHaveLength(4);
+  });
+
+  it('still tells a reader nothing about deadlines', () => {
+    renderList({ canWrite: false });
+
+    expect(screen.queryByText(/days left/)).not.toBeInTheDocument();
+  });
+});
+

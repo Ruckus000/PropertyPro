@@ -6,16 +6,17 @@ import { AlertBanner } from '@/components/shared/alert-banner';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PropScene } from '@propertypro/ui';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { TimeLeft } from '@/components/shared/time-left';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import type { MeetingListItem } from '@/hooks/use-meetings';
 import {
-  deadlineEscalation,
-  formatDeadlineStamp,
+  deadlineLevel,
   formatShortDate,
   splitSchedule,
+  type TimeLeftClock,
 } from '@/lib/meetings/meeting-status';
 import { formatShortDate as formatDateWithYear } from '@/lib/utils/format-date';
 
@@ -31,23 +32,11 @@ interface MeetingMinutesListProps {
   onOpenMeeting: (meetingId: number) => void;
 }
 
-/** The escalation as a `STATUS_CONFIG` key, so it paints icon + text + colour. */
-function escalationStatusKey(variant: 'neutral' | 'warning' | 'danger'): string {
-  switch (variant) {
-    case 'danger':
-      return 'overdue';
-    case 'warning':
-      return 'due_soon';
-    case 'neutral':
-      return 'draft';
-  }
-}
-
 /**
  * The Minutes view: every past meeting, most recent first, with whether its
  * minutes are on the record and how long is left to post them.
  *
- * The deadline half — the owed count, the post-by date, the escalation badge
+ * The deadline half — the owed count, the time-left chip (a product default, not a statute)
  * and the counsel caveat — is the manager's tracking, so it shows only to a
  * viewer who can write (D4). A reader sees which minutes are on the record.
  *
@@ -109,7 +98,12 @@ export function MeetingMinutesList({
       <ul className="divide-y divide-edge-subtle">
         {past.map((meeting) => {
           const published = Boolean(meeting.minutesApprovedAt);
-          const escalation = deadlineEscalation(meeting.deadlines.minutesPostBy, now);
+          const minutesPostBy = meeting.deadlines.minutesPostBy;
+          const clock: TimeLeftClock = {
+            state: Date.parse(minutesPostBy) <= now.getTime() ? 'overdue' : 'open',
+            deadline: minutesPostBy,
+            postedAt: null,
+          };
           return (
             <li
               key={meeting.id}
@@ -127,7 +121,7 @@ export function MeetingMinutesList({
                   {published
                     ? `Posted ${formatShortDate(meeting.minutesApprovedAt as string, timeZone)}`
                     : canWrite
-                      ? `No minutes on record · post by ${formatDeadlineStamp(meeting.deadlines.minutesPostBy, timeZone)}`
+                      ? 'No minutes on record'
                       : 'No minutes on record yet'}
                 </div>
               </div>
@@ -135,10 +129,14 @@ export function MeetingMinutesList({
                 {published ? (
                   <StatusBadge status="completed" label="Posted" subtle />
                 ) : canWrite ? (
-                  <StatusBadge
-                    status={escalationStatusKey(escalation.variant)}
-                    label={escalation.label}
-                    subtle
+                  // The post-by is a product default, not a statutory date: the
+                  // counsel caveat under the list says so.
+                  <TimeLeft
+                    clock={clock}
+                    level={deadlineLevel(clock, now)}
+                    basis="product_default"
+                    now={now}
+                    timeZone={timeZone}
                   />
                 ) : null}
                 {!published && canWrite ? (
@@ -162,7 +160,7 @@ export function MeetingMinutesList({
     <Card className="border-edge-subtle bg-surface-card">
       <CardHeader className="flex-row items-center justify-between space-y-0 border-b border-edge-subtle">
         <h2 className="font-semibold leading-none tracking-tight">Minutes</h2>
-        {!canWrite ? null : owed > 0 ? (
+        {!canWrite || isError ? null : owed > 0 ? (
           <StatusBadge status="pending" label={`${owed} ${owed === 1 ? 'set' : 'sets'} owed`} subtle />
         ) : (
           <StatusBadge status="completed" label="All posted" subtle />

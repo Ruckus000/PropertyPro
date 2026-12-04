@@ -12,12 +12,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { StatusBadge } from '@/components/shared/status-badge';
+import { TimeLeft } from '@/components/shared/time-left';
 import { Button } from '@/components/ui/button';
 import { usePostMeetingNotice, type MeetingListItem } from '@/hooks/use-meetings';
 import {
-  describeMeetingStatus,
-  formatDeadlineStamp,
+  deadlineLevel,
+  meetingNoticeClock,
   noticeWindowLabel,
 } from '@/lib/meetings/meeting-status';
 
@@ -51,7 +51,10 @@ export function NextNoticeStrip({
 }: NextNoticeStripProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const postNotice = usePostMeetingNotice(communityId);
-  const status = describeMeetingStatus(meeting, now, timeZone);
+  const clock = meetingNoticeClock(
+    { noticePostBy: meeting.deadlines.noticePostBy, noticePostedAt: meeting.noticePostedAt },
+    now,
+  );
   const startsAt = new Date(meeting.startsAt);
   // The shell only passes a meeting with no stamp, but a stale render must
   // not offer a second posting.
@@ -78,9 +81,15 @@ export function NextNoticeStrip({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-content">
-            {meeting.title} · notice posts by{' '}
-            {formatDeadlineStamp(meeting.deadlines.noticePostBy, timeZone)}
+            {meeting.title} · notice owed
           </p>
+          <TimeLeft
+            clock={clock}
+            level={deadlineLevel(clock, now)}
+            basis="statute"
+            now={now}
+            timeZone={timeZone}
+          />
           <p className="text-xs text-content-tertiary">
             The {noticeWindowLabel(meeting)} window · meeting{' '}
             {startsAt.toLocaleDateString('en-US', {
@@ -94,7 +103,6 @@ export function NextNoticeStrip({
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <StatusBadge status={status.badge} label={status.label} subtle />
           <Button variant="outline" size="sm" onClick={() => onOpen(meeting.id)}>
             Open
           </Button>
