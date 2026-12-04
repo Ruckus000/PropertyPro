@@ -369,10 +369,53 @@ jobs:
           # `net::ERR_CONNECTION_RESET` and `ERR_ABORTED; maybe frame was
           # detached?`, which is what a dying dev server looks like from the
           # browser.
+          #
+          # Memory and the log, measured during the run (added 2026-12-04).
+          # From 2026-12-03 16:27 the job started dying mid-suite: the runner
+          # stops answering, every `if: always()` step below shows as skipped,
+          # and the only annotation is the 45-minute timeout. The same code
+          # passed and died hours apart, so the cause is the runner's state,
+          # and the leading suspect is memory (15 GiB, no swap, two Turbopack
+          # dev servers whose module graph lives outside the V8 heap, so no
+          # --max-old-space-size bounds it).
+          #
+          # The log could not show it. A job that never finishes keeps only
+          # about its first 2 MiB, and ~15,000 of the ~18,000 lines were one
+          # Turbopack warning (`import-in-the-middle` resolving to 2.0.6 and
+          # 3.6.0). The filter below drops those lines and prints how many it
+          # dropped, so a whole run fits; the sampler prints memory, memory
+          # pressure, kernel OOM kills and the five biggest processes every
+          # 15 s, and keeps a copy for the diagnostics artifact.
         run: |
+          (
+            while true; do
+              {
+                printf '[mem] %s %s | psi-full %s | oom-kills %s | top:' \
+                  "$(date -u +%H:%M:%S)" \
+                  "$(free -m | awk '/^Mem:/ {printf "used=%sM avail=%sM", $3, $7}')" \
+                  "$(awk '/^full/ {print $2}' /proc/pressure/memory 2>/dev/null)" \
+                  "$(sudo dmesg 2>/dev/null | grep -ci 'killed process' || true)"
+                ps -eo rss=,comm= --sort=-rss | head -5 | awk '{printf " %s=%dM", $2, $1/1024}'
+                echo
+              } | tee -a /tmp/e2e-memory.log
+              sleep 15
+            done
+          ) &
+          sampler=$!
+
+          set +e
           pnpm --filter @propertypro/web exec playwright test \
             -c playwright.ci.config.ts \
-            --reporter=list,json
+            --reporter=list,json 2>&1 \
+            | awk '
+                /import-in-the-middle|resolves to a different version when requested|Make sure to install the same version of the package|@opentelemetry\+instrumentation@|@sentry\+node-core@/ { dropped++; next }
+                /^\[WebServer\][[:space:]]*$/ { dropped++; next }
+                { print; fflush() }
+                END { print "[log-filter] dropped " dropped + 0 " repeated Turbopack warning lines" }
+              '
+          status=${PIPESTATUS[0]}
+          kill "$sampler" 2>/dev/null
+          exit "$status"
 
       # A green run that skipped everything is the failure mode this workflow
       # exists to prevent. The suite's whole history is coverage that reported
@@ -426,6 +469,7 @@ jobs:
           name: e2e-diagnostics
           path: |
             /tmp/playwright-report.json
+            /tmp/e2e-memory.log
             apps/web/test-results
           retention-days: 7
           if-no-files-found: ignore
