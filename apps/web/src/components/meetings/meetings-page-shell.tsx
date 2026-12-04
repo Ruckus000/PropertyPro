@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { PageHeader } from '@/components/shared/page-header';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { Section, SectionError } from '@propertypro/ui/components/shared/section';
 import { MonthGrid } from '@/components/calendar/month-grid';
 import { DayDetailPanel } from '@/components/calendar/day-detail-panel';
 import { MeetingDetailModal } from '@/components/calendar/meeting-detail-modal';
@@ -55,6 +57,12 @@ function coerceMeetingsView(value: string | null): MeetingsView {
       return 'calendar';
   }
 }
+
+// The view switch as underline tabs, the same look as Documents' (ink, not coral).
+const VIEW_TABS_LIST =
+  'h-auto w-full justify-start gap-1 rounded-none border-b border-edge-strong bg-transparent p-0 text-content-tertiary';
+const VIEW_TAB =
+  'rounded-none border-b-2 border-transparent px-3 py-2 hover:text-content data-[state=active]:border-content data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-content data-[state=active]:shadow-none';
 
 interface MeetingsPageShellProps {
   communityId: number;
@@ -114,8 +122,10 @@ export function MeetingsPageShell({
   const meetings = meetingsQuery.data ?? [];
   // Deadline tracking — the owed-minutes count and the next notice owed — is
   // the manager's to-do list, so only a viewer who can write sees it (D4).
-  const owedMinutes = canWrite ? minutesOwedCount(meetings, now) : 0;
-  const noticeOwed = canWrite ? nextNoticeOwed(meetings, now) : null;
+  // A failed read is not "nothing owed": the strip's place says so instead.
+  const owedUnknown = canWrite && meetingsQuery.isError;
+  const owedMinutes = canWrite && !owedUnknown ? minutesOwedCount(meetings, now) : 0;
+  const noticeOwed = canWrite && !owedUnknown ? nextNoticeOwed(meetings, now) : null;
   // First run is the ALL-TIME count, not the month on screen (audit F-11).
   const firstRun = meetingsQuery.isSuccess && meetings.length === 0;
   // Until the count is known, neither the guide nor the full page: no flash
@@ -157,16 +167,20 @@ export function MeetingsPageShell({
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Meetings & Calendar"
-        actions={canWrite && !firstRun && !meetingsPending ? <Button onClick={() => setShowCreateForm(true)}>Create Meeting</Button> : undefined}
-      >
-        {firstRun || meetingsPending ? null : (
-        <Tabs value={view} onValueChange={handleViewChange}>
-          <TabsList aria-label="View">
+    <Tabs value={view} onValueChange={handleViewChange}>
+    <PageLayout
+      template="canvas"
+      header={
+        <PageHeader
+          title="Meetings & Calendar"
+          actions={canWrite && !firstRun && !meetingsPending ? <Button onClick={() => setShowCreateForm(true)}>Create Meeting</Button> : undefined}
+        />
+      }
+      tabs={
+        firstRun || meetingsPending ? undefined : (
+          <TabsList aria-label="View" className={VIEW_TABS_LIST}>
             {VIEWS.map((option) => (
-              <TabsTrigger key={option.value} value={option.value}>
+              <TabsTrigger key={option.value} value={option.value} className={VIEW_TAB}>
                 {option.label}
                 {option.value === 'minutes' && owedMinutes > 0 ? (
                   <>
@@ -180,10 +194,10 @@ export function MeetingsPageShell({
               </TabsTrigger>
             ))}
           </TabsList>
-        </Tabs>
-        )}
-      </PageHeader>
-
+        )
+      }
+    >
+      <div className="flex flex-col gap-5">
       {firstRun && canWrite ? (
         <MeetingsSetup
           onSchedule={(type) => {
@@ -193,6 +207,15 @@ export function MeetingsPageShell({
         />
       ) : null}
       {firstRun && !canWrite ? <MeetingsWaiting communityId={communityId} /> : null}
+
+      {owedUnknown ? (
+        <Section>
+          <SectionError
+            message="We couldn't check notices and minutes owed"
+            onRetry={() => meetingsQuery.refetch()}
+          />
+        </Section>
+      ) : null}
 
       {noticeOwed ? (
         <NextNoticeStrip
@@ -210,7 +233,7 @@ export function MeetingsPageShell({
       {/* During the first run the calendar still shows if this month has
           other events (assessment due dates come through the same feed). */}
       {view === 'calendar' && !meetingsPending && (!firstRun || events.length > 0) && (
-        <>
+        <Section bare className="flex flex-col gap-5">
           <p className="text-sm text-content-secondary">Calendar timezone: {timezone}.</p>
 
           {eventsQuery.isError ? (
@@ -254,7 +277,7 @@ export function MeetingsPageShell({
               onClose={() => setSelectedDate(null)}
             />
           ) : null}
-        </>
+        </Section>
       )}
 
       {view === 'schedule' && !firstRun && !meetingsPending && (
@@ -331,6 +354,8 @@ export function MeetingsPageShell({
           }}
         />
       ) : null}
-    </div>
+      </div>
+    </PageLayout>
+    </Tabs>
   );
 }

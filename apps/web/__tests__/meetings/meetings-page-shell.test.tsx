@@ -26,14 +26,15 @@ const refetchEvents = vi.fn();
 const refetchMeetings = vi.fn();
 let meetingsData: MeetingListItem[] = [];
 let meetingsLoading = false;
+let meetingsError = false;
 
 vi.mock('@/hooks/use-meetings', () => ({
   useCalendarEvents: () => ({ data: [], isLoading: false, isError: false, refetch: refetchEvents }),
   useMeetings: () => ({
-    data: meetingsLoading ? undefined : meetingsData,
+    data: meetingsLoading || meetingsError ? undefined : meetingsData,
     isLoading: meetingsLoading,
-    isSuccess: !meetingsLoading,
-    isError: false,
+    isSuccess: !meetingsLoading && !meetingsError,
+    isError: meetingsError,
     refetch: refetchMeetings,
   }),
   usePostMeetingNotice: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -146,6 +147,7 @@ beforeEach(() => {
   search = new URLSearchParams();
   meetingsData = [UPCOMING_BOARD, UPCOMING_ANNUAL, PAST_OWED];
   meetingsLoading = false;
+  meetingsError = false;
   routerReplace.mockReset();
   monthGridSpy.mockReset();
 });
@@ -363,5 +365,28 @@ describe('MeetingsPageShell — first run and empty months', () => {
     renderShell();
     expect(screen.getByText(/^Nothing scheduled in /)).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Run meetings residents can follow' })).toBeNull();
+  });
+});
+
+// ── A failed read must not look like nothing is owed ──
+
+describe('MeetingsPageShell — a failed meetings read', () => {
+  it('tells a writer the notices and minutes owed could not be checked, and retries', () => {
+    meetingsError = true;
+    renderShell();
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent("We couldn't check notices and minutes owed");
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(refetchMeetings).toHaveBeenCalled();
+    expect(screen.queryByRole('region', { name: 'Next notice owed' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Minutes' })).toHaveTextContent(/^Minutes$/);
+  });
+
+  it('does not show a reader a notices error they never had a strip for', () => {
+    meetingsError = true;
+    renderShell({ canWrite: false });
+
+    expect(screen.queryByText(/couldn't check notices/)).not.toBeInTheDocument();
   });
 });
