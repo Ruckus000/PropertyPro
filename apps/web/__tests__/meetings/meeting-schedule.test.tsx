@@ -122,7 +122,8 @@ describe('MeetingSchedule', () => {
     expect(first.getByText('Board · Clubhouse')).toBeInTheDocument();
     expect(first.getByText('48 hours')).toBeInTheDocument();
     expect(first.getByText(/Due in 6 days/)).toBeInTheDocument();
-    expect(first.getByText('Scheduled')).toBeInTheDocument();
+    expect(first.queryByText('Scheduled')).not.toBeInTheDocument();
+    expect(first.getByText(/post by Sep 1 · 6:30 PM/)).toBeInTheDocument();
 
     const second = within(rows[1]!);
     expect(second.getByRole('button', { name: 'Annual Meeting' })).toBeInTheDocument();
@@ -142,7 +143,6 @@ describe('MeetingSchedule', () => {
     const [first] = screen.getAllByRole('row').slice(1);
     expect(within(first!).getByRole('button', { name: 'September Board Meeting' })).toBeInTheDocument();
     expect(screen.queryByText(/Due in/)).not.toBeInTheDocument();
-    expect(screen.queryByText('Scheduled')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Past 2' }));
     expect(screen.queryByText('Minutes due Sep 11')).not.toBeInTheDocument();
@@ -262,11 +262,11 @@ describe('MeetingSchedule — one urgency signal per row', () => {
 
     const [row] = screen.getAllByRole('row').slice(1);
     expect(within(row!).queryByText(/Notice posts/)).not.toBeInTheDocument();
-    expect(within(row!).getByText('Scheduled')).toBeInTheDocument();
+    expect(within(row!).queryByText('Scheduled')).not.toBeInTheDocument();
     expect(within(row!).getByText(/Due in 9 days/)).toBeInTheDocument();
   });
 
-  it('an upcoming notice posted late shows plain Noticed beside Posted ... late', () => {
+  it('an upcoming notice posted late shows Posted ... late in the Status cell and no Noticed badge', () => {
     renderSchedule({
       meetings: [
         {
@@ -278,8 +278,34 @@ describe('MeetingSchedule — one urgency signal per row', () => {
     });
 
     const [row] = screen.getAllByRole('row').slice(1);
-    expect(within(row!).getByText('Noticed')).toBeInTheDocument();
-    expect(within(row!).queryByText(/Noticed .*late/)).not.toBeInTheDocument();
+    const cells = within(row!).getAllByRole('cell');
+    const status = within(cells[cells.length - 1]!);
+    expect(status.getByText(/^Posted .* late$/)).toBeInTheDocument();
+    expect(within(row!).queryByText(/Noticed/)).not.toBeInTheDocument();
+  });
+
+  it('an upcoming notice posted on time reads the Noticed badge in the Status cell', () => {
+    renderSchedule({ meetings: [ANNUAL] });
+
+    const [row] = screen.getAllByRole('row').slice(1);
+    const cells = within(row!).getAllByRole('cell');
+    expect(within(cells[cells.length - 1]!).getByText('Noticed')).toBeInTheDocument();
+  });
+
+  it('an upcoming unposted notice past its post-by reads critical and over in the Status cell', () => {
+    const { container } = renderSchedule({
+      meetings: [
+        {
+          ...SEPTEMBER_BOARD,
+          deadlines: { ...SEPTEMBER_BOARD.deadlines, noticePostBy: '2026-08-26T06:00:00.000Z' },
+        },
+      ],
+    });
+
+    const [row] = screen.getAllByRole('row').slice(1);
+    const cells = within(row!).getAllByRole('cell');
+    const status = within(cells[cells.length - 1]!);
+    expect(status.getByText(/h over$|d over$/)).toBeInTheDocument();
+    expect(container.querySelectorAll('[data-pips] i.bg-status-danger')).toHaveLength(4);
   });
 });
-

@@ -187,7 +187,7 @@ describe('NextNoticeStrip — time left', () => {
   });
 
   it('prints the chip date in the community zone, not UTC or New York', () => {
-    // 22:30Z on Sep 15 is 3:30 PM Pacific the same day; 01:30Z Sep 16 would be Sep 15 6:30 PM PT.
+    // 01:30Z on Sep 16 is Sep 15, 6:30 PM in Los Angeles: the day differs from UTC.
     renderStrip({
       timeZone: 'America/Los_Angeles',
       meeting: {

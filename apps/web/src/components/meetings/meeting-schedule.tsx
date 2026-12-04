@@ -164,14 +164,7 @@ export function MeetingSchedule({
         <TableBody>
           {shown.map((meeting) => {
             const isUpcoming = new Date(meeting.startsAt).getTime() >= now.getTime();
-            // An upcoming row leaves the notice timing to the chip, so the
-            // status states only the plain state (the words describeMeetingStatus
-            // gives `scheduled`; "Noticed" without its date or lateness).
-            const status = isUpcoming
-              ? meeting.noticePostedAt
-                ? { badge: 'compliant', label: 'Noticed' }
-                : { badge: 'draft', label: 'Scheduled' }
-              : describeMeetingStatus(meeting, now, timeZone);
+            const status = describeMeetingStatus(meeting, now, timeZone);
             const endsAt = resolveEndsAt(new Date(meeting.startsAt), meeting.endsAt);
             const { noticePostBy } = meeting.deadlines;
             const noticeClock = meetingNoticeClock(
@@ -206,7 +199,7 @@ export function MeetingSchedule({
                     <TableCell className="hidden lg:table-cell">
                       {noticeWindowLabel(meeting)}
                       <div className="text-xs text-content-tertiary">
-                        {timeLeftShows(noticeClock) && (isUpcoming || noticeClock.state === 'met_late') ? (
+                        {!isUpcoming && timeLeftShows(noticeClock) && noticeClock.state === 'met_late' ? (
                           <TimeLeft
                             short
                             clock={noticeClock}
@@ -225,7 +218,25 @@ export function MeetingSchedule({
                       </div>
                     </TableCell>
                     <TableCell>
-                      <StatusBadge status={status.badge} label={status.label} subtle />
+                      {isUpcoming ? (
+                        // One urgency signal per row, in the one cell shown at
+                        // every width: the chip while notice is owed or was late,
+                        // "Noticed" only for a notice posted in time.
+                        timeLeftShows(noticeClock) ? (
+                          <TimeLeft
+                            short
+                            clock={noticeClock}
+                            level={deadlineLevel(noticeClock, now)}
+                            basis="statute"
+                            now={now}
+                            timeZone={timeZone}
+                          />
+                        ) : (
+                          <StatusBadge status="compliant" label="Noticed" subtle />
+                        )
+                      ) : (
+                        <StatusBadge status={status.badge} label={status.label} subtle />
+                      )}
                     </TableCell>
                   </>
                 ) : null}
