@@ -325,6 +325,32 @@ jobs:
           free -h || true
           df -h / | tail -1
 
+      # `ubuntu-24.04` is served by two kinds of host: "Report runner resources"
+      # above shows `Swap: 3.0Gi` on some and `Swap: 0B` on others, with the same
+      # 15 GiB of RAM and the same image version. Without swap this job stops
+      # answering mid-suite (the runner "receives a shutdown signal", or goes
+      # silent until `timeout-minutes` reports it as cancelled, with every
+      # `always()` step skipped). Measured 2026-12-02/03: every zero-swap run
+      # with a readable log died that way, and no run with swap did.
+      #
+      # The suite used to fit: zero-swap hosts passed it at 82 tests (11-24 to
+      # 12-01) and have not since it passed 94, when shell.spec.ts began
+      # visiting every navigation item, compiling each route on the dev server.
+      #
+      # So add 8 GiB on every host. Fails the job if it cannot: a red step in
+      # seconds beats a silent runner for the rest of the budget.
+      #
+      # ponytail: swap instead of a smaller footprint (two `next dev` servers,
+      # Chromium and the Supabase stack share one machine). Trigger: the job dies
+      # this way again with the swap on.
+      - name: Add swap
+        run: |
+          sudo fallocate -l 8G /e2e.swapfile
+          sudo chmod 600 /e2e.swapfile
+          sudo mkswap /e2e.swapfile
+          sudo swapon /e2e.swapfile
+          free -h
+
       - name: Run E2E specs
         id: specs
         env:
