@@ -7,21 +7,21 @@
  */
 import Link from 'next/link';
 import type { MeetingNoticeSummary } from '@/lib/compliance/meeting-notice-status';
+import { formatDeadlineStamp } from '@/lib/meetings/meeting-status';
 import { formatMeetingTitle } from '@/lib/utils/format-meeting-title';
 
 /** How many missed notices to name before summarising the rest. */
 const MISSED_SHOWN = 5;
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
 export function MeetingNoticeChecks({
   summary,
   communityId,
+  timeZone,
 }: {
   summary: MeetingNoticeSummary;
   communityId: number;
+  /** The community's IANA time zone, for the dates. */
+  timeZone: string;
 }) {
   const shown = summary.missed.slice(0, MISSED_SHOWN);
   const more = summary.missed.length - shown.length;
@@ -56,8 +56,8 @@ export function MeetingNoticeChecks({
             {shown.map((miss) => (
               <li key={miss.meetingId}>
                 <span className="font-medium text-content">{formatMeetingTitle(miss.title)}</span>
-                {` (${formatDate(miss.startsAt)}): due ${formatDate(miss.postBy)}, `}
-                {miss.noticePostedAt ? `recorded ${formatDate(miss.noticePostedAt)}` : 'not recorded'}
+                {` (${formatDeadlineStamp(miss.startsAt, timeZone)}): due ${formatDeadlineStamp(miss.postBy, timeZone)}, `}
+                {miss.noticePostedAt ? `recorded ${formatDeadlineStamp(miss.noticePostedAt, timeZone)}` : 'not recorded'}
               </li>
             ))}
             {more > 0 ? <li>and {more} more</li> : null}
@@ -69,7 +69,7 @@ export function MeetingNoticeChecks({
         <p className="text-content-secondary">
           Next notice due:{' '}
           <span className="font-medium text-content">{formatMeetingTitle(summary.nextDue.title)}</span>
-          {`, by ${formatDate(summary.nextDue.postBy)}.`}
+          {`, by ${formatDeadlineStamp(summary.nextDue.postBy, timeZone)}.`}
         </p>
       ) : null}
 

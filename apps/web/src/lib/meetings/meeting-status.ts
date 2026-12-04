@@ -246,6 +246,14 @@ export function timeLeftShows(clock: TimeLeftClock): boolean {
   }
 }
 
+/**
+ * A record posted late whose chip says how late. Nothing is owed on it any
+ * more, so no header, headline or banner counts it.
+ */
+export function isPostedLate(clock: TimeLeftClock): boolean {
+  return clock.state === 'met_late' && timeLeftShows(clock);
+}
+
 /** Whether the chip prints the deadline's date itself (open or overdue with a deadline). */
 export function timeLeftPrintsDate(clock: TimeLeftClock): boolean {
   return (clock.state === 'open' || clock.state === 'overdue') && clock.deadline !== null;

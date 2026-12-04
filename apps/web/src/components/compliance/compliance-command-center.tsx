@@ -8,6 +8,10 @@ import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { Skeleton } from '@/components/ui/skeleton';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { KeyFigureBand, type KeyFigure } from '@propertypro/ui/components/shared/key-figure-band';
+import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
+import { SectionError } from '@propertypro/ui/components/shared/section';
 import { useComplianceChecklist } from '@/hooks/use-compliance-checklist';
 import { useComplianceMutations } from '@/hooks/use-compliance-mutations';
 import { buildComplianceSummary, sortByPriority } from '@/lib/utils/compliance-calculator';
@@ -17,19 +21,20 @@ import { ComplianceActivityFeed } from './compliance-activity-feed';
 import { ComplianceQueue } from './compliance-queue';
 import { matchesFilter } from './compliance-pill-mapping';
 import type { FilterKey } from './compliance-pill-mapping';
-import { UploadDocumentModal } from './upload-document-modal';
 import { getTemplateDocumentCategory } from './compliance-visibility';
-import { LinkDocumentModal } from './link-document-modal';
 import { hasBoardDesignation, type BoardDesignation, type CommunityType } from '@propertypro/shared';
 import type { ChecklistItemData } from './compliance-checklist-item';
 import { isComplianceFirstRun } from '@/lib/compliance/first-run';
+import { isPostedLate } from '@/lib/meetings/meeting-status';
 
-// Both render only conditionally (a new community's first run; a dialog opened
+// Each renders only conditionally (a new community's first run; a dialog opened
 // on demand), so their code — the illustration kit among it — loads only then.
 // Static imports put the page 104 KiB over its hard perf budget.
 const ComplianceFirstRun = dynamic(() => import('./compliance-first-run').then((m) => m.ComplianceFirstRun), {
   loading: () => <Skeleton className="h-96 w-full" />,
 });
+const UploadDocumentModal = dynamic(() => import('./upload-document-modal').then((m) => m.UploadDocumentModal));
+const LinkDocumentModal = dynamic(() => import('./link-document-modal').then((m) => m.LinkDocumentModal));
 const NotApplicableDialog = dynamic(() =>
   import('@/components/website-home/records/not-applicable-dialog').then((m) => m.NotApplicableDialog),
 );
@@ -53,8 +58,8 @@ export interface ComplianceCommandCenterProps {
   designation: BoardDesignation | null;
   canWrite: boolean;
   belowPostingThreshold?: BelowPostingThreshold | null;
-  /** The community's IANA time zone, for the activity history's times. */
-  timeZone?: string;
+  /** The community's IANA time zone, for the activity history's times and deadline stamps. */
+  timeZone: string;
   /** For the first run's legal sentence (statute and size threshold come from the shared table). */
   communityType?: CommunityType;
 }
@@ -116,6 +121,19 @@ export function ComplianceCommandCenter({
   }
 
   const summary = useMemo(() => buildComplianceSummary(items, new Date()), [items]);
+  // What is owed now, by the record's clock (the same word the rows show): an
+  // `overdue` status posted late is not owed, and an aged-out record is, whatever
+  // its status says. Each row counts once. The Overdue figure's value stays the
+  // status count so it matches the Overdue filter.
+  const owedCount = useMemo(
+    () =>
+      items.filter((i) => {
+        const clock = i.clock;
+        if (clock?.state === 'out_of_window') return true;
+        return i.status === 'overdue' && !(clock && isPostedLate(clock));
+      }).length,
+    [items],
+  );
   // Day one: nothing posted, nothing overdue. A calm countdown, not the
   // dashboard's 0% and "requirements are now in effect" (audit F-6).
   // Ends as soon as anything is due within 7 days: that warning must show.
@@ -161,41 +179,21 @@ export function ComplianceCommandCenter({
     });
   }, [selectedId]);
 
-  if (error) {
-    return (
-      <AlertBanner
-        status="danger"
-        variant="subtle"
-        title="Couldn't load compliance records"
-        description="Something went wrong while loading your compliance data."
-        action={
-          <button
-            type="button"
-            onClick={() => refetch()}
-            className="rounded-md bg-interactive px-4 py-2 text-sm font-medium text-content-inverse hover:bg-interactive-hover"
-          >
-            Retry
-          </button>
-        }
-      />
-    );
-  }
-
   const actions = (
     <div className="flex items-center gap-2">
       {showToggle(isAdmin, designation) && (
-        <div role="group" aria-label="Audience view" className="inline-flex rounded-[var(--radius-sm)] border border-[var(--border-default)] p-0.5">
+        <div role="group" aria-label="Audience view" className="inline-flex rounded-sm border border-edge-control p-0.5">
           <button
             type="button"
             aria-pressed={view === 'manager'}
             onClick={() => setView('manager')}
-            className={`px-3 py-1.5 text-sm rounded ${view === 'manager' ? 'bg-[var(--interactive-subtle)] text-[var(--interactive-primary)]' : 'text-content-secondary'}`}
+            className={`px-3 py-1.5 text-sm rounded ${view === 'manager' ? 'bg-surface-muted text-content font-medium' : 'text-content-secondary'}`}
           >CAM view</button>
           <button
             type="button"
             aria-pressed={view === 'board'}
             onClick={() => setView('board')}
-            className={`px-3 py-1.5 text-sm rounded ${view === 'board' ? 'bg-[var(--interactive-subtle)] text-[var(--interactive-primary)]' : 'text-content-secondary'}`}
+            className={`px-3 py-1.5 text-sm rounded ${view === 'board' ? 'bg-surface-muted text-content font-medium' : 'text-content-secondary'}`}
           >Board view</button>
         </div>
       )}
@@ -213,194 +211,204 @@ export function ComplianceCommandCenter({
     </div>
   );
 
-  return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Compliance"
-        description="Records and statutory requirements"
-        // While the first run lists each record with its own action, the header's
-        // "Upload record" (which acts on an auto-selected record) steps aside.
-        actions={firstRun ? undefined : actions}
-      />
-
-      {belowPostingThreshold && (
-        <AlertBanner
-          status="info"
-          variant="subtle"
-          title="Website posting is recommended for this association, not required"
-          description={`Florida's website-posting rule (${belowPostingThreshold.statute}) applies to associations with ${belowPostingThreshold.minUnits} or more ${belowPostingThreshold.unitNoun}; this one has ${belowPostingThreshold.unitCount}. These items carry no posting deadline and can't become overdue. Official records must still be kept.`}
-        />
-      )}
-
-      {/* The alarm is for real urgency: something overdue or due within 7 days
-          (audit F-6). A board-action record alone is listed, not alarmed. */}
-      {!belowPostingThreshold && !firstRun && (summary.overdueCount > 0 || summary.postingWindowsDueSoonCount > 0) && (
-        <section
-          aria-labelledby="compliance-banner-title"
-          className="flex items-center justify-between gap-4 rounded-[var(--radius-md)] border-l-4 border-[var(--status-warning)] bg-[var(--status-warning-bg)] px-4 py-3"
-        >
-          <div className="flex items-center gap-3">
-            <span aria-hidden="true" className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--status-warning)] text-white text-xs font-bold">!</span>
-            <div>
-              <div id="compliance-banner-title" className="font-semibold text-[var(--status-warning)]">Requirements are now in effect</div>
-              <div className="text-sm text-content-secondary">Tracking is active for required records, posting windows, and board approvals.</div>
-            </div>
-          </div>
-          <span className="rounded-full bg-[var(--status-warning)] px-3 py-1 text-xs font-semibold text-white">
+  const banner = belowPostingThreshold ? (
+    <AlertBanner
+      status="info"
+      variant="subtle"
+      title="Website posting is recommended for this association, not required"
+      description={`Florida's website-posting rule (${belowPostingThreshold.statute}) applies to associations with ${belowPostingThreshold.minUnits} or more ${belowPostingThreshold.unitNoun}; this one has ${belowPostingThreshold.unitCount}. These items carry no posting deadline and can't become overdue. Official records must still be kept.`}
+    />
+  ) : // The alarm is for real urgency: something overdue or due within 7 days
+  // (audit F-6). A board-action record alone is listed, not alarmed.
+  !error && !firstRun && (owedCount > 0 || summary.postingWindowsDueSoonCount > 0) ? (
+    <AlertBanner
+      status="warning"
+      variant="subtle"
+      title="Requirements are now in effect"
+      description={
+        <>
+          Tracking is active for required records, posting windows, and board approvals.{' '}
+          <strong className="font-semibold">
             {view === 'board'
               ? `${summary.needsBoardActionCount} need board action`
-              : `${summary.overdueCount + summary.postingWindowsDueSoonCount} need attention`}
-          </span>
-        </section>
-      )}
-
-      {isLoading ? (
-        <div
-          role="status"
-          aria-label="Loading compliance dashboard"
-          className="flex flex-col gap-6"
-        >
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-[104px] rounded-[var(--radius-md)]" />
-            ))}
-          </div>
-          <div className="cq">
-            <div className="grid gap-6 cq-xl:grid-cols-[minmax(0,1fr)_340px]">
-              <Skeleton className="h-96 rounded-[var(--radius-md)]" />
-              <Skeleton className="h-96 rounded-[var(--radius-md)]" />
-            </div>
-          </div>
-        </div>
-      ) : items.length === 0 ? (
-        // The record list is created with the community and the page fills
-        // any gap for a manager, so an empty list means it isn't ready yet.
-        <AlertBanner
-          status="info"
-          variant="subtle"
-          title="Your record list isn't ready yet"
-          description="It's created with your community. Try again in a moment."
-          action={
-            <Button size="sm" variant="outline" onClick={() => void refetch()}>
-              Try again
-            </Button>
-          }
-        />
-      ) : firstRun ? (
-        <ComplianceFirstRun
-          communityId={communityId}
-          communityType={communityType}
-          items={items as ChecklistItemData[]}
-          canWrite={canWrite}
-          clockOff={belowPostingThreshold !== null}
-          timeZone={timeZone}
-          onUpload={(item) => setUploadItem(item)}
-          onNotApplicable={(item) => setNotApplicableItem(item)}
-        />
-      ) : (
-        <>
-          <section aria-label="Compliance summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <KpiCard label="Readiness" value={`${summary.readiness.percentage}%`} meta={`${summary.readiness.satisfied} of ${summary.readiness.applicableTotal} items satisfied`} />
-            <KpiCard label="Posting windows" value={summary.postingWindowsDueSoonCount} meta="Due inside 7 days" />
-            <KpiCard label="Overdue" value={summary.overdueCount} meta="Past deadline" tone={summary.overdueCount > 0 ? 'alert' : 'default'} />
-            <KpiCard label="Needs board action" value={summary.needsBoardActionCount} meta="Approvals and reviews pending" />
-          </section>
-
-          <ComplianceOnboarding communityId={communityId} items={items as ChecklistItemData[]} onUpload={(item) => setUploadItem(item as ChecklistItemData)} />
-
-          {/* The panel sits beside the queue only when THIS box is 1280px wide, not the
-              window: an open sidebar takes about 300px, so at a 1536px window the panel
-              pushed the row actions out of the table. */}
-          <div className="cq">
-            <div className="grid gap-6 cq-xl:grid-cols-[minmax(0,1fr)_340px]">
-              <ComplianceQueue
-                items={items as ChecklistItemData[]}
-                canWrite={canWrite}
-                designation={designation}
-                selectedId={selectedId}
-                onSelect={setSelectedId}
-                onUpload={(item) => setUploadItem(item)}
-                onLink={(item) => setLinkItem(item)}
-                onView={(item) => {
-                  if (item.documentId) {
-                    window.open(`/documents/${item.documentId}?communityId=${communityId}`, '_blank', 'noopener');
-                  }
-                }}
-                onMarkApplicable={(item) => mutations.markApplicable.mutate({ itemId: item.id })}
-                filter={filter}
-                onFilterChange={setFilter}
-              />
-              <ComplianceDetailPanel
-                item={selectedItem}
-                communityId={communityId}
-                canWrite={canWrite}
-                designation={designation}
-                onUpload={(item) => setUploadItem(item)}
-                onLink={(item) => setLinkItem(item)}
-                onView={(item) => {
-                  if (item.documentId) {
-                    window.open(`/documents/${item.documentId}?communityId=${communityId}`, '_blank', 'noopener');
-                  }
-                }}
-                onMarkApplicable={(item) => mutations.markApplicable.mutate({ itemId: item.id })}
-                onMarkNotApplicable={(item) => setNotApplicableItem(item)}
-                isSelectedHidden={isSelectedHidden}
-                onClearFilter={() => setFilter('all')}
-              />
-            </div>
-          </div>
+              : `${owedCount + summary.postingWindowsDueSoonCount} need attention`}
+          </strong>
         </>
-      )}
+      }
+    />
+  ) : undefined;
 
-      {uploadItem && (
-        <UploadDocumentModal
-          communityId={communityId}
-          defaultTitle={uploadItem.title}
-          categoryName={getTemplateDocumentCategory(uploadItem.templateKey, uploadItem.category)}
-          // This page links the upload to the record the person chose, so the
-          // server must not link it to another record first.
-          skipAutoLink
-          onUploaded={(documentId) => {
-            linkChosen(uploadItem, documentId);
-            setUploadItem(null);
-          }}
-          onClose={() => setUploadItem(null)}
-        />
-      )}
-      {notApplicableItem && (
-        <NotApplicableDialog
-          communityId={communityId}
-          item={{ itemId: notApplicableItem.id, templateKey: notApplicableItem.templateKey, title: notApplicableItem.title }}
-          onDone={() => setNotApplicableItem(null)}
-        />
-      )}
-      {linkItem && (
-        <LinkDocumentModal
-          communityId={communityId}
-          onSelect={(documentId, receivedAt, dateEdited) => {
-            linkChosen(linkItem, documentId, receivedAt, dateEdited);
-            setLinkItem(null);
-          }}
-          onClose={() => setLinkItem(null)}
-        />
-      )}
+  const figures: KeyFigure[] = [
+    {
+      label: 'Readiness',
+      value: `${summary.readiness.percentage}%`,
+      meta: `${summary.readiness.satisfied} of ${summary.readiness.applicableTotal} items satisfied`,
+    },
+    { label: 'Posting windows', value: summary.postingWindowsDueSoonCount, meta: 'Due inside 7 days' },
+    {
+      label: 'Overdue',
+      value: summary.overdueCount,
+      meta: 'Past deadline',
+      ...(owedCount > 0
+        ? { status: <StatusGlyph kind="overdue" label="Needs attention" /> }
+        : {}),
+    },
+    { label: 'Needs board action', value: summary.needsBoardActionCount, meta: 'Approvals and reviews pending' },
+  ];
 
-      <section id="compliance-activity-feed">
-        <ComplianceActivityFeed communityId={communityId} timeZone={timeZone} />
-      </section>
-    </div>
-  );
-}
-
-function KpiCard({
-  label, value, meta, tone = 'default',
-}: { label: string; value: string | number; meta: string; tone?: 'default' | 'alert' }) {
   return (
-    <article className="rounded-[var(--radius-md)] border border-edge-subtle bg-surface-card p-5">
-      <div className="text-xs font-semibold uppercase tracking-wider text-content-tertiary">{label}</div>
-      <div className={`mt-2 text-3xl font-bold tabular-nums ${tone === 'alert' ? 'text-[var(--status-danger)]' : 'text-content'}`}>{value}</div>
-      <div className="mt-1 text-sm text-content-secondary">{meta}</div>
-    </article>
+    <PageLayout
+      template="canvas"
+      records="table"
+      banner={banner}
+      header={
+        <PageHeader
+          title="Compliance"
+          description="Records and statutory requirements"
+          // While the first run lists each record with its own action, the header's
+          // "Upload record" (which acts on an auto-selected record) steps aside.
+          actions={firstRun || error ? undefined : actions}
+        />
+      }
+    >
+      <div className="flex flex-col gap-5">
+        {error ? (
+          <SectionError message="Couldn't load compliance records. Something went wrong while loading your compliance data." onRetry={() => void refetch()} />
+        ) : (
+          <>
+          {isLoading ? (
+            <div
+              role="status"
+              aria-label="Loading compliance dashboard"
+              className="flex flex-col gap-6"
+            >
+              <Skeleton className="h-20 w-full rounded-md" />
+              <div className="cq">
+                <div className="grid gap-6 cq-xl:grid-cols-[minmax(0,1fr)_340px]">
+                  <Skeleton className="h-96 rounded-[var(--radius-md)]" />
+                  <Skeleton className="h-96 rounded-[var(--radius-md)]" />
+                </div>
+              </div>
+            </div>
+          ) : items.length === 0 ? (
+            // The record list is created with the community and the page fills
+            // any gap for a manager, so an empty list means it isn't ready yet.
+            <AlertBanner
+              status="info"
+              variant="subtle"
+              title="Your record list isn't ready yet"
+              description="It's created with your community. Try again in a moment."
+              action={
+                <Button size="sm" variant="outline" onClick={() => void refetch()}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : firstRun ? (
+            <ComplianceFirstRun
+              communityId={communityId}
+              communityType={communityType}
+              items={items as ChecklistItemData[]}
+              canWrite={canWrite}
+              clockOff={belowPostingThreshold !== null}
+              timeZone={timeZone}
+              onUpload={(item) => setUploadItem(item)}
+              onNotApplicable={(item) => setNotApplicableItem(item)}
+            />
+          ) : (
+            <>
+              <section aria-label="Compliance summary">
+                <KeyFigureBand figures={figures} />
+              </section>
+
+              <ComplianceOnboarding communityId={communityId} items={items as ChecklistItemData[]} onUpload={(item) => setUploadItem(item as ChecklistItemData)} />
+
+              {/* The panel sits beside the queue only when THIS box is 1280px wide, not the
+                  window: an open sidebar takes about 300px, so at a 1536px window the panel
+                  pushed the row actions out of the table. */}
+              <div className="cq">
+                <div className="grid gap-6 cq-xl:grid-cols-[minmax(0,1fr)_340px]">
+                  <ComplianceQueue
+                    items={items as ChecklistItemData[]}
+                    canWrite={canWrite}
+                    designation={designation}
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
+                    onUpload={(item) => setUploadItem(item)}
+                    onLink={(item) => setLinkItem(item)}
+                    onView={(item) => {
+                      if (item.documentId) {
+                        window.open(`/documents/${item.documentId}?communityId=${communityId}`, '_blank', 'noopener');
+                      }
+                    }}
+                    onMarkApplicable={(item) => mutations.markApplicable.mutate({ itemId: item.id })}
+                    filter={filter}
+                    onFilterChange={setFilter}
+                    timeZone={timeZone}
+                  />
+                  <ComplianceDetailPanel
+                    item={selectedItem}
+                    timeZone={timeZone}
+                    communityId={communityId}
+                    canWrite={canWrite}
+                    designation={designation}
+                    onUpload={(item) => setUploadItem(item)}
+                    onLink={(item) => setLinkItem(item)}
+                    onView={(item) => {
+                      if (item.documentId) {
+                        window.open(`/documents/${item.documentId}?communityId=${communityId}`, '_blank', 'noopener');
+                      }
+                    }}
+                    onMarkApplicable={(item) => mutations.markApplicable.mutate({ itemId: item.id })}
+                    onMarkNotApplicable={(item) => setNotApplicableItem(item)}
+                    isSelectedHidden={isSelectedHidden}
+                    onClearFilter={() => setFilter('all')}
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          {uploadItem && (
+            <UploadDocumentModal
+              communityId={communityId}
+              defaultTitle={uploadItem.title}
+              categoryName={getTemplateDocumentCategory(uploadItem.templateKey, uploadItem.category)}
+              // This page links the upload to the record the person chose, so the
+              // server must not link it to another record first.
+              skipAutoLink
+              onUploaded={(documentId) => {
+                linkChosen(uploadItem, documentId);
+                setUploadItem(null);
+              }}
+              onClose={() => setUploadItem(null)}
+            />
+          )}
+          {notApplicableItem && (
+            <NotApplicableDialog
+              communityId={communityId}
+              item={{ itemId: notApplicableItem.id, templateKey: notApplicableItem.templateKey, title: notApplicableItem.title }}
+              onDone={() => setNotApplicableItem(null)}
+            />
+          )}
+          {linkItem && (
+            <LinkDocumentModal
+              communityId={communityId}
+              onSelect={(documentId, receivedAt, dateEdited) => {
+                linkChosen(linkItem, documentId, receivedAt, dateEdited);
+                setLinkItem(null);
+              }}
+              onClose={() => setLinkItem(null)}
+            />
+          )}
+
+          <section id="compliance-activity-feed">
+            <ComplianceActivityFeed communityId={communityId} timeZone={timeZone} />
+          </section>
+          </>
+        )}
+      </div>
+    </PageLayout>
   );
 }
 
