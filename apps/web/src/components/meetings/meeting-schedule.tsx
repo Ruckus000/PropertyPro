@@ -163,7 +163,15 @@ export function MeetingSchedule({
         </TableHeader>
         <TableBody>
           {shown.map((meeting) => {
-            const status = describeMeetingStatus(meeting, now, timeZone);
+            const isUpcoming = new Date(meeting.startsAt).getTime() >= now.getTime();
+            // An upcoming row leaves the notice timing to the chip, so the
+            // status states only the plain state (the words describeMeetingStatus
+            // gives `scheduled`; "Noticed" without its date or lateness).
+            const status = isUpcoming
+              ? meeting.noticePostedAt
+                ? { badge: 'compliant', label: 'Noticed' }
+                : { badge: 'draft', label: 'Scheduled' }
+              : describeMeetingStatus(meeting, now, timeZone);
             const endsAt = resolveEndsAt(new Date(meeting.startsAt), meeting.endsAt);
             const { noticePostBy } = meeting.deadlines;
             const noticeClock = meetingNoticeClock(
@@ -198,7 +206,7 @@ export function MeetingSchedule({
                     <TableCell className="hidden lg:table-cell">
                       {noticeWindowLabel(meeting)}
                       <div className="text-xs text-content-tertiary">
-                        {timeLeftShows(noticeClock) ? (
+                        {timeLeftShows(noticeClock) && (isUpcoming || noticeClock.state === 'met_late') ? (
                           <TimeLeft
                             short
                             clock={noticeClock}
@@ -209,6 +217,8 @@ export function MeetingSchedule({
                           />
                         ) : meeting.noticePostedAt ? (
                           `posted ${formatShortDate(meeting.noticePostedAt, timeZone)} · ${formatTime(meeting.noticePostedAt, timeZone)}`
+                        ) : !isUpcoming ? (
+                          'No notice on record'
                         ) : (
                           `post by ${formatShortDate(noticePostBy, timeZone)} · ${formatTime(noticePostBy, timeZone)}`
                         )}

@@ -122,13 +122,13 @@ describe('MeetingSchedule', () => {
     expect(first.getByText('Board · Clubhouse')).toBeInTheDocument();
     expect(first.getByText('48 hours')).toBeInTheDocument();
     expect(first.getByText(/Due in 6 days/)).toBeInTheDocument();
-    expect(first.getByText('Notice posts Sep 1')).toBeInTheDocument();
+    expect(first.getByText('Scheduled')).toBeInTheDocument();
 
     const second = within(rows[1]!);
     expect(second.getByRole('button', { name: 'Annual Meeting' })).toBeInTheDocument();
     expect(second.getByText('14 days')).toBeInTheDocument();
     expect(second.getByText(/posted Aug 20 · 10:00 AM/)).toBeInTheDocument();
-    expect(second.getByText('Noticed Aug 20')).toBeInTheDocument();
+    expect(second.getByText('Noticed')).toBeInTheDocument();
   });
 
   it('shows a reader the meeting and when, without the notice window or status (D4)', async () => {
@@ -142,7 +142,7 @@ describe('MeetingSchedule', () => {
     const [first] = screen.getAllByRole('row').slice(1);
     expect(within(first!).getByRole('button', { name: 'September Board Meeting' })).toBeInTheDocument();
     expect(screen.queryByText(/Due in/)).not.toBeInTheDocument();
-    expect(screen.queryByText('Notice posts Sep 1')).not.toBeInTheDocument();
+    expect(screen.queryByText('Scheduled')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Past 2' }));
     expect(screen.queryByText('Minutes due Sep 11')).not.toBeInTheDocument();
@@ -222,6 +222,64 @@ describe('MeetingSchedule — notice window as time left', () => {
 
     const rows = screen.getAllByRole('row').slice(1);
     expect(within(rows[1]!).getByText(/posted Aug 20 · 10:00 AM/)).toBeInTheDocument();
+  });
+});
+
+describe('MeetingSchedule — one urgency signal per row', () => {
+  const PAST_UNPOSTED: MeetingListItem = { ...AUGUST_BOARD, noticePostedAt: null };
+
+  it('a held meeting with no notice stamp reads neutral words, no chip', async () => {
+    const user = userEvent.setup();
+    const { container } = renderSchedule({ meetings: [PAST_UNPOSTED] });
+    await user.click(screen.getByRole('button', { name: /Past/ }));
+
+    const [row] = screen.getAllByRole('row').slice(1);
+    expect(within(row!).getByText('No notice on record')).toBeInTheDocument();
+    expect(container.querySelector('[data-pips]')).toBeNull();
+    expect(within(row!).queryByText(/over/)).not.toBeInTheDocument();
+  });
+
+  it('a held meeting whose notice went up late still reads Posted ... late', async () => {
+    const user = userEvent.setup();
+    renderSchedule({
+      meetings: [
+        { ...AUGUST_BOARD, noticePostedAt: '2026-08-11T12:00:00.000Z' },
+      ],
+    });
+    await user.click(screen.getByRole('button', { name: /Past/ }));
+
+    const [row] = screen.getAllByRole('row').slice(1);
+    expect(within(row!).getByText(/^Posted .* late$/)).toBeInTheDocument();
+  });
+
+  it('an upcoming row 9 days out shows no amber Notice posts badge beside the chip', () => {
+    const NINE: MeetingListItem = {
+      ...SEPTEMBER_BOARD,
+      startsAt: '2026-09-04T22:30:00.000Z',
+      deadlines: { ...SEPTEMBER_BOARD.deadlines, noticePostBy: '2026-09-04T22:30:00.000Z' },
+    };
+    renderSchedule({ meetings: [NINE] });
+
+    const [row] = screen.getAllByRole('row').slice(1);
+    expect(within(row!).queryByText(/Notice posts/)).not.toBeInTheDocument();
+    expect(within(row!).getByText('Scheduled')).toBeInTheDocument();
+    expect(within(row!).getByText(/Due in 9 days/)).toBeInTheDocument();
+  });
+
+  it('an upcoming notice posted late shows plain Noticed beside Posted ... late', () => {
+    renderSchedule({
+      meetings: [
+        {
+          ...SEPTEMBER_BOARD,
+          noticePostedAt: '2026-08-26T12:00:00.000Z',
+          deadlines: { ...SEPTEMBER_BOARD.deadlines, noticePostBy: '2026-08-26T06:00:00.000Z' },
+        },
+      ],
+    });
+
+    const [row] = screen.getAllByRole('row').slice(1);
+    expect(within(row!).getByText('Noticed')).toBeInTheDocument();
+    expect(within(row!).queryByText(/Noticed .*late/)).not.toBeInTheDocument();
   });
 });
 

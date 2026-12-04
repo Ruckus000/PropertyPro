@@ -36,7 +36,7 @@ interface MeetingMinutesListProps {
  * The Minutes view: every past meeting, most recent first, with whether its
  * minutes are on the record and how long is left to post them.
  *
- * The deadline half — the owed count, the post-by date, the escalation badge
+ * The deadline half — the owed count, the time-left chip (a product default, not a statute)
  * and the counsel caveat — is the manager's tracking, so it shows only to a
  * viewer who can write (D4). A reader sees which minutes are on the record.
  *

@@ -186,6 +186,19 @@ describe('NextNoticeStrip — time left', () => {
     expect(screen.getByText(/meeting Sep 17, 2026, 3:30 PM/)).toBeInTheDocument();
   });
 
+  it('prints the chip date in the community zone, not UTC or New York', () => {
+    // 22:30Z on Sep 15 is 3:30 PM Pacific the same day; 01:30Z Sep 16 would be Sep 15 6:30 PM PT.
+    renderStrip({
+      timeZone: 'America/Los_Angeles',
+      meeting: {
+        ...MEETING,
+        deadlines: { ...MEETING.deadlines, noticePostBy: '2026-09-16T01:30:00.000Z' },
+      },
+    });
+
+    expect(screen.getByText(/Tue, Sep 15, 2026 · 6:30 PM/)).toBeInTheDocument();
+  });
+
   it('leaves the attestation dialog text byte-identical', async () => {
     const user = userEvent.setup();
     renderStrip();
