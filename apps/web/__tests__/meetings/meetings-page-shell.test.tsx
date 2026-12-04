@@ -249,7 +249,7 @@ describe('MeetingsPageShell — one switcher, one view at a time', () => {
     // meeting's 14-day one (Oct 6), so it is the one carried.
     expect(within(strip).getByText(/September Board Meeting/)).toBeInTheDocument();
     expect(within(strip).getByText(/Tue, Sep 1, 2026 · 6:30 PM/)).toBeInTheDocument();
-    expect(within(strip).getByText('Notice posts Sep 1')).toBeInTheDocument();
+    expect(within(strip).getByText(/days left/)).toBeInTheDocument();
 
     await user.click(within(strip).getByRole('button', { name: 'Open' }));
 

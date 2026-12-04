@@ -121,7 +121,7 @@ describe('MeetingSchedule', () => {
     expect(first.getByRole('button', { name: 'September Board Meeting' })).toBeInTheDocument();
     expect(first.getByText('Board · Clubhouse')).toBeInTheDocument();
     expect(first.getByText('48 hours')).toBeInTheDocument();
-    expect(first.getByText(/post by Sep 1 · 6:30 PM/)).toBeInTheDocument();
+    expect(first.getByText(/Due in 6 days/)).toBeInTheDocument();
     expect(first.getByText('Notice posts Sep 1')).toBeInTheDocument();
 
     const second = within(rows[1]!);
@@ -141,7 +141,7 @@ describe('MeetingSchedule', () => {
 
     const [first] = screen.getAllByRole('row').slice(1);
     expect(within(first!).getByRole('button', { name: 'September Board Meeting' })).toBeInTheDocument();
-    expect(screen.queryByText(/post by/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Due in/)).not.toBeInTheDocument();
     expect(screen.queryByText('Notice posts Sep 1')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Past 2' }));
@@ -194,3 +194,34 @@ describe('MeetingSchedule', () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('MeetingSchedule — notice window as time left', () => {
+  it('reads an unposted notice as a short chip on the statute basis', () => {
+    const { container } = renderSchedule({ timeZone: 'America/Los_Angeles' });
+
+    const [first] = screen.getAllByRole('row').slice(1);
+    // 6 days out from Aug 26 to Sep 1, 3:30 PM Pacific.
+    expect(within(first!).getByText(/Due in 6 days, .*3:30 PM/)).toBeInTheDocument();
+    expect(container.querySelector('[data-basis="statute"]')).not.toBeNull();
+  });
+
+  it('a notice posted after its post-by reads Posted ... late, not the status', () => {
+    const LATE: MeetingListItem = {
+      ...SEPTEMBER_BOARD,
+      noticePostedAt: '2026-08-26T12:00:00.000Z',
+      deadlines: { ...SEPTEMBER_BOARD.deadlines, noticePostBy: '2026-08-26T06:00:00.000Z' },
+    };
+    renderSchedule({ meetings: [LATE] });
+
+    const [row] = screen.getAllByRole('row').slice(1);
+    expect(within(row!).getByText(/^Posted .* late$/)).toBeInTheDocument();
+  });
+
+  it('a notice posted in time keeps its posted words', () => {
+    renderSchedule();
+
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(within(rows[1]!).getByText(/posted Aug 20 · 10:00 AM/)).toBeInTheDocument();
+  });
+});
+

@@ -152,3 +152,51 @@ describe('NextNoticeStrip — Post notice', () => {
     expect(screen.queryByRole('button', { name: 'Post notice' })).not.toBeInTheDocument();
   });
 });
+
+describe('NextNoticeStrip — time left', () => {
+  it('reads an unposted notice 10 days out as days left, on the statute basis', () => {
+    const { container } = renderStrip({
+      meeting: {
+        ...MEETING,
+        startsAt: '2026-09-26T22:30:00.000Z',
+        deadlines: { ...MEETING.deadlines, noticePostBy: '2026-09-24T18:05:00.000Z' },
+      },
+    });
+
+    expect(screen.getByText(/days left/)).toBeInTheDocument();
+    expect(container.querySelector('[data-basis="statute"]')).not.toBeNull();
+    // One urgency signal: no second status badge beside the chip.
+    expect(screen.queryByText(/Notice posts/)).not.toBeInTheDocument();
+  });
+
+  it('reads a notice past its post-by as overdue', () => {
+    renderStrip({
+      meeting: {
+        ...MEETING,
+        deadlines: { ...MEETING.deadlines, noticePostBy: '2026-09-13T18:05:00.000Z' },
+      },
+    });
+
+    expect(screen.getByText(/overdue/i)).toBeInTheDocument();
+  });
+
+  it('keeps the meeting date in the community time zone', () => {
+    renderStrip({ timeZone: 'America/Los_Angeles' });
+
+    expect(screen.getByText(/meeting Sep 17, 2026, 3:30 PM/)).toBeInTheDocument();
+  });
+
+  it('leaves the attestation dialog text byte-identical', async () => {
+    const user = userEvent.setup();
+    renderStrip();
+
+    await user.click(screen.getByRole('button', { name: 'Post notice' }));
+    const dialog = await screen.findByRole('alertdialog');
+
+    expect(within(dialog).getByText('Record this notice as posted?')).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(
+      'You are stating that the notice and agenda for September Board Meeting are posted on the property and on the community website. PropertyPro records the date and who recorded it, and shows it on your public compliance page. It cannot check the property posting for you.',
+    );
+  });
+});
+

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { EmptyState } from '@/components/shared/empty-state';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { TimeLeft } from '@/components/shared/time-left';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -18,10 +19,13 @@ import {
 import type { MeetingListItem } from '@/hooks/use-meetings';
 import { MEETING_TYPE_TOKENS, resolveEndsAt } from '@/lib/calendar/event-types';
 import {
+  deadlineLevel,
   describeMeetingStatus,
   formatShortDate,
+  meetingNoticeClock,
   noticeWindowLabel,
   splitSchedule,
+  timeLeftShows,
 } from '@/lib/meetings/meeting-status';
 import type { MeetingType } from '@/lib/utils/meeting-calculator';
 import { formatShortDate as formatDateWithYear } from '@/lib/utils/format-date';
@@ -162,6 +166,10 @@ export function MeetingSchedule({
             const status = describeMeetingStatus(meeting, now, timeZone);
             const endsAt = resolveEndsAt(new Date(meeting.startsAt), meeting.endsAt);
             const { noticePostBy } = meeting.deadlines;
+            const noticeClock = meetingNoticeClock(
+              { noticePostBy, noticePostedAt: meeting.noticePostedAt },
+              now,
+            );
             return (
               <TableRow key={meeting.id}>
                 <TableCell>
@@ -190,9 +198,20 @@ export function MeetingSchedule({
                     <TableCell className="hidden lg:table-cell">
                       {noticeWindowLabel(meeting)}
                       <div className="text-xs text-content-tertiary">
-                        {meeting.noticePostedAt
-                          ? `posted ${formatShortDate(meeting.noticePostedAt, timeZone)} · ${formatTime(meeting.noticePostedAt, timeZone)}`
-                          : `post by ${formatShortDate(noticePostBy, timeZone)} · ${formatTime(noticePostBy, timeZone)}`}
+                        {timeLeftShows(noticeClock) ? (
+                          <TimeLeft
+                            short
+                            clock={noticeClock}
+                            level={deadlineLevel(noticeClock, now)}
+                            basis="statute"
+                            now={now}
+                            timeZone={timeZone}
+                          />
+                        ) : meeting.noticePostedAt ? (
+                          `posted ${formatShortDate(meeting.noticePostedAt, timeZone)} · ${formatTime(meeting.noticePostedAt, timeZone)}`
+                        ) : (
+                          `post by ${formatShortDate(noticePostBy, timeZone)} · ${formatTime(noticePostBy, timeZone)}`
+                        )}
                       </div>
                     </TableCell>
                     <TableCell>
