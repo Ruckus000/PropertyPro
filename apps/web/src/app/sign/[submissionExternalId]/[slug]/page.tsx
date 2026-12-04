@@ -197,10 +197,13 @@ export default function SigningPage() {
   const hasValues = Object.keys(signedValues).length > 0;
 
   // ---- Page title ----
+  // Every other state names itself: StateCard sets the title to its heading, and
+  // the layout's metadata covers the first paint.
   useEffect(() => {
     // A locked page must not say what the document is.
-    document.title = locked ? "Confirm it's you" : data ? `Sign ${documentName}` : 'Signing request';
-  }, [data, documentName, locked]);
+    if (locked) document.title = "Confirm it's you";
+    else if (isActive) document.title = `Sign ${documentName}`;
+  }, [documentName, locked, isActive]);
 
   // ---- Keep answers across a reload, in this tab only ----
   useEffect(() => {
@@ -318,11 +321,13 @@ export default function SigningPage() {
   );
 
   const handleCapture = useCallback(
-    (dataUrl: string) => {
+    (dataUrl: string, initials?: string) => {
       if (!capture) return;
       const { mode, fieldId, isChange } = capture;
       if (mode === 'signature') setCachedSignature(dataUrl);
       else setCachedInitials(dataUrl);
+      // Adopted with the signature: each initials box then takes one tap.
+      if (initials) setCachedInitials(initials);
       setSignedValues((prev) => {
         const next = { ...prev };
         const now = new Date().toISOString();
@@ -515,6 +520,7 @@ export default function SigningPage() {
       <StateCard
         icon={icon}
         title={title}
+        pageTitle={title}
         description={description}
         detail={detail}
         action={action}
@@ -750,7 +756,10 @@ export default function SigningPage() {
   );
 
   const footer = (
-    <footer className="sticky bottom-0 z-20 border-t bg-surface-card">
+    // Sticky only where there is height to spare: on a short window (a phone on its
+    // side, a page zoomed to 200% or 400%) a pinned bar would cover the document,
+    // so it sits after the consent box instead. Both positions anchor the message line.
+    <footer className="sticky bottom-0 z-20 border-t bg-surface-card short:relative">
       {message && (
         <div className="absolute inset-x-0 bottom-full border-t border-status-warning-border bg-status-warning-bg">
           <p role="alert" className="mx-auto max-w-4xl px-4 py-2 text-sm text-content">
@@ -851,6 +860,8 @@ export default function SigningPage() {
             {cachedSignature && (
               <Button
                 variant="link"
+                // The link colour, not the button coral: coral-600 is 4.28:1 on the page sand.
+                className="text-content-link"
                 data-field-id="change-signature"
                 onClick={() => {
                   setReturnFocusId('change-signature');
@@ -863,6 +874,7 @@ export default function SigningPage() {
             {cachedInitials && (
               <Button
                 variant="link"
+                className="text-content-link"
                 data-field-id="change-initials"
                 onClick={() => {
                   setReturnFocusId('change-initials');
@@ -894,6 +906,11 @@ export default function SigningPage() {
         <SignatureCapture
           mode={capture.mode}
           isChange={capture.isChange}
+          adoptInitials={
+            capture.mode === 'signature' &&
+            !cachedInitials &&
+            fields.some((f) => f.type === 'initials')
+          }
           defaultText={
             capture.mode === 'signature'
               ? (data.signer.name ?? '')

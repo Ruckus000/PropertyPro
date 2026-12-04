@@ -29,9 +29,12 @@ export function StateCard({
   detail,
   action,
   extra,
+  pageTitle,
 }: {
   icon: ReactNode;
   title: string;
+  /** Also the browser tab's title, so tabs and history tell the states apart. */
+  pageTitle?: string;
   description: ReactNode;
   detail?: ReactNode;
   action?: ReactNode;
@@ -42,6 +45,9 @@ export function StateCard({
   useEffect(() => {
     heading.current?.focus();
   }, [title]);
+  useEffect(() => {
+    if (pageTitle) document.title = pageTitle;
+  }, [pageTitle]);
 
   return (
     <div className="flex flex-1 items-center justify-center p-8">

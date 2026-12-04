@@ -283,11 +283,14 @@ test.describe('E-Sign send flow (CAM)', () => {
       page.getByRole('checkbox', { name: /I agree to take corrective action/i }),
     );
 
-    // Draw is the tab the dialog opens on, so it is the one exercised: a real
-    // stroke on the real canvas. `Owner Signature` is the last control that
-    // needs the hydration guard; everything after it lives inside the dialog,
-    // which only exists because a client-side interaction opened it.
+    // The dialog opens on Type with the signer's name filled in (C45). Draw is
+    // the tab exercised here, because it is the one only a real stroke on the
+    // real canvas can prove. `Owner Signature` is the last control that needs
+    // the hydration guard; everything after it lives inside the dialog, which
+    // only exists because a client-side interaction opened it.
     await clickWhenHydrated(page.getByRole('button', { name: /Owner Signature/i }));
+    await expect(page.getByLabel('Your full name')).toHaveValue('Tenant One');
+    await page.getByRole('dialog').getByRole('tab', { name: /Draw/ }).click();
     const canvas = page.getByRole('dialog').locator('canvas');
     const box = (await canvas.boundingBox())!;
     await page.mouse.move(box.x + 40, box.y + box.height / 2);

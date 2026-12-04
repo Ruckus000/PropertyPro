@@ -339,6 +339,19 @@ const config: Config = {
         '@media not all and (min-width: 1280px) { [data-form="auto"] & }',
       ]);
     }),
+
+    /**
+     * `short:` applies when the window is at most 32rem (512px) tall: a phone on
+     * its side, a laptop at 200% zoom, a desktop at 400%. Use it for things that
+     * take height for granted, such as a sticky bar or a fixed-height drawing
+     * pad, so they give the page back when there is little of it. Tailwind
+     * emits it BEFORE the width screens, so where both match an `md:` class
+     * beats a `short:` one: do not set one property with both
+     * (`__tests__/styles/short-variant.test.ts`).
+     */
+    plugin(({ addVariant }) => {
+      addVariant("short", "@media (max-height: 32rem)");
+    }),
   ],
 };
 

@@ -133,9 +133,10 @@ export function canvasToSignaturePng(source: HTMLCanvasElement): string {
 
 /**
  * Renders typed text as a signature image. The text is measured and the type
- * size reduced until it fits, so a long name is never cut off.
+ * size reduced until it fits, so a long name is never cut off. `fontStyle` is
+ * what the CSS font shorthand puts before the size, such as `italic 400`.
  */
-export function renderTypedSignature(text: string, fontStack: string): string {
+export function renderTypedSignature(text: string, fontStack: string, fontStyle = ''): string {
   const value = text.trim();
   if (!value) throw new SignatureImageError('Type your name first.');
 
@@ -145,13 +146,14 @@ export function renderTypedSignature(text: string, fontStack: string): string {
   const ctx = context2d(work);
   const maxTextWidth = SIGNATURE_MAX_WIDTH - 40;
 
+  const font = (size: number) => `${fontStyle} ${size}px ${fontStack}`.trim();
   let size = 160;
   while (size > 12) {
-    ctx.font = `${size}px ${fontStack}`;
+    ctx.font = font(size);
     if (ctx.measureText(value).width <= maxTextWidth) break;
     size -= 4;
   }
-  ctx.font = `${size}px ${fontStack}`;
+  ctx.font = font(size);
   ctx.fillStyle = INK;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';

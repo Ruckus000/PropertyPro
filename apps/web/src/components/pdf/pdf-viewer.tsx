@@ -326,7 +326,7 @@ export function PdfViewer({
               type="button"
               onClick={() => onPageChange(Math.max(0, currentPage - 1))}
               disabled={currentPage === 0}
-              className="inline-flex items-center justify-center rounded-md border border-edge-subtle bg-surface-card p-1.5 text-content-secondary transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-edge-subtle bg-surface-card p-1.5 md:min-h-0 md:min-w-0 text-content-secondary transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-40"
               aria-label="Previous page"
             >
               <ChevronLeft className="size-4" />
@@ -338,7 +338,7 @@ export function PdfViewer({
               type="button"
               onClick={() => onPageChange(Math.min(totalPages - 1, currentPage + 1))}
               disabled={currentPage >= totalPages - 1}
-              className="inline-flex items-center justify-center rounded-md border border-edge-subtle bg-surface-card p-1.5 text-content-secondary transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-edge-subtle bg-surface-card p-1.5 md:min-h-0 md:min-w-0 text-content-secondary transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-40"
               aria-label="Next page"
             >
               <ChevronRight className="size-4" />
