@@ -27,11 +27,12 @@ const refetchMeetings = vi.fn();
 let meetingsData: MeetingListItem[] = [];
 let meetingsLoading = false;
 let meetingsError = false;
+let staleOnError = false;
 
 vi.mock('@/hooks/use-meetings', () => ({
   useCalendarEvents: () => ({ data: [], isLoading: false, isError: false, refetch: refetchEvents }),
   useMeetings: () => ({
-    data: meetingsLoading || meetingsError ? undefined : meetingsData,
+    data: meetingsLoading || (meetingsError && !staleOnError) ? undefined : meetingsData,
     isLoading: meetingsLoading,
     isSuccess: !meetingsLoading && !meetingsError,
     isError: meetingsError,
@@ -148,6 +149,7 @@ beforeEach(() => {
   meetingsData = [UPCOMING_BOARD, UPCOMING_ANNUAL, PAST_OWED];
   meetingsLoading = false;
   meetingsError = false;
+  staleOnError = false;
   routerReplace.mockReset();
   monthGridSpy.mockReset();
 });
@@ -388,5 +390,26 @@ describe('MeetingsPageShell — a failed meetings read', () => {
     renderShell({ canWrite: false });
 
     expect(screen.queryByText(/couldn't check notices/)).not.toBeInTheDocument();
+  });
+
+  it('shows one alert, not two, on the Schedule and Minutes views', () => {
+    meetingsError = true;
+    search = new URLSearchParams('view=schedule');
+    const { unmount } = renderShell();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    unmount();
+
+    search = new URLSearchParams('view=minutes');
+    renderShell();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('keeps stale meetings from drawing a strip or a count after a failed refetch', () => {
+    meetingsError = true;
+    staleOnError = true;
+    renderShell();
+
+    expect(screen.queryByRole('region', { name: 'Next notice owed' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Minutes' })).toHaveTextContent(/^Minutes$/);
   });
 });
