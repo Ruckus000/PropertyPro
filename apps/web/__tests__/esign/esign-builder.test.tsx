@@ -16,6 +16,7 @@ Element.prototype.hasPointerCapture = () => false;
 Element.prototype.scrollIntoView = () => {};
 
 const {
+  useEsignTemplatesMock,
   useEsignTemplateMock,
   useEsignTemplatePdfUrlMock,
   fieldEditorSpy,
@@ -29,6 +30,7 @@ const {
   checkPdfBytesMock,
 } = vi.hoisted(() => ({
   useEsignTemplateMock: vi.fn(),
+  useEsignTemplatesMock: vi.fn(),
   useEsignTemplatePdfUrlMock: vi.fn(),
   fieldEditorSpy: vi.fn(),
   pushMock: vi.fn(),
@@ -50,6 +52,7 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/hooks/use-esign-templates', () => ({
   useEsignTemplate: useEsignTemplateMock,
+  useEsignTemplates: useEsignTemplatesMock,
   useCreateEsignTemplate: () => ({ mutateAsync: createTemplateMock }),
   useUpdateEsignTemplate: () => ({ mutateAsync: updateTemplateMock }),
   usePresignEsignTemplateUpload: () => ({ mutateAsync: vi.fn() }),
@@ -943,5 +946,119 @@ describe('EsignBuilder — send again from an earlier request', () => {
     useEsignSubmissionMock.mockClear();
     render(<EsignBuilder communityId={1} mode="template" fromRequestId={31} />);
     expect(useEsignSubmissionMock).toHaveBeenLastCalledWith(1, null);
+  });
+});
+
+describe('EsignBuilder — starting a send from a template', () => {
+  const LISTED = [
+    { ...TEMPLATE, status: 'active' },
+    { ...TEMPLATE, id: 6, name: 'Retired form', status: 'archived' },
+    { ...TEMPLATE, id: 7, name: 'No file yet', status: 'active', sourceDocumentPath: null },
+  ];
+  beforeEach(() => {
+    useEsignTemplatesMock.mockReturnValue({ data: LISTED, isLoading: false, isError: false, refetch: vi.fn() });
+    // The template is read only once one is chosen.
+    useEsignTemplateMock.mockImplementation((_c: number, id: number | null) =>
+      id === 5 ? { data: TEMPLATE, isLoading: false } : { data: undefined, isLoading: false },
+    );
+    useEsignTemplatePdfUrlMock.mockImplementation(({ enabled }: { enabled: boolean }) =>
+      enabled ? { data: PDF } : { data: undefined },
+    );
+  });
+  const PDF = { pdfUrl: 'https://signed.example/proxy.pdf' };
+
+  async function choose(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('tab', { name: 'Start from a template' }));
+    await user.click(screen.getByRole('button', { name: 'Limited proxy' }));
+  }
+
+  it('offers the templates that can be sent, on the first step', async () => {
+    const user = userEvent.setup();
+    render(<EsignBuilder communityId={1} mode="send" />);
+    await user.click(screen.getByRole('tab', { name: 'Start from a template' }));
+
+    expect(screen.getByRole('button', { name: 'Limited proxy' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Retired form' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'No file yet' })).toBeNull();
+  });
+
+  it('fills in the document and fields, opens on the people, and sends as that template', async () => {
+    const user = userEvent.setup();
+    render(<EsignBuilder communityId={1} mode="send" />);
+    await choose(user);
+
+    expect(screen.getByRole('button', { name: 'Recipients' })).toHaveAttribute('aria-current', 'step');
+    const names = screen.getAllByLabelText(/^Name \*/);
+    const emails = screen.getAllByLabelText(/^Email \*/);
+    await user.type(names[0]!, 'Ann Alvarez');
+    await user.type(emails[0]!, 'ann@example.com');
+    await user.type(names[1]!, 'Bob Brown');
+    await user.type(emails[1]!, 'bob@example.com');
+    await sendIt(user);
+
+    await waitFor(() => expect(createSubmissionMock).toHaveBeenCalled());
+    expect(createSubmissionMock.mock.calls[0]![0]).toMatchObject({ templateId: 5 });
+  });
+
+  it('can be chosen again after the document is changed, keeping the people already typed', async () => {
+    const user = userEvent.setup();
+    render(<EsignBuilder communityId={1} mode="send" />);
+    await choose(user);
+    for (const [i, who] of ['Ann Alvarez', 'Bob Brown'].entries()) {
+      await user.type(screen.getAllByLabelText(/^Name \*/)[i]!, who);
+      await user.type(screen.getAllByLabelText(/^Email \*/)[i]!, `p${i}@example.com`);
+    }
+
+    await user.click(screen.getByRole('button', { name: 'Document' }));
+    await user.click(screen.getByRole('button', { name: 'Change' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Change Document' }));
+    await choose(user);
+
+    expect(screen.getByRole('button', { name: 'Recipients' })).toHaveAttribute('aria-current', 'step');
+    expect(screen.getAllByLabelText(/^Name \*/)[0]).toHaveValue('Ann Alvarez');
+    await user.click(screen.getByRole('button', { name: 'Place fields' }));
+    expect(editorProps().fields).toHaveLength(2);
+    expect((fieldEditorSpy.mock.calls.at(-1)![0] as { pdfUrl: string | null }).pdfUrl).toBe(PDF.pdfUrl);
+  });
+
+  it('says so when the chosen template cannot be opened, and tries again', async () => {
+    const refetch = vi.fn();
+    useEsignTemplateMock.mockImplementation((_c: number, id: number | null) =>
+      id === 5 ? { data: undefined, isLoading: false, isError: true, refetch } : { data: undefined, isLoading: false },
+    );
+    const user = userEvent.setup();
+    render(<EsignBuilder communityId={1} mode="send" />);
+    await choose(user);
+
+    expect(screen.getByRole('alert')).toHaveTextContent("We couldn't open that template");
+    await user.click(screen.getByRole('button', { name: /Try again/i }));
+    expect(refetch).toHaveBeenCalled();
+  });
+
+  it('does not replace a file chosen while the picked template was still on its way', async () => {
+    let arrived = false;
+    useEsignTemplateMock.mockImplementation((_c: number, id: number | null) =>
+      id === 5 && arrived ? { data: TEMPLATE, isLoading: false } : { data: undefined, isLoading: id === 5 },
+    );
+    const user = userEvent.setup();
+    const view = render(<EsignBuilder communityId={1} mode="send" />);
+    await choose(user);
+    await user.click(screen.getByRole('tab', { name: 'Upload a PDF' }));
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['%PDF-'], 'mine.pdf', { type: 'application/pdf' });
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => new ArrayBuffer(8) });
+    await user.upload(input, file);
+    expect(await screen.findByText('mine.pdf')).toBeDefined();
+
+    arrived = true;
+    view.rerender(<EsignBuilder communityId={1} mode="send" />);
+
+    expect(screen.getByText('mine.pdf')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Document' })).toHaveAttribute('aria-current', 'step');
+  });
+
+  it('is not offered while making a template', () => {
+    render(<EsignBuilder communityId={1} mode="template" />);
+    expect(screen.queryByRole('tab', { name: 'Start from a template' })).toBeNull();
   });
 });

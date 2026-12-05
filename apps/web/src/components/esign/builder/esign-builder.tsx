@@ -159,7 +159,6 @@ export function EsignBuilder({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
-  const seeded = useRef(false);
   const requestSeeded = useRef(false);
   const [requestSeedDone, setRequestSeedDone] = useState(false);
   // What the builder looked like before the author touched it: blank, or as
@@ -177,8 +176,19 @@ export function EsignBuilder({
   const updateTemplate = useUpdateEsignTemplate(communityId);
   const createSubmission = useCreateEsignSubmission(communityId);
 
-  const seedingFrom = templateId ?? null;
-  const { data: seedTemplate } = useEsignTemplate(communityId, seedingFrom);
+  // The template to start from: the one in the URL, or one picked on step 1.
+  // Each pick is a new object, so picking the same template again starts again.
+  const [chosen, setChosen] = useState<{ id: number } | null>(() =>
+    templateId ? { id: templateId } : null,
+  );
+  // The pick that has been dealt with: seeded, or set aside for another document.
+  const [seeded, setSeeded] = useState<{ id: number } | null>(null);
+  const seedingFrom = chosen?.id ?? null;
+  const {
+    data: seedTemplate,
+    isError: seedFailed,
+    refetch: refetchSeed,
+  } = useEsignTemplate(communityId, seedingFrom);
   const { data: seedPdf } = useEsignTemplatePdfUrl({
     communityId,
     templateId: seedingFrom ?? 0,
@@ -192,19 +202,21 @@ export function EsignBuilder({
    * lands on step 2 rather than step 1.
    */
   useEffect(() => {
-    if (seeded.current || !seedingFrom || !seedTemplate) return;
+    if (!chosen || seeded === chosen || !seedTemplate) return;
 
     const schema = seedTemplate.fieldsSchema as EsignFieldsSchema | null;
     if (!schema) return;
 
-    seeded.current = true;
+    setSeeded(chosen);
 
     const seedState = (prev: BuilderState): BuilderState => {
       const roles = schema.signerRoles.length > 0 ? schema.signerRoles : ['owner'];
+      // People already typed for a role stay, as when a template is picked again.
+      const typed = new Map(prev.recipients.map((r) => [r.role, r]));
       const recipients: BuilderRecipient[] = roles.map((role) => ({
         id: crypto.randomUUID(),
-        name: '',
-        email: '',
+        name: typed.get(role)?.name ?? '',
+        email: typed.get(role)?.email ?? '',
         role,
       }));
       const byRole = new Map(recipients.map((r) => [r.role, r.id]));
@@ -232,17 +244,21 @@ export function EsignBuilder({
           sourceDocumentPath: seedTemplate.sourceDocumentPath,
           name: seedTemplate.name,
           pdfData: null,
-          pdfUrl: null,
+          // Already here when this template was read before; otherwise it follows.
+          pdfUrl: seedPdf?.pdfUrl ?? null,
         },
       };
     };
 
+    const before = baseline.current;
     setState((prev) => {
       const next = seedState(prev);
-      baseline.current = builderSnapshot(next);
+      // Only an untouched builder starts clean: work typed before the pick is
+      // still work that leaving would lose.
+      if (builderSnapshot(prev) === before) baseline.current = builderSnapshot(next);
       return next;
     });
-  }, [seedingFrom, seedTemplate, isEdit]);
+  }, [chosen, seeded, seedTemplate, seedPdf?.pdfUrl, isEdit]);
 
   // -------------------------------------------------------------------------
   // Send again: seed from an earlier request, once
@@ -471,7 +487,7 @@ export function EsignBuilder({
       // request carries its own, which the template would no longer describe.
       const seededSchema = seedTemplate?.fieldsSchema as EsignFieldsSchema | undefined;
       const unchanged =
-        Boolean(templateId) &&
+        Boolean(seedingFrom) &&
         Boolean(seededSchema) &&
         sourceDocumentPath === seedTemplate?.sourceDocumentPath &&
         fieldsSchemasEqual(seededSchema as EsignFieldsSchema, fieldsSchema);
@@ -487,8 +503,8 @@ export function EsignBuilder({
 
       const created = await createSubmission.mutateAsync({
         requestKey: attempt.current.key,
-        ...(unchanged && templateId
-          ? { templateId }
+        ...(unchanged && seedingFrom
+          ? { templateId: seedingFrom }
           : {
               document: {
                 name: state.document?.name ?? 'Document for signature',
@@ -528,6 +544,7 @@ export function EsignBuilder({
     resolveSourcePath,
     isEdit,
     templateId,
+    seedingFrom,
     seedTemplate,
     updateTemplate,
     createTemplate,
@@ -704,7 +721,20 @@ export function EsignBuilder({
               <StepDocument
                 communityId={communityId}
                 document={state.document}
+                {...(isTemplate
+                  ? {}
+                  : {
+                      fromTemplate: {
+                        opening: chosen && seeded !== chosen && !seedFailed ? chosen.id : null,
+                        onChoose: (id: number) => setChosen({ id }),
+                      },
+                    })}
+                {...(seedFailed && seeded !== chosen
+                  ? { templateFailed: { onRetry: () => void refetchSeed() } }
+                  : {})}
                 onPick={(doc: BuilderDocument, file: File | null) => {
+                  // A template still on its way must not replace this document.
+                  setSeeded(chosen);
                   setPendingFile(file);
                   setState((prev) => ({ ...prev, document: doc }));
                 }}
@@ -719,7 +749,7 @@ export function EsignBuilder({
                 onAdd={() => setState((prev) => addRecipient(prev))}
                 onRemove={requestRemoveRecipient}
                 onMove={(id, direction) => setState((prev) => moveRecipient(prev, id, direction))}
-                showRole={isTemplate || Boolean(templateId) || Boolean(fromRequest)}
+                showRole={isTemplate || Boolean(seedingFrom) || Boolean(fromRequest)}
                 onUpdate={(id, patch) => setState((prev) => updateRecipient(prev, id, patch))}
               />
             )}
