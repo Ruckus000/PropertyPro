@@ -156,7 +156,7 @@ export async function consumeStarterRenderBudget(userId: string): Promise<void> 
 }
 
 /** The record a request's `created` event keeps of the starter form it sent, if it sent one. */
-export function starterRecordOf(eventData: unknown): EsignStarterRecord | null {
+function starterRecordOf(eventData: unknown): EsignStarterRecord | null {
   if (!eventData || typeof eventData !== 'object') return null;
   const starter = (eventData as Record<string, unknown>).starter;
   if (!starter || typeof starter !== 'object') return null;

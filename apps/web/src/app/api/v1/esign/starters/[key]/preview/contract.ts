@@ -27,4 +27,5 @@ export const esignStarterPreviewContract = defineRoute({
     pdfBase64: z.string(),
   }),
   permission: { resource: 'esign', action: 'write' },
+  tenantScope: { in: 'body' },
 });
