@@ -70,10 +70,23 @@ describeDb('esign filing into Documents', () => {
   let counter = 0;
 
   /** A one-signer request, signed: completion runs, and with it filing. */
-  async function sendAndSign(subject?: string) {
+  async function sendAndSign(subject?: string, starterKey?: string) {
     counter += 1;
     const tag = `${state.runSuffix}-${counter}`;
     const sent = await createSubmission(communityId, senderId, {
+      ...(starterKey
+        ? {
+            starter: {
+              key: starterKey,
+              code: 'X-1',
+              communityType: 'condo_718',
+              fingerprint: '00000000',
+              draft: true,
+              unit: '4B',
+              details: {},
+            },
+          }
+        : {}),
       document: {
         name: `Filing ${tag}`,
         sourceDocumentPath: SOURCE_PATH,
@@ -199,7 +212,10 @@ describeDb('esign filing into Documents', () => {
     expect(docs).toHaveLength(1);
     const [doc] = docs;
     expect(doc!.id).toBe(sub.linkedDocumentId);
-    expect(doc!.title).toBe('Unit 4B limited proxy (signed)');
+    // The date it was completed, on the community's calendar, tells two copies apart.
+    expect(doc!.title).toMatch(/^Unit 4B limited proxy, [A-Z][a-z]{2} \d{1,2}, \d{4} \(signed\)$/);
+    // Only a starter form chooses a category.
+    expect(doc!.categoryId).toBeNull();
     // The managers-only guarantee.
     expect(doc!.postedAt).toBeNull();
     expect(doc!.publicAccess).toBe(false);
@@ -213,6 +229,24 @@ describeDb('esign filing into Documents', () => {
       select count(*)::int as n from notifications
       where community_id = ${communityId} and source_type = 'document' and source_id = ${String(doc!.id)}`;
     expect(notices[0]!.n).toBe(0);
+  });
+
+  it("files a starter form's signed copy in the category the form names, found by name", async () => {
+    const { documentCategories, documents } = state.dbModule;
+    const [community] = await state.sqlClient`select community_type from communities where id = ${communityId}`;
+    const expected = community!.community_type === 'apartment' ? 'Communications' : 'Correspondence';
+    const existing = await state.db
+      .select({ id: documentCategories.id })
+      .from(documentCategories)
+      .where(and(eq(documentCategories.communityId, communityId), eq(documentCategories.name, expected), isNull(documentCategories.deletedAt)));
+    const categoryId =
+      existing[0]?.id ??
+      (await state.db.insert(documentCategories).values({ communityId, name: expected }).returning({ id: documentCategories.id }))[0]!.id;
+
+    const id = await sendAndSign(`Pet registration, Maria Pena, Unit 4B ${state.runSuffix}`, 'pet-registration');
+    const [doc] = await state.db.select().from(documents).where(eq(documents.id, (await submissionRow(id)).linkedDocumentId!));
+    expect(doc!.categoryId).toBe(categoryId);
+    expect(doc!.postedAt).toBeNull();
   });
 
   it.each([['tenantA'], [OWNER_KEY]] as Array<[MultiTenantUserKey]>)(

@@ -369,6 +369,23 @@ describe('matchingTemplateKeys', () => {
   });
 });
 
+describe('a signed E-Sign receipt', () => {
+  // The starter forms' titles, as filed: "<title>, <resident>, <unit>, <date> (signed)". A receipt for
+  // the rules names the rules and must never fill the Rules record, in any category a manager moves it to.
+  const titles = [
+    "Receipt for the association's rules, Maria Pena, Unit 304, Dec 5, 2026 (signed)",
+    'Receipt for the community rules, Maria Pena, Apartment 12, Dec 5, 2026 (signed)',
+    'Receipt for keys, fobs and remotes, Maria Pena, Unit 304, Dec 5, 2026 (signed)',
+  ];
+  it.each(titles)('%s fills no record in any category but Insurance', (title) => {
+    // The insurance items take anything filed as insurance, by design; filing a receipt there is a choice.
+    for (const categoryKey of KNOWN_DOCUMENT_CATEGORY_KEYS.filter((key) => key !== 'insurance')) {
+      expect(matchingTemplateKeys(doc(title, categoryKey), [...condoKeys, ...hoaKeys]), categoryKey).toEqual([]);
+    }
+    expect(proposeTemplateKeyForFile(`${title}.pdf`, [...condoKeys, ...hoaKeys])).toBeNull();
+  });
+});
+
 describe('proposeTemplateKeyForFile', () => {
   it("proposeTemplateKeyForFile('2025-financial-report.pdf', condoKeys) is 718_financial_report", () => {
     expect(proposeTemplateKeyForFile('2025-financial-report.pdf', condoKeys)).toBe('718_financial_report');
