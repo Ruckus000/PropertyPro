@@ -11,6 +11,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import type { EsignFieldsSchema } from '@propertypro/shared';
 
+// jsdom implements neither, and the shared Select (Radix) calls both.
+Element.prototype.hasPointerCapture = () => false;
+Element.prototype.scrollIntoView = () => {};
+
 const {
   useEsignTemplateMock,
   useEsignTemplatePdfUrlMock,
@@ -459,7 +463,8 @@ describe('EsignBuilder — what the steps say about email', () => {
     await user.click(screen.getByRole('button', { name: 'Back' }));
     await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.queryByText('Each person is emailed when it is their turn.')).toBeNull();
-    await user.selectOptions(screen.getByLabelText('Order'), 'sequential');
+    await user.click(screen.getByLabelText('Order'));
+    await user.click(await screen.findByRole('option', { name: 'One after another, in order' }));
     expect(screen.getByText('Each person is emailed when it is their turn.')).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('button', { name: 'Next' }));
@@ -739,7 +744,7 @@ describe('EsignBuilder — saving an edited template', () => {
     render(<EsignBuilder communityId={1} mode="template" templateId={5} isEdit />);
     // The seeded type is loaded, not reset to custom.
     await user.click(screen.getByRole('button', { name: 'Signer roles' }));
-    expect(screen.getByLabelText('Type')).toHaveValue('proxy');
+    expect(screen.getByLabelText('Type')).toHaveTextContent('Proxy');
     await user.clear(screen.getByLabelText('Description'));
 
     await user.click(screen.getByRole('button', { name: 'Place fields' }));
@@ -842,7 +847,7 @@ describe('EsignBuilder — send again from an earlier request', () => {
       'owner',
       'witness',
     ]);
-    expect(screen.getByLabelText('Order')).toHaveValue('sequential');
+    expect(screen.getByLabelText('Order')).toHaveTextContent('One after another, in order');
     expect(screen.getByLabelText('Email subject')).toHaveValue('Roof proxy');
     expect(screen.getByLabelText('Message')).toHaveValue('Please sign by Friday.');
     expect(screen.getByLabelText(/Email each recipient their link/)).not.toBeChecked();
