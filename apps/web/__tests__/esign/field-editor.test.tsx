@@ -4,7 +4,7 @@
  * rect we control, with the overlay as its children, exactly as the real one does.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { EsignFieldDefinition } from '@propertypro/shared';
@@ -227,6 +227,102 @@ describe('selecting, moving and removing a placed field', () => {
 
     await user.click(remove);
     expect(screen.queryByRole('button', { name: /^Signature field for Ann Alvarez/ })).toBeNull();
+  });
+});
+
+describe('the armed field type', () => {
+  const page = () => screen.getByTestId('field-overlay-page');
+  const clickPage = (clientX: number, clientY: number) => fireEvent.click(page(), { clientX, clientY });
+
+  function armed(onPlace: (i: unknown) => void) {
+    render(<Harness onPlace={onPlace} />);
+    stubRect(page(), { left: 0, top: 0, width: 200, height: 400 });
+    return userEvent.setup();
+  }
+
+  it('stays armed after a click places a field, so the next click places another', async () => {
+    const placed: Array<{ type: string }> = [];
+    const user = armed((i) => placed.push(i as never));
+
+    await user.click(screen.getByRole('button', { name: 'Signature' }));
+    clickPage(40, 40);
+    clickPage(40, 200);
+
+    expect(placed.map((p) => p.type)).toEqual(['signature', 'signature']);
+    expect(screen.getByRole('button', { name: 'Signature' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('is the type picked last, whether it was picked by pointer or by keyboard', async () => {
+    const placed: Array<{ type: string }> = [];
+    const user = armed((i) => placed.push(i as never));
+
+    await user.click(screen.getByRole('button', { name: 'Signature' }));
+    screen.getByRole('button', { name: 'Initials' }).focus();
+    await user.keyboard('{Enter}');
+    clickPage(40, 200);
+
+    expect(placed.map((p) => p.type)).toEqual(['initials', 'initials']);
+    expect(screen.getByRole('button', { name: 'Signature' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('is put down by Escape, wherever the focus is', async () => {
+    const onPlace = vi.fn();
+    const user = armed(onPlace);
+
+    await user.click(screen.getByRole('button', { name: 'Signature' }));
+    (document.activeElement as HTMLElement).blur();
+    await user.keyboard('{Escape}');
+    clickPage(40, 40);
+
+    expect(onPlace).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Signature' })).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
+describe('resizing a placed field by dragging its corner', () => {
+  /** jsdom has no PointerEvent, and dnd-kit starts a drag only for the primary pointer. */
+  class Pointer extends MouseEvent {
+    isPrimary = true;
+    pointerId = 1;
+  }
+  const pointer = (target: Element | Document, type: string, clientX: number, clientY: number) =>
+    fireEvent(target, new Pointer(type, { bubbles: true, cancelable: true, button: 0, clientX, clientY }));
+
+  async function drag(by: { x: number; y: number }) {
+    const { container } = render(<Harness initial={[field({ x: 10, y: 10, width: 20, height: 5 })]} />);
+    stubRect(screen.getByTestId('field-overlay-page'), { left: 0, top: 0, width: 200, height: 400 });
+    const user = userEvent.setup();
+    const marker = screen.getByRole('button', { name: /^Signature field for Ann Alvarez/ });
+    await user.click(marker);
+    const handle = container.querySelector('[data-resize-handle="f1"]') as HTMLElement;
+    expect(handle).not.toBeNull();
+    pointer(handle, 'pointerdown', 0, 0);
+    // The first move past 4px starts the drag; the next one is the distance.
+    pointer(document, 'pointermove', by.x, by.y);
+    pointer(document, 'pointermove', by.x, by.y);
+    pointer(document, 'pointerup', by.x, by.y);
+    return marker.parentElement as HTMLElement;
+  }
+
+  it('grows it by the distance dragged, as a share of the page, without moving it', async () => {
+    const wrapper = await drag({ x: 40, y: 40 });
+    await waitFor(() => expect(wrapper.style.width).toBe('40%'));
+    expect(wrapper.style.height).toBe('15%');
+    expect(wrapper.style.left).toBe('10%');
+    expect(wrapper.style.top).toBe('10%');
+  });
+
+  it('stops at the page edge', async () => {
+    const wrapper = await drag({ x: 2000, y: 4000 });
+    await waitFor(() => expect(wrapper.style.width).toBe('90%'));
+    expect(wrapper.style.height).toBe('90%');
+    expect(wrapper.style.left).toBe('10%');
+  });
+
+  it('never shrinks to nothing', async () => {
+    const wrapper = await drag({ x: -2000, y: -4000 });
+    await waitFor(() => expect(wrapper.style.width).toBe('1%'));
+    expect(wrapper.style.height).toBe('1%');
   });
 });
 

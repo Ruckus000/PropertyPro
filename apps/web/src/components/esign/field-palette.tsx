@@ -173,7 +173,7 @@ export function FieldPalette({
               <strong className="capitalize">
                 {(roleLabels?.[activeRole] ?? activeRole).replace(/_/g, ' ')}
               </strong>
-              .
+              . Press Escape when you are done.
             </span>
           </div>
         </>
