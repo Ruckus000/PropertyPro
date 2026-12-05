@@ -21,11 +21,16 @@ function expectedCategoryCount(communityType: CommunityType): number {
   return getDefaultDocumentCategories(communityType).length;
 }
 
-const EXPECTED_ESIGN_TEMPLATE_COUNTS = {
-  'sunset-condos': 2,
-  'palm-shores-hoa': 2,
-  'sunset-ridge-apartments': 2,
-} as const satisfies Record<(typeof DEMO_SLUGS)[number], number>;
+/**
+ * The starter-form requests the demo seeds, by form key. Palm Shores is on
+ * Essentials, which has no E-Sign, so it gets none. No saved templates are
+ * seeded any more: the placeholder proxy and violation templates were removed.
+ */
+const EXPECTED_ESIGN_STARTER_REQUESTS = {
+  'sunset-condos': ['rules-receipt'],
+  'palm-shores-hoa': [],
+  'sunset-ridge-apartments': ['move-report'],
+} as const satisfies Record<(typeof DEMO_SLUGS)[number], readonly string[]>;
 
 const STORAGE_RETRY_DELAYS_MS = [400, 1000, 2000] as const;
 
@@ -46,6 +51,7 @@ interface EsignTemplateRow {
   template_id: number;
   template_name: string;
   source_document_path: string | null;
+  starter_key: string | null;
 }
 
 interface SeededDocumentRow {
@@ -255,20 +261,35 @@ async function run(): Promise<number> {
       order by c.slug
     `;
 
+    // Every live request in the demo communities, with the starter form its
+    // created event records (null for anything else).
     const esignTemplateRows = await sql<EsignTemplateRow[]>`
       select
         c.slug,
-        et.id as template_id,
-        et.name as template_name,
-        et.source_document_path
+        s.id as template_id,
+        coalesce(s.message_subject, '') as template_name,
+        s.source_document_path,
+        e.event_data->'starter'->>'key' as starter_key
       from communities c
-      left join esign_templates et
-        on et.community_id = c.id
-        and et.deleted_at is null
-        and et.status = 'active'
+      left join esign_submissions s
+        on s.community_id = c.id
+        and s.deleted_at is null
+      left join esign_events e
+        on e.submission_id = s.id
+        and e.event_type = 'created'
       where c.slug in (${DEMO_SLUGS[0]}, ${DEMO_SLUGS[1]}, ${DEMO_SLUGS[2]})
-      order by c.slug, et.id
+      order by c.slug, s.id
     `;
+    const leftoverTemplates = await sql<Array<{ slug: string; n: number }>>`
+      select c.slug, count(et.id)::int as n
+      from communities c
+      join esign_templates et on et.community_id = c.id and et.deleted_at is null
+      where c.slug in (${DEMO_SLUGS[0]}, ${DEMO_SLUGS[1]}, ${DEMO_SLUGS[2]})
+      group by c.slug
+    `;
+    for (const row of leftoverTemplates) {
+      if (row.n > 0) failures.push(`${row.slug}: expected no seeded e-sign templates, got ${String(row.n)}.`);
+    }
 
     const seededDocumentRows = await sql<SeededDocumentRow[]>`
       select
@@ -365,31 +386,24 @@ async function run(): Promise<number> {
     }
 
     const esignCountRows: string[][] = DEMO_SLUGS.map((slug) => {
-      const expected = EXPECTED_ESIGN_TEMPLATE_COUNTS[slug];
+      const expected = [...EXPECTED_ESIGN_STARTER_REQUESTS[slug]].sort().join(', ');
       const actualRows = esignRowsBySlug.get(slug) ?? [];
+      const actual = actualRows.map((row) => row.starter_key ?? '(not a starter form)').sort().join(', ');
       const withSourcePdf = actualRows.filter((row) => !!row.source_document_path).length;
-      const status =
-        actualRows.length === expected && withSourcePdf === expected ? 'PASS' : 'FAIL';
-
-      if (actualRows.length !== expected) {
-        failures.push(
-          `${slug}: expected ${String(expected)} active e-sign templates, got ${String(actualRows.length)}.`,
-        );
+      const ok = actual === expected && withSourcePdf === actualRows.length;
+      if (actual !== expected) {
+        failures.push(`${slug}: expected e-sign starter requests [${expected}], got [${actual}].`);
       }
-
-      if (withSourcePdf !== expected) {
-        failures.push(
-          `${slug}: expected ${String(expected)} active e-sign templates with source PDFs, got ${String(withSourcePdf)}.`,
-        );
+      if (withSourcePdf !== actualRows.length) {
+        failures.push(`${slug}: ${String(actualRows.length - withSourcePdf)} seeded e-sign request(s) have no PDF.`);
       }
-
-      return [slug, String(expected), String(actualRows.length), String(withSourcePdf), status];
+      return [slug, expected || '(none)', actual || '(none)', String(withSourcePdf), ok ? 'PASS' : 'FAIL'];
     });
 
-    console.log('\nE-Sign Template Coverage');
+    console.log('\nE-Sign Starter Requests');
     console.log(
       formatTable(
-        ['slug', 'expected_active_templates', 'actual_active_templates', 'with_source_pdf', 'status'],
+        ['slug', 'expected_forms', 'actual_forms', 'with_source_pdf', 'status'],
         esignCountRows,
       ),
     );
