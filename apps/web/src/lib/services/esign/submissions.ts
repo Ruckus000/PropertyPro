@@ -16,7 +16,7 @@ import {
   logAuditEvent,
   users,
 } from '@propertypro/db';
-import { and, eq, inArray, lt, or } from '@propertypro/db/filters';
+import { and, eq, gt, inArray, lt, or, sql } from '@propertypro/db/filters';
 import { ESIGN_MAX_REMINDERS, type EsignFieldsSchema } from '@propertypro/shared';
 import { AppError, BadRequestError, ConflictError, NotFoundError, UnprocessableEntityError, ValidationError } from '@/lib/api/errors';
 import { isNamedUniqueViolation } from '@/lib/db/postgres-error';
@@ -479,6 +479,46 @@ export async function cancelSubmission(
   await notifyCanceled({ communityId, submission, signers, reason: cleanedReason });
 }
 
+const reminderCapMessage = `This person has been sent ${ESIGN_MAX_REMINDERS} reminders, which is the most allowed.`;
+const NOTHING_TO_REMIND = 'This person has already signed or declined, so there is nothing to remind them of.';
+
+/**
+ * Take one of the signer's reminders before the email goes, and return its
+ * number. The cap is judged by the database on the row it writes, so reminders
+ * asked for at once cannot all read the same count and all send.
+ *
+ * One statement that holds no other lock, so it cannot cross the order the
+ * sender's actions take theirs in (request row first, then signer).
+ */
+async function claimReminder(
+  communityId: number,
+  signerId: number,
+  slug: string,
+): Promise<number> {
+  const scoped = createScopedClient(communityId);
+  const claimed = (await scoped.update(
+    esignSigners,
+    { reminderCount: sql`${esignSigners.reminderCount} + 1` },
+    and(
+      eq(esignSigners.id, signerId),
+      eq(esignSigners.slug, slug),
+      inArray(esignSigners.status, ['pending', 'opened']),
+      lt(esignSigners.reminderCount, ESIGN_MAX_REMINDERS),
+    ),
+  )) as unknown as EsignSignerRecord[];
+  if (claimed[0]) return claimed[0].reminderCount;
+
+  // Something changed after the checks above read this signer. Say what.
+  const [now] = (await scoped.selectFrom(esignSigners, {}, eq(esignSigners.id, signerId))) as unknown as EsignSignerRecord[];
+  if (now && now.status !== 'pending' && now.status !== 'opened') {
+    throw new UnprocessableEntityError(NOTHING_TO_REMIND);
+  }
+  if (now && now.slug === slug) throw new UnprocessableEntityError(reminderCapMessage);
+  throw new UnprocessableEntityError(
+    "This signer's details were just corrected, so no reminder was sent. Reload the page.",
+  );
+}
+
 export async function sendReminder(
   communityId: number,
   userId: string,
@@ -505,12 +545,10 @@ export async function sendReminder(
       : null;
 
   if (signer.status !== 'pending' && signer.status !== 'opened') {
-    throw new UnprocessableEntityError('This person has already signed or declined, so there is nothing to remind them of.');
+    throw new UnprocessableEntityError(NOTHING_TO_REMIND);
   }
   if (signer.reminderCount >= ESIGN_MAX_REMINDERS) {
-    throw new UnprocessableEntityError(
-      `This person has been sent ${ESIGN_MAX_REMINDERS} reminders, which is the most allowed.`,
-    );
+    throw new UnprocessableEntityError(reminderCapMessage);
   }
 
   if (submission.effectiveStatus !== 'pending') {
@@ -545,7 +583,6 @@ export async function sendReminder(
   const documentName =
     submission.messageSubject ?? template?.name ?? 'Document for signature';
   const signingUrl = buildSigningUrl(submission.externalId, signer.slug);
-  const reminderNumber = signer.reminderCount + 1;
   const sender = await resolveRequestSender(communityId, submission.createdBy).catch((error) => {
     console.error('[esign-service] could not resolve the sender for a reminder', {
       error: formatErrorForLog(error),
@@ -553,8 +590,7 @@ export async function sendReminder(
     return null;
   });
 
-  // A reminder that did not go out is not counted: the manager would see a
-  // reminder in the history that the signer never received.
+  const reminderNumber = await claimReminder(communityId, signerId, signer.slug);
   const sent = await sendWithDeadline({
     to: signer.email,
     subject: cleanSubject(`Reminder: Signature needed for ${documentName}`),
@@ -578,6 +614,13 @@ export async function sendReminder(
     }),
   });
   if (!sent) {
+    // A reminder that did not go out is not counted, so its place is given
+    // back. A correction committed meanwhile already started the count over.
+    await scoped.update(
+      esignSigners,
+      { reminderCount: sql`${esignSigners.reminderCount} - 1` },
+      and(eq(esignSigners.id, signerId), eq(esignSigners.slug, signer.slug), gt(esignSigners.reminderCount, 0)),
+    );
     throw new AppError(
       'The reminder could not be sent. Nothing was counted. Try again in a moment.',
       502,
@@ -585,19 +628,15 @@ export async function sendReminder(
     );
   }
 
-  // Counted only against the link that was sent. A correction committed while
+  // Recorded only against the link that was sent. A correction committed while
   // the email was on its way started this signer over, and a reminder to the
   // old address is not one of theirs.
-  const counted = await scoped.update(
+  const recorded = await scoped.update(
     esignSigners,
-    {
-      reminderCount: reminderNumber,
-      lastReminderAt: new Date(),
-      updatedAt: new Date(),
-    },
+    { lastReminderAt: new Date() },
     and(eq(esignSigners.id, signerId), eq(esignSigners.slug, signer.slug)),
   );
-  if (counted.length === 0) {
+  if (recorded.length === 0) {
     throw new UnprocessableEntityError(
       "This signer's details were corrected while the reminder was being sent, so it went to the old address. Reload the page.",
     );

@@ -10,6 +10,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import {
@@ -37,8 +38,8 @@ import {
   type SignedCopyInfo,
 } from '@/hooks/use-esign-signing';
 import { PdfViewer } from '@/components/pdf/pdf-viewer';
-import { SignatureCapture } from '@/components/esign/signature-capture';
 import { SigningField } from '@/components/esign/sign/signing-field';
+import { SignatureCaptureUnavailable } from '@/components/esign/signature-capture-unavailable';
 import {
   LoadingSkeleton,
   SigningShell,
@@ -62,6 +63,19 @@ import { ApiRequestError } from '@/lib/api/request-json';
 import { failureMessage } from '@/lib/api/failure-message';
 import { initialsFromName } from '@/lib/esign/signature-image';
 import { CheckCircle2, Clock, XCircle, AlertTriangle, FileText } from 'lucide-react';
+
+// The signature dialog is needed only once a field is tapped, so the page does
+// not wait for it to draw. It is still fetched as soon as the page is up, so
+// the first tap on a slow line is not met by nothing.
+const loadSignatureCapture = () => import('@/components/esign/signature-capture');
+const SignatureCapture = dynamic(
+  () =>
+    loadSignatureCapture().then(
+      (m) => m.SignatureCapture,
+      () => SignatureCaptureUnavailable,
+    ),
+  { ssr: false },
+);
 
 type CompletionState = 'idle' | 'completed' | 'processing' | 'processing_failed';
 
@@ -126,6 +140,11 @@ export default function SigningPage() {
   const submitMutation = useSubmitSignature(submissionExternalId, slug);
   const declineMutation = useDeclineSigning(submissionExternalId, slug);
   const paperMutation = useSignOnPaper(submissionExternalId, slug);
+
+  useEffect(() => {
+    // A failure here costs nothing: the dialog asks again when it is opened.
+    void loadSignatureCapture().catch(() => {});
+  }, []);
 
   const [signedValues, setSignedValues] = useState<FieldValues>({});
   const [consentChecked, setConsentChecked] = useState(false);
@@ -551,7 +570,7 @@ export default function SigningPage() {
       <figcaption className="font-medium text-content">
         Reason given by {association ?? 'the sender'}
       </figcaption>
-      <blockquote className="mt-1 whitespace-pre-wrap break-words rounded-md border-l-4 border-edge-strong bg-surface-hover p-3 text-content-secondary">
+      <blockquote className="mt-1 whitespace-pre-wrap break-words rounded-md border border-edge bg-surface-card p-3 text-content-secondary">
         {data.cancelReason}
       </blockquote>
     </figure>

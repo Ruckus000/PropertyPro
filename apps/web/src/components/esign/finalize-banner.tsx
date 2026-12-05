@@ -47,7 +47,7 @@ export function FinalizeBanner({ communityId, submissionId, reason, step = 'fini
       action={
         <Button type="button" onClick={run} disabled={finalize.isPending}>
           {finalize.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
-          {filing ? 'File in Documents' : 'Finish the document'}
+          {filing ? 'File in Documents' : 'Finish the Document'}
         </Button>
       }
     />

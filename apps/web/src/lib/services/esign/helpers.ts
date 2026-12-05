@@ -8,6 +8,7 @@
  */
 import crypto from 'node:crypto';
 import { type EsignSigner } from '@propertypro/email';
+import { signerRoleLabel } from '@/lib/esign/signer-role';
 import { findBlockingPriorSigner } from '@/lib/esign/submission-status';
 import { type EsignFieldDefinition, type EsignFieldsSchema, type EsignSubmissionStatus } from '@propertypro/shared';
 import { BadRequestError } from '@/lib/api/errors';
@@ -177,15 +178,10 @@ export function toEmailSigningOrder(
   const recipientsTurn =
     recipient !== undefined && findBlockingPriorSigner(signingOrder, signers, recipient) === null;
 
-  const humanRole = (role: string) => {
-    const words = role.replace(/_/g, ' ').trim();
-    return words ? words[0]!.toUpperCase() + words.slice(1) : undefined;
-  };
-
   return [...signers]
     .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
     .map((candidate) => {
-      const role = humanRole(candidate.role);
+      const role = signerRoleLabel(candidate.role) || undefined;
       const isRecipient = candidate.id === recipientId;
       const name = candidate.name?.trim() || (isRecipient ? candidate.email : role) || 'Signer';
       if (candidate.status === 'completed') {

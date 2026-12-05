@@ -17,12 +17,19 @@ import {
   type EsignTemplateType,
 } from '@propertypro/shared';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { ESIGN_FIELD_COLORS } from '@/components/esign/esign-field-colors';
 import {
   MAX_RECIPIENTS,
   type BuilderRecipient,
   type BuilderState,
 } from '@/lib/esign/builder-state';
+import { signerRoleLabel } from '@/lib/esign/signer-role';
 
 const TYPE_LABELS: Record<EsignTemplateType, string> = {
   proxy: 'Proxy',
@@ -34,22 +41,45 @@ const TYPE_LABELS: Record<EsignTemplateType, string> = {
   custom: 'Custom',
 };
 
-const inputClass =
-  'w-full rounded-md border border-edge-control bg-surface-card px-3 py-2 text-sm text-content ' +
-  'placeholder:text-content-placeholder focus-visible:outline-none focus-visible:ring-2 ' +
-  'focus-visible:ring-interactive';
-
-const labelClass = 'mb-1 block text-sm font-medium text-content';
-
-const iconButtonClass =
-  'inline-flex size-11 items-center justify-center rounded-md text-content-secondary transition-colors ' +
-  'hover:text-content disabled:opacity-40 disabled:hover:text-content-secondary md:size-8 ' +
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive';
-
 /** What the author calls a row, for the buttons that act on it. */
 function recipientName(r: BuilderRecipient, index: number, isTemplate: boolean): string {
-  const name = isTemplate ? r.role.trim() : r.name.trim() || r.email.trim();
+  const name = isTemplate ? signerRoleLabel(r.role) : r.name.trim() || r.email.trim();
   return name || `recipient ${index + 1}`;
+}
+
+/** A yes-or-no about how the request goes out, with what each answer means. */
+function DeliveryChoice({
+  id,
+  label,
+  help,
+  checked,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  help: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <Checkbox
+        id={id}
+        className="mt-0.5"
+        checked={checked}
+        onCheckedChange={(next) => onChange(next === true)}
+        aria-describedby={`${id}-help`}
+      />
+      <div className="space-y-1">
+        <Label htmlFor={id} className="leading-5">
+          {label}
+        </Label>
+        <p id={`${id}-help`} className="text-sm text-content-secondary">
+          {help}
+        </p>
+      </div>
+    </div>
+  );
 }
 
 export interface StepRecipientsProps {
@@ -84,13 +114,12 @@ export function StepRecipients({
         <section className="space-y-4 rounded-lg border border-edge-subtle bg-surface-card p-6">
           <h2 className="text-base font-semibold text-content">About this template</h2>
 
-          <div>
-            <label className={labelClass} htmlFor="builder-template-name">
+          <div className="space-y-1">
+            <Label htmlFor="builder-template-name">
               Name <span className="text-status-danger">*</span>
-            </label>
-            <input
+            </Label>
+            <Input
               id="builder-template-name"
-              className={inputClass}
               value={state.templateName}
               placeholder="Limited proxy"
               onChange={(e) => onChange({ ...state, templateName: e.target.value })}
@@ -98,33 +127,29 @@ export function StepRecipients({
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className={labelClass} htmlFor="builder-template-type">
-                Type
-              </label>
-              <select
-                id="builder-template-type"
-                className={inputClass}
+            <div className="space-y-1">
+              <Label htmlFor="builder-template-type">Type</Label>
+              <Select
                 value={state.templateType}
-                onChange={(e) =>
-                  onChange({ ...state, templateType: e.target.value as EsignTemplateType })
-                }
+                onValueChange={(v) => onChange({ ...state, templateType: v as EsignTemplateType })}
               >
-                {ESIGN_TEMPLATE_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {TYPE_LABELS[t]}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="builder-template-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ESIGN_TEMPLATE_TYPES.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {TYPE_LABELS[t]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
-            <div>
-              <label className={labelClass} htmlFor="builder-template-description">
-                Description
-              </label>
-              <input
+            <div className="space-y-1">
+              <Label htmlFor="builder-template-description">Description</Label>
+              <Input
                 id="builder-template-description"
-                className={inputClass}
                 value={state.templateDescription}
                 placeholder="When to use it"
                 onChange={(e) => onChange({ ...state, templateDescription: e.target.value })}
@@ -167,38 +192,42 @@ export function StepRecipients({
                 />
                 <span className="text-sm font-medium text-content">
                   {isTemplate
-                    ? recipient.role.trim() || `Role ${index + 1}`
+                    ? signerRoleLabel(recipient.role) || `Role ${index + 1}`
                     : recipient.name.trim() || `Recipient ${index + 1}`}
                 </span>
                 <div className="ml-auto flex items-center gap-1">
                   {state.recipients.length > 1 && (
                     <>
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon"
                         onClick={() => onMove(recipient.id, 'up')}
                         disabled={index === 0}
                         aria-label={`Move ${recipientName(recipient, index, isTemplate)} up`}
-                        className={iconButtonClass}
                       >
                         <ChevronUp className="size-4" aria-hidden="true" />
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon"
                         onClick={() => onMove(recipient.id, 'down')}
                         disabled={index === state.recipients.length - 1}
                         aria-label={`Move ${recipientName(recipient, index, isTemplate)} down`}
-                        className={iconButtonClass}
                       >
                         <ChevronDown className="size-4" aria-hidden="true" />
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon"
                         onClick={() => onRemove(recipient.id)}
                         aria-label={`Remove ${recipientName(recipient, index, isTemplate)}`}
-                        className={`${iconButtonClass} hover:text-status-danger`}
+                        className="hover:text-status-danger"
                       >
                         <Trash2 className="size-4" aria-hidden="true" />
-                      </button>
+                      </Button>
                     </>
                   )}
                 </div>
@@ -207,26 +236,24 @@ export function StepRecipients({
               <div className={cn('grid gap-3', isTemplate ? '' : showRole ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}>
                 {!isTemplate && (
                   <>
-                    <div>
-                      <label className={labelClass} htmlFor={`recipient-name-${recipient.id}`}>
+                    <div className="space-y-1">
+                      <Label htmlFor={`recipient-name-${recipient.id}`}>
                         Name <span className="text-status-danger">*</span>
-                      </label>
-                      <input
+                      </Label>
+                      <Input
                         id={`recipient-name-${recipient.id}`}
-                        className={inputClass}
                         value={recipient.name}
                         placeholder="Alice Alvarez"
                         onChange={(e) => onUpdate(recipient.id, { name: e.target.value })}
                       />
                     </div>
-                    <div>
-                      <label className={labelClass} htmlFor={`recipient-email-${recipient.id}`}>
+                    <div className="space-y-1">
+                      <Label htmlFor={`recipient-email-${recipient.id}`}>
                         Email <span className="text-status-danger">*</span>
-                      </label>
-                      <input
+                      </Label>
+                      <Input
                         id={`recipient-email-${recipient.id}`}
                         type="email"
-                        className={inputClass}
                         value={recipient.email}
                         placeholder="alice@example.com"
                         onChange={(e) => onUpdate(recipient.id, { email: e.target.value })}
@@ -236,13 +263,12 @@ export function StepRecipients({
                 )}
 
                 {showRole && (
-                  <div>
-                    <label className={labelClass} htmlFor={`recipient-role-${recipient.id}`}>
+                  <div className="space-y-1">
+                    <Label htmlFor={`recipient-role-${recipient.id}`}>
                       Role <span className="text-status-danger">*</span>
-                    </label>
-                    <input
+                    </Label>
+                    <Input
                       id={`recipient-role-${recipient.id}`}
-                      className={inputClass}
                       value={recipient.role}
                       placeholder="owner"
                       onChange={(e) => onUpdate(recipient.id, { role: e.target.value })}
@@ -255,14 +281,10 @@ export function StepRecipients({
         </ul>
 
         {state.recipients.length < MAX_RECIPIENTS && (
-          <button
-            type="button"
-            onClick={onAdd}
-            className="inline-flex items-center gap-2 rounded-md border border-edge px-3 py-2 text-sm font-medium text-content transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive"
-          >
+          <Button type="button" variant="outline" onClick={onAdd}>
             <Plus className="size-4" aria-hidden="true" />
-            {isTemplate ? 'Add a role' : 'Add a recipient'}
-          </button>
+            {isTemplate ? 'Add Role' : 'Add Recipient'}
+          </Button>
         )}
       </section>
 
@@ -271,21 +293,20 @@ export function StepRecipients({
           <h2 className="text-base font-semibold text-content">How it goes out</h2>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className={labelClass} htmlFor="builder-signing-order">
-                Order
-              </label>
-              <select
-                id="builder-signing-order"
-                className={inputClass}
+            <div className="space-y-1">
+              <Label htmlFor="builder-signing-order">Order</Label>
+              <Select
                 value={state.signingOrder}
-                onChange={(e) =>
-                  onChange({ ...state, signingOrder: e.target.value as EsignSigningOrder })
-                }
+                onValueChange={(v) => onChange({ ...state, signingOrder: v as EsignSigningOrder })}
               >
-                <option value="parallel">Everyone at once</option>
-                <option value="sequential">One after another, in order</option>
-              </select>
+                <SelectTrigger id="builder-signing-order">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="parallel">Everyone at once</SelectItem>
+                  <SelectItem value="sequential">One after another, in order</SelectItem>
+                </SelectContent>
+              </Select>
               {state.signingOrder === 'sequential' && state.sendEmail && (
                 <p className="mt-1 text-sm text-content-secondary">
                   Each person is emailed when it is their turn.
@@ -293,83 +314,66 @@ export function StepRecipients({
               )}
             </div>
 
-            <div>
-              <label className={labelClass} htmlFor="builder-expiry">
-                Expires after
-              </label>
-              <select
-                id="builder-expiry"
-                className={inputClass}
+            <div className="space-y-1">
+              <Label htmlFor="builder-expiry">Expires after</Label>
+              <Select
                 value={String(state.expiryDays)}
-                onChange={(e) => onChange({ ...state, expiryDays: Number(e.target.value) })}
+                onValueChange={(v) => onChange({ ...state, expiryDays: Number(v) })}
               >
-                <option value="7">7 days</option>
-                <option value="14">14 days</option>
-                <option value="30">30 days</option>
-                <option value="0">Does not expire</option>
-              </select>
+                <SelectTrigger id="builder-expiry">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="7">7 days</SelectItem>
+                  <SelectItem value="14">14 days</SelectItem>
+                  <SelectItem value="30">30 days</SelectItem>
+                  <SelectItem value="0">Does not expire</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
-          <div>
-            <label className={labelClass} htmlFor="builder-subject">
-              Email subject
-            </label>
-            <input
+          <div className="space-y-1">
+            <Label htmlFor="builder-subject">Email subject</Label>
+            <Input
               id="builder-subject"
-              className={inputClass}
               value={state.messageSubject}
               placeholder="Leave blank to use the document name"
               onChange={(e) => onChange({ ...state, messageSubject: e.target.value })}
             />
           </div>
 
-          <div>
-            <label className={labelClass} htmlFor="builder-message">
-              Message
-            </label>
-            <textarea
+          <div className="space-y-1">
+            <Label htmlFor="builder-message">Message</Label>
+            <Textarea
               id="builder-message"
               rows={3}
-              className={inputClass}
               value={state.messageBody}
               placeholder="Anything the signers should know first"
               onChange={(e) => onChange({ ...state, messageBody: e.target.value })}
             />
           </div>
 
-          <label className="flex items-start gap-3 text-sm text-content">
-            <input
-              type="checkbox"
-              checked={state.sendEmail}
-              onChange={(e) => onChange({ ...state, sendEmail: e.target.checked })}
-              className="mt-0.5 size-4 rounded border-edge focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive"
-            />
-            <span>
-              Email each recipient their link
-              <span className="mt-0.5 block text-content-secondary">
-                {state.sendEmail
-                  ? 'Clear this box to copy the links yourself from the request.'
-                  : 'No signer will be emailed about this request unless you send a reminder. Copy the links from the request to share them.'}
-              </span>
-            </span>
-          </label>
-          <label className="flex items-start gap-3 text-sm text-content">
-            <input
-              type="checkbox"
-              checked={state.requireCode}
-              onChange={(e) => onChange({ ...state, requireCode: e.target.checked })}
-              className="mt-0.5 size-4 rounded border-edge focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive"
-            />
-            <span>
-              Ask each signer for a code we email them
-              <span className="mt-0.5 block text-content-secondary">
-                A link alone will not open the document. Each person enters a code sent to their own
-                email address. You can turn this off, or let one person through, later.
-                {state.sendEmail ? '' : ' Codes are still emailed when a signer asks for one.'}
-              </span>
-            </span>
-          </label>
+          <DeliveryChoice
+            id="builder-send-email"
+            label="Email each recipient their link"
+            help={
+              state.sendEmail
+                ? 'Clear this box to copy the links yourself from the request.'
+                : 'No signer will be emailed about this request unless you send a reminder. Copy the links from the request to share them.'
+            }
+            checked={state.sendEmail}
+            onChange={(sendEmail) => onChange({ ...state, sendEmail })}
+          />
+          <DeliveryChoice
+            id="builder-require-code"
+            label="Ask each signer for a code we email them"
+            help={`A link alone will not open the document. Each person enters a code sent to their own email address. You can turn this off, or let one person through, later.${
+              state.sendEmail ? '' : ' Codes are still emailed when a signer asks for one.'
+            }`}
+            checked={state.requireCode}
+            onChange={(requireCode) => onChange({ ...state, requireCode })}
+          />
         </section>
       )}
     </div>

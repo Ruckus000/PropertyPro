@@ -529,6 +529,17 @@ describe('signing page', () => {
     expect(screen.queryByText('We could not open this signing request')).toBeNull();
   });
 
+  it('quotes a cancel reason as a plain block, with no accent bar down its side', async () => {
+    renderPage(
+      context({
+        submission: { externalId: 'sub-1', status: 'cancelled', effectiveStatus: 'cancelled', messageSubject: null, messageBody: null, expiresAt: null },
+        cancelReason: 'Wrong unit listed',
+      }),
+    );
+    const quote = (await screen.findByText('Wrong unit listed')).closest('blockquote')!;
+    expect(quote.className).not.toMatch(/\bborder-l/);
+  });
+
   it('does not say the sender is told when a signer declines', async () => {
     const user = userEvent.setup();
     renderPage();

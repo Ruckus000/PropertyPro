@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { failureMessage } from '@/lib/api/failure-message';
 import { invitationFailed } from '@/lib/esign/event-labels';
+import { signerRoleLabel } from '@/lib/esign/signer-role';
 import { findBlockingPriorSigner } from '@/lib/esign/submission-status';
 import {
   useEsignSignerCode,
@@ -175,7 +176,7 @@ export function RequestSignerCard({
         </div>
         <p className="truncate text-xs text-content-tertiary">{signer.email}</p>
         <p className="mt-0.5 text-xs text-content-secondary">
-          Role: {signer.role}
+          Role: {signerRoleLabel(signer.role)}
           {signer.completedAt && ` · Signed ${formatDateTime(signer.completedAt)}`}
         </p>
         {showCodeState ? (

@@ -22,6 +22,7 @@ import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { ESIGN_MAX_REMINDERS } from '@propertypro/shared';
 import { Button } from '@/components/ui/button';
 import { useSendEsignReminder } from '@/hooks/use-esign-submissions';
+import { signerRoleLabel } from '@/lib/esign/signer-role';
 import { formatShortDate } from '@/lib/utils/format-date';
 import {
   canRemind,
@@ -83,7 +84,7 @@ export function SignerRow({ communityId, request, signer, canManage = true }: Si
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium text-content">{signer.name ?? signer.email}</p>
         <p className="truncate text-sm text-content-secondary">
-          {signer.email} · <span className="capitalize">{signer.role.replace(/_/g, ' ')}</span>
+          {signer.email} · {signerRoleLabel(signer.role)}
         </p>
         <p className="text-sm text-content-tertiary">{describeActivity(signer)}</p>
       </div>
@@ -151,7 +152,7 @@ export function SignerRow({ communityId, request, signer, canManage = true }: Si
             }
           >
             <Send aria-hidden="true" className="size-3.5" />
-            {remind.isPending ? 'Sending…' : 'Remind'}
+            {remind.isPending ? 'Sending…' : 'Send Reminder'}
           </Button>
         ) : null}
       </div>

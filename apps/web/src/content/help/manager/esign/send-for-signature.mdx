@@ -9,26 +9,26 @@ keywords: ["esign","send","document","signature","signers","recipients","order",
 relatedArticles: ["esign-template"]
 featureGates: [hasEsign]
 contextPaths: ["/esign", "/esign/submissions/*"]
-updatedAt: "2026-12-01"
+updatedAt: "2026-12-04"
 ---
 
 <StepByStep>
 
 <Step title="Select Send Document" shot="snd-btn">
 
-Open **E-Sign** in the sidebar. **Send Document** is at the top right. To start from a template, open it on the **Templates** tab and select **Send for Signing** instead; its PDF and fields are filled in for you.
+Open **E-Sign** in the sidebar. **Send Document** is at the top right. You can also open a template on the **Templates** tab and select **Send for Signing**.
 
 </Step>
 
 <Step title="Choose the document">
 
-Choose **Upload a PDF** or **Use a document you have**, then select **Next**. Skip this when you start from a template.
+Choose **Upload a PDF** or **Use a document you have**, then select **Next**. Or choose **Start from a template** and pick one: its PDF and fields are filled in for you, and you go straight to the recipients.
 
 </Step>
 
 <Step title="Add the recipients and signing order" shot="snd-form">
 
-Enter each recipient’s **Name**, **Email** and **Role**, including people outside the community. Select **Add a recipient** for more. Under **Order**, **Everyone at once** lets everyone sign in any order. **One after another, in order** makes later signers wait; each is emailed when it is their turn.
+Enter each recipient’s **Name** and **Email**, including people outside the community. When you start from a template, each row also shows the **Role** it fills. Select **Add Recipient** for more. Under **Order**, **Everyone at once** lets everyone sign in any order. **One after another, in order** makes later signers wait; each is emailed when it is their turn.
 
 </Step>
 
@@ -38,9 +38,9 @@ The **Email subject** and **Message** go in the email. **Expires after** is 7, 1
 
 </Step>
 
-<Step title="Place the fields, review, and select Send for signing">
+<Step title="Place the fields, review, and select Send for Signing">
 
-On **Place fields**, give every recipient at least one field. On **Review**, check the details, then select **Send for signing**. Each recipient gets a personal link.
+On **Place fields**, give every recipient at least one field. On **Review**, check the details, then select **Send for Signing**. Each recipient gets a personal link.
 
 </Step>
 
@@ -49,6 +49,12 @@ On **Place fields**, give every recipient at least one field. On **Review**, che
 ## Track and follow up
 
 Open a request from the **Requests** tab. Each signer shows **Pending**, **Opened**, **Completed** or **Declined**; once a request is closed, a signer who never acted shows **Not signed**. When everyone has signed, you are emailed, and so is each signer when the request sends email. You can select **Download Signed Document**. Each signer can also download their own copy from their link for 30 days. The signed document is also filed in **Documents** as a draft, which only managers can see. To share it with owners, open it in **Documents** and post it. If it could not be filed, the request shows **File in Documents** so you can try again. It is also in your community's full data export.
+
+The filters above the list narrow it by status. Three of them need a word:
+
+- **Processing**: everyone has signed and the signed document is being made. This usually takes a moment.
+- **Processing failed**: everyone has signed, but the signed document could not be made. Their signatures are saved. Open the request and select **Finish the Document** to try again, or **Cancel Request** to give it up. A request that stays in **Processing** too long offers the same two buttons.
+- **Expired**: the expiration date passed before everyone signed. Open the request and select **Change Expiration** to reopen it, or **Send Again** to start a new one.
 
 On each signer, the buttons that apply are shown and the rest are under **More actions**:
 

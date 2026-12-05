@@ -34,6 +34,8 @@ const {
   orMock,
   gteMock,
   inArrayMock,
+  sqlMock,
+  gtMock,
 } = vi.hoisted(() => ({
   createScopedClientMock: vi.fn(),
   createAdminClientMock: vi.fn(),
@@ -61,6 +63,7 @@ const {
     status: Symbol('signers.status'),
     name: Symbol('signers.name'),
     slug: Symbol('signers.slug'),
+    reminderCount: Symbol('signers.reminderCount'),
   },
   esignEventsTable: {
     submissionId: Symbol('events.submissionId'),
@@ -88,6 +91,8 @@ const {
   orMock: vi.fn((...args: unknown[]) => ({ type: 'or', args })),
   gteMock: vi.fn((...args: unknown[]) => ({ type: 'gte', args })),
   inArrayMock: vi.fn((...args: unknown[]) => ({ type: 'inArray', args })),
+  gtMock: vi.fn((...args: unknown[]) => ({ type: 'gt', args })),
+  sqlMock: vi.fn((strings: TemplateStringsArray) => ({ type: 'sql', text: strings.join('?') })),
 }));
 
 vi.mock('@propertypro/db', () => ({
@@ -120,6 +125,8 @@ vi.mock('@propertypro/db/filters', () => ({
   or: orMock,
   gte: gteMock,
   inArray: inArrayMock,
+  gt: gtMock,
+  sql: sqlMock,
 }));
 
 vi.mock('../../src/lib/services/esign-pdf-service', () => ({
@@ -328,7 +335,7 @@ function makeReminderTemplate(overrides: Record<string, unknown> = {}) {
 }
 
 function queueReminderSelects(
-  scoped: { selectFrom: ReturnType<typeof vi.fn> },
+  scoped: { selectFrom: ReturnType<typeof vi.fn>; update?: ReturnType<typeof vi.fn> },
   {
     signer = makeReminderSigner(),
     submission = makeReminderSubmission(),
@@ -342,6 +349,8 @@ function queueReminderSelects(
   } = {},
 ): void {
   let callCount = 0;
+  // The first write takes the reminder, and answers with the count it made.
+  scoped.update = vi.fn(async () => [{ id: signer.id, reminderCount: Number(signer.reminderCount) + 1 }]);
   scoped.selectFrom = vi.fn(async (table: unknown) => {
     // Who a reply reaches and which community this is: read by the email, not by the lookups above.
     if (table === communitiesTable) return [{ id: 1, name: 'Sunset Condos', timezone: 'America/New_York' }];
@@ -1452,19 +1461,36 @@ describe('esign-service', () => {
       expect(sendEmailMock).toHaveBeenCalledWith(expect.objectContaining({ replyTo: 'jane@test.com' }));
     });
 
-    it('counts a reminder only against the link it carried, and says so when that was replaced meanwhile', async () => {
+    it('records a reminder only against the link it carried, and says so when that was replaced meanwhile', async () => {
       const scoped = makeScopedMock();
       queueReminderSelects(scoped, {
         signer: makeReminderSigner({ reminderCount: 1 }),
         signers: [makeReminderSigner({ reminderCount: 1 })],
       });
-      scoped.update = vi.fn(async () => []);
+      scoped.update.mockResolvedValueOnce([{ id: 1, reminderCount: 2 }]).mockResolvedValueOnce([]);
       createScopedClientMock.mockReturnValue(withTx(scoped));
 
       await expect(sendReminder(1, 'user-1', 10, 1)).rejects.toThrow('it went to the old address');
       expect(eqMock).toHaveBeenCalledWith(esignSignersTable.slug, makeReminderSigner({}).slug);
       expect(scoped.insert).not.toHaveBeenCalled();
       expect(logAuditEventMock).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing when the last reminder was taken after this one was checked', async () => {
+      const scoped = makeScopedMock();
+      queueReminderSelects(scoped, { signer: makeReminderSigner({ reminderCount: 2 }) });
+      scoped.update.mockResolvedValue([]);
+      const queued = scoped.selectFrom;
+      let signerReads = 0;
+      // The explanation read: the same link, three reminders now counted.
+      scoped.selectFrom = vi.fn(async (...args: unknown[]) => {
+        if (args[0] === esignSignersTable && ++signerReads === 3) return [makeReminderSigner({ reminderCount: 3 })];
+        return queued(...args);
+      });
+      createScopedClientMock.mockReturnValue(withTx(scoped));
+
+      await expect(sendReminder(1, 'user-1', 10, 1)).rejects.toThrow('which is the most allowed');
+      expect(sendEmailMock).not.toHaveBeenCalled();
     });
 
     it('increments reminder count and logs event on success', async () => {
@@ -1496,12 +1522,19 @@ describe('esign-service', () => {
         }),
       );
       expect(sendEmailMock).toHaveBeenCalledWith(expect.objectContaining({ replyTo: 'jane@test.com' }));
-      expect(scoped.update).toHaveBeenCalledWith(
+      // Taken before the email, by the database, and only below the cap.
+      expect(scoped.update).toHaveBeenNthCalledWith(
+        1,
         esignSignersTable,
-        expect.objectContaining({
-          reminderCount: 2,
-          lastReminderAt: expect.any(Date),
-        }),
+        { reminderCount: { type: 'sql', text: '? + 1' } },
+        expect.anything(),
+      );
+      expect(ltMock).toHaveBeenCalledWith(esignSignersTable.reminderCount, 3);
+      expect(scoped.update.mock.invocationCallOrder[0]).toBeLessThan(sendEmailMock.mock.invocationCallOrder[0]!);
+      expect(scoped.update).toHaveBeenNthCalledWith(
+        2,
+        esignSignersTable,
+        { lastReminderAt: expect.any(Date) },
         expect.anything(),
       );
       expect(scoped.insert).toHaveBeenCalledWith(
@@ -1529,7 +1562,7 @@ describe('esign-service', () => {
       expect(scoped.update).toHaveBeenCalled();
     });
 
-    it('does not mutate reminder state when email delivery fails', async () => {
+    it('gives the reminder back when email delivery fails, and records nothing', async () => {
       const scoped = makeScopedMock();
       queueReminderSelects(scoped);
       createScopedClientMock.mockReturnValue(withTx(scoped));
@@ -1537,7 +1570,10 @@ describe('esign-service', () => {
 
       // The manager sees a plain sentence, never the provider's own wording.
       await expect(sendReminder(1, 'user-1', 10, 1)).rejects.toThrow('The reminder could not be sent');
-      expect(scoped.update).not.toHaveBeenCalled();
+      expect(scoped.update.mock.calls.map((call) => call[1])).toEqual([
+        { reminderCount: { type: 'sql', text: '? + 1' } },
+        { reminderCount: { type: 'sql', text: '? - 1' } },
+      ]);
       expect(scoped.insert).not.toHaveBeenCalled();
     });
 

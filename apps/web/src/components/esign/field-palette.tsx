@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { ESIGN_FIELD_TYPES, type EsignFieldType } from '@propertypro/shared';
 import { FIELD_LABELS } from '@/components/esign/field-overlay';
+import { signerRoleLabel } from '@/lib/esign/signer-role';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -104,8 +105,8 @@ export function FieldPalette({
                   className="size-3 shrink-0 rounded-full"
                   style={{ backgroundColor: color }}
                 />
-                <span className="flex-1 truncate text-left capitalize">
-                  {(roleLabels?.[role] ?? role).replace(/_/g, ' ')}
+                <span className="flex-1 truncate text-left">
+                  {roleLabels?.[role] ?? signerRoleLabel(role)}
                 </span>
                 {count > 0 && (
                   <span className="rounded-full bg-surface-subtle px-1.5 py-0.5 text-xs font-semibold tabular-nums text-content-tertiary">
@@ -170,10 +171,8 @@ export function FieldPalette({
               Click on the document to place a{' '}
               <strong>{FIELD_TYPE_CONFIG[activeFieldType].label.toLowerCase()}</strong>{' '}
               field for{' '}
-              <strong className="capitalize">
-                {(roleLabels?.[activeRole] ?? activeRole).replace(/_/g, ' ')}
-              </strong>
-              .
+              <strong>{roleLabels?.[activeRole] ?? signerRoleLabel(activeRole)}</strong>
+              . Press Escape when you are done.
             </span>
           </div>
         </>

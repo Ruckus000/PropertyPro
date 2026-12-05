@@ -5,7 +5,9 @@
  *
  * Supports three modes:
  *  - edit: draggable fields; click or Tab selects one, arrow keys nudge it,
- *          Delete, Backspace, X or the Remove button take it away
+ *          Delete, Backspace, X or the Remove button take it away. The selected
+ *          field has a corner to drag it larger or smaller; the keyboard sets
+ *          the same size in the field panel
  *  - view: static colored badges with type icon + role label
  *  - sign: clickable fields, unfilled pulse, filled show checkmark
  */
@@ -34,6 +36,7 @@ import {
   X,
 } from 'lucide-react';
 import type { EsignFieldDefinition, EsignFieldType } from '@propertypro/shared';
+import { MIN_FIELD_PERCENT } from '@/lib/esign/builder-state';
 import { clientPointToPagePercent, pixelDeltaToPagePercent } from '@/lib/esign/placement';
 
 // ---------------------------------------------------------------------------
@@ -42,11 +45,6 @@ import { clientPointToPagePercent, pixelDeltaToPagePercent } from '@/lib/esign/p
 
 export interface FieldOverlayProps {
   fields: EsignFieldDefinition[];
-  /**
-   * Intrinsic page size. Not used for geometry any more: placement and drag
-   * maths measure the overlay's own box, which is the page as displayed.
-   */
-  pageDimensions?: { width: number; height: number };
   currentPage: number;
   mode: 'edit' | 'view' | 'sign';
   selectedFieldId?: string | null;
@@ -93,6 +91,9 @@ export const FIELD_LABELS: Record<EsignFieldType, string> = {
 /** Pixel nudge amount for arrow key movement (in percentage points). */
 const NUDGE_AMOUNT = 0.5;
 
+/** Marks a drag that began on a field's corner: it changes the size, not the place. */
+const RESIZE_PREFIX = 'resize:';
+
 // ---------------------------------------------------------------------------
 // Draggable field (edit mode)
 // ---------------------------------------------------------------------------
@@ -118,6 +119,8 @@ function DraggableField({
 }: DraggableFieldProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({ id: field.id });
+  const resize = useDraggable({ id: `${RESIZE_PREFIX}${field.id}` });
+  const grow = resize.transform;
 
   const Icon = FIELD_ICONS[field.type];
   const typeLabel = FIELD_LABELS[field.type];
@@ -161,12 +164,19 @@ function DraggableField({
   return (
     <div
       ref={setNodeRef}
-      className={`absolute ${isDragging ? 'z-50' : 'z-10'}`}
+      className={`absolute ${isDragging || resize.isDragging ? 'z-50' : 'z-10'}`}
       style={{
         left: `${field.x}%`,
         top: `${field.y}%`,
-        width: `${field.width}%`,
-        height: `${field.height}%`,
+        width: grow ? `calc(${field.width}% + ${grow.x}px)` : `${field.width}%`,
+        height: grow ? `calc(${field.height}% + ${grow.y}px)` : `${field.height}%`,
+        // The same limits the drop applies, so the corner never overshoots them.
+        ...(grow && {
+          minWidth: `${MIN_FIELD_PERCENT}%`,
+          minHeight: `${MIN_FIELD_PERCENT}%`,
+          maxWidth: `${100 - field.x}%`,
+          maxHeight: `${100 - field.y}%`,
+        }),
         transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
       }}
     >
@@ -203,6 +213,19 @@ function DraggableField({
         >
           <X className="size-3.5" aria-hidden="true" />
         </button>
+      )}
+      {/* For a pointer only: the field panel sets the same size from the keyboard. */}
+      {isSelected && (
+        <span
+          ref={resize.setNodeRef}
+          {...resize.listeners}
+          onClick={(e) => e.stopPropagation()}
+          aria-hidden="true"
+          data-resize-handle={field.id}
+          className="absolute -bottom-4 -right-4 z-20 flex size-6 touch-none cursor-nwse-resize items-center justify-center"
+        >
+          <span className="size-3 rounded-sm border-2 border-interactive bg-surface-card" />
+        </span>
       )}
     </div>
   );
@@ -345,10 +368,22 @@ export function FieldOverlay({
       const moved = rect ? pixelDeltaToPagePercent(delta, rect) : null;
       if (!moved) return;
 
-      const field = fields.find((f) => f.id === active.id);
+      const dragged = String(active.id);
+      const resizing = dragged.startsWith(RESIZE_PREFIX);
+      const fieldId = resizing ? dragged.slice(RESIZE_PREFIX.length) : dragged;
+      const field = fields.find((f) => f.id === fieldId);
       if (!field) return;
 
-      onFieldUpdate(String(active.id), {
+      if (resizing) {
+        const within = (size: number, room: number) => Math.max(MIN_FIELD_PERCENT, Math.min(room, size));
+        onFieldUpdate(fieldId, {
+          width: within(field.width + moved.dx, 100 - field.x),
+          height: within(field.height + moved.dy, 100 - field.y),
+        });
+        return;
+      }
+
+      onFieldUpdate(fieldId, {
         x: Math.max(0, Math.min(100 - field.width, field.x + moved.dx)),
         y: Math.max(0, Math.min(100 - field.height, field.y + moved.dy)),
       });

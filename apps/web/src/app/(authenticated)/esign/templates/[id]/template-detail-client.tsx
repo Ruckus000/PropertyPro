@@ -34,6 +34,7 @@ import dynamic from 'next/dynamic';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Section, SectionError, SectionHeader } from '@propertypro/ui/components/shared/section';
 import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
+import { signerRoleLabel } from '@/lib/esign/signer-role';
 import { failureMessage } from '@/lib/api/failure-message';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -88,11 +89,6 @@ const PdfViewer = dynamic(
 interface TemplateDetailClientProps {
   communityId: number;
   templateId: number;
-}
-
-interface PageDimension {
-  width: number;
-  height: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -164,7 +160,6 @@ export function TemplateDetailClient({
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
 
   const [currentPage, setCurrentPage] = useState(0);
-  const [pageDimensions, setPageDimensions] = useState<PageDimension[]>([]);
   const [showCloneDialog, setShowCloneDialog] = useState(false);
   const [cloneName, setCloneName] = useState('');
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -203,11 +198,6 @@ export function TemplateDetailClient({
     return map;
   }, [signerRoles]);
 
-  const currentDimensions = pageDimensions[currentPage] ?? {
-    width: 612,
-    height: 792,
-  };
-
   // Send is withheld from a template with no stored PDF: `createSubmission`
   // refuses it, so the link would only move the failure later. An archived
   // template is read-only until it is restored, and the API refuses both.
@@ -217,13 +207,6 @@ export function TemplateDetailClient({
   // -----------------------------------------------------------------------
   // Handlers
   // -----------------------------------------------------------------------
-  const handleDocumentLoad = useCallback(
-    (meta: { totalPages: number; pageDimensions: PageDimension[] }) => {
-      setPageDimensions(meta.pageDimensions);
-    },
-    [],
-  );
-
   const handleArchive = useCallback(async () => {
     setArchiveDialogOpen(false);
     try {
@@ -416,14 +399,14 @@ export function TemplateDetailClient({
                   {signerRoles.map((role) => (
                     <span
                       key={role}
-                      className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-xs capitalize text-content-secondary"
+                      className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-xs text-content-secondary"
                     >
                       <span
                         aria-hidden="true"
                         className="size-2 rounded-full"
                         style={{ backgroundColor: signerRoleColors[role] }}
                       />
-                      {role.replace(/_/g, ' ')}
+                      {signerRoleLabel(role)}
                     </span>
                   ))}
                   {signerRoles.length === 0 && (
@@ -446,13 +429,11 @@ export function TemplateDetailClient({
                   pdfUrl={presignedPdfUrl}
                   currentPage={currentPage}
                   onPageChange={setCurrentPage}
-                  onDocumentLoad={handleDocumentLoad}
                   scale={1}
                   fitToWidth
                 >
                   <FieldOverlay
                     fields={fields}
-                    pageDimensions={currentDimensions}
                     currentPage={currentPage}
                     mode="view"
                     signerRoleColors={signerRoleColors}
@@ -496,7 +477,7 @@ export function TemplateDetailClient({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Go back</AlertDialogCancel>
+            <AlertDialogCancel>Go Back</AlertDialogCancel>
             <AlertDialogAction onClick={() => void handleArchive()}>Archive</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

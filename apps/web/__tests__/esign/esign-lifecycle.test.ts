@@ -29,6 +29,9 @@ const {
   isNullMock,
   ltMock,
   orMock,
+  gtMock,
+  inArrayMock,
+  sqlMock,
 } = vi.hoisted(() => ({
   createScopedClientMock: vi.fn(),
   createAdminClientMock: vi.fn(),
@@ -82,6 +85,9 @@ const {
   isNullMock: vi.fn((...args: unknown[]) => ({ type: 'isNull', args })),
   ltMock: vi.fn((...args: unknown[]) => ({ type: 'lt', args })),
   orMock: vi.fn((...args: unknown[]) => ({ type: 'or', args })),
+  gtMock: vi.fn((...args: unknown[]) => ({ type: 'gt', args })),
+  inArrayMock: vi.fn((...args: unknown[]) => ({ type: 'inArray', args })),
+  sqlMock: vi.fn((strings: TemplateStringsArray) => ({ type: 'sql', text: strings.join('?') })),
 }));
 
 vi.mock('@propertypro/db', () => ({
@@ -112,6 +118,9 @@ vi.mock('@propertypro/db/filters', () => ({
   isNull: isNullMock,
   lt: ltMock,
   or: orMock,
+  gt: gtMock,
+  inArray: inArrayMock,
+  sql: sqlMock,
 }));
 
 vi.mock('../../src/lib/services/esign-pdf-service', () => ({
@@ -1256,7 +1265,7 @@ describe('E-Sign Full Lifecycle', () => {
           signer: makeReminderSigner({ reminderCount: i }),
           signers: [makeReminderSigner({ reminderCount: i })],
         });
-        scoped.update = vi.fn(async () => [{ id: 1 }]);
+        scoped.update = vi.fn(async () => [{ id: 1, reminderCount: i + 1 }]);
         scoped.insert = vi.fn(async () => [{ id: 1 }]);
         createScopedClientMock.mockReturnValue(withTransaction(scoped));
 

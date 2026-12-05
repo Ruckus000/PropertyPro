@@ -11,19 +11,22 @@
  * Consumers (template-builder-client.tsx, template-detail-client.tsx) index
  * into this array by signer-role order, cycling with `% ESIGN_FIELD_COLORS.length`.
  *
+ * They say whose field it is and nothing else, so none of them is a red,
+ * orange, amber or green, which this app reads as danger, warning and success.
+ *
  * Every entry must be plain 6-digit #rrggbb hex — field-overlay.tsx appends
  * 2-digit alpha suffixes (`${color}20`) directly onto these strings, so CSS
  * variables, 3-digit shorthand, or already-alpha'd values will break.
  */
 export const ESIGN_FIELD_COLORS = [
   '#2563eb', // blue — design-tokens:exempt — PDF field-overlay palette (single source)
-  '#dc2626', // red — design-tokens:exempt — PDF field-overlay palette (single source)
-  '#16a34a', // green — design-tokens:exempt — PDF field-overlay palette (single source)
   '#9333ea', // purple — design-tokens:exempt — PDF field-overlay palette (single source)
-  '#ea580c', // orange — design-tokens:exempt — PDF field-overlay palette (single source)
   '#0891b2', // cyan — design-tokens:exempt — PDF field-overlay palette (single source)
   '#be185d', // pink — design-tokens:exempt — PDF field-overlay palette (single source)
-  '#854d0e', // amber — design-tokens:exempt — PDF field-overlay palette (single source)
+  '#475569', // slate — design-tokens:exempt — PDF field-overlay palette (single source)
+  '#4338ca', // indigo — design-tokens:exempt — PDF field-overlay palette (single source)
+  '#c026d3', // fuchsia — design-tokens:exempt — PDF field-overlay palette (single source)
+  '#0c4a6e', // navy — design-tokens:exempt — PDF field-overlay palette (single source)
 ] as const;
 
 export type EsignFieldColor = (typeof ESIGN_FIELD_COLORS)[number];

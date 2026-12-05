@@ -33,7 +33,7 @@ import type {
 } from '@propertypro/shared';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
-import { Section } from '@propertypro/ui/components/shared/section';
+import { Section, SectionError } from '@propertypro/ui/components/shared/section';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog,
@@ -159,7 +159,6 @@ export function EsignBuilder({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
-  const seeded = useRef(false);
   const requestSeeded = useRef(false);
   const [requestSeedDone, setRequestSeedDone] = useState(false);
   // What the builder looked like before the author touched it: blank, or as
@@ -177,8 +176,21 @@ export function EsignBuilder({
   const updateTemplate = useUpdateEsignTemplate(communityId);
   const createSubmission = useCreateEsignSubmission(communityId);
 
-  const seedingFrom = templateId ?? null;
-  const { data: seedTemplate } = useEsignTemplate(communityId, seedingFrom);
+  // The template to start from: the one in the URL, or one picked on step 1.
+  // Each pick is a new object, so picking the same template again starts again.
+  const [chosen, setChosen] = useState<{ id: number } | null>(() =>
+    templateId ? { id: templateId } : null,
+  );
+  // The pick that has been dealt with: seeded, or set aside for another document.
+  // Held in state for the screen, and in a ref so one pick is applied once.
+  const [seeded, setSeeded] = useState<{ id: number } | null>(null);
+  const dealtWith = useRef<{ id: number } | null>(null);
+  const seedingFrom = chosen?.id ?? null;
+  const {
+    data: seedTemplate,
+    isError: seedFailed,
+    refetch: refetchSeed,
+  } = useEsignTemplate(communityId, seedingFrom);
   const { data: seedPdf } = useEsignTemplatePdfUrl({
     communityId,
     templateId: seedingFrom ?? 0,
@@ -192,19 +204,22 @@ export function EsignBuilder({
    * lands on step 2 rather than step 1.
    */
   useEffect(() => {
-    if (seeded.current || !seedingFrom || !seedTemplate) return;
+    if (!chosen || dealtWith.current === chosen || !seedTemplate) return;
 
     const schema = seedTemplate.fieldsSchema as EsignFieldsSchema | null;
     if (!schema) return;
 
-    seeded.current = true;
+    dealtWith.current = chosen;
+    setSeeded(chosen);
 
     const seedState = (prev: BuilderState): BuilderState => {
       const roles = schema.signerRoles.length > 0 ? schema.signerRoles : ['owner'];
+      // People already typed for a role stay, as when a template is picked again.
+      const typed = new Map(prev.recipients.map((r) => [r.role, r]));
       const recipients: BuilderRecipient[] = roles.map((role) => ({
         id: crypto.randomUUID(),
-        name: '',
-        email: '',
+        name: typed.get(role)?.name ?? '',
+        email: typed.get(role)?.email ?? '',
         role,
       }));
       const byRole = new Map(recipients.map((r) => [r.role, r.id]));
@@ -232,17 +247,21 @@ export function EsignBuilder({
           sourceDocumentPath: seedTemplate.sourceDocumentPath,
           name: seedTemplate.name,
           pdfData: null,
-          pdfUrl: null,
+          // Already here when this template was read before; otherwise it follows.
+          pdfUrl: seedPdf?.pdfUrl ?? null,
         },
       };
     };
 
+    const before = baseline.current;
     setState((prev) => {
       const next = seedState(prev);
-      baseline.current = builderSnapshot(next);
+      // Only an untouched builder starts clean: work typed before the pick is
+      // still work that leaving would lose.
+      if (builderSnapshot(prev) === before) baseline.current = builderSnapshot(next);
       return next;
     });
-  }, [seedingFrom, seedTemplate, isEdit]);
+  }, [chosen, seedTemplate, seedPdf?.pdfUrl, isEdit]);
 
   // -------------------------------------------------------------------------
   // Send again: seed from an earlier request, once
@@ -471,7 +490,7 @@ export function EsignBuilder({
       // request carries its own, which the template would no longer describe.
       const seededSchema = seedTemplate?.fieldsSchema as EsignFieldsSchema | undefined;
       const unchanged =
-        Boolean(templateId) &&
+        Boolean(seedingFrom) &&
         Boolean(seededSchema) &&
         sourceDocumentPath === seedTemplate?.sourceDocumentPath &&
         fieldsSchemasEqual(seededSchema as EsignFieldsSchema, fieldsSchema);
@@ -487,8 +506,8 @@ export function EsignBuilder({
 
       const created = await createSubmission.mutateAsync({
         requestKey: attempt.current.key,
-        ...(unchanged && templateId
-          ? { templateId }
+        ...(unchanged && seedingFrom
+          ? { templateId: seedingFrom }
           : {
               document: {
                 name: state.document?.name ?? 'Document for signature',
@@ -528,6 +547,7 @@ export function EsignBuilder({
     resolveSourcePath,
     isEdit,
     templateId,
+    seedingFrom,
     seedTemplate,
     updateTemplate,
     createTemplate,
@@ -576,6 +596,31 @@ export function EsignBuilder({
     [state],
   );
 
+  /** Start from a picked template, asking first if that would remove anyone typed. */
+  const requestTemplate = useCallback(
+    (template: { id: number; name: string; roles: string[] }) => {
+      const start = () => {
+        // The same read again would not be repeated on its own.
+        if (seedFailed && template.id === seedingFrom) void refetchSeed();
+        setChosen({ id: template.id });
+      };
+      const removed = state.recipients
+        .filter((r) => (r.name.trim() || r.email.trim()) && !template.roles.includes(r.role))
+        .map((r) => r.name.trim() || r.email.trim());
+      if (removed.length === 0) {
+        start();
+        return;
+      }
+      setConfirm({
+        title: `Start from ${template.name}?`,
+        description: `Its roles are different, so these people will be removed: ${removed.join(', ')}.`,
+        actionLabel: 'Use Template',
+        onConfirm: start,
+      });
+    },
+    [state.recipients, seedFailed, seedingFrom, refetchSeed],
+  );
+
   const requestChangeDocument = useCallback(() => {
     const clear = () => {
       setPendingFile(null);
@@ -590,7 +635,7 @@ export function EsignBuilder({
     setConfirm({
       title: 'Change the document?',
       description: `The ${count} field${count === 1 ? '' : 's'} you placed will be removed, because they were placed on the current document.`,
-      actionLabel: 'Change document',
+      actionLabel: 'Change Document',
       onConfirm: clear,
     });
   }, [state.fields.length]);
@@ -600,7 +645,7 @@ export function EsignBuilder({
   // -------------------------------------------------------------------------
 
   const isTemplate = state.mode === 'template';
-  const commitLabel = isTemplate ? (isEdit ? 'Save changes' : 'Save template') : 'Send for signing';
+  const commitLabel = isTemplate ? (isEdit ? 'Save Changes' : 'Save Template') : 'Send for Signing';
   const CommitIcon = isTemplate ? Save : Send;
 
   const roleColors = useMemo(() => {
@@ -700,17 +745,49 @@ export function EsignBuilder({
             </div>
           ) : (
           <div className={bodyWidth}>
-            {state.step === 1 && (
+            {state.step === 1 && isEdit && chosen && seeded !== chosen ? (
+              // An edit saves over the template, so nothing is chosen until it is read:
+              // a file picked first would be saved without the rest of it.
+              <div className="rounded-lg border border-edge-subtle bg-surface-card">
+                {seedFailed ? (
+                  <SectionError
+                    message="We couldn't open that template. Please try again."
+                    onRetry={() => void refetchSeed()}
+                  />
+                ) : (
+                  <div className="space-y-3 p-4" role="status" aria-label="Loading the template">
+                    <Skeleton className="h-8 w-48" />
+                    <Skeleton className="h-40 w-full" />
+                  </div>
+                )}
+              </div>
+            ) : state.step === 1 ? (
               <StepDocument
                 communityId={communityId}
                 document={state.document}
+                {...(isTemplate
+                  ? {}
+                  : {
+                      fromTemplate: {
+                        opening: chosen && seeded !== chosen && !seedFailed ? chosen.id : null,
+                        onChoose: requestTemplate,
+                      },
+                    })}
+                {...(seedFailed && seeded !== chosen
+                  ? { templateFailed: { onRetry: () => void refetchSeed() } }
+                  : {})}
+                onStart={() => {
+                  // A template still on its way must not replace what is chosen now.
+                  dealtWith.current = chosen;
+                  setSeeded(chosen);
+                }}
                 onPick={(doc: BuilderDocument, file: File | null) => {
                   setPendingFile(file);
                   setState((prev) => ({ ...prev, document: doc }));
                 }}
                 onClear={requestChangeDocument}
               />
-            )}
+            ) : null}
 
             {state.step === 2 && (
               <StepRecipients
@@ -719,7 +796,7 @@ export function EsignBuilder({
                 onAdd={() => setState((prev) => addRecipient(prev))}
                 onRemove={requestRemoveRecipient}
                 onMove={(id, direction) => setState((prev) => moveRecipient(prev, id, direction))}
-                showRole={isTemplate || Boolean(templateId) || Boolean(fromRequest)}
+                showRole={isTemplate || Boolean(seedingFrom) || Boolean(fromRequest)}
                 onUpdate={(id, patch) => setState((prev) => updateRecipient(prev, id, patch))}
               />
             )}
@@ -788,7 +865,7 @@ export function EsignBuilder({
               <AlertDialogDescription>{confirm?.description}</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Go back</AlertDialogCancel>
+              <AlertDialogCancel>Go Back</AlertDialogCancel>
               <AlertDialogAction
                 onClick={() => {
                   confirm?.onConfirm();

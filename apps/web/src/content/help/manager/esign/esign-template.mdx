@@ -5,11 +5,11 @@ section: manager
 category: esign
 slug: esign-template
 order: 0
-keywords: ["esign","template","create","fields","signature","initials","date","text","checkbox","signer","role","clone","archive","edit","pdf"]
+keywords: ["esign","template","create","fields","signature","initials","date","text","checkbox","signer","role","clone","archive","restore","edit","resize","pdf"]
 relatedArticles: ["send-for-signature"]
 featureGates: [hasEsign]
 contextPaths: ["/esign", "/esign/templates/*"]
-updatedAt: "2026-11-11"
+updatedAt: "2026-12-04"
 ---
 
 <StepByStep>
@@ -28,17 +28,19 @@ Choose **Upload a PDF** (up to 50 MB) or **Use a document you have** to pick one
 
 <Step title="Name it and add signer roles">
 
-Enter a **Name**, for example “Annual insurance disclosure 2026”, a **Type** and an optional **Description**. Under **Signer roles**, enter a **Role** for each person who signs, such as owner, tenant or board president. Select **Add a role** for more. When you send, each role is matched to a person.
+Enter a **Name**, for example “Annual insurance disclosure 2026”, a **Type** and an optional **Description**. Under **Signer roles**, enter a **Role** for each person who signs, such as owner, tenant or board president. Select **Add Role** for more. When you send, each role is matched to a person.
 
 </Step>
 
 <Step title="Place the fields" shot="tpl-build">
 
-Choose a **Signer Role**, then a **Field Type**: **Signature**, **Initials**, **Date**, **Text** or **Checkbox**. Click the page where it goes. Make fields large enough to sign on a phone.
+Choose a **Signer Role**, then a **Field Type**: **Signature**, **Initials**, **Date signed**, **Date to fill in**, **Text** or **Checkbox**. Click the page where it goes. The type stays chosen, so click again to place another, and press **Escape** when you are done. With a keyboard, press Enter on a field type to place it, then move it with the arrow keys.
+
+Select a placed field to change who fills it in, its **Label** or whether it is **Required**. To change its size, drag the handle at its bottom right corner, or type a **Width** and **Height**. Make signature fields large enough to sign on a phone.
 
 </Step>
 
-<Step title="Review and select Save template">
+<Step title="Review and select Save Template">
 
 Then send it to yourself first to check that every field is where you expect.
 
@@ -48,6 +50,6 @@ Then send it to yourself first to check that every field is where you expect.
 
 ## Changing a template
 
-Open the template from the **Templates** tab. **Edit Fields** changes its fields; requests already sent keep the version they went out with. **Clone** makes a copy under a new name, and **Archive** retires the template.
+Open the template from the **Templates** tab. **Edit Fields** changes its fields; requests already sent keep the version they went out with. Under **More**, **Clone** makes a copy under a new name, and **Archive** retires the template: it can no longer be edited or sent. To bring it back, open it and select **Restore**.
 
 <Figure shot="tpl-clone" alt="Template page with Edit Fields, Clone and Archive" />

@@ -59,6 +59,20 @@ is drawn in the Fraunces italic the app already ships, after it loads, so it no 
 device's script font. No server, consent, code or certificate behavior changed. Not done: a real VoiceOver or
 TalkBack session and a physical phone; the page was driven in Chromium with phone viewports and touch.
 
+**Slice 9 built 2026-12-04 (C32, C41, C51, C53 to C56).** The last slice. C32: reminders asked for at once
+could all pass the cap of 3; one is now taken by a conditional update before the email and given back if the
+send fails (six at once send three, on a real database and on a running server). C41: a placed field resizes
+by its corner, and a chosen field type stays chosen until another is picked or Escape. C51: the viewer no
+longer reads every page before showing the first, and the signature dialog loads apart from the signing page;
+nothing was timed. C53: roles are shown in words, the breadcrumbs say Requests and Send for signature, and the
+signed-in buttons use one style. C54: the recipients step uses the app's controls, and no recipient colour is
+red, orange or green. C55: step 1 of a send can start from a template; help explains Processing, Processing
+failed and Expired. C56: the signing and template help match the product. The cancel reason on the signing
+page lost its side stripe. C52 needed nothing. A code review found 3 P2 and 5 smaller problems in the first
+cut, all fixed; a security review found nothing the slice introduced. Not done: the public signing page keeps
+sentence-case buttons, because the consent disclosure quotes "Sign on paper instead"; the selected-field
+panel and the library picker keep their own controls; help screenshots were not recaptured.
+
 ## Verdict
 
 **No. On core jobs it is not close, and the reason is not the design.** The manager pages are

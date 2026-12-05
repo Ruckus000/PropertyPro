@@ -126,7 +126,6 @@ describe('PdfViewer', () => {
     await waitFor(() => {
       expect(onDocumentLoad).toHaveBeenCalledWith({
         totalPages: 1,
-        pageDimensions: [{ width: 612, height: 792 }],
       });
     });
     await waitFor(() => {
@@ -136,6 +135,48 @@ describe('PdfViewer', () => {
     expect(
       screen.queryByText("This PDF preview couldn't be loaded. Please try again."),
     ).not.toBeInTheDocument();
+  });
+
+  it('shows the first page without waiting for the others', async () => {
+    const page = createPdfPage();
+    const pdf = createPdfDocument(page, 40);
+    // Only page 1 ever arrives, as on a slow line with a long document.
+    const getPage = vi.fn((n: number) => (n === 1 ? Promise.resolve(page) : new Promise<PdfPageDouble>(() => {})));
+    pdf.getPage = getPage as unknown as typeof pdf.getPage;
+    __setPdfJsRuntimeImportForTests(vi.fn().mockResolvedValue(createPdfJsModule(Promise.resolve(pdf))));
+    const onDocumentLoad = vi.fn();
+
+    render(
+      <PdfViewer pdfUrl="https://x/y.pdf" currentPage={0} onPageChange={vi.fn()} onDocumentLoad={onDocumentLoad} />,
+    );
+
+    expect(await screen.findByText('Page 1 of 40')).toBeInTheDocument();
+    await waitFor(() => expect(page.render).toHaveBeenCalledTimes(1));
+    expect(onDocumentLoad).toHaveBeenCalledWith({ totalPages: 40 });
+    expect(getPage.mock.calls.every(([n]) => n === 1)).toBe(true);
+  });
+
+  it('does not draw a page that arrives after the reader has moved on', async () => {
+    const first = createPdfPage();
+    const late = createPdfPage();
+    let arrive: (p: PdfPageDouble) => void = () => {};
+    const slow = new Promise<PdfPageDouble>((resolve) => {
+      arrive = resolve;
+    });
+    const pdf = createPdfDocument(first, 3);
+    pdf.getPage = vi.fn((n: number) => (n === 2 ? slow : Promise.resolve(first))) as unknown as typeof pdf.getPage;
+    __setPdfJsRuntimeImportForTests(vi.fn().mockResolvedValue(createPdfJsModule(Promise.resolve(pdf))));
+    const props = { pdfUrl: 'https://x/y.pdf', onPageChange: vi.fn() };
+
+    const view = render(<PdfViewer {...props} currentPage={0} />);
+    await waitFor(() => expect(first.render).toHaveBeenCalledTimes(1));
+    view.rerender(<PdfViewer {...props} currentPage={1} />);
+    view.rerender(<PdfViewer {...props} currentPage={0} />);
+    await waitFor(() => expect(first.render).toHaveBeenCalledTimes(2));
+    arrive(late);
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(late.render).not.toHaveBeenCalled();
   });
 
   it('classifies worker bootstrap failures separately from generic document load failures', async () => {

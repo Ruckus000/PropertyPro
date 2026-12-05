@@ -16,7 +16,7 @@
  * presigned URL for one already in storage. `PdfViewer` takes either.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import type { EsignFieldDefinition, EsignFieldType } from '@propertypro/shared';
 import { FieldOverlay, FIELD_LABELS } from '@/components/esign/field-overlay';
@@ -84,6 +84,18 @@ export function TemplateFieldEditor({
   const [activeFieldType, setActiveFieldType] = useState<EsignFieldType | null>(null);
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
 
+  // A type stays armed so several fields can be placed in a row. Picking
+  // another type changes it; Escape puts it down.
+  useEffect(() => {
+    if (!activeFieldType) return;
+    const disarm = (e: KeyboardEvent) => {
+      // An Escape that closed a dialog or a menu was not meant for this.
+      if (e.key === 'Escape' && !e.defaultPrevented) setActiveFieldType(null);
+    };
+    document.addEventListener('keydown', disarm);
+    return () => document.removeEventListener('keydown', disarm);
+  }, [activeFieldType]);
+
   // A recipient removed on step 2 must not stay armed on step 3.
   const effectiveRole = signerRoles.includes(activeRole) ? activeRole : (signerRoles[0] ?? '');
 
@@ -122,7 +134,6 @@ export function TemplateFieldEditor({
         y: point.y,
       });
       setSelectedFieldId(id);
-      setActiveFieldType(null);
     },
     [activeFieldType, effectiveRole, currentPage, onFieldPlace],
   );
@@ -133,7 +144,7 @@ export function TemplateFieldEditor({
       const id = crypto.randomUUID();
       onFieldPlace({ id, recipientId: effectiveRole, type, page: currentPage, x: 50, y: 50 });
       setSelectedFieldId(id);
-      setActiveFieldType(null);
+      setActiveFieldType(type);
       // Land on the field so the arrow keys move it without another Tab.
       requestAnimationFrame(() => {
         document.querySelector<HTMLElement>(`[data-field-id="${id}"]`)?.focus();
@@ -206,8 +217,10 @@ export function TemplateFieldEditor({
 
         <div className="min-w-0 flex-1 bg-surface-page">
           <p className="px-6 pt-4 text-sm text-content-secondary">
-            Choose a field type, then click the page to place it. With the keyboard, press Enter on
-            a field type to place it in the middle of the page, then use the arrow keys to move it.
+            Choose a field type, then click the page to place it. Click again to place another, or
+            press Escape to stop. Drag the corner of a selected field to resize it. With the
+            keyboard, press Enter on a field type to place it in the middle of the page, then use
+            the arrow keys to move it.
           </p>
           <div className="overflow-auto p-6">
             {hasDocument ? (

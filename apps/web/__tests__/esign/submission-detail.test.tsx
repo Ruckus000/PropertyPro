@@ -86,6 +86,28 @@ beforeEach(() => {
   mocks.state = { data: detail(), isLoading: false, error: null };
 });
 
+describe('a signer on the request page', () => {
+  it('is given their role in words, not the stored key', () => {
+    mocks.state = {
+      data: {
+        ...detail(),
+        signers: [
+          {
+            id: 4, name: 'Cara Cruz', email: 'cara@example.com', role: 'co_owner', status: 'pending',
+            sortOrder: 0, reminderCount: 0, lastReminderAt: null, completedAt: null,
+            codeState: 'none', codeWaived: false,
+          },
+        ],
+      },
+      isLoading: false,
+      error: null,
+    };
+    renderDetail();
+    expect(screen.getByText(/^Role: Co owner/)).toBeDefined();
+    expect(screen.queryByText(/co_owner/)).toBeNull();
+  });
+});
+
 describe('SubmissionDetail frame', () => {
   it('loads the PDF viewer on demand, showing a skeleton first', async () => {
     // A fresh module graph, so a viewer another test already loaded (next/dynamic
@@ -174,16 +196,16 @@ describe('SubmissionDetail frame', () => {
 
 
 describe('SubmissionDetail finishing offer', () => {
-  it('offers Finish the document on a request whose finish failed, with the reason', () => {
+  it('offers Finish the Document on a request whose finish failed, with the reason', () => {
     mocks.state = { data: detail({ status: 'processing_failed' }), isLoading: false, error: null };
     renderDetail();
-    expect(screen.getByRole('button', { name: 'Finish the document' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Finish the Document' })).toBeDefined();
     expect(screen.getByText(/could not be finished/)).toBeDefined();
   });
 
   it('does not offer it on a request that is simply waiting for signatures', () => {
     renderDetail();
-    expect(screen.queryByRole('button', { name: 'Finish the document' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Finish the Document' })).toBeNull();
   });
 });
 
@@ -929,10 +951,10 @@ describe('after the plan lost E-Sign', () => {
     expect(screen.getByRole('button', { name: /Cancel Request/ })).toBeDefined();
   });
 
-  it('keeps Finish the document for a request that needs it', () => {
+  it('keeps Finish the Document for a request that needs it', () => {
     mocks.state = { data: detail({ canManage: false, status: 'processing_failed' }), isLoading: false, error: null };
     renderDetail();
-    expect(screen.getByRole('button', { name: 'Finish the document' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Finish the Document' })).toBeDefined();
   });
 
   it('offers no Change Expiration on an expired request either', () => {

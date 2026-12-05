@@ -3,21 +3,25 @@
 /**
  * Step 1 — the document.
  *
- * Two ways in, because both are how the work actually arrives: a PDF on the
- * author's disk, or one already in the community's Documents library. The
+ * A send can also start from a template, which brings its document and fields.
+ * Otherwise two ways in, because both are how the work actually arrives: a PDF
+ * on the author's disk, or one already in the community's Documents library. The
  * library route copies the file into the e-sign prefix server-side; an upload
  * is held locally and sent once, at commit, so an abandoned builder leaves
  * nothing in storage.
  */
 
 import { useCallback, useRef, useState } from 'react';
-import { FileText, FolderOpen, Loader2, Upload, X } from 'lucide-react';
+import { FileText, FolderOpen, LayoutTemplate, Loader2, Upload, X } from 'lucide-react';
+import { ScrollRow } from '@propertypro/ui/components/shared/scroll-row';
 import { SectionError } from '@propertypro/ui/components/shared/section';
+import type { EsignFieldsSchema } from '@propertypro/shared';
 import { cn } from '@/lib/utils';
 import { useDocuments } from '@/hooks/use-documents';
-import { useImportEsignLibraryDocument } from '@/hooks/use-esign-templates';
+import { useEsignTemplates, useImportEsignLibraryDocument } from '@/hooks/use-esign-templates';
 import type { BuilderDocument } from '@/lib/esign/builder-state';
 import { checkPdfBytes } from '@/lib/esign/pdf-check';
+import { templateHasSourceDocument } from '@/lib/esign/template-readiness';
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
@@ -27,9 +31,19 @@ export interface StepDocumentProps {
   /** The upload is held here until commit; null once a library file is used. */
   onPick: (doc: BuilderDocument, file: File | null) => void;
   onClear: () => void;
+  /** A file or library document has been chosen and is being read. */
+  onStart?: () => void;
+  /** Send mode only: offer the community's templates as a way to start. */
+  fromTemplate?: {
+    /** The template being read now, if one was picked. */
+    opening: number | null;
+    onChoose: (template: { id: number; name: string; roles: string[] }) => void;
+  };
+  /** The template to start from could not be read. */
+  templateFailed?: { onRetry: () => void };
 }
 
-type Source = 'upload' | 'library';
+type Source = 'upload' | 'library' | 'template';
 
 interface LibraryDocument {
   id: number;
@@ -38,11 +52,20 @@ interface LibraryDocument {
   mimeType: string;
 }
 
-export function StepDocument({ communityId, document, onPick, onClear }: StepDocumentProps) {
+export function StepDocument({
+  communityId,
+  document,
+  onPick,
+  onClear,
+  onStart,
+  fromTemplate,
+  templateFailed,
+}: StepDocumentProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [source, setSource] = useState<Source>('upload');
   const [error, setError] = useState<string | null>(null);
   const [importingId, setImportingId] = useState<number | null>(null);
+  const [checking, setChecking] = useState(false);
 
   const {
     data: libraryData,
@@ -70,18 +93,23 @@ export function StepDocument({ communityId, document, onPick, onClear }: StepDoc
         return;
       }
 
+      onStart?.();
+
       // Read the bytes now so the document is on screen for the rest of the
       // flow. PDF.js renders from bytes, which keeps blob: URLs out of the CSP.
       const bytes = new Uint8Array(await file.arrayBuffer());
 
       // A protected or damaged PDF can be placed on and sent, then fails after
       // people have signed. Say so here, while choosing another is one click.
+      setChecking(true);
       try {
         await checkPdfBytes(bytes);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'We could not read this PDF.');
         e.target.value = '';
         return;
+      } finally {
+        setChecking(false);
       }
 
       onPick(
@@ -94,12 +122,13 @@ export function StepDocument({ communityId, document, onPick, onClear }: StepDoc
         file,
       );
     },
-    [onPick],
+    [onPick, onStart],
   );
 
   const handleLibraryPick = useCallback(
     async (doc: LibraryDocument) => {
       setError(null);
+      onStart?.();
       setImportingId(doc.id);
       try {
         const result = await importFromLibrary.mutateAsync({
@@ -125,7 +154,7 @@ export function StepDocument({ communityId, document, onPick, onClear }: StepDoc
         setImportingId(null);
       }
     },
-    [communityId, importFromLibrary, onPick],
+    [communityId, importFromLibrary, onPick, onStart],
   );
 
   if (document) {
@@ -163,17 +192,27 @@ export function StepDocument({ communityId, document, onPick, onClear }: StepDoc
 
   return (
     <div className="space-y-4">
-      <div
+      {templateFailed && (
+        <div className="rounded-md border border-status-danger-border bg-surface-card">
+          <SectionError
+            message="We couldn't open that template. Please try again, or upload a PDF instead."
+            onRetry={templateFailed.onRetry}
+          />
+        </div>
+      )}
+
+      <ScrollRow
         role="tablist"
         aria-label="Where the document comes from"
-        className="inline-flex rounded-md border border-edge-subtle bg-surface-card p-1"
+        className="w-fit max-w-full rounded-md border border-edge-subtle bg-surface-card p-1"
       >
-        {(
-          [
-            { id: 'upload' as const, label: 'Upload a PDF', icon: Upload },
-            { id: 'library' as const, label: 'Use a document you have', icon: FolderOpen },
-          ]
-        ).map((tab) => {
+        {[
+          { id: 'upload' as const, label: 'Upload a PDF', icon: Upload },
+          { id: 'library' as const, label: 'Use a document you have', icon: FolderOpen },
+          ...(fromTemplate
+            ? [{ id: 'template' as const, label: 'Start from a template', icon: LayoutTemplate }]
+            : []),
+        ].map((tab) => {
           const Icon = tab.icon;
           return (
             <button
@@ -183,7 +222,7 @@ export function StepDocument({ communityId, document, onPick, onClear }: StepDoc
               aria-selected={source === tab.id}
               onClick={() => setSource(tab.id)}
               className={cn(
-                'inline-flex items-center gap-2 rounded px-3 py-1.5 text-sm font-medium transition-colors',
+                'inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded px-3 py-1.5 text-sm font-medium transition-colors md:min-h-0',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive',
                 source === tab.id
                   ? 'bg-interactive-subtle text-content'
@@ -195,7 +234,7 @@ export function StepDocument({ communityId, document, onPick, onClear }: StepDoc
             </button>
           );
         })}
-      </div>
+      </ScrollRow>
 
       {error && (
         <div
@@ -206,7 +245,14 @@ export function StepDocument({ communityId, document, onPick, onClear }: StepDoc
         </div>
       )}
 
-      {source === 'upload' ? (
+      {source === 'template' && fromTemplate ? (
+        <TemplateChoices
+          communityId={communityId}
+          {...fromTemplate}
+          // A document being read would land on top of the template.
+          busy={checking || importingId !== null}
+        />
+      ) : source === 'upload' ? (
         <div className="rounded-lg border border-dashed border-edge bg-surface-card p-10 text-center">
           <Upload className="mx-auto size-8 text-content-tertiary" aria-hidden="true" />
           <p className="mt-3 text-base font-medium text-content">Choose the PDF to be signed</p>
@@ -278,6 +324,81 @@ export function StepDocument({ communityId, document, onPick, onClear }: StepDoc
             </ul>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The templates that can be sent from here: not archived and with a stored PDF,
+ * as a template's own page requires before it offers Send for Signing, and with
+ * the saved layout this step copies in.
+ */
+function TemplateChoices({
+  communityId,
+  opening,
+  onChoose,
+  busy,
+}: { communityId: number; busy: boolean } & NonNullable<StepDocumentProps['fromTemplate']>) {
+  const { data, isLoading, isError, refetch } = useEsignTemplates(communityId);
+  const templates = (data ?? []).filter(
+    (t) =>
+      t.status !== 'archived' &&
+      t.fieldsSchema &&
+      templateHasSourceDocument(t as unknown as Record<string, unknown>),
+  );
+
+  return (
+    <div className="rounded-lg border border-edge-subtle bg-surface-card">
+      {isLoading ? (
+        <div className="flex items-center justify-center gap-2 p-10 text-sm text-content-secondary">
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          Loading your templates…
+        </div>
+      ) : isError && templates.length === 0 ? (
+        <SectionError
+          message="We couldn't load your templates. Please try again, or upload a PDF instead."
+          onRetry={() => void refetch()}
+        />
+      ) : templates.length === 0 ? (
+        <div className="p-10 text-center">
+          <LayoutTemplate className="mx-auto size-8 text-content-tertiary" aria-hidden="true" />
+          <p className="mt-3 text-base font-medium text-content">No templates to start from yet</p>
+          <p className="mt-1 text-sm text-content-secondary">
+            Upload a PDF instead. You can make a template from the Templates tab on E-Sign.
+          </p>
+        </div>
+      ) : (
+        <ul className="divide-y divide-edge-subtle">
+          {templates.map((template) => (
+            <li key={template.id}>
+              <button
+                type="button"
+                onClick={() =>
+                  onChoose({
+                    id: template.id,
+                    name: template.name,
+                    roles: (template.fieldsSchema as EsignFieldsSchema).signerRoles,
+                  })
+                }
+                disabled={busy || opening !== null}
+                className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive disabled:opacity-50"
+              >
+                <LayoutTemplate
+                  className="size-4 shrink-0 text-content-tertiary"
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1 truncate text-sm text-content">{template.name}</span>
+                {opening === template.id && (
+                  <Loader2
+                    className="size-4 shrink-0 animate-spin text-content-tertiary"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

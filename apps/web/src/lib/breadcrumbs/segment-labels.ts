@@ -72,9 +72,9 @@ const SUB_SEGMENT_LABELS: Record<string, string> = {
   author: 'Author',
   minutes: 'Minutes',
 
-  // E-Sign sub-sections
+  // E-Sign sub-sections. The pages call a submission a request.
   templates: 'Templates',
-  submissions: 'Submissions',
+  submissions: 'Requests',
 
   // Insurance sub-sections
   'wind-mitigation': 'Wind Mitigation',
@@ -121,6 +121,15 @@ function deriveNavSectionLabels(): Record<string, string> {
   }
   return out;
 }
+
+/**
+ * Crumbs whose last word is not the page's name, keyed by the whole path so the
+ * same segment elsewhere keeps its own label.
+ */
+export const PATH_LABELS: Record<string, string> = {
+  '/esign/submissions/new': 'Send for signature',
+  '/esign/templates/new': 'New template',
+};
 
 /**
  * The merged registry the builder consumes. Nav-derived section labels first,
