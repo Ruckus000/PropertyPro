@@ -34,9 +34,11 @@ import {
   createSubmission,
   declineSigning,
   finalizeSubmission,
+  sendReminder,
   submitSignature,
 } from '@/lib/services/esign-service';
-import { ESIGN_CONSENT_VERSION } from '@propertypro/shared';
+import { testInbox } from '@propertypro/email';
+import { ESIGN_CONSENT_VERSION, ESIGN_MAX_REMINDERS } from '@propertypro/shared';
 
 requireDatabaseUrlInCI('esign-signing-races');
 
@@ -417,6 +419,53 @@ describeDb('esign signing races', () => {
       'until every signer has signed',
     );
     expect(signedUploads(seeded)).toHaveLength(0);
+  });
+
+  /** The reminders that reached the provider for one signer of a seeded request. */
+  const remindersTo = async (seeded: Seeded, i: number) => {
+    const { esignSigners } = state.dbModule;
+    const [signer] = await state.db.select().from(esignSigners).where(eq(esignSigners.id, seeded.signers[i]!.id));
+    return {
+      signer: signer!,
+      emails: testInbox.filter((m) => m.to === signer!.email && m.subject.startsWith('Reminder:')),
+    };
+  };
+  const remind = (seeded: Seeded, i: number) =>
+    sendReminder(communityId, managerId, seeded.submissionId, seeded.signers[i]!.id);
+
+  it('reminders asked for all at once stop at the cap: no more emails than reminders counted', async () => {
+    const seeded = await seedRequest(1);
+    const results = await Promise.allSettled(Array.from({ length: 6 }, () => remind(seeded, 0)));
+
+    const { signer, emails } = await remindersTo(seeded, 0);
+    expect(emails).toHaveLength(ESIGN_MAX_REMINDERS);
+    expect(signer.reminderCount).toBe(ESIGN_MAX_REMINDERS);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(ESIGN_MAX_REMINDERS);
+    for (const refused of results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')) {
+      expect(refused.reason).toMatchObject({ statusCode: 422, message: expect.stringContaining('most allowed') });
+    }
+    expect((await snapshot(seeded)).count('reminder_sent')).toBe(ESIGN_MAX_REMINDERS);
+  });
+
+  it('a reminder the provider refuses gives its place back', async () => {
+    const seeded = await seedRequest(1);
+    // The unconfigured provider is the inbox itself, so refusing the write is a refused send.
+    testInbox.push = () => {
+      throw new Error('test: the provider refused the message');
+    };
+    try {
+      await expect(remind(seeded, 0)).rejects.toMatchObject({ code: 'ESIGN_REMINDER_NOT_SENT' });
+    } finally {
+      delete (testInbox as { push?: unknown }).push;
+    }
+
+    const { signer } = await remindersTo(seeded, 0);
+    expect(signer.reminderCount).toBe(0);
+    expect(signer.lastReminderAt).toBeNull();
+    expect((await snapshot(seeded)).count('reminder_sent')).toBe(0);
+
+    await remind(seeded, 0);
+    expect((await remindersTo(seeded, 0)).signer.reminderCount).toBe(1);
   });
 
   describe('when an insert inside a transaction fails, nothing else in it stays', () => {
