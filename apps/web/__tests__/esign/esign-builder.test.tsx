@@ -954,6 +954,7 @@ describe('EsignBuilder — starting a send from a template', () => {
     { ...TEMPLATE, status: 'active' },
     { ...TEMPLATE, id: 6, name: 'Retired form', status: 'archived' },
     { ...TEMPLATE, id: 7, name: 'No file yet', status: 'active', sourceDocumentPath: null },
+    { ...TEMPLATE, id: 8, name: 'No layout yet', status: 'active', fieldsSchema: null },
   ];
   beforeEach(() => {
     useEsignTemplatesMock.mockReturnValue({ data: LISTED, isLoading: false, isError: false, refetch: vi.fn() });
@@ -980,6 +981,7 @@ describe('EsignBuilder — starting a send from a template', () => {
     expect(screen.getByRole('button', { name: 'Limited proxy' })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Retired form' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'No file yet' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'No layout yet' })).toBeNull();
   });
 
   it('fills in the document and fields, opens on the people, and sends as that template', async () => {
@@ -1057,8 +1059,105 @@ describe('EsignBuilder — starting a send from a template', () => {
     expect(screen.getByRole('button', { name: 'Document' })).toHaveAttribute('aria-current', 'step');
   });
 
+  async function typePeopleThenChangeDocument(user: ReturnType<typeof userEvent.setup>) {
+    await choose(user);
+    // Roles the template does not have, as after sending from an upload.
+    for (const [i, who] of ['Ann Alvarez', 'Bob Brown'].entries()) {
+      await user.type(screen.getAllByLabelText(/^Name \*/)[i]!, who);
+      const role = screen.getAllByLabelText(/^Role \*/)[i]!;
+      await user.clear(role);
+      await user.type(role, `signer_${i + 2}`);
+    }
+    await user.click(screen.getByRole('button', { name: 'Document' }));
+    await user.click(screen.getByRole('button', { name: 'Change' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Change Document' }));
+    await choose(user);
+    return screen.findByRole('alertdialog');
+  }
+
+  it('asks before a template removes people whose roles it does not have', async () => {
+    const user = userEvent.setup();
+    render(<EsignBuilder communityId={1} mode="send" />);
+    const dialog = await typePeopleThenChangeDocument(user);
+
+    expect(dialog).toHaveTextContent('Ann Alvarez, Bob Brown');
+    await user.click(within(dialog).getByRole('button', { name: 'Go Back' }));
+    expect(screen.getByRole('button', { name: 'Document' })).toHaveAttribute('aria-current', 'step');
+    await choose(user);
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Use Template' }));
+    expect(screen.getByRole('button', { name: 'Recipients' })).toHaveAttribute('aria-current', 'step');
+    expect(screen.queryByDisplayValue('Ann Alvarez')).toBeNull();
+  });
+
+  it('reads a template again when it is picked again after failing', async () => {
+    const refetch = vi.fn();
+    useEsignTemplateMock.mockImplementation((_c: number, id: number | null) =>
+      id === 5 ? { data: undefined, isLoading: false, isError: true, refetch } : { data: undefined, isLoading: false },
+    );
+    const user = userEvent.setup();
+    render(<EsignBuilder communityId={1} mode="send" />);
+    await choose(user);
+    expect(refetch).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Limited proxy' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('sets a template aside as soon as a file starts being checked, and holds templates meanwhile', async () => {
+    let arrived = false;
+    useEsignTemplateMock.mockImplementation((_c: number, id: number | null) =>
+      id === 5 && arrived ? { data: TEMPLATE, isLoading: false } : { data: undefined, isLoading: id === 5 },
+    );
+    let checked: (v: unknown) => void = () => {};
+    checkPdfBytesMock.mockReturnValue(new Promise((resolve) => (checked = resolve)));
+    const user = userEvent.setup();
+    const view = render(<EsignBuilder communityId={1} mode="send" />);
+    await choose(user);
+    await user.click(screen.getByRole('tab', { name: 'Upload a PDF' }));
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['%PDF-'], 'mine.pdf', { type: 'application/pdf' });
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => new ArrayBuffer(8) });
+    await user.upload(input, file);
+
+    arrived = true;
+    view.rerender(<EsignBuilder communityId={1} mode="send" />);
+    expect(screen.getByRole('button', { name: 'Document' })).toHaveAttribute('aria-current', 'step');
+    await user.click(screen.getByRole('tab', { name: 'Start from a template' }));
+    expect(screen.getByRole('button', { name: 'Limited proxy' })).toBeDisabled();
+
+    await act(async () => checked({ pageCount: 2 }));
+    expect(await screen.findByText('mine.pdf')).toBeDefined();
+  });
+
+  it('calls a template seeded under StrictMode untouched', async () => {
+    useEsignTemplatePdfUrlMock.mockReturnValue({ data: PDF });
+    const user = userEvent.setup();
+    render(<EsignBuilder communityId={1} mode="send" templateId={5} />, { reactStrictMode: true });
+    await user.click(screen.getByRole('link', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('is not offered while making a template', () => {
     render(<EsignBuilder communityId={1} mode="template" />);
     expect(screen.queryByRole('tab', { name: 'Start from a template' })).toBeNull();
+  });
+});
+
+describe('EsignBuilder — editing a template that has not been read', () => {
+  it.each([
+    ['is still loading', { data: undefined, isLoading: true }],
+    ['could not be read', { data: undefined, isLoading: false, isError: true, refetch: vi.fn() }],
+  ])('offers no other document while it %s, so saving cannot wipe what it holds', (_name, query) => {
+    useEsignTemplateMock.mockReturnValue(query);
+    render(<EsignBuilder communityId={1} mode="template" templateId={5} isEdit />);
+
+    expect(screen.queryByRole('button', { name: 'Select PDF' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Upload a PDF' })).toBeNull();
+    if ('isError' in query) {
+      expect(screen.getByRole('alert')).toHaveTextContent("We couldn't open that template");
+      fireEvent.click(screen.getByRole('button', { name: /Try again/i }));
+      expect(query.refetch).toHaveBeenCalled();
+    } else {
+      expect(screen.getByRole('status', { name: 'Loading the template' })).toBeDefined();
+    }
   });
 });

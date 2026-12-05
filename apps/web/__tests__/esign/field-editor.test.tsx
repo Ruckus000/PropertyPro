@@ -284,6 +284,20 @@ describe('the armed field type', () => {
     expect(screen.getByRole('button', { name: 'Signature' })).toHaveAttribute('aria-pressed', 'false');
   });
 
+  it('stays armed when the Escape was already used, as by a dialog closing', async () => {
+    const onPlace = vi.fn();
+    const user = armed(onPlace);
+    await user.click(screen.getByRole('button', { name: 'Signature' }));
+
+    // Radix overlays take Escape on the way down and mark it handled.
+    const overlay = (e: Event) => e.preventDefault();
+    document.addEventListener('keydown', overlay, true);
+    await user.keyboard('{Escape}');
+    document.removeEventListener('keydown', overlay, true);
+
+    expect(screen.getByRole('button', { name: 'Signature' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('is put down by Escape, wherever the focus is', async () => {
     const onPlace = vi.fn();
     const user = armed(onPlace);

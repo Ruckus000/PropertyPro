@@ -156,6 +156,29 @@ describe('PdfViewer', () => {
     expect(getPage.mock.calls.every(([n]) => n === 1)).toBe(true);
   });
 
+  it('does not draw a page that arrives after the reader has moved on', async () => {
+    const first = createPdfPage();
+    const late = createPdfPage();
+    let arrive: (p: PdfPageDouble) => void = () => {};
+    const slow = new Promise<PdfPageDouble>((resolve) => {
+      arrive = resolve;
+    });
+    const pdf = createPdfDocument(first, 3);
+    pdf.getPage = vi.fn((n: number) => (n === 2 ? slow : Promise.resolve(first))) as unknown as typeof pdf.getPage;
+    __setPdfJsRuntimeImportForTests(vi.fn().mockResolvedValue(createPdfJsModule(Promise.resolve(pdf))));
+    const props = { pdfUrl: 'https://x/y.pdf', onPageChange: vi.fn() };
+
+    const view = render(<PdfViewer {...props} currentPage={0} />);
+    await waitFor(() => expect(first.render).toHaveBeenCalledTimes(1));
+    view.rerender(<PdfViewer {...props} currentPage={1} />);
+    view.rerender(<PdfViewer {...props} currentPage={0} />);
+    await waitFor(() => expect(first.render).toHaveBeenCalledTimes(2));
+    arrive(late);
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(late.render).not.toHaveBeenCalled();
+  });
+
   it('classifies worker bootstrap failures separately from generic document load failures', async () => {
     const pdfjsModule = createPdfJsModule(
       Promise.reject(

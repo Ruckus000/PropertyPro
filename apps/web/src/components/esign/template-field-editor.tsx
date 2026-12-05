@@ -89,7 +89,8 @@ export function TemplateFieldEditor({
   useEffect(() => {
     if (!activeFieldType) return;
     const disarm = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setActiveFieldType(null);
+      // An Escape that closed a dialog or a menu was not meant for this.
+      if (e.key === 'Escape' && !e.defaultPrevented) setActiveFieldType(null);
     };
     document.addEventListener('keydown', disarm);
     return () => document.removeEventListener('keydown', disarm);

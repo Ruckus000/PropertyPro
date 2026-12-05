@@ -195,6 +195,8 @@ export function PdfViewer({
 
       try {
         const page = await pdf.getPage(currentPage + 1);
+        // A page not read before can take a while, and the reader may have moved on.
+        if (cancelled) return;
 
         // `availableWidth` is measured only while fitToWidth is on, so that flag
         // is gated in exactly one place — the effect above.

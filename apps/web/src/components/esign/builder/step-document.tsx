@@ -15,6 +15,7 @@ import { useCallback, useRef, useState } from 'react';
 import { FileText, FolderOpen, LayoutTemplate, Loader2, Upload, X } from 'lucide-react';
 import { ScrollRow } from '@propertypro/ui/components/shared/scroll-row';
 import { SectionError } from '@propertypro/ui/components/shared/section';
+import type { EsignFieldsSchema } from '@propertypro/shared';
 import { cn } from '@/lib/utils';
 import { useDocuments } from '@/hooks/use-documents';
 import { useEsignTemplates, useImportEsignLibraryDocument } from '@/hooks/use-esign-templates';
@@ -30,11 +31,13 @@ export interface StepDocumentProps {
   /** The upload is held here until commit; null once a library file is used. */
   onPick: (doc: BuilderDocument, file: File | null) => void;
   onClear: () => void;
+  /** A file or library document has been chosen and is being read. */
+  onStart?: () => void;
   /** Send mode only: offer the community's templates as a way to start. */
   fromTemplate?: {
     /** The template being read now, if one was picked. */
     opening: number | null;
-    onChoose: (templateId: number) => void;
+    onChoose: (template: { id: number; name: string; roles: string[] }) => void;
   };
   /** The template to start from could not be read. */
   templateFailed?: { onRetry: () => void };
@@ -54,6 +57,7 @@ export function StepDocument({
   document,
   onPick,
   onClear,
+  onStart,
   fromTemplate,
   templateFailed,
 }: StepDocumentProps) {
@@ -61,6 +65,7 @@ export function StepDocument({
   const [source, setSource] = useState<Source>('upload');
   const [error, setError] = useState<string | null>(null);
   const [importingId, setImportingId] = useState<number | null>(null);
+  const [checking, setChecking] = useState(false);
 
   const {
     data: libraryData,
@@ -88,18 +93,23 @@ export function StepDocument({
         return;
       }
 
+      onStart?.();
+
       // Read the bytes now so the document is on screen for the rest of the
       // flow. PDF.js renders from bytes, which keeps blob: URLs out of the CSP.
       const bytes = new Uint8Array(await file.arrayBuffer());
 
       // A protected or damaged PDF can be placed on and sent, then fails after
       // people have signed. Say so here, while choosing another is one click.
+      setChecking(true);
       try {
         await checkPdfBytes(bytes);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'We could not read this PDF.');
         e.target.value = '';
         return;
+      } finally {
+        setChecking(false);
       }
 
       onPick(
@@ -112,12 +122,13 @@ export function StepDocument({
         file,
       );
     },
-    [onPick],
+    [onPick, onStart],
   );
 
   const handleLibraryPick = useCallback(
     async (doc: LibraryDocument) => {
       setError(null);
+      onStart?.();
       setImportingId(doc.id);
       try {
         const result = await importFromLibrary.mutateAsync({
@@ -143,7 +154,7 @@ export function StepDocument({
         setImportingId(null);
       }
     },
-    [communityId, importFromLibrary, onPick],
+    [communityId, importFromLibrary, onPick, onStart],
   );
 
   if (document) {
@@ -235,7 +246,12 @@ export function StepDocument({
       )}
 
       {source === 'template' && fromTemplate ? (
-        <TemplateChoices communityId={communityId} {...fromTemplate} />
+        <TemplateChoices
+          communityId={communityId}
+          {...fromTemplate}
+          // A document being read would land on top of the template.
+          busy={checking || importingId !== null}
+        />
       ) : source === 'upload' ? (
         <div className="rounded-lg border border-dashed border-edge bg-surface-card p-10 text-center">
           <Upload className="mx-auto size-8 text-content-tertiary" aria-hidden="true" />
@@ -314,17 +330,22 @@ export function StepDocument({
 }
 
 /**
- * The templates that can be sent: not archived, and with a stored PDF. The same
- * two a template's own page requires before it offers Send for Signing.
+ * The templates that can be sent from here: not archived and with a stored PDF,
+ * as a template's own page requires before it offers Send for Signing, and with
+ * the saved layout this step copies in.
  */
 function TemplateChoices({
   communityId,
   opening,
   onChoose,
-}: { communityId: number } & NonNullable<StepDocumentProps['fromTemplate']>) {
+  busy,
+}: { communityId: number; busy: boolean } & NonNullable<StepDocumentProps['fromTemplate']>) {
   const { data, isLoading, isError, refetch } = useEsignTemplates(communityId);
   const templates = (data ?? []).filter(
-    (t) => t.status !== 'archived' && templateHasSourceDocument(t as unknown as Record<string, unknown>),
+    (t) =>
+      t.status !== 'archived' &&
+      t.fieldsSchema &&
+      templateHasSourceDocument(t as unknown as Record<string, unknown>),
   );
 
   return (
@@ -353,8 +374,14 @@ function TemplateChoices({
             <li key={template.id}>
               <button
                 type="button"
-                onClick={() => onChoose(template.id)}
-                disabled={opening !== null}
+                onClick={() =>
+                  onChoose({
+                    id: template.id,
+                    name: template.name,
+                    roles: (template.fieldsSchema as EsignFieldsSchema).signerRoles,
+                  })
+                }
+                disabled={busy || opening !== null}
                 className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive disabled:opacity-50"
               >
                 <LayoutTemplate

@@ -39,6 +39,7 @@ import {
 } from '@/hooks/use-esign-signing';
 import { PdfViewer } from '@/components/pdf/pdf-viewer';
 import { SigningField } from '@/components/esign/sign/signing-field';
+import { SignatureCaptureUnavailable } from '@/components/esign/signature-capture-unavailable';
 import {
   LoadingSkeleton,
   SigningShell,
@@ -67,9 +68,14 @@ import { CheckCircle2, Clock, XCircle, AlertTriangle, FileText } from 'lucide-re
 // not wait for it to draw. It is still fetched as soon as the page is up, so
 // the first tap on a slow line is not met by nothing.
 const loadSignatureCapture = () => import('@/components/esign/signature-capture');
-const SignatureCapture = dynamic(() => loadSignatureCapture().then((m) => m.SignatureCapture), {
-  ssr: false,
-});
+const SignatureCapture = dynamic(
+  () =>
+    loadSignatureCapture().then(
+      (m) => m.SignatureCapture,
+      () => SignatureCaptureUnavailable,
+    ),
+  { ssr: false },
+);
 
 type CompletionState = 'idle' | 'completed' | 'processing' | 'processing_failed';
 

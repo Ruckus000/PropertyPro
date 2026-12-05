@@ -33,7 +33,7 @@ import type {
 } from '@propertypro/shared';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
-import { Section } from '@propertypro/ui/components/shared/section';
+import { Section, SectionError } from '@propertypro/ui/components/shared/section';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog,
@@ -182,7 +182,9 @@ export function EsignBuilder({
     templateId ? { id: templateId } : null,
   );
   // The pick that has been dealt with: seeded, or set aside for another document.
+  // Held in state for the screen, and in a ref so one pick is applied once.
   const [seeded, setSeeded] = useState<{ id: number } | null>(null);
+  const dealtWith = useRef<{ id: number } | null>(null);
   const seedingFrom = chosen?.id ?? null;
   const {
     data: seedTemplate,
@@ -202,11 +204,12 @@ export function EsignBuilder({
    * lands on step 2 rather than step 1.
    */
   useEffect(() => {
-    if (!chosen || seeded === chosen || !seedTemplate) return;
+    if (!chosen || dealtWith.current === chosen || !seedTemplate) return;
 
     const schema = seedTemplate.fieldsSchema as EsignFieldsSchema | null;
     if (!schema) return;
 
+    dealtWith.current = chosen;
     setSeeded(chosen);
 
     const seedState = (prev: BuilderState): BuilderState => {
@@ -258,7 +261,7 @@ export function EsignBuilder({
       if (builderSnapshot(prev) === before) baseline.current = builderSnapshot(next);
       return next;
     });
-  }, [chosen, seeded, seedTemplate, seedPdf?.pdfUrl, isEdit]);
+  }, [chosen, seedTemplate, seedPdf?.pdfUrl, isEdit]);
 
   // -------------------------------------------------------------------------
   // Send again: seed from an earlier request, once
@@ -593,6 +596,31 @@ export function EsignBuilder({
     [state],
   );
 
+  /** Start from a picked template, asking first if that would remove anyone typed. */
+  const requestTemplate = useCallback(
+    (template: { id: number; name: string; roles: string[] }) => {
+      const start = () => {
+        // The same read again would not be repeated on its own.
+        if (seedFailed && template.id === seedingFrom) void refetchSeed();
+        setChosen({ id: template.id });
+      };
+      const removed = state.recipients
+        .filter((r) => (r.name.trim() || r.email.trim()) && !template.roles.includes(r.role))
+        .map((r) => r.name.trim() || r.email.trim());
+      if (removed.length === 0) {
+        start();
+        return;
+      }
+      setConfirm({
+        title: `Start from ${template.name}?`,
+        description: `Its roles are different, so these people will be removed: ${removed.join(', ')}.`,
+        actionLabel: 'Use Template',
+        onConfirm: start,
+      });
+    },
+    [state.recipients, seedFailed, seedingFrom, refetchSeed],
+  );
+
   const requestChangeDocument = useCallback(() => {
     const clear = () => {
       setPendingFile(null);
@@ -717,7 +745,23 @@ export function EsignBuilder({
             </div>
           ) : (
           <div className={bodyWidth}>
-            {state.step === 1 && (
+            {state.step === 1 && isEdit && chosen && seeded !== chosen ? (
+              // An edit saves over the template, so nothing is chosen until it is read:
+              // a file picked first would be saved without the rest of it.
+              <div className="rounded-lg border border-edge-subtle bg-surface-card">
+                {seedFailed ? (
+                  <SectionError
+                    message="We couldn't open that template. Please try again."
+                    onRetry={() => void refetchSeed()}
+                  />
+                ) : (
+                  <div className="space-y-3 p-4" role="status" aria-label="Loading the template">
+                    <Skeleton className="h-8 w-48" />
+                    <Skeleton className="h-40 w-full" />
+                  </div>
+                )}
+              </div>
+            ) : state.step === 1 ? (
               <StepDocument
                 communityId={communityId}
                 document={state.document}
@@ -726,21 +770,24 @@ export function EsignBuilder({
                   : {
                       fromTemplate: {
                         opening: chosen && seeded !== chosen && !seedFailed ? chosen.id : null,
-                        onChoose: (id: number) => setChosen({ id }),
+                        onChoose: requestTemplate,
                       },
                     })}
                 {...(seedFailed && seeded !== chosen
                   ? { templateFailed: { onRetry: () => void refetchSeed() } }
                   : {})}
-                onPick={(doc: BuilderDocument, file: File | null) => {
-                  // A template still on its way must not replace this document.
+                onStart={() => {
+                  // A template still on its way must not replace what is chosen now.
+                  dealtWith.current = chosen;
                   setSeeded(chosen);
+                }}
+                onPick={(doc: BuilderDocument, file: File | null) => {
                   setPendingFile(file);
                   setState((prev) => ({ ...prev, document: doc }));
                 }}
                 onClear={requestChangeDocument}
               />
-            )}
+            ) : null}
 
             {state.step === 2 && (
               <StepRecipients
