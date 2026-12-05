@@ -90,11 +90,6 @@ interface TemplateDetailClientProps {
   templateId: number;
 }
 
-interface PageDimension {
-  width: number;
-  height: number;
-}
-
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
@@ -164,7 +159,6 @@ export function TemplateDetailClient({
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
 
   const [currentPage, setCurrentPage] = useState(0);
-  const [pageDimensions, setPageDimensions] = useState<PageDimension[]>([]);
   const [showCloneDialog, setShowCloneDialog] = useState(false);
   const [cloneName, setCloneName] = useState('');
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -203,11 +197,6 @@ export function TemplateDetailClient({
     return map;
   }, [signerRoles]);
 
-  const currentDimensions = pageDimensions[currentPage] ?? {
-    width: 612,
-    height: 792,
-  };
-
   // Send is withheld from a template with no stored PDF: `createSubmission`
   // refuses it, so the link would only move the failure later. An archived
   // template is read-only until it is restored, and the API refuses both.
@@ -217,13 +206,6 @@ export function TemplateDetailClient({
   // -----------------------------------------------------------------------
   // Handlers
   // -----------------------------------------------------------------------
-  const handleDocumentLoad = useCallback(
-    (meta: { totalPages: number; pageDimensions: PageDimension[] }) => {
-      setPageDimensions(meta.pageDimensions);
-    },
-    [],
-  );
-
   const handleArchive = useCallback(async () => {
     setArchiveDialogOpen(false);
     try {
@@ -446,13 +428,11 @@ export function TemplateDetailClient({
                   pdfUrl={presignedPdfUrl}
                   currentPage={currentPage}
                   onPageChange={setCurrentPage}
-                  onDocumentLoad={handleDocumentLoad}
                   scale={1}
                   fitToWidth
                 >
                   <FieldOverlay
                     fields={fields}
-                    pageDimensions={currentDimensions}
                     currentPage={currentPage}
                     mode="view"
                     signerRoleColors={signerRoleColors}

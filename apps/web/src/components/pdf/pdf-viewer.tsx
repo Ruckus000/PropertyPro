@@ -33,7 +33,6 @@ interface PageDimension {
 
 interface DocumentMeta {
   totalPages: number;
-  pageDimensions: PageDimension[];
 }
 
 export interface PdfViewerProps {
@@ -43,7 +42,7 @@ export interface PdfViewerProps {
   pdfData?: Uint8Array;
   currentPage: number;
   onPageChange: (page: number) => void;
-  onDocumentLoad: (meta: DocumentMeta) => void;
+  onDocumentLoad?: (meta: DocumentMeta) => void;
   /**
    * Maximum render scale. With `fitToWidth` the page may render smaller.
    */
@@ -138,14 +137,9 @@ export function PdfViewer({
       pdfDocRef.current = pdf;
       setTotalPages(pdf.numPages);
 
-      const dimensions: PageDimension[] = [];
-      for (let i = 1; i <= pdf.numPages; i += 1) {
-        const page = await pdf.getPage(i);
-        const viewport = page.getViewport({ scale: 1 });
-        dimensions.push({ width: viewport.width, height: viewport.height });
-      }
-
-      onDocumentLoadRef.current({ totalPages: pdf.numPages, pageDimensions: dimensions });
+      // Nothing else is read up front: each page is fetched when it is shown, so
+      // a long document does not hold page 1 back.
+      onDocumentLoadRef.current?.({ totalPages: pdf.numPages });
       setLoading(false);
     } catch (err) {
       const nextError = createPdfViewerUiError(err, 'document_load');

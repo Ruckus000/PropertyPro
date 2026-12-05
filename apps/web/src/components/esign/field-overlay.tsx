@@ -45,11 +45,6 @@ import { clientPointToPagePercent, pixelDeltaToPagePercent } from '@/lib/esign/p
 
 export interface FieldOverlayProps {
   fields: EsignFieldDefinition[];
-  /**
-   * Intrinsic page size. Not used for geometry any more: placement and drag
-   * maths measure the overlay's own box, which is the page as displayed.
-   */
-  pageDimensions?: { width: number; height: number };
   currentPage: number;
   mode: 'edit' | 'view' | 'sign';
   selectedFieldId?: string | null;
