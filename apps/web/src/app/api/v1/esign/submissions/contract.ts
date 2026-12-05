@@ -17,7 +17,7 @@ import { esignFieldsSchemaShape } from '@/lib/esign/fields-schema';
 
 const createSubmissionBodySchema = z.object({
   communityId: z.number().int().positive(),
-  /** Send from a saved template. Exactly one of this or `document`. */
+  /** Send from a saved template. Exactly one of this, `document` or `starter`. */
   templateId: z.number().int().positive().optional(),
   /**
    * Send a document with no template. The PDF is uploaded through the same
@@ -29,6 +29,21 @@ const createSubmissionBodySchema = z.object({
       name: z.string().trim().min(1).max(200),
       sourceDocumentPath: z.string().trim().min(1),
       fieldsSchema: esignFieldsSchemaShape,
+    })
+    .optional(),
+  /**
+   * Send a starter form. The server draws the PDF from the form's definition,
+   * the community's own name and address, the signer's name and these values,
+   * so neither a path nor a layout comes from the browser. Every value is
+   * checked again against the form's own limits in the handler.
+   */
+  starter: z
+    .object({
+      key: z.string().trim().min(1).max(60),
+      unit: z.string().max(200),
+      details: z
+        .record(z.string().max(60), z.string().max(400))
+        .refine((details) => Object.keys(details).length <= 10, 'Too many details'),
     })
     .optional(),
   signers: z.array(
@@ -51,12 +66,15 @@ const createSubmissionBodySchema = z.object({
   /** One per press of Send; a repeat of the same key returns the request already made. */
   requestKey: z.string().uuid().optional(),
 }).refine(
-  (body) => (body.templateId === undefined) !== (body.document === undefined),
+  (body) =>
+    [body.templateId, body.document, body.starter].filter((source) => source !== undefined).length === 1,
   {
-    message: 'Provide exactly one of templateId or document',
+    message: 'Provide exactly one of templateId, document or starter',
     path: ['templateId'],
   },
 );
+
+export type CreateSubmissionBody = z.infer<typeof createSubmissionBodySchema>;
 
 export const esignSubmissionsListContract = defineRoute({
   method: 'GET',

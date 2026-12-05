@@ -30,16 +30,7 @@ import {
   type BuilderState,
 } from '@/lib/esign/builder-state';
 import { signerRoleLabel } from '@/lib/esign/signer-role';
-
-const TYPE_LABELS: Record<EsignTemplateType, string> = {
-  proxy: 'Proxy',
-  consent: 'Consent',
-  lease_addendum: 'Lease addendum',
-  maintenance_auth: 'Maintenance authorisation',
-  violation_ack: 'Violation acknowledgment',
-  assessment_agreement: 'Assessment agreement',
-  custom: 'Custom',
-};
+import { TEMPLATE_TYPE_LABELS } from '../template-type-labels';
 
 /** What the author calls a row, for the buttons that act on it. */
 function recipientName(r: BuilderRecipient, index: number, isTemplate: boolean): string {
@@ -139,7 +130,7 @@ export function StepRecipients({
                 <SelectContent>
                   {ESIGN_TEMPLATE_TYPES.map((t) => (
                     <SelectItem key={t} value={t}>
-                      {TYPE_LABELS[t]}
+                      {TEMPLATE_TYPE_LABELS[t]}
                     </SelectItem>
                   ))}
                 </SelectContent>

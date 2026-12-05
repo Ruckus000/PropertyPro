@@ -1,0 +1,196 @@
+/**
+ * The starter form screens: the list on the Templates tab, and the page that
+ * sends one form to one resident.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render as rtlRender, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactElement } from 'react';
+import { ApiRequestError } from '@/lib/api/request-json';
+import type { StarterFormSummary } from '@/lib/services/esign/starter-render';
+
+const mocks = vi.hoisted(() => ({
+  requestJson: vi.fn(),
+  push: vi.fn(),
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+  templates: { data: [] as unknown[], isLoading: false, error: null as Error | null, refetch: vi.fn() },
+}));
+
+vi.mock('@/lib/api/request-json', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api/request-json')>()),
+  requestJson: (...args: unknown[]) => mocks.requestJson(...args),
+}));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock('sonner', () => ({ toast: mocks.toast }));
+vi.mock('@/components/pdf/pdf-viewer', () => ({
+  PdfViewer: (props: { pdfData?: Uint8Array }) => <div data-testid="pdf-viewer" data-bytes={props.pdfData?.length ?? 0} />,
+}));
+vi.mock('@/hooks/use-esign-templates', () => ({ useEsignTemplates: () => mocks.templates }));
+
+import { StarterSendPage } from '@/components/esign/starter/starter-send-page';
+import { TemplatesView } from '@/components/esign/templates-view';
+
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return rtlRender(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
+const RULES: StarterFormSummary = {
+  key: 'rules-receipt',
+  code: 'RR-1',
+  name: "Receipt for the association's rules",
+  summary: 'The resident confirms they got a copy of the documents you list.',
+  availability: 'draft',
+  homeLabel: 'Unit',
+  details: [
+    { key: 'documents', label: 'Documents given', kind: 'text', max: 240, defaultValue: 'Declaration, bylaws, and rules' },
+    { key: 'dateGiven', label: 'Date given', kind: 'date' },
+  ],
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.templates = { data: [], isLoading: false, error: null, refetch: vi.fn() };
+});
+
+describe('the Templates tab', () => {
+  it('lists the starter forms this community can send, each opening its own page, drafts marked', () => {
+    render(
+      <TemplatesView
+        communityId={3}
+        starterForms={[
+          { key: 'rules-receipt', name: RULES.name, summary: RULES.summary, availability: 'draft' },
+          { key: 'pet-registration', name: 'Pet registration', summary: 'Pet facts.', availability: 'approved' },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('heading', { name: 'Starter forms' })).toBeDefined();
+    expect(screen.getByRole('link', { name: RULES.name })).toHaveAttribute(
+      'href',
+      '/esign/templates/starter/rules-receipt?communityId=3',
+    );
+    expect(screen.getAllByText('Draft')).toHaveLength(1);
+    expect(screen.getByText(/has not been reviewed by an attorney/)).toBeDefined();
+  });
+
+  it('shows no starter section when the community can send none', () => {
+    render(<TemplatesView communityId={3} starterForms={[]} />);
+    expect(screen.queryByRole('heading', { name: 'Starter forms' })).toBeNull();
+  });
+});
+
+describe('sending a starter form', () => {
+  it('starts from the default list, and names every empty field before asking the server', async () => {
+    const user = userEvent.setup();
+    render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
+    expect(screen.getByLabelText('Documents given')).toHaveValue('Declaration, bylaws, and rules');
+    expect(screen.getByText(/has not been reviewed by an attorney/)).toBeDefined();
+
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(screen.getByText("Enter the resident's name.")).toBeDefined();
+    expect(screen.getByText("Enter the resident's email address.")).toBeDefined();
+    expect(screen.getByText('Enter the unit.')).toBeDefined();
+    expect(screen.getByText('Enter date given.')).toBeDefined();
+    expect(screen.getByLabelText("Resident's name")).toHaveAttribute('aria-invalid', 'true');
+    expect(mocks.requestJson).not.toHaveBeenCalled();
+  });
+
+  async function fillIn(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByLabelText("Resident's name"), 'Maria Pena');
+    await user.type(screen.getByLabelText("Resident's email"), 'maria@example.com');
+    await user.type(screen.getByLabelText('Unit'), '304');
+    await user.type(screen.getByLabelText('Date given'), '2026-12-05');
+  }
+
+  it('sends the starter, one resident, and opens the request', async () => {
+    const user = userEvent.setup();
+    mocks.requestJson.mockResolvedValueOnce({
+      submission: { id: 41, sendEmail: true },
+      signers: [],
+      delivery: { requested: true, sent: 1, waiting: 0, failed: [] },
+      replayed: false,
+    });
+    render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
+    await fillIn(user);
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/esign/submissions/41?communityId=3'));
+    const [url, init] = mocks.requestJson.mock.calls[0]!;
+    expect(url).toBe('/api/v1/esign/submissions');
+    const body = JSON.parse((init as RequestInit).body as string);
+    expect(body).toMatchObject({
+      communityId: 3,
+      starter: { key: 'rules-receipt', unit: '304', details: { documents: 'Declaration, bylaws, and rules', dateGiven: '2026-12-05' } },
+      signers: [{ email: 'maria@example.com', name: 'Maria Pena', role: 'resident', sortOrder: 0 }],
+      sendEmail: true,
+    });
+    expect(typeof body.requestKey).toBe('string');
+    // Open 14 days, as the builder's default.
+    const days = (Date.parse(body.expiresAt) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(13.9);
+    expect(days).toBeLessThanOrEqual(14);
+  });
+
+  it('drops a preview that comes back after the values changed', async () => {
+    const user = userEvent.setup();
+    let answer: (value: unknown) => void = () => {};
+    mocks.requestJson.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
+    await fillIn(user);
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    await user.type(screen.getByLabelText('Unit'), 'B');
+    answer({ pdfBase64: btoa('%PDF-1.7 old'), fingerprint: '1273375E', draft: true, title: 'x' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Preview' })).not.toBeDisabled());
+    expect(screen.queryByTestId('pdf-viewer')).toBeNull();
+  });
+
+  it('says a draft is not emailed', () => {
+    render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
+    expect(screen.getByText(/A draft is not emailed/)).toBeDefined();
+  });
+
+  it("shows the server's refusal beside the field it names, and keeps what was typed", async () => {
+    const user = userEvent.setup();
+    mocks.requestJson.mockRejectedValueOnce(
+      new ApiRequestError('The unit can be at most 24 characters.', {
+        status: 400,
+        details: { fields: [{ field: 'unit', message: 'The unit can be at most 24 characters.' }] },
+      }),
+    );
+    render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
+    await fillIn(user);
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(screen.getAllByText('The unit can be at most 24 characters.').length).toBeGreaterThan(0));
+    expect(screen.getByLabelText('Unit')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText("Resident's name")).toHaveValue('Maria Pena');
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it('previews the form as Send would draw it, and clears the preview on any change', async () => {
+    const user = userEvent.setup();
+    mocks.requestJson.mockResolvedValueOnce({ pdfBase64: btoa('%PDF-1.7 test'), fingerprint: '1273375E', draft: true, title: 'x' });
+    render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
+    await fillIn(user);
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
+
+    expect(await screen.findByTestId('pdf-viewer')).toHaveAttribute('data-bytes', String('%PDF-1.7 test'.length));
+    expect(mocks.requestJson.mock.calls[0]![0]).toBe('/api/v1/esign/starters/rules-receipt/preview');
+    await user.type(screen.getByLabelText('Unit'), 'B');
+    expect(screen.queryByTestId('pdf-viewer')).toBeNull();
+  });
+
+  it('opens with the values a request was sent with, for Send Again', () => {
+    render(
+      <StarterSendPage
+        communityId={3}
+        form={RULES}
+        initial={{ key: 'rules-receipt', signerName: 'Maria Pena', signerEmail: 'maria@example.com', unit: '304', details: { documents: 'Bylaws', dateGiven: '2026-12-01' } }}
+      />,
+    );
+    expect(screen.getByLabelText("Resident's name")).toHaveValue('Maria Pena');
+    expect(screen.getByLabelText('Unit')).toHaveValue('304');
+    expect(screen.getByLabelText('Documents given')).toHaveValue('Bylaws');
+    expect(screen.getByLabelText('Date given')).toHaveValue('2026-12-01');
+  });
+});

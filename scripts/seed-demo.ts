@@ -1,4 +1,6 @@
-import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import Stripe from 'stripe';
 import {
   assessmentLineItems,
@@ -9,6 +11,7 @@ import {
   documents,
   emergencyBroadcastRecipients,
   emergencyBroadcasts,
+  esignEvents,
   esignSigners,
   esignSubmissions,
   esignTemplates,
@@ -50,10 +53,16 @@ import {
   type CommunityType,
   type PlanId,
 } from '@propertypro/shared';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { DEMO_COMMUNITIES, DEMO_USERS } from './config/demo-data';
 import { applyLookAtCreation } from '@/lib/services/site-look-service';
 import { runSeedSafetyChecks } from './lib/seed-safety';
+import { extractRows } from './lib/extract-rows';
+import { findStarterForm, STARTER_ROLE, STARTER_WORDS } from '@/lib/esign/starters/definitions';
+import { wordingFingerprint } from '@/lib/esign/starters/fingerprint';
+import { starterAvailability } from '@/lib/esign/starters/approvals';
+import { checkStarterInput } from '@/lib/esign/starters/input';
+import { renderStarter } from '@/lib/esign/starters/render';
+import { starterTextCopy } from '@/lib/esign/starters/text-copy';
 import {
   getOrCreateBillingGroupForPm,
   recalculateVolumeTier,
@@ -1468,271 +1477,189 @@ function sanitizeStorageSegment(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
-async function uploadSeedEsignSourceDocument(
-  communityId: number,
-  templateName: string,
-  description: string,
-  fieldsSchema: {
-    signerRoles: readonly string[];
-    fields: ReadonlyArray<{ label?: string; type: string; signerRole: string }>;
-  },
-): Promise<string> {
-  const pdfDoc = await PDFDocument.create();
-  const page = pdfDoc.addPage([612, 792]);
-  const headingFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-  const bodyFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
-
-  page.drawText(templateName, {
-    x: 48,
-    y: 736,
-    size: 20,
-    font: headingFont,
-    color: rgb(0.1, 0.15, 0.21),
-  });
-
-  page.drawText(description, {
-    x: 48,
-    y: 706,
-    size: 11,
-    font: bodyFont,
-    color: rgb(0.24, 0.28, 0.33),
-    maxWidth: 516,
-    lineHeight: 15,
-  });
-
-  page.drawText(`Signer roles: ${fieldsSchema.signerRoles.join(', ')}`, {
-    x: 48,
-    y: 664,
-    size: 11,
-    font: bodyFont,
-    color: rgb(0.24, 0.28, 0.33),
-  });
-
-  page.drawText('Seeded field guide', {
-    x: 48,
-    y: 628,
-    size: 13,
-    font: headingFont,
-    color: rgb(0.1, 0.15, 0.21),
-  });
-
-  let cursorY = 606;
-  for (const field of fieldsSchema.fields.slice(0, 12)) {
-    page.drawText(
-      `- ${field.label ?? field.type} (${field.signerRole}, ${field.type})`,
-      {
-        x: 60,
-        y: cursorY,
-        size: 10,
-        font: bodyFont,
-        color: rgb(0.24, 0.28, 0.33),
-      },
-    );
-    cursorY -= 18;
-  }
-
-  const pdfBytes = await pdfDoc.save();
-  const storagePath = `communities/${communityId}/esign-templates/${sanitizeStorageSegment(templateName)}.pdf`;
-  const admin = createAdminClient();
-  await retryStorageSeedOperation(
-    `upload ${storagePath}`,
-    async () => {
-      const result = await admin.storage.from(SEED_DOCUMENTS_BUCKET).upload(storagePath, pdfBytes, {
-        contentType: 'application/pdf',
-        upsert: true,
-      });
-      if (result.error) {
-        throw new Error(`Failed to upload seeded e-sign source PDF: ${result.error.message}`);
-      }
-      return result;
-    },
+/** The font the starter forms are drawn with, read relative to this file (not the cwd). */
+function readStarterFontBytes(): Uint8Array {
+  return new Uint8Array(
+    readFileSync(
+      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../apps/web/assets/fonts/DejaVuSans.ttf'),
+    ),
   );
+}
 
-  const storageFolder = storagePath.slice(0, Math.max(storagePath.lastIndexOf('/'), 0));
-  const storageFileName = storagePath.slice(storagePath.lastIndexOf('/') + 1);
-  await retryStorageSeedOperation(
-    `list ${storagePath}`,
-    async () => {
-      const result = await admin.storage.from(SEED_DOCUMENTS_BUCKET)
-        .list(storageFolder, { limit: 100, search: storageFileName });
+/** Join the community's address the way `addressLineOf` in starter-render.ts does. */
+function joinAddressLine(row: Record<string, unknown>): string {
+  const text = (key: string) => (typeof row[key] === 'string' ? (row[key] as string).trim() : '');
+  const cityLine = [text('city'), [text('state'), text('zipCode')].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  return [text('addressLine1'), text('addressLine2'), cityLine].filter(Boolean).join(', ');
+}
 
-      const listed = (result.data ?? []).some((file) => file.name === storageFileName);
-      if (!result.error && !listed) {
-        throw new Error(`Seeded e-sign source PDF upload was not visible in storage listing for ${storagePath}`);
-      }
-      if (result.error) {
-        throw new Error(`Failed to verify seeded e-sign source PDF listing: ${result.error.message}`);
-      }
-
-      return result;
-    },
+/** The unit a persona holds: the one they own, else the one their role is linked to, else the lowest unit. */
+async function unitNumberOfPersona(communityId: number, userId: string): Promise<string> {
+  const linked = extractRows<{ unit_number: string }>(
+    await db.execute(sql`
+      SELECT u.unit_number
+      FROM units u
+      WHERE u.community_id = ${communityId}
+        AND u.deleted_at IS NULL
+        AND (
+          u.owner_user_id = ${userId}
+          OR u.id = (
+            SELECT unit_id FROM user_roles
+            WHERE community_id = ${communityId} AND user_id = ${userId}
+          )
+        )
+      ORDER BY u.unit_number
+      LIMIT 1
+    `),
   );
+  if (linked[0]?.unit_number) return linked[0].unit_number;
+  const [first] = await db
+    .select({ unitNumber: units.unitNumber })
+    .from(units)
+    .where(and(eq(units.communityId, communityId), isNull(units.deletedAt)))
+    .orderBy(units.unitNumber)
+    .limit(1);
+  return first?.unitNumber ?? '101';
+}
 
-  await retryStorageSeedOperation(
-    `download ${storagePath}`,
-    async () => {
-      const result = await admin.storage.from(SEED_DOCUMENTS_BUCKET).download(storagePath);
-      if (result.error || !result.data) {
-        throw new Error(
-          `Failed to verify seeded e-sign source PDF download: ${result.error?.message ?? 'No data returned'}`,
-        );
-      }
-      return result;
-    },
-  );
-
-  return storagePath;
+interface SeedStarterRequest {
+  starterKey: string;
+  /** Sender, and the resident who gets the request. */
+  senderEmail: string;
+  signerEmail: string;
+  /** Typed details; a function gets the community's type and today's date. */
+  details: (communityType: CommunityType, today: string) => Record<string, string>;
 }
 
 /**
- * Prebuilt e-sign template definitions for seeding.
- * This is the only copy: the app-side `lib/esign/prebuilt-templates.ts` it was
- * once mirrored from had no production importer and was deleted (audit E-08).
+ * Seed one pending starter-form request the way a real send writes it: the form
+ * drawn as a DRAFT (demo communities show unreviewed wording as drafts), stored
+ * at a fixed path so a re-seed overwrites, then the request, its signer and the
+ * `created` event whose `starter` record matches what `createSubmission` writes.
  */
-const ESIGN_SEED_TEMPLATES = [
-  {
-    name: 'Proxy Designation Form',
-    templateType: 'proxy',
-    description:
-      'Standard proxy form allowing unit owners to designate a voting representative for association meetings.',
-    fieldsSchema: {
-      version: 1,
-      signerRoles: ['owner', 'proxy_holder'],
-      fields: [
-        { id: 'owner_name', type: 'text', signerRole: 'owner', page: 0, x: 10, y: 25, width: 35, height: 4, required: true, label: 'Owner Name' },
-        { id: 'owner_unit', type: 'text', signerRole: 'owner', page: 0, x: 55, y: 25, width: 20, height: 4, required: true, label: 'Unit Number' },
-        { id: 'proxy_holder_name', type: 'text', signerRole: 'owner', page: 0, x: 10, y: 35, width: 35, height: 4, required: true, label: 'Proxy Holder Name' },
-        { id: 'meeting_date', type: 'date_entry', signerRole: 'owner', page: 0, x: 55, y: 35, width: 20, height: 4, required: true, label: 'Meeting Date' },
-        { id: 'owner_signature', type: 'signature', signerRole: 'owner', page: 0, x: 10, y: 70, width: 35, height: 8, required: true, label: 'Owner Signature' },
-        { id: 'owner_sign_date', type: 'date', signerRole: 'owner', page: 0, x: 55, y: 72, width: 20, height: 4, required: true, label: 'Date' },
-        { id: 'proxy_holder_signature', type: 'signature', signerRole: 'proxy_holder', page: 0, x: 10, y: 82, width: 35, height: 8, required: true, label: 'Proxy Holder Signature' },
-        { id: 'proxy_holder_sign_date', type: 'date', signerRole: 'proxy_holder', page: 0, x: 55, y: 84, width: 20, height: 4, required: true, label: 'Date' },
-      ],
+async function seedStarterRequest(
+  communityId: number,
+  request: SeedStarterRequest,
+  userIdsByEmail: Record<string, string>,
+): Promise<void> {
+  const definition = findStarterForm(request.starterKey);
+  if (!definition) throw new Error(`Unknown starter form "${request.starterKey}"`);
+  const senderUserId = resolveUserId(userIdsByEmail, request.senderEmail);
+  const signerUserId = resolveUserId(userIdsByEmail, request.signerEmail);
+  const signerName = DEMO_USERS.find((user) => user.email === request.signerEmail)?.fullName ?? request.signerEmail;
+
+  const [community] = await db.select().from(communities).where(eq(communities.id, communityId)).limit(1);
+  if (!community) throw new Error(`Community ${communityId} not found for e-sign seed`);
+  const communityType = community.communityType as CommunityType;
+  const row = community as unknown as Record<string, unknown>;
+  const today = new Date().toISOString().slice(0, 10);
+  const unit = await unitNumberOfPersona(communityId, signerUserId);
+
+  // Demo communities are offered drafts; once an attorney approves a form's
+  // words, the seed draws it as approved, exactly as a real send would.
+  const draft = starterAvailability(definition, communityType, true) === 'draft';
+  const { stored, printed } = checkStarterInput(definition, communityType, {
+    signerName,
+    unit,
+    details: request.details(communityType, today),
+  });
+  const render = await renderStarter(
+    definition,
+    {
+      communityType,
+      associationName: String(row.name ?? '').trim(),
+      addressLine: joinAddressLine(row),
+      values: printed,
+      draft,
     },
-  },
-  {
-    name: 'Violation Acknowledgment',
-    templateType: 'violation_ack',
-    description:
-      'Acknowledgment form for unit owners to confirm receipt of a violation notice and agree to corrective action.',
-    fieldsSchema: {
-      version: 1,
-      signerRoles: ['owner'],
-      fields: [
-        { id: 'owner_name', type: 'text', signerRole: 'owner', page: 0, x: 10, y: 20, width: 35, height: 4, required: true, label: 'Owner Name' },
-        { id: 'owner_unit', type: 'text', signerRole: 'owner', page: 0, x: 55, y: 20, width: 20, height: 4, required: true, label: 'Unit Number' },
-        { id: 'violation_description', type: 'text', signerRole: 'owner', page: 0, x: 10, y: 32, width: 65, height: 4, required: false, label: 'Violation Description' },
-        { id: 'corrective_deadline', type: 'date_entry', signerRole: 'owner', page: 0, x: 10, y: 42, width: 20, height: 4, required: true, label: 'Correction Deadline' },
-        { id: 'acknowledge_checkbox', type: 'checkbox', signerRole: 'owner', page: 0, x: 10, y: 55, width: 3, height: 3, required: true, label: 'I acknowledge receipt of this violation notice' },
-        { id: 'agree_checkbox', type: 'checkbox', signerRole: 'owner', page: 0, x: 10, y: 62, width: 3, height: 3, required: true, label: 'I agree to take corrective action by the deadline' },
-        { id: 'owner_signature', type: 'signature', signerRole: 'owner', page: 0, x: 10, y: 75, width: 35, height: 8, required: true, label: 'Owner Signature' },
-        { id: 'sign_date', type: 'date', signerRole: 'owner', page: 0, x: 55, y: 77, width: 20, height: 4, required: true, label: 'Date' },
-      ],
+    readStarterFontBytes(),
+  );
+
+  const storagePath = `communities/${communityId}/esign-starters/demo-${sanitizeStorageSegment(definition.key)}.pdf`;
+  const admin = createAdminClient();
+  await retryStorageSeedOperation(`upload ${storagePath}`, async () => {
+    const result = await admin.storage.from(SEED_DOCUMENTS_BUCKET).upload(storagePath, render.pdfBytes, {
+      contentType: 'application/pdf',
+      upsert: true,
+    });
+    if (result.error) {
+      throw new Error(`Failed to upload seeded e-sign starter PDF: ${result.error.message}`);
+    }
+    return result;
+  });
+
+  const words = STARTER_WORDS[communityType];
+  const [submission] = await db
+    .insert(esignSubmissions)
+    .values({
+      communityId,
+      templateId: null,
+      fieldsSchema: render.fieldsSchema,
+      sourceDocumentPath: storagePath,
+      externalId: crypto.randomUUID(),
+      status: 'pending',
+      signingOrder: 'parallel',
+      sendEmail: false,
+      messageSubject: `${render.title}, ${stored.signerName}, ${words.Home} ${stored.unit}`.slice(0, 200),
+      messageBody: starterTextCopy(definition, communityType, String(row.name ?? '').trim(), printed),
+      expiresAt: addDays(new Date(), 14),
+      createdBy: senderUserId,
+    })
+    .returning({ id: esignSubmissions.id });
+  if (!submission) throw new Error('Failed to insert seeded e-sign request');
+
+  await db.insert(esignSigners).values({
+    communityId,
+    submissionId: submission.id,
+    externalId: crypto.randomUUID(),
+    userId: signerUserId,
+    email: request.signerEmail.trim().toLowerCase(),
+    name: stored.signerName,
+    role: STARTER_ROLE,
+    slug: crypto.randomUUID(),
+    sortOrder: 0,
+    status: 'pending',
+  });
+
+  await db.insert(esignEvents).values({
+    communityId,
+    submissionId: submission.id,
+    eventType: 'created',
+    eventData: {
+      templateName: render.title,
+      signerCount: 1,
+      requireCode: false,
+      starter: {
+        key: definition.key,
+        code: definition.code,
+        communityType,
+        fingerprint: wordingFingerprint(definition, communityType),
+        draft,
+        unit: stored.unit,
+        details: stored.details,
+      },
     },
-  },
-] as const;
+  });
+
+  debugSeed(`seeded ${definition.key} starter request for community ${communityId}`);
+}
 
 /**
- * Seed e-sign templates and (optionally) a demo submission for a community.
+ * Clear a community's e-sign rows (idempotent; templates too, so the old seeded
+ * placeholder templates go on the next run), then seed starter requests.
+ * Palm Shores HOA is on Essentials, which has no E-Sign, so it gets only the clear.
  */
 async function seedEsignData(
   communityId: number,
-  createdByEmail: string,
-  options: { userIdsByEmail: Record<string, string> },
-  ownerEmail?: string,
+  userIdsByEmail: Record<string, string>,
+  request?: SeedStarterRequest,
 ): Promise<void> {
-  const createdByUserId = resolveUserId(options.userIdsByEmail, createdByEmail);
-  const ownerUserId = ownerEmail
-    ? resolveUserId(options.userIdsByEmail, ownerEmail)
-    : null;
-
-  // Idempotent: clear dependent rows before templates to satisfy template_id FKs.
-  await db
-    .delete(esignSubmissions)
-    .where(eq(esignSubmissions.communityId, communityId));
-
+  // Dependent rows (signers, events, consent) go with their submission by FK
+  // cascade; submissions go before templates to satisfy template_id.
+  await db.delete(esignSubmissions).where(eq(esignSubmissions.communityId, communityId));
   await db.delete(esignTemplates).where(eq(esignTemplates.communityId, communityId));
 
-  const insertedTemplates: Array<{ id: number; name: string }> = [];
-
-  for (const tpl of ESIGN_SEED_TEMPLATES) {
-    const sourceDocumentPath = await uploadSeedEsignSourceDocument(
-      communityId,
-      tpl.name,
-      tpl.description,
-      tpl.fieldsSchema,
-    );
-
-    const [row] = await db
-      .insert(esignTemplates)
-      .values({
-        communityId,
-        externalId: crypto.randomUUID(),
-        name: tpl.name,
-        description: tpl.description,
-        sourceDocumentPath,
-        templateType: tpl.templateType,
-        fieldsSchema: tpl.fieldsSchema,
-        status: 'active',
-        createdBy: createdByUserId,
-      })
-      .returning({ id: esignTemplates.id, name: esignTemplates.name });
-
-    if (row) insertedTemplates.push(row);
-  }
-
-  debugSeed(`seeded ${insertedTemplates.length} esign templates for community ${communityId}`);
-
-  // For Sunset Condos: create a demo submission so the my-pending widget has data
-  if (ownerUserId) {
-    const proxyTemplate = insertedTemplates.find((t) => t.name === 'Proxy Designation Form');
-    if (!proxyTemplate) return;
-
-    const [submission] = await db
-      .insert(esignSubmissions)
-      .values({
-        communityId,
-        templateId: proxyTemplate.id,
-        externalId: crypto.randomUUID(),
-        status: 'pending',
-        signingOrder: 'sequential',
-        sendEmail: false,
-        messageSubject: 'Annual Meeting Proxy Form',
-        messageBody: 'Please designate your proxy holder for the upcoming annual meeting.',
-        expiresAt: addDays(new Date(), 30),
-        createdBy: createdByUserId,
-      })
-      .returning({ id: esignSubmissions.id });
-
-    if (!submission) return;
-
-    await db.insert(esignSigners).values({
-      communityId,
-      submissionId: submission.id,
-      externalId: crypto.randomUUID(),
-      userId: ownerUserId,
-      email: 'owner.one@sunset.local',
-      name: 'Owner One',
-      role: 'owner',
-      slug: crypto.randomUUID(),
-      sortOrder: 0,
-      status: 'pending',
-    });
-
-    await db.insert(esignSigners).values({
-      communityId,
-      submissionId: submission.id,
-      externalId: crypto.randomUUID(),
-      email: 'board.president@sunset.local',
-      name: 'Board President',
-      role: 'proxy_holder',
-      slug: crypto.randomUUID(),
-      sortOrder: 1,
-      status: 'pending',
-    });
-
-    debugSeed(`seeded demo esign submission with 2 signers for community ${communityId}`);
-  }
+  if (request) await seedStarterRequest(communityId, request, userIdsByEmail);
 }
 
 export async function runDemoSeed(options: DemoSeedOptions = {}): Promise<void> {
@@ -2062,23 +1989,26 @@ export async function runDemoSeed(options: DemoSeedOptions = {}): Promise<void> 
   await seedEmergencyBroadcastData(sunsetCommunityId, camUserId, emergencyRecipientIds);
   debugSeed('emergency broadcast seed complete');
 
-  // Seed e-sign templates for all communities, demo submission for Sunset only
-  await seedEsignData(
-    sunsetCommunityId,
-    'board.president@sunset.local',
-    { userIdsByEmail },
-    'owner.one@sunset.local',
-  );
-  await seedEsignData(
-    palmCommunityId,
-    'board.president@sunset.local',
-    { userIdsByEmail },
-  );
-  await seedEsignData(
-    apartmentCommunityId,
-    'site.manager@sunsetridge.local',
-    { userIdsByEmail },
-  );
+  // E-sign: clear old rows everywhere; seed one pending starter request in the
+  // two communities whose plan has E-Sign. Palm Shores (Essentials) gets none.
+  await seedEsignData(sunsetCommunityId, userIdsByEmail, {
+    starterKey: 'rules-receipt',
+    senderEmail: 'board.president@sunset.local',
+    signerEmail: 'owner.one@sunset.local',
+    details: (type, today) => ({ documents: STARTER_WORDS[type].rulesDefault, dateGiven: today }),
+  });
+  await seedEsignData(palmCommunityId, userIdsByEmail);
+  await seedEsignData(apartmentCommunityId, userIdsByEmail, {
+    starterKey: 'move-report',
+    senderEmail: 'site.manager@sunsetridge.local',
+    signerEmail: 'tenant.apt101@sunsetridge.local',
+    details: (_type, today) => ({
+      moveType: 'in',
+      walkDate: today,
+      walkBy: 'Sierra Site, site manager',
+      notes: 'Living room and bedroom walls clean, carpet in good shape. Small scuff on the kitchen cabinet door. Bathroom fixtures work. All smoke alarms tested.',
+    }),
+  });
   debugSeed('esign seed complete');
 
   // Seed assessment + line item data for Sunset Condos

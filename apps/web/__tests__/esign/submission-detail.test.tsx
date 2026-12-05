@@ -913,6 +913,23 @@ describe('Send Again', () => {
     renderDetail();
     expect(screen.queryByRole('link', { name: /Send Again/ })).toBeNull();
   });
+
+  it("reopens a starter form's own page, never the builder with its old PDF", () => {
+    const data = detail({ status: 'declined' });
+    mocks.state = {
+      data: {
+        ...data,
+        events: [{ id: 1, eventType: 'created', eventData: { starter: { key: 'pet-registration', unit: '304', details: {} } }, createdAt: '2026-11-01T12:00:00Z' }],
+      },
+      isLoading: false,
+      error: null,
+    };
+    renderDetail();
+    expect(screen.getByRole('link', { name: /Send Again/ })).toHaveAttribute(
+      'href',
+      '/esign/templates/starter/pet-registration?communityId=3&fromRequestId=7',
+    );
+  });
 });
 
 describe('after the plan lost E-Sign', () => {

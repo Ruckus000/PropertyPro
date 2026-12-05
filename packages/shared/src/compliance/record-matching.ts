@@ -122,7 +122,9 @@ const EXECUTORY_CONTRACTS_LIST = /list\s+of\s+(executory\s+)?contracts|contracts
 // Vetoes (see "Vetoes" above). Each is defined once and shared by every item that uses it.
 // Committee and meeting papers about a governing document: the committee that drafts the rules, the
 // notice of a vote on the declaration.
-const VETO_GOVERNING_DOCUMENT = /\b(?:committees?|agendas?|minutes|notices?)\b/i;
+// A receipt for a document is not the document: a signed E-Sign "Receipt for the
+// association's rules" names the rules, and must never fill the Rules record.
+const VETO_GOVERNING_DOCUMENT = /\b(?:committees?|agendas?|minutes|notices?|receipts?)\b/i;
 // ... and the budget's own working papers: a workshop, budget against actual, a variance report.
 const VETO_BUDGET = /\b(?:committees?|agendas?|minutes|notices?|workshops?|vs|versus|actuals?|variance)\b/i;
 // ... and the paperwork around an audit that is not the report: a waiver ballot, an engagement letter,
@@ -133,7 +135,7 @@ const VETO_FINANCIAL_REPORT = /\b(?:committees?|agendas?|minutes|notices?|waiver
 const VETO_MONTHLY_STATEMENT =
   /\b(?:committees?|agendas?|minutes|notices?|budgets?|annual|audit(?:ed)?|proposed|reserves?)\b/i;
 // The association's bylaws and rules, but not its records-retention rules, which are their own record.
-const VETO_BYLAWS_RULES = /\b(?:committees?|agendas?|minutes|notices?|retention)\b/i;
+const VETO_BYLAWS_RULES = /\b(?:committees?|agendas?|minutes|notices?|retention|receipts?)\b/i;
 // An application, fee or quote for a permit is not the permit.
 const VETO_PERMIT = /\b(?:applications?|invoices?|fees?|quotes?|proposals?)\b/i;
 // Minutes are the record once approved: a draft, unapproved or proposed set is not yet.

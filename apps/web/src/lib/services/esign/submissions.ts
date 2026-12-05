@@ -215,6 +215,7 @@ export async function createSubmission(
           templateName: documentName,
           signerCount: records.length,
           requireCode: input.requireCode === true,
+          ...(input.starter ? { starter: input.starter } : {}),
         },
       });
 

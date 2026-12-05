@@ -17,7 +17,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, PDFName, degrees, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
-// AUTHZ: documents storage download/upload of e-sign PDFs at paths taken from the community-scoped submission row
+// AUTHZ: documents storage download/upload of e-sign PDFs at paths taken from the community-scoped submission row, and starter forms at server-built paths under the caller's own community
 import { createAdminClient } from '@propertypro/db/supabase/admin';
 import type { EsignFieldsSchema } from '@propertypro/shared';
 import { formatEnteredDate } from './esign/dates';
@@ -147,7 +147,7 @@ let fontCharacterSetCache: Set<number> | null = null;
  * `next start` and the repo root on Vercel, where `outputFileTracingIncludes`
  * ships the file at the same relative path.
  */
-function loadFontBytes(): Uint8Array {
+export function loadSigningFontBytes(): Uint8Array {
   if (fontBytesCache) return fontBytesCache;
   const relative = path.join('assets', 'fonts', 'DejaVuSans.ttf');
   const candidates = [
@@ -165,7 +165,7 @@ function loadFontBytes(): Uint8Array {
 
 async function embedSigningFont(pdfDoc: PDFDocument): Promise<PDFFont> {
   pdfDoc.registerFontkit(fontkit);
-  return pdfDoc.embedFont(loadFontBytes(), { subset: true });
+  return pdfDoc.embedFont(loadSigningFontBytes(), { subset: true });
 }
 
 async function getFontCharacterSet(): Promise<Set<number>> {
@@ -273,8 +273,12 @@ export function layoutText(
   const start = Math.max(Math.min(height * 0.6, MAX_TEXT_SIZE), floor);
   const unitWidth = [...text].reduce((sum, char) => sum + charWidth(char), 0);
 
+  // A box tall enough for two lines at the starting size wraps before it
+  // shrinks: a long answer in a tall box reads at full size on two lines, not
+  // at 6pt on one (study PROS-8). A one-line box still shrinks first.
+  const holdsTwoLines = 2 * start * LINE_HEIGHT <= height;
   let size = start;
-  while (size > floor && unitWidth * size > innerWidth) {
+  while (!holdsTwoLines && size > floor && unitWidth * size > innerWidth) {
     size = Math.max(size - SIZE_STEP, floor);
   }
   if (unitWidth * size <= innerWidth) return { size, lines: [text] };
@@ -858,6 +862,34 @@ export async function flattenSignedPdf(
  */
 export function computeDocumentHash(pdfBytes: Uint8Array): string {
   return crypto.createHash('sha256').update(pdfBytes).digest('hex');
+}
+
+/**
+ * Stores a starter form drawn for one request, under the starter folder that no
+ * other route accepts as a source path (`assertCommunityOwnedStoragePath` pins
+ * each route to its own folder). The name is random, so two sends never share
+ * a file and a send cannot overwrite another's.
+ */
+export async function uploadStarterDocument(communityId: number, pdfBytes: Uint8Array): Promise<string> {
+  const storagePath = `communities/${communityId}/esign-starters/${crypto.randomUUID()}.pdf`;
+  const { error } = await createAdminClient()
+    .storage.from('documents')
+    .upload(storagePath, pdfBytes, { contentType: 'application/pdf', upsert: false });
+  if (error) throw new Error(`Failed to upload starter form: ${error.message}`);
+  return storagePath;
+}
+
+/** Takes back a starter form whose send did not go out. Never throws: the file is only wasted space. */
+export async function deleteStarterDocument(storagePath: string): Promise<void> {
+  try {
+    const { error } = await createAdminClient().storage.from('documents').remove([storagePath]);
+    if (error) throw new Error(error.message);
+  } catch (error) {
+    console.error('[esign-starters] could not delete an unsent starter form', {
+      storagePath,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 /**
