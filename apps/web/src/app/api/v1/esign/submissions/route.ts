@@ -19,10 +19,19 @@ import {
   toDetailSigners,
 } from '@/lib/services/esign-service';
 import { assertFieldsOnPages, inspectStoredPdf } from '@/lib/services/esign/send-checks';
+import {
+  consumeStarterRenderBudget,
+  defaultStarterSubject,
+  renderStarterForCommunity,
+} from '@/lib/services/esign/starter-render';
+import { deleteStarterDocument, uploadStarterDocument } from '@/lib/services/esign-pdf-service';
+import { STARTER_ROLE } from '@/lib/esign/starters/definitions';
+import type { CreateSubmissionInput } from '@/lib/services/esign/types';
 import type { EsignSubmissionStatus } from '@propertypro/shared';
 import {
   esignSubmissionsCreateContract,
   esignSubmissionsListContract,
+  type CreateSubmissionBody,
 } from './contract';
 
 const pageQuerySchema = z.object({
@@ -122,6 +131,10 @@ export const POST = withErrorHandler(
       );
     }
 
+    if (body.starter) {
+      return sendStarter(body, communityId, actorUserId, membership.isDemo, req.headers.get('x-request-id'));
+    }
+
     // The file must be a PDF the signing flow can finish (not password-protected
     // or damaged) and every field must sit on a page it has, or the request
     // would go out and could never be completed. The template, when there is
@@ -161,3 +174,65 @@ export const POST = withErrorHandler(
     return { ...created, signers: toDetailSigners(created.signers, created.submission) };
   }),
 );
+
+/**
+ * A starter form: the server draws the PDF for this one resident and stores it
+ * under the starter folder, which the `document` branch refuses as a source
+ * (it pins `esign-templates`). A send that does not go out takes its file back.
+ */
+async function sendStarter(
+  body: CreateSubmissionBody,
+  communityId: number,
+  actorUserId: string,
+  isDemo: boolean,
+  requestId: string | null,
+) {
+  const starter = body.starter!;
+  const signer = body.signers[0];
+  if (body.signers.length !== 1 || !signer || signer.role !== STARTER_ROLE) {
+    throw new ValidationError('A starter form is signed by one resident.', {
+      fields: [{ field: 'signers', message: 'Send a starter form to one resident.' }],
+    });
+  }
+  await consumeStarterRenderBudget(actorUserId);
+  const rendered = await renderStarterForCommunity(communityId, isDemo, starter.key, {
+    signerName: signer.name,
+    unit: starter.unit,
+    details: starter.details,
+  });
+
+  const sourceDocumentPath = await uploadStarterDocument(communityId, rendered.render.pdfBytes);
+  const input: CreateSubmissionInput = {
+    document: { name: rendered.render.title, sourceDocumentPath, fieldsSchema: rendered.render.fieldsSchema },
+    starter: {
+      key: rendered.definition.key,
+      code: rendered.definition.code,
+      communityType: rendered.communityType,
+      fingerprint: rendered.render.fingerprint,
+      draft: rendered.availability === 'draft',
+      unit: rendered.stored.unit,
+      details: rendered.stored.details,
+    },
+    // The name printed on the form is the name the request records.
+    signers: [{ ...signer, name: rendered.stored.signerName }],
+    signingOrder: 'parallel',
+    sendEmail: body.sendEmail,
+    requireCode: body.requireCode,
+    expiresAt: body.expiresAt,
+    messageSubject: body.messageSubject || defaultStarterSubject(rendered),
+    // The form's words as text, so the signing page carries them as real text.
+    messageBody: [body.messageBody, rendered.textCopy].filter(Boolean).join('\n\n'),
+    requestKey: body.requestKey,
+  };
+
+  let created: Awaited<ReturnType<typeof createSubmission>>;
+  try {
+    created = await createSubmission(communityId, actorUserId, input, requestId, { template: null });
+  } catch (error) {
+    await deleteStarterDocument(sourceDocumentPath);
+    throw error;
+  }
+  // A repeated press that lost the race: the first press's request has its own file.
+  if (created.replayed) await deleteStarterDocument(sourceDocumentPath);
+  return { ...created, signers: toDetailSigners(created.signers, created.submission) };
+}

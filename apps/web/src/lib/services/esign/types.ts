@@ -131,6 +131,20 @@ export interface UpdateTemplateInput {
   status?: 'active';
 }
 
+/** Which starter form a request sent, as its `created` event records it. */
+export interface EsignStarterRecord {
+  key: string;
+  code: string;
+  communityType: string;
+  /** The wording fingerprint printed in the form's footer. */
+  fingerprint: string;
+  /** True when the words were not yet approved by an attorney (a demo community). */
+  draft: boolean;
+  unit: string;
+  /** The details as typed (dates as `YYYY-MM-DD`). */
+  details: Record<string, string>;
+}
+
 export interface CreateSubmissionInput {
   /** Send from a saved template. Mutually exclusive with `document`. */
   templateId?: number;
@@ -144,6 +158,13 @@ export interface CreateSubmissionInput {
     sourceDocumentPath: string;
     fieldsSchema: EsignFieldsSchema;
   };
+  /**
+   * Set when `document` is a starter form the server drew for this request.
+   * Recorded in the request's `created` event (append-only), which is the
+   * request's only record of which form and which wording it sent, and what
+   * "Send again" reopens with.
+   */
+  starter?: EsignStarterRecord;
   signers: Array<{
     email: string;
     name: string;

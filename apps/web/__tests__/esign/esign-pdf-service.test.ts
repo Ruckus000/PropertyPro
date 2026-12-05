@@ -151,6 +151,16 @@ describe('layoutText', () => {
     for (const line of lines) expect(measure(line, size)).toBeLessThanOrEqual(56);
   });
 
+  it('wraps before it shrinks in a box tall enough for two lines', () => {
+    // 50 characters at 12pt is 300pt, too wide for 196pt. One line would need
+    // about 7.5pt; two lines fit at the full 12pt in a 50pt-tall box.
+    const text = Array.from({ length: 17 }, () => 'ab').join(' ');
+    const { size, lines } = layoutText(charWidth, text, 200, 50);
+    expect(size).toBe(12);
+    expect(lines).toHaveLength(2);
+    expect(lines.join(' ')).toBe(text);
+  });
+
   it('breaks a single word wider than the box', () => {
     const { lines } = layoutText(charWidth, 'x'.repeat(100), 60, 40);
     expect(lines.length).toBeGreaterThan(1);
