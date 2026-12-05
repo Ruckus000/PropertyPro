@@ -1,5 +1,5 @@
 import type { BreadcrumbLink } from './types';
-import { SEGMENT_LABELS, humanize } from './segment-labels';
+import { PATH_LABELS, SEGMENT_LABELS, humanize } from './segment-labels';
 
 export interface AutoTrail {
   items: BreadcrumbLink[];
@@ -90,7 +90,7 @@ export function buildAutoTrail(
 
     const finalHref =
       communityId != null && !isPathScoped(href) ? `${href}?communityId=${communityId}` : href;
-    crumbs.push({ label: labelForSegment(seg), href: finalHref });
+    crumbs.push({ label: PATH_LABELS[href] ?? labelForSegment(seg), href: finalHref });
     lastSeg = seg;
   }
 

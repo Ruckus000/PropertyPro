@@ -230,6 +230,25 @@ describe('selecting, moving and removing a placed field', () => {
   });
 });
 
+describe('a recipient known only by email', () => {
+  it('is written in the palette exactly as typed', () => {
+    render(
+      <TemplateFieldEditor
+        templateName="Proxy"
+        pdfUrl="https://x/y.pdf"
+        signerRoles={['r-ann']}
+        roleLabels={{ 'r-ann': 'ann_alvarez@example.com' }}
+        roleColors={COLORS}
+        fields={[]}
+        onFieldsChange={() => {}}
+        onFieldPlace={() => {}}
+      />,
+    );
+    const shown = screen.getByText('ann_alvarez@example.com');
+    expect(shown.className).not.toContain('capitalize');
+  });
+});
+
 describe('the armed field type', () => {
   const page = () => screen.getByTestId('field-overlay-page');
   const clickPage = (clientX: number, clientY: number) => fireEvent.click(page(), { clientX, clientY });
@@ -374,7 +393,7 @@ describe('the selected field panel', () => {
 
   it('removes from the panel too', async () => {
     const { user, panel } = await open([field()]);
-    await user.click(within(panel).getByRole('button', { name: 'Remove field' }));
+    await user.click(within(panel).getByRole('button', { name: 'Remove Field' }));
     expect(screen.queryByRole('button', { name: /^(?:Signature|Initials|Text|Checkbox|Date signed|Date to fill in) field for Ann Alvarez/ })).toBeNull();
   });
 });

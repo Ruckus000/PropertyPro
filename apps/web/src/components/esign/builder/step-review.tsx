@@ -11,6 +11,7 @@
 import { FileText, KeyRound, Mail, MailX } from 'lucide-react';
 import { ESIGN_FIELD_COLORS } from '@/components/esign/esign-field-colors';
 import { fieldsForRecipient, type BuilderState } from '@/lib/esign/builder-state';
+import { signerRoleLabel } from '@/lib/esign/signer-role';
 
 export interface StepReviewProps {
   state: BuilderState;
@@ -62,7 +63,7 @@ export function StepReview({ state }: StepReviewProps) {
                 />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-content">
-                    {isTemplate ? recipient.role : recipient.name}
+                    {isTemplate ? signerRoleLabel(recipient.role) : recipient.name}
                   </p>
                   {!isTemplate && (
                     <p className="truncate text-sm text-content-secondary">{recipient.email}</p>

@@ -96,17 +96,17 @@ describe('FinalizeBanner', () => {
     hookState.isPending = false;
   });
 
-  it('shows the reason and a Finish the document button', () => {
+  it('shows the reason and a Finish the Document button', () => {
     render(<FinalizeBanner communityId={1} submissionId={9} reason="Everyone has signed." />);
     expect(screen.getByRole('alert').textContent).toContain('Everyone has signed.');
-    expect(screen.getByRole('button', { name: 'Finish the document' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Finish the Document' })).toBeDefined();
   });
 
   it('runs the finish for this request and says it worked', async () => {
     mutateMock.mockImplementation((_id, opts) => opts.onSuccess({ status: 'completed' }));
     render(<FinalizeBanner communityId={1} submissionId={9} reason="r" />);
 
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Finish the document' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Finish the Document' }));
 
     expect(mutateMock).toHaveBeenCalledWith(9, expect.any(Object));
     expect(toastSuccess).toHaveBeenCalledWith('The signed document is ready.');
@@ -119,11 +119,11 @@ describe('FinalizeBanner', () => {
       mutateMock.mockImplementation((_id, opts) => opts.onSuccess({ status }));
       render(<FinalizeBanner communityId={1} submissionId={9} reason="r" />);
 
-      await userEvent.setup().click(screen.getByRole('button', { name: 'Finish the document' }));
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Finish the Document' }));
 
       expect(toastSuccess).not.toHaveBeenCalled();
       expect(toastError).toHaveBeenCalledWith(expect.stringMatching(/couldn't finish the document/));
-      expect(screen.getByRole('button', { name: 'Finish the document' })).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Finish the Document' })).toBeDefined();
     },
   );
 
@@ -131,7 +131,7 @@ describe('FinalizeBanner', () => {
     mutateMock.mockImplementation((_id, opts) => opts.onError(new Error('boom')));
     render(<FinalizeBanner communityId={1} submissionId={9} reason="r" />);
 
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Finish the document' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Finish the Document' }));
 
     await waitFor(() => expect(toastError).toHaveBeenCalled());
   });
@@ -139,7 +139,7 @@ describe('FinalizeBanner', () => {
   it('disables the button while it runs', () => {
     hookState.isPending = true;
     render(<FinalizeBanner communityId={1} submissionId={9} reason="r" />);
-    expect(screen.getByRole('button', { name: 'Finish the document' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Finish the Document' })).toBeDisabled();
   });
 
   it('files a completed request in Documents and says so', async () => {

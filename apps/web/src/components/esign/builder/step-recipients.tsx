@@ -23,6 +23,7 @@ import {
   type BuilderRecipient,
   type BuilderState,
 } from '@/lib/esign/builder-state';
+import { signerRoleLabel } from '@/lib/esign/signer-role';
 
 const TYPE_LABELS: Record<EsignTemplateType, string> = {
   proxy: 'Proxy',
@@ -48,7 +49,7 @@ const iconButtonClass =
 
 /** What the author calls a row, for the buttons that act on it. */
 function recipientName(r: BuilderRecipient, index: number, isTemplate: boolean): string {
-  const name = isTemplate ? r.role.trim() : r.name.trim() || r.email.trim();
+  const name = isTemplate ? signerRoleLabel(r.role) : r.name.trim() || r.email.trim();
   return name || `recipient ${index + 1}`;
 }
 
@@ -167,7 +168,7 @@ export function StepRecipients({
                 />
                 <span className="text-sm font-medium text-content">
                   {isTemplate
-                    ? recipient.role.trim() || `Role ${index + 1}`
+                    ? signerRoleLabel(recipient.role) || `Role ${index + 1}`
                     : recipient.name.trim() || `Recipient ${index + 1}`}
                 </span>
                 <div className="ml-auto flex items-center gap-1">
@@ -261,7 +262,7 @@ export function StepRecipients({
             className="inline-flex items-center gap-2 rounded-md border border-edge px-3 py-2 text-sm font-medium text-content transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive"
           >
             <Plus className="size-4" aria-hidden="true" />
-            {isTemplate ? 'Add a role' : 'Add a recipient'}
+            {isTemplate ? 'Add Role' : 'Add Recipient'}
           </button>
         )}
       </section>

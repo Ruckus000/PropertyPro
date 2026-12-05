@@ -261,7 +261,7 @@ describe('cross-view context', () => {
     expect(screen.queryByRole('region', { name: 'Awaiting your signature' })).toBeNull();
   });
 
-  it('offers Sign now only where the server gave the viewer their own path', () => {
+  it('offers Sign Now only where the server gave the viewer their own path', () => {
     requests = [request({ signers: [signer({ userId: 'user-manager', ownSlug: null })] })];
     const { unmount } = renderShell();
     expect(screen.queryByRole('region', { name: 'Awaiting your signature' })).toBeNull();
@@ -269,7 +269,7 @@ describe('cross-view context', () => {
 
     requests = [request({ signers: [signer({ userId: 'user-manager', ownSlug: 'slug-mine' })] })];
     renderShell();
-    expect(screen.getByRole('link', { name: /Sign now/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Sign Now/ })).toHaveAttribute(
       'href',
       '/sign/sub-ext-10/slug-mine',
     );

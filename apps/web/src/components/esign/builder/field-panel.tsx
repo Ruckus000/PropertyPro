@@ -176,7 +176,7 @@ export function FieldPanel({
 
         <Button type="button" variant="outline" onClick={onRemove}>
           <Trash2 aria-hidden="true" />
-          Remove field
+          Remove Field
         </Button>
       </div>
     </section>

@@ -590,7 +590,7 @@ export function EsignBuilder({
     setConfirm({
       title: 'Change the document?',
       description: `The ${count} field${count === 1 ? '' : 's'} you placed will be removed, because they were placed on the current document.`,
-      actionLabel: 'Change document',
+      actionLabel: 'Change Document',
       onConfirm: clear,
     });
   }, [state.fields.length]);
@@ -600,7 +600,7 @@ export function EsignBuilder({
   // -------------------------------------------------------------------------
 
   const isTemplate = state.mode === 'template';
-  const commitLabel = isTemplate ? (isEdit ? 'Save changes' : 'Save template') : 'Send for signing';
+  const commitLabel = isTemplate ? (isEdit ? 'Save Changes' : 'Save Template') : 'Send for Signing';
   const CommitIcon = isTemplate ? Save : Send;
 
   const roleColors = useMemo(() => {
@@ -788,7 +788,7 @@ export function EsignBuilder({
               <AlertDialogDescription>{confirm?.description}</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Go back</AlertDialogCancel>
+              <AlertDialogCancel>Go Back</AlertDialogCancel>
               <AlertDialogAction
                 onClick={() => {
                   confirm?.onConfirm();

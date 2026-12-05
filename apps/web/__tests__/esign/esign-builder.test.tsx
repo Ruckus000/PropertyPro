@@ -202,16 +202,16 @@ describe('EsignBuilder — seeded from a template', () => {
     }
     // The two fields belong to different recipients, as they did to roles.
     expect(props.fields[0]!.signerRole).not.toBe(props.fields[1]!.signerRole);
-    expect(Object.values(props.roleLabels).sort()).toEqual(['owner', 'witness']);
+    expect(Object.values(props.roleLabels).sort()).toEqual(['Owner', 'Witness']);
   });
 
-  it('ends an edit with Save changes, not Send', () => {
+  it('ends an edit with Save Changes, not Send', () => {
     render(<EsignBuilder communityId={1} mode="template" templateId={5} isEdit />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 
-    expect(screen.getByRole('button', { name: /Save changes/ })).toBeDefined();
-    expect(screen.queryByRole('button', { name: /Send for signing/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /Save Changes/ })).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Send for Signing/ })).toBeNull();
   });
 
   it('hands the editor the stored PDF rather than waiting for an upload', () => {
@@ -262,9 +262,9 @@ describe('EsignBuilder — page frame', () => {
     render(<EsignBuilder communityId={1} mode="template" templateId={5} isEdit />);
 
     // Step 3 of 4: Next, no commit.
-    expect(screen.queryByRole('button', { name: /Save changes/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Save Changes/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-    expect(screen.getByRole('button', { name: /Save changes/ })).toBeDefined();
+    expect(screen.getByRole('button', { name: /Save Changes/ })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
   });
 
@@ -306,7 +306,7 @@ async function seededSend(user: ReturnType<typeof userEvent.setup>) {
 async function sendIt(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Next' }));
   await user.click(screen.getByRole('button', { name: 'Next' }));
-  await user.click(screen.getByRole('button', { name: /Send for signing/ }));
+  await user.click(screen.getByRole('button', { name: /Send for Signing/ }));
 }
 
 const resolved = (delivery: unknown, replayed = false) => ({
@@ -407,7 +407,7 @@ describe('EsignBuilder — one request per attempt', () => {
     await seededSend(user);
     await sendIt(user);
     await screen.findByRole('alert');
-    await user.click(screen.getByRole('button', { name: /Send for signing/ }));
+    await user.click(screen.getByRole('button', { name: /Send for Signing/ }));
     await waitFor(() => expect(createSubmissionMock).toHaveBeenCalledTimes(2));
     expect(keyOf(0)).toMatch(/^[0-9a-f-]{36}$/);
     expect(keyOf(1)).toBe(keyOf(0));
@@ -424,7 +424,7 @@ describe('EsignBuilder — one request per attempt', () => {
     await user.type(screen.getAllByLabelText(/^Name \*/)[1]!, 'e');
     await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('button', { name: 'Next' }));
-    await user.click(screen.getByRole('button', { name: /Send for signing/ }));
+    await user.click(screen.getByRole('button', { name: /Send for Signing/ }));
     await waitFor(() => expect(createSubmissionMock).toHaveBeenCalledTimes(2));
     expect(keyOf(1)).not.toBe(keyOf(0));
   });
@@ -436,7 +436,7 @@ describe('EsignBuilder — one request per attempt', () => {
     await seededSend(user);
     await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('button', { name: 'Next' }));
-    const send = screen.getByRole('button', { name: /Send for signing/ });
+    const send = screen.getByRole('button', { name: /Send for Signing/ });
     fireEvent.click(send);
     fireEvent.click(send);
     await waitFor(() => expect(createSubmissionMock).toHaveBeenCalledTimes(1));
@@ -518,7 +518,7 @@ describe('EsignBuilder — recipients step', () => {
     const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByText(/1 field placed for Bob Brown will be removed too/)).toBeDefined();
 
-    await user.click(within(dialog).getByRole('button', { name: 'Go back' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Go Back' }));
     expect(screen.getAllByLabelText(/^Name \*/)).toHaveLength(2);
 
     await user.click(screen.getByRole('button', { name: 'Remove Bob Brown' }));
@@ -539,7 +539,7 @@ describe('EsignBuilder — changing the document', () => {
     // Nothing has changed yet.
     expect(screen.queryByRole('button', { name: 'Select PDF' })).toBeNull();
 
-    await user.click(within(dialog).getByRole('button', { name: 'Change document' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Change Document' }));
     expect(await screen.findByRole('button', { name: 'Select PDF' })).toBeDefined();
 
     // A different file arrives; the old layout does not come with it.
@@ -556,7 +556,7 @@ describe('EsignBuilder — changing the document', () => {
     const view = await seededSend(user);
     await user.click(screen.getByRole('button', { name: 'Document' }));
     await user.click(screen.getByRole('button', { name: 'Change' }));
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Change document' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Change Document' }));
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const file = new File(['%PDF-'], 'shorter.pdf', { type: 'application/pdf' });
     Object.defineProperty(file, 'arrayBuffer', { value: async () => new ArrayBuffer(8) });
@@ -699,7 +699,7 @@ describe('EsignBuilder — sending', () => {
       p.onFieldPlace({ id: 'new', recipientId: p.signerRoles[1]!, type: 'text', page: 0, x: 50, y: 50 });
     });
     await user.click(screen.getByRole('button', { name: 'Next' }));
-    await user.click(screen.getByRole('button', { name: /Send for signing/ }));
+    await user.click(screen.getByRole('button', { name: /Send for Signing/ }));
 
     await waitFor(() => expect(createSubmissionMock).toHaveBeenCalled());
     const payload = createSubmissionMock.mock.calls[0]![0] as { templateId?: number; document?: { name: string } };
@@ -716,9 +716,9 @@ describe('EsignBuilder — sending', () => {
     await user.upload(input, file);
     await user.click(await screen.findByRole('button', { name: 'Signer roles' }));
 
-    await user.click(screen.getByRole('button', { name: 'Add a role' }));
-    await user.click(screen.getByRole('button', { name: 'Remove owner' }));
-    await user.click(screen.getByRole('button', { name: 'Add a role' }));
+    await user.click(screen.getByRole('button', { name: 'Add Role' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Owner' }));
+    await user.click(screen.getByRole('button', { name: 'Add Role' }));
 
     const roles = (screen.getAllByLabelText(/^Role \*/) as HTMLInputElement[]).map((r) => r.value);
     expect(roles).toEqual(['signer_2', 'signer_3']);
@@ -744,7 +744,7 @@ describe('EsignBuilder — saving an edited template', () => {
 
     await user.click(screen.getByRole('button', { name: 'Place fields' }));
     await user.click(screen.getByRole('button', { name: 'Next' }));
-    await user.click(screen.getByRole('button', { name: /Save changes/ }));
+    await user.click(screen.getByRole('button', { name: /Save Changes/ }));
 
     await waitFor(() => expect(updateTemplateMock).toHaveBeenCalled());
     const payload = updateTemplateMock.mock.calls[0]![0] as Record<string, unknown>;
@@ -776,7 +776,7 @@ describe('EsignBuilder — the emailed code', () => {
     await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getByText('Each recipient enters a code emailed to them')).toBeDefined();
-    await user.click(screen.getByRole('button', { name: /Send for signing/ }));
+    await user.click(screen.getByRole('button', { name: /Send for Signing/ }));
     await waitFor(() => expect(createSubmissionMock).toHaveBeenCalled());
     expect((createSubmissionMock.mock.calls[0]![0] as { requireCode: boolean }).requireCode).toBe(true);
   });
@@ -864,7 +864,7 @@ describe('EsignBuilder — send again from an earlier request', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Next' }));
-    await user.click(screen.getByRole('button', { name: /Send for signing/ }));
+    await user.click(screen.getByRole('button', { name: /Send for Signing/ }));
     await waitFor(() => expect(createSubmissionMock).toHaveBeenCalled());
     const payload = createSubmissionMock.mock.calls[0]![0] as {
       document: { name: string; sourceDocumentPath: string };

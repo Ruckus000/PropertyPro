@@ -18,6 +18,7 @@ import Link from 'next/link';
 import { ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { signerRoleLabel } from '@/lib/esign/signer-role';
 import {
   canShareLink,
   describeExpiry,
@@ -90,7 +91,7 @@ export function AwaitingYouPanel({
                   Awaiting your signature · {requestTitle(request)}
                 </p>
                 <p className="truncate text-sm text-content-secondary">
-                  You are the <span className="capitalize">{signer.role.replace(/_/g, ' ')}</span>
+                  You are the {signerRoleLabel(signer.role)}
                   {expiry ? ` · ${expiry.label}` : ''} · {progress.signed} of {progress.total} signed
                 </p>
               </div>
@@ -98,13 +99,13 @@ export function AwaitingYouPanel({
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <Button asChild variant="outline" size="sm" className="min-h-11 sm:min-h-0">
                   <Link href={`/esign/submissions/${request.id}?communityId=${communityId}`}>
-                    Open request
+                    Open Request
                   </Link>
                 </Button>
                 <Button asChild size="sm" className="min-h-11 sm:min-h-0">
                   <Link href={`/sign/${request.externalId}/${signer.ownSlug}`}>
                     <ExternalLink aria-hidden="true" className="size-3.5" />
-                    Sign now
+                    Sign Now
                   </Link>
                 </Button>
               </div>

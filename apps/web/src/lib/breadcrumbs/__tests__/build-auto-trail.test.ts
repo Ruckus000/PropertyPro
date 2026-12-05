@@ -24,6 +24,17 @@ describe('buildAutoTrail', () => {
     expect(trail?.leafIsDynamic).toBe(false);
   });
 
+  it('calls E-Sign routes what the E-Sign pages call them, not what the URL does', () => {
+    const send = buildAutoTrail('/esign/submissions/new', 2);
+    expect(send?.items.map((c) => c.label)).toEqual(['E-Sign', 'Requests']);
+    expect(send?.currentLabel).toBe('Send for signature');
+    expect(send?.leafIsDynamic).toBe(false);
+    expect(buildAutoTrail('/esign/submissions/42', 2)?.items.map((c) => c.label)).toEqual(['E-Sign', 'Requests']);
+    expect(buildAutoTrail('/esign/templates/new', 2)?.currentLabel).toBe('New template');
+    // Only on E-Sign: `new` elsewhere keeps its own word.
+    expect(buildAutoTrail('/announcements/new', 2)?.currentLabel).toBe('New');
+  });
+
   it('omits the query param when no community id is provided', () => {
     const trail = buildAutoTrail('/announcements/new');
     expect(trail?.items).toEqual([{ label: 'Announcements', href: '/announcements' }]);

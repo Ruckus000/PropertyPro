@@ -15,6 +15,7 @@
  * would silently follow the wrong person. The role is resolved once, at
  * `toFieldsSchema`, which is the only place the API's vocabulary is used.
  */
+import { signerRoleLabel } from './signer-role';
 import type {
   EsignFieldDefinition,
   EsignFieldType,
@@ -344,7 +345,8 @@ function recipientsAreValid(state: BuilderState): boolean {
 
 /** What the author calls this recipient: their name when sending, their role in a template. */
 export function recipientLabel(state: BuilderState, r: BuilderRecipient, index: number): string {
-  const label = state.mode === 'template' ? r.role.trim() : r.name.trim() || r.email.trim() || r.role.trim();
+  const role = signerRoleLabel(r.role);
+  const label = state.mode === 'template' ? role : r.name.trim() || r.email.trim() || role;
   return label || `Recipient ${index + 1}`;
 }
 

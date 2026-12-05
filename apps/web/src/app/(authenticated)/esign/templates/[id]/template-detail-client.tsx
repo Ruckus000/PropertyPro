@@ -34,6 +34,7 @@ import dynamic from 'next/dynamic';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Section, SectionError, SectionHeader } from '@propertypro/ui/components/shared/section';
 import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
+import { signerRoleLabel } from '@/lib/esign/signer-role';
 import { failureMessage } from '@/lib/api/failure-message';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -398,14 +399,14 @@ export function TemplateDetailClient({
                   {signerRoles.map((role) => (
                     <span
                       key={role}
-                      className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-xs capitalize text-content-secondary"
+                      className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-xs text-content-secondary"
                     >
                       <span
                         aria-hidden="true"
                         className="size-2 rounded-full"
                         style={{ backgroundColor: signerRoleColors[role] }}
                       />
-                      {role.replace(/_/g, ' ')}
+                      {signerRoleLabel(role)}
                     </span>
                   ))}
                   {signerRoles.length === 0 && (
@@ -476,7 +477,7 @@ export function TemplateDetailClient({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Go back</AlertDialogCancel>
+            <AlertDialogCancel>Go Back</AlertDialogCancel>
             <AlertDialogAction onClick={() => void handleArchive()}>Archive</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
