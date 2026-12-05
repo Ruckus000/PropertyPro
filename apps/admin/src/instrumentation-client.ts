@@ -7,7 +7,11 @@
  * Uses NEXT_PUBLIC_SENTRY_DSN; Sentry is disabled entirely when unset.
  */
 import { dispatchNavigationStart } from '@/lib/navigation-progress-event';
-import { scrubBrowserEvent } from '@propertypro/shared/observability';
+import {
+  scrubBrowserEvent,
+  sentryDataCollection,
+  sentryLifecycleOptions,
+} from '@propertypro/shared/observability';
 
 type SentryBrowserModule = typeof import('@sentry/nextjs');
 
@@ -68,6 +72,12 @@ async function initClientInstrumentation(): Promise<void> {
       // this a secret-bearing URL ships unscrubbed through the tracing
       // pipeline while the error pipeline looks covered.
       beforeSendTransaction: (event) => scrubBrowserEvent(event),
+
+      // Sentry v11 defaults: collect everything (user IP included) and stream
+      // spans past `beforeSendTransaction`. Both are pinned back to v10 in
+      // @propertypro/shared/observability's data-collection.ts.
+      dataCollection: sentryDataCollection(),
+      ...sentryLifecycleOptions(),
 
       // Performance tracing
       tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.1 : 1.0,

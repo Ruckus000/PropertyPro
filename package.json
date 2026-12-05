@@ -101,7 +101,6 @@
       "next>sharp": "^0.35.5",
       "prosemirror-view": "^1.42.3",
       "cross-spawn": "^7.1.0",
-      "@sentry/bundler-plugins>glob": "^14.0.6",
       "archiver-utils>glob": "^14.0.6",
       "test-exclude>glob": "^14.0.6",
       "test-exclude>minimatch": "^11.0.8",
