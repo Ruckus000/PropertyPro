@@ -141,7 +141,8 @@ describe('PdfViewer', () => {
     const page = createPdfPage();
     const pdf = createPdfDocument(page, 40);
     // Only page 1 ever arrives, as on a slow line with a long document.
-    pdf.getPage = vi.fn((n: number) => (n === 1 ? Promise.resolve(page) : new Promise<PdfPageDouble>(() => {})));
+    const getPage = vi.fn((n: number) => (n === 1 ? Promise.resolve(page) : new Promise<PdfPageDouble>(() => {})));
+    pdf.getPage = getPage as unknown as typeof pdf.getPage;
     __setPdfJsRuntimeImportForTests(vi.fn().mockResolvedValue(createPdfJsModule(Promise.resolve(pdf))));
     const onDocumentLoad = vi.fn();
 
@@ -152,7 +153,7 @@ describe('PdfViewer', () => {
     expect(await screen.findByText('Page 1 of 40')).toBeInTheDocument();
     await waitFor(() => expect(page.render).toHaveBeenCalledTimes(1));
     expect(onDocumentLoad).toHaveBeenCalledWith({ totalPages: 40 });
-    expect(pdf.getPage.mock.calls.every(([n]) => n === 1)).toBe(true);
+    expect(getPage.mock.calls.every(([n]) => n === 1)).toBe(true);
   });
 
   it('classifies worker bootstrap failures separately from generic document load failures', async () => {
