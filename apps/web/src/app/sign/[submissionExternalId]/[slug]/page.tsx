@@ -564,7 +564,7 @@ export default function SigningPage() {
       <figcaption className="font-medium text-content">
         Reason given by {association ?? 'the sender'}
       </figcaption>
-      <blockquote className="mt-1 whitespace-pre-wrap break-words rounded-md border-l-4 border-edge-strong bg-surface-hover p-3 text-content-secondary">
+      <blockquote className="mt-1 whitespace-pre-wrap break-words rounded-md bg-surface-hover p-3 text-content-secondary">
         {data.cancelReason}
       </blockquote>
     </figure>
