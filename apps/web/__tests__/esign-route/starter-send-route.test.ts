@@ -23,6 +23,7 @@ const {
   deleteStarterDocumentMock,
   consumeKeyedRateLimitMock,
   communityRowMock,
+  requestRowsMock,
 } = vi.hoisted(() => ({
   createSubmissionMock: vi.fn(),
   findReplayedSubmissionMock: vi.fn(),
@@ -35,6 +36,7 @@ const {
   deleteStarterDocumentMock: vi.fn(),
   consumeKeyedRateLimitMock: vi.fn(),
   communityRowMock: vi.fn(),
+  requestRowsMock: vi.fn(),
 }));
 
 vi.mock('@/lib/api/auth', () => ({ requireAuthenticatedUserId: requireAuthenticatedUserIdMock }));
@@ -68,7 +70,12 @@ vi.mock('@/lib/api/keyed-rate-limit', () => ({ consumeKeyedRateLimit: consumeKey
 vi.mock('@propertypro/db', () => ({
   communities: { id: 'communities.id' },
   esignEvents: {},
-  createScopedClient: () => ({ selectFrom: () => Promise.resolve(communityRowMock()) }),
+  esignSigners: {},
+  esignSubmissions: { table: 'esign_submissions' },
+  createScopedClient: () => ({
+    selectFrom: (table: { table?: string }) =>
+      Promise.resolve(table?.table === 'esign_submissions' ? requestRowsMock() : communityRowMock()),
+  }),
   downloadStorageObject: vi.fn(),
   deleteStorageObject: vi.fn(),
 }));
@@ -128,6 +135,7 @@ beforeEach(() => {
   ]);
   uploadStarterDocumentMock.mockResolvedValue(STORED_PATH);
   deleteStarterDocumentMock.mockResolvedValue(undefined);
+  requestRowsMock.mockReturnValue([]);
   createSubmissionMock.mockResolvedValue({ submission: { id: 41 }, signers: [{ id: 5 }], delivery: null, replayed: false });
   toDetailSignersMock.mockImplementation((rows: Array<{ id: number }>) => rows.map((row) => ({ id: row.id })));
 });
@@ -221,6 +229,28 @@ describe('POST /api/v1/esign/submissions with a starter form', () => {
     const response = await SEND(post('/api/v1/esign/submissions', sendBody()));
     expect(response.status).toBe(500);
     expect(deleteStarterDocumentMock).toHaveBeenCalledWith(STORED_PATH);
+  });
+
+  it('keeps the file when the error came after a request already holds it', async () => {
+    createSubmissionMock.mockRejectedValueOnce(new Error('connection reset after commit'));
+    requestRowsMock.mockReturnValue([{ id: 41 }]);
+    const response = await SEND(post('/api/v1/esign/submissions', sendBody()));
+    expect(response.status).toBe(500);
+    expect(deleteStarterDocumentMock).not.toHaveBeenCalled();
+  });
+
+  it('never emails a draft, whatever the request asked', async () => {
+    await SEND(post('/api/v1/esign/submissions', sendBody({ sendEmail: true })));
+    expect(createSubmissionMock.mock.calls[0]![2].sendEmail).toBe(false);
+  });
+
+  it('refuses more details than any form takes', async () => {
+    const details = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`k${i}`, 'x']));
+    const response = await SEND(post('/api/v1/esign/submissions', sendBody({ starter: { ...RULES, details } })));
+    expect(response.status).toBe(400);
+    // Refused by the contract, before the handler spends any budget or draws anything.
+    expect(requireAuthenticatedUserIdMock).not.toHaveBeenCalled();
+    expect(uploadStarterDocumentMock).not.toHaveBeenCalled();
   });
 
   it("takes the file back when a repeated press finds the first press's request", async () => {

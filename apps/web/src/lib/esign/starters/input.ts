@@ -45,9 +45,16 @@ export function writeOutDate(value: string): string | null {
   return `${MONTHS[month - 1]} ${day}, ${year}`;
 }
 
+/**
+ * Control characters (other than line breaks, handled below) and the invisible
+ * marks that reverse the direction of text. Neither prints, and a direction
+ * mark could make a label read one way on screen and another on the PDF.
+ */
+const UNPRINTABLE = /[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+
 /** One line: runs of spaces, tabs and line breaks become one space. */
 function oneLine(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
+  return value.replace(UNPRINTABLE, '').replace(/\s+/g, ' ').trim();
 }
 
 /** Line breaks kept (as `\n`), other runs of space folded, blank lines dropped. */

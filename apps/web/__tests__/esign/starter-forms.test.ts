@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import type { CommunityType } from '@propertypro/shared';
 import { STARTER_APPROVALS, starterAvailability } from '../../src/lib/esign/starters/approvals';
 import { STARTER_FORMS, STARTER_NAME_MAX, STARTER_UNIT_MAX, type StarterDefinition } from '../../src/lib/esign/starters/definitions';
-import { wordingFingerprint } from '../../src/lib/esign/starters/fingerprint';
+import { wordingFingerprint, wordingHash } from '../../src/lib/esign/starters/fingerprint';
 import { checkStarterInput, StarterInputError, writeOutDate, type StarterRawInput } from '../../src/lib/esign/starters/input';
 import { renderStarter, type StarterRender } from '../../src/lib/esign/starters/render';
 import { starterTextCopy } from '../../src/lib/esign/starters/text-copy';
@@ -232,9 +232,10 @@ describe('the attorney gate', () => {
     for (const approval of STARTER_APPROVALS) {
       const form = STARTER_FORMS.find((candidate) => candidate.key === approval.key);
       expect(form, `approval for unknown form ${approval.key}`).toBeDefined();
-      expect(wordingFingerprint(form!, approval.communityType), `stale approval for ${approval.key} ${approval.communityType}`).toBe(
-        approval.fingerprint,
+      expect(wordingHash(form!, approval.communityType), `stale approval for ${approval.key} ${approval.communityType}`).toBe(
+        approval.wordingHash,
       );
+      expect(approval.fingerprint).toBe(approval.wordingHash.slice(0, 8).toUpperCase());
     }
   });
 
@@ -244,11 +245,19 @@ describe('the attorney gate', () => {
   });
 
   it('offers an approved form to everyone, but only for the type and words approved', () => {
-    const approval = { key: 'rules-receipt', communityType: 'condo_718' as const, fingerprint: wordingFingerprint(rules, 'condo_718'), approvedBy: 'Test', approvedOn: '2026-12-05' };
+    const approval = {
+      key: 'rules-receipt',
+      communityType: 'condo_718' as const,
+      fingerprint: wordingFingerprint(rules, 'condo_718'),
+      wordingHash: wordingHash(rules, 'condo_718'),
+      approvedBy: 'Test',
+      approvedOn: '2026-12-05',
+    };
     expect(starterAvailability(rules, 'condo_718', false, [approval])).toBe('approved');
     expect(starterAvailability(rules, 'condo_718', true, [approval])).toBe('approved');
     expect(starterAvailability(rules, 'hoa_720', false, [approval])).toBe('unavailable');
-    expect(starterAvailability(rules, 'condo_718', false, [{ ...approval, fingerprint: '00000000' }])).toBe('unavailable');
+    // The short fingerprint names a version; only the full hash approves one.
+    expect(starterAvailability(rules, 'condo_718', false, [{ ...approval, wordingHash: '0'.repeat(64) }])).toBe('unavailable');
   });
 
   it('never offers the move report to a condo or HOA, even to a demo', () => {
@@ -294,6 +303,16 @@ describe('what a manager can type', () => {
     expect(refusal(() => checkStarterInput(rules, 'condo_718', { ...base, unit: 'x'.repeat(STARTER_UNIT_MAX + 1) })).field).toBe('unit');
     expect(refusal(() => checkStarterInput(rules, 'condo_718', { ...base, signerName: '  ' })).field).toBe('signerName');
     expect(refusal(() => checkStarterInput(move, 'condo_718', base)).field).toBeNull();
+  });
+
+  it('drops control characters and direction marks, which print nothing', () => {
+    const { stored } = checkStarterInput(rules, 'condo_718', {
+      ...base,
+      unit: '30\u202E4\u0000',
+      details: { ...base.details, documents: 'By\u0007laws\u2066' },
+    });
+    expect(stored.unit).toBe('304');
+    expect(stored.details.documents).toBe('Bylaws');
   });
 
   it('refuses a character the font cannot print, naming the field', async () => {

@@ -7,7 +7,7 @@
  * manager typed, checked by `checkStarterInput`. The attorney gate is applied
  * here, so the preview and the send refuse the same forms.
  */
-import { communities, createScopedClient, esignEvents, esignSigners } from '@propertypro/db';
+import { communities, createScopedClient, esignEvents, esignSigners, esignSubmissions } from '@propertypro/db';
 import { and, eq } from '@propertypro/db/filters';
 import type { CommunityType } from '@propertypro/shared';
 import { NotFoundError, UnprocessableEntityError, ValidationError } from '@/lib/api/errors';
@@ -215,4 +215,22 @@ export async function findStarterSendAgain(communityId: number, submissionId: nu
     unit: record.unit,
     details: record.details,
   };
+}
+
+/**
+ * Whether a request in this community points at this stored form. Read before
+ * taking a file back after a failed send; a failed read counts as in use, so a
+ * file is never deleted on a guess.
+ */
+export async function isStarterDocumentInUse(communityId: number, storagePath: string): Promise<boolean> {
+  try {
+    const rows = await createScopedClient(communityId).selectFrom(
+      esignSubmissions,
+      { id: esignSubmissions.id },
+      eq(esignSubmissions.sourceDocumentPath, storagePath),
+    );
+    return rows.length > 0;
+  } catch {
+    return true;
+  }
 }

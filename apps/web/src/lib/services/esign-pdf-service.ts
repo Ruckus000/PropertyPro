@@ -17,7 +17,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, PDFName, degrees, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
-// AUTHZ: documents storage download/upload of e-sign PDFs at paths taken from the community-scoped submission row
+// AUTHZ: documents storage download/upload of e-sign PDFs at paths taken from the community-scoped submission row, and starter forms at server-built paths under the caller's own community
 import { createAdminClient } from '@propertypro/db/supabase/admin';
 import type { EsignFieldsSchema } from '@propertypro/shared';
 import { formatEnteredDate } from './esign/dates';
@@ -882,7 +882,8 @@ export async function uploadStarterDocument(communityId: number, pdfBytes: Uint8
 /** Takes back a starter form whose send did not go out. Never throws: the file is only wasted space. */
 export async function deleteStarterDocument(storagePath: string): Promise<void> {
   try {
-    await createAdminClient().storage.from('documents').remove([storagePath]);
+    const { error } = await createAdminClient().storage.from('documents').remove([storagePath]);
+    if (error) throw new Error(error.message);
   } catch (error) {
     console.error('[esign-starters] could not delete an unsent starter form', {
       storagePath,

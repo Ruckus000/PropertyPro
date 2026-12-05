@@ -56,7 +56,7 @@ function StarterFormsSection({ communityId, forms }: { communityId: number; form
   if (forms.length === 0) return null;
   const anyDraft = forms.some((form) => form.availability === 'draft');
   return (
-    <Section id="starter-forms" aria-labelledby="starter-forms-title">
+    <Section id="starter-forms">
       <SectionHeader
         title="Starter forms"
         description={

@@ -26,6 +26,11 @@ vi.mock('@/lib/esign/plan-access', () => ({
   resolveEsignPlanAccess: accessMock,
 }));
 vi.mock('@/components/billing/feature-gate', () => ({ FeatureGate: () => null }));
+// The starter list reads a hash of each form's words; the page only passes it on.
+vi.mock('@/lib/services/esign/starter-render', () => ({
+  listStarterForms: () => [],
+  findStarterOfRequest: async () => null,
+}));
 vi.mock('@/components/esign/esign-page-shell', () => ({ EsignPageShell: () => null }));
 vi.mock('@/components/esign/submission-detail', () => ({ SubmissionDetail: () => null }));
 vi.mock('@/components/esign/builder/esign-builder', () => ({ EsignBuilder: () => null }));

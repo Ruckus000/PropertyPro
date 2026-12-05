@@ -9,18 +9,22 @@
  * see the real thing and the truth about it (owner decision, 2026-12-05).
  *
  * To record an approval, add an entry with the fingerprint the attorney read
- * (from the footer of the PDF they reviewed). A test fails when an entry no
+ * (from the footer of the PDF they reviewed) and the full hash of those words
+ * (`wordingHash`). A test fails when an entry no
  * longer matches the form's words, so an approval can never quietly cover
  * words nobody approved.
  */
 import type { CommunityType } from '@propertypro/shared';
 import type { StarterDefinition } from './definitions';
-import { wordingFingerprint } from './fingerprint';
+import { wordingHash } from './fingerprint';
 
 export interface StarterApproval {
   key: string;
   communityType: CommunityType;
+  /** The footer's short fingerprint, as the attorney quoted it. */
   fingerprint: string;
+  /** The full SHA-256 of the approved words (`wordingHash`). This is what is checked. */
+  wordingHash: string;
   /** Who approved it, as the attorney signed off. */
   approvedBy: string;
   /** `YYYY-MM-DD`. */
@@ -44,12 +48,10 @@ export function starterAvailability(
   approvals: readonly StarterApproval[] = STARTER_APPROVALS,
 ): StarterAvailability {
   if (!definition.types.includes(communityType)) return 'unavailable';
-  const fingerprint = wordingFingerprint(definition, communityType);
+  const hash = wordingHash(definition, communityType);
   const approved = approvals.some(
     (approval) =>
-      approval.key === definition.key &&
-      approval.communityType === communityType &&
-      approval.fingerprint === fingerprint,
+      approval.key === definition.key && approval.communityType === communityType && approval.wordingHash === hash,
   );
   if (approved) return 'approved';
   return isDemo ? 'draft' : 'unavailable';

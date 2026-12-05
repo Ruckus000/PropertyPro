@@ -59,6 +59,7 @@ import { runSeedSafetyChecks } from './lib/seed-safety';
 import { extractRows } from './lib/extract-rows';
 import { findStarterForm, STARTER_ROLE, STARTER_WORDS } from '@/lib/esign/starters/definitions';
 import { wordingFingerprint } from '@/lib/esign/starters/fingerprint';
+import { starterAvailability } from '@/lib/esign/starters/approvals';
 import { checkStarterInput } from '@/lib/esign/starters/input';
 import { renderStarter } from '@/lib/esign/starters/render';
 import { starterTextCopy } from '@/lib/esign/starters/text-copy';
@@ -1554,6 +1555,9 @@ async function seedStarterRequest(
   const today = new Date().toISOString().slice(0, 10);
   const unit = await unitNumberOfPersona(communityId, signerUserId);
 
+  // Demo communities are offered drafts; once an attorney approves a form's
+  // words, the seed draws it as approved, exactly as a real send would.
+  const draft = starterAvailability(definition, communityType, true) === 'draft';
   const { stored, printed } = checkStarterInput(definition, communityType, {
     signerName,
     unit,
@@ -1566,7 +1570,7 @@ async function seedStarterRequest(
       associationName: String(row.name ?? '').trim(),
       addressLine: joinAddressLine(row),
       values: printed,
-      draft: true,
+      draft,
     },
     readStarterFontBytes(),
   );
@@ -1598,7 +1602,7 @@ async function seedStarterRequest(
       sendEmail: false,
       messageSubject: `${render.title}, ${stored.signerName}, ${words.Home} ${stored.unit}`.slice(0, 200),
       messageBody: starterTextCopy(definition, communityType, String(row.name ?? '').trim(), printed),
-      expiresAt: addDays(new Date(), 30),
+      expiresAt: addDays(new Date(), 14),
       createdBy: senderUserId,
     })
     .returning({ id: esignSubmissions.id });
@@ -1630,7 +1634,7 @@ async function seedStarterRequest(
         code: definition.code,
         communityType,
         fingerprint: wordingFingerprint(definition, communityType),
-        draft: true,
+        draft,
         unit: stored.unit,
         details: stored.details,
       },

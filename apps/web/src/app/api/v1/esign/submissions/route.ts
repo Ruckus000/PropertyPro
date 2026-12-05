@@ -22,6 +22,7 @@ import { assertFieldsOnPages, inspectStoredPdf } from '@/lib/services/esign/send
 import {
   consumeStarterRenderBudget,
   defaultStarterSubject,
+  isStarterDocumentInUse,
   renderStarterForCommunity,
 } from '@/lib/services/esign/starter-render';
 import { deleteStarterDocument, uploadStarterDocument } from '@/lib/services/esign-pdf-service';
@@ -216,7 +217,11 @@ async function sendStarter(
     // The name printed on the form is the name the request records.
     signers: [{ ...signer, name: rendered.stored.signerName }],
     signingOrder: 'parallel',
-    sendEmail: body.sendEmail,
+    // A draft's words were never reviewed by an attorney, so the app never
+    // emails one: a demo community could otherwise put unreviewed wording, under
+    // its own association's name, in a real person's inbox. The manager can
+    // still copy the signing link for a walk-through.
+    sendEmail: rendered.availability === 'draft' ? false : body.sendEmail,
     requireCode: body.requireCode,
     expiresAt: body.expiresAt,
     messageSubject: body.messageSubject || defaultStarterSubject(rendered),
@@ -229,7 +234,11 @@ async function sendStarter(
   try {
     created = await createSubmission(communityId, actorUserId, input, requestId, { template: null });
   } catch (error) {
-    await deleteStarterDocument(sourceDocumentPath);
+    // Only when no request holds the file: an error can surface after the
+    // request committed (a lost acknowledgement), and that request needs it.
+    if (!(await isStarterDocumentInUse(communityId, sourceDocumentPath))) {
+      await deleteStarterDocument(sourceDocumentPath);
+    }
     throw error;
   }
   // A repeated press that lost the race: the first press's request has its own file.

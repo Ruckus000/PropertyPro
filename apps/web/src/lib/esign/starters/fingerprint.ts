@@ -59,6 +59,16 @@ export function wordingText(definition: StarterDefinition, communityType: Commun
   });
 }
 
+/** The full SHA-256 of the wording. Approvals are checked against this. */
+export function wordingHash(definition: StarterDefinition, communityType: CommunityType): string {
+  return createHash('sha256').update(wordingText(definition, communityType)).digest('hex');
+}
+
+/**
+ * The short form printed in the footer, for people to read and quote. Eight
+ * characters are enough to name a version, not to prove one: an approval
+ * records the full hash.
+ */
 export function wordingFingerprint(definition: StarterDefinition, communityType: CommunityType): string {
-  return createHash('sha256').update(wordingText(definition, communityType)).digest('hex').slice(0, 8).toUpperCase();
+  return wordingHash(definition, communityType).slice(0, 8).toUpperCase();
 }

@@ -53,6 +53,9 @@ interface Preview {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** A starter request stays open this long, as a request built in the builder does by default. */
+const EXPIRES_IN_DAYS = 14;
+
 function initialDetails(form: StarterFormSummary, initial: StarterSendAgain | null): Record<string, string> {
   return Object.fromEntries(
     form.details.map((detail) => [
@@ -85,10 +88,14 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
   const [busy, setBusy] = useState<'preview' | 'send' | null>(null);
   // One key per set of values: a repeated press of Send returns the request already made.
   const attempt = useRef<{ snapshot: string; key: string } | null>(null);
+  // What the page holds now, read when a preview comes back: an edit made while
+  // it was being drawn means the answer is for values no longer on the page.
+  const latest = useRef('');
 
   const backHref = `/esign?view=templates&communityId=${communityId}`;
   const isDraft = form.availability === 'draft';
   const snapshot = useMemo(() => JSON.stringify({ name, email, unit, details, message }), [name, email, unit, details, message]);
+  latest.current = snapshot;
 
   function edited(update: () => void, field: string) {
     update();
@@ -130,6 +137,7 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
     }
     setBusy('preview');
     setError(null);
+    const askedFor = snapshot;
     try {
       const result = await requestJson<{ pdfBase64: string; fingerprint: string }>(
         `/api/v1/esign/starters/${encodeURIComponent(form.key)}/preview`,
@@ -139,6 +147,7 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
           body: JSON.stringify({ communityId, signerName: name, unit, details }),
         },
       );
+      if (latest.current !== askedFor) return;
       setPreview({ bytes: base64ToBytes(result.pdfBase64), fingerprint: result.fingerprint });
       setPreviewPage(0);
     } catch (caught) {
@@ -166,7 +175,9 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
         starter: { key: form.key, unit, details },
         signers: [{ email: email.trim(), name: name.trim(), role: STARTER_ROLE, sortOrder: 0 }],
         signingOrder: 'parallel',
+        // The server never emails a draft, whatever this says.
         sendEmail: true,
+        expiresAt: new Date(Date.now() + EXPIRES_IN_DAYS * 24 * 60 * 60 * 1000).toISOString(),
         ...(message.trim() ? { messageBody: message.trim() } : {}),
       });
       const note = describeDelivery(created, [name.trim()]);
@@ -175,7 +186,9 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
       router.push(`/esign/submissions/${created.submission.id}?communityId=${communityId}`);
     } catch (caught) {
       // What was typed stays on the page.
-      showFailure(caught, "We couldn't send the form. Nothing was sent. Please try again.");
+      // A lost answer may still have sent it; pressing Send again with the same
+      // values returns that request rather than sending a second.
+      showFailure(caught, "We couldn't confirm the form was sent. Please try again; it will not be sent twice.");
       setBusy(null);
     }
   }
@@ -197,7 +210,7 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
           <AlertBanner
             status="warning"
             title="Draft: this form's wording has not been reviewed by an attorney."
-            description="It is offered in demo communities only, and the footer of the form says so."
+            description="It is offered in demo communities only, the footer of the form says so, and it is never emailed: copy the signing link from the request instead."
           />
         ) : undefined
       }
@@ -223,7 +236,7 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
           void handleSend();
         }}
       >
-        <Section>
+        <Section className="cq">
           <SectionHeader
             title="Who signs"
             description="One resident signs this form. The app prints their name and unit on it."
@@ -354,7 +367,13 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
               onChange={(event) => edited(() => setMessage(event.target.value), 'message')}
             />
           </div>
-          <SectionFooter note="We email the resident a link to sign. The signed copy is filed in Documents for managers only." />
+          <SectionFooter
+            note={
+              isDraft
+                ? `A draft is not emailed. The request stays open ${EXPIRES_IN_DAYS} days, and the signed copy is filed in Documents for managers only.`
+                : `We email the resident a link to sign. The request stays open ${EXPIRES_IN_DAYS} days, and the signed copy is filed in Documents for managers only.`
+            }
+          />
         </Section>
 
         {error ? <AlertBanner status="danger" title={error} /> : null}

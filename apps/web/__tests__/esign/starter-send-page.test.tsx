@@ -126,6 +126,28 @@ describe('sending a starter form', () => {
       sendEmail: true,
     });
     expect(typeof body.requestKey).toBe('string');
+    // Open 14 days, as the builder's default.
+    const days = (Date.parse(body.expiresAt) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(13.9);
+    expect(days).toBeLessThanOrEqual(14);
+  });
+
+  it('drops a preview that comes back after the values changed', async () => {
+    const user = userEvent.setup();
+    let answer: (value: unknown) => void = () => {};
+    mocks.requestJson.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
+    await fillIn(user);
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    await user.type(screen.getByLabelText('Unit'), 'B');
+    answer({ pdfBase64: btoa('%PDF-1.7 old'), fingerprint: '1273375E', draft: true, title: 'x' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Preview' })).not.toBeDisabled());
+    expect(screen.queryByTestId('pdf-viewer')).toBeNull();
+  });
+
+  it('says a draft is not emailed', () => {
+    render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
+    expect(screen.getByText(/A draft is not emailed/)).toBeDefined();
   });
 
   it("shows the server's refusal beside the field it names, and keeps what was typed", async () => {

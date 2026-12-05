@@ -41,7 +41,9 @@ const createSubmissionBodySchema = z.object({
     .object({
       key: z.string().trim().min(1).max(60),
       unit: z.string().max(200),
-      details: z.record(z.string().max(60), z.string().max(2000)),
+      details: z
+        .record(z.string().max(60), z.string().max(400))
+        .refine((details) => Object.keys(details).length <= 10, 'Too many details'),
     })
     .optional(),
   signers: z.array(

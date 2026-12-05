@@ -287,9 +287,7 @@ async function run(): Promise<number> {
       where c.slug in (${DEMO_SLUGS[0]}, ${DEMO_SLUGS[1]}, ${DEMO_SLUGS[2]})
       group by c.slug
     `;
-    for (const row of leftoverTemplates) {
-      if (row.n > 0) failures.push(`${row.slug}: expected no seeded e-sign templates, got ${String(row.n)}.`);
-    }
+
 
     const seededDocumentRows = await sql<SeededDocumentRow[]>`
       select
@@ -383,6 +381,10 @@ async function run(): Promise<number> {
         list.push(row);
       }
       esignRowsBySlug.set(row.slug, list);
+    }
+
+    for (const row of leftoverTemplates) {
+      if (row.n > 0) failures.push(`${row.slug}: expected no seeded e-sign templates, got ${String(row.n)}.`);
     }
 
     const esignCountRows: string[][] = DEMO_SLUGS.map((slug) => {
