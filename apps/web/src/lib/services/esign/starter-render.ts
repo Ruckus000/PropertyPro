@@ -7,7 +7,7 @@
  * manager typed, checked by `checkStarterInput`. The attorney gate is applied
  * here, so the preview and the send refuse the same forms.
  */
-import { communities, createScopedClient, esignEvents } from '@propertypro/db';
+import { communities, createScopedClient, esignEvents, esignSigners } from '@propertypro/db';
 import { and, eq } from '@propertypro/db/filters';
 import type { CommunityType } from '@propertypro/shared';
 import { NotFoundError, UnprocessableEntityError, ValidationError } from '@/lib/api/errors';
@@ -183,4 +183,36 @@ export async function findStarterOfRequest(communityId: number, submissionId: nu
     and(eq(esignEvents.submissionId, submissionId), eq(esignEvents.eventType, 'created')),
   )) as Array<{ eventData: unknown }>;
   return starterRecordOf(rows[0]?.eventData);
+}
+
+/** What "Send again" on a starter request reopens the form with. */
+export interface StarterSendAgain {
+  key: string;
+  signerName: string;
+  signerEmail: string;
+  unit: string;
+  details: Record<string, string>;
+}
+
+/**
+ * The values a starter request in this community was sent with, to send the
+ * form again. Never the old PDF: the form is drawn anew, with the words of
+ * today. Null for a request that did not send a starter form.
+ */
+export async function findStarterSendAgain(communityId: number, submissionId: number): Promise<StarterSendAgain | null> {
+  const record = await findStarterOfRequest(communityId, submissionId);
+  if (!record) return null;
+  const scoped = createScopedClient(communityId);
+  const signer = (await scoped.selectFrom(
+    esignSigners,
+    { name: esignSigners.name, email: esignSigners.email },
+    eq(esignSigners.submissionId, submissionId),
+  ))[0] as { name: string | null; email: string | null } | undefined;
+  return {
+    key: record.key,
+    signerName: signer?.name ?? '',
+    signerEmail: signer?.email ?? '',
+    unit: record.unit,
+    details: record.details,
+  };
 }

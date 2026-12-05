@@ -21,32 +21,82 @@ import { Badge } from '@propertypro/ui';
 import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import type { EsignFieldsSchema } from '@propertypro/shared';
 import { Button } from '@/components/ui/button';
-import { Section, SectionError } from '@propertypro/ui/components/shared/section';
+import { Section, SectionError, SectionHeader } from '@propertypro/ui/components/shared/section';
+import { RECORD_TITLE_LINK } from '@propertypro/ui/components/shared/record-row';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/shared/empty-state';
 import { DocumentsScene } from '@propertypro/ui';
 import { formatShortDate } from '@/lib/utils/format-date';
 import { useEsignTemplates } from '@/hooks/use-esign-templates';
-
-const TYPE_LABELS: Record<string, string> = {
-  proxy: 'Proxy',
-  consent: 'Consent',
-  lease_addendum: 'Lease Addendum',
-  maintenance_auth: 'Maintenance Auth',
-  violation_ack: 'Violation Ack',
-  assessment_agreement: 'Assessment Agreement',
-  custom: 'Custom',
-};
+import { templateTypeLabel } from './template-type-labels';
 
 function fieldCount(schema: EsignFieldsSchema | null): number {
   return schema?.fields?.length ?? 0;
 }
 
-export interface TemplatesViewProps {
-  communityId: number;
+/** One starter form as the list shows it. */
+export interface StarterFormListItem {
+  key: string;
+  name: string;
+  summary: string;
+  availability: 'approved' | 'draft';
 }
 
-export function TemplatesView({ communityId }: TemplatesViewProps) {
+export interface TemplatesViewProps {
+  communityId: number;
+  starterForms?: StarterFormListItem[];
+}
+
+/**
+ * Ready-made one-page forms, drawn per resident by the server. Listed only when
+ * this community may send at least one: an attorney approved its words, or this
+ * is a demo community, which sees drafts marked as such.
+ */
+function StarterFormsSection({ communityId, forms }: { communityId: number; forms: StarterFormListItem[] }) {
+  if (forms.length === 0) return null;
+  const anyDraft = forms.some((form) => form.availability === 'draft');
+  return (
+    <Section id="starter-forms" aria-labelledby="starter-forms-title">
+      <SectionHeader
+        title="Starter forms"
+        description={
+          anyDraft
+            ? 'One-page forms the app fills in for each resident. Drafts: their wording has not been reviewed by an attorney, so only demo communities see them.'
+            : 'One-page forms the app fills in for each resident. Their wording cannot be edited; to use other words, create a template.'
+        }
+      />
+      <ul className="divide-y divide-edge-subtle">
+        {forms.map((form) => (
+          <li key={form.key} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-4 py-3">
+            <div className="min-w-0 flex-1 basis-60">
+              <Link
+                href={`/esign/templates/starter/${form.key}?communityId=${communityId}`}
+                className={RECORD_TITLE_LINK}
+              >
+                {form.name}
+              </Link>
+              <p className="text-sm text-content-secondary">{form.summary}</p>
+            </div>
+            {form.availability === 'draft' ? (
+              <StatusGlyph kind="attention" label="Draft" className="whitespace-nowrap" />
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+export function TemplatesView({ communityId, starterForms = [] }: TemplatesViewProps) {
+  return (
+    <div className="space-y-5">
+      <StarterFormsSection communityId={communityId} forms={starterForms} />
+      <SavedTemplates communityId={communityId} />
+    </div>
+  );
+}
+
+function SavedTemplates({ communityId }: { communityId: number }) {
   const { data: templates, isLoading, error, refetch } = useEsignTemplates(communityId);
 
   if (error) {
@@ -139,7 +189,7 @@ export function TemplatesView({ communityId }: TemplatesViewProps) {
                   ) : null}
                   {/* Below sm the Type, Fields and Created columns fold in here. */}
                   <p className="mt-0.5 text-xs text-content-tertiary sm:hidden">
-                    {TYPE_LABELS[template.templateType ?? ''] ?? template.templateType ?? 'Unknown'}
+                    {templateTypeLabel(template.templateType)}
                     {' · '}
                     {fieldCount(template.fieldsSchema as EsignFieldsSchema | null)} fields
                     {' · '}
@@ -148,9 +198,7 @@ export function TemplatesView({ communityId }: TemplatesViewProps) {
                 </td>
                 <td className="hidden px-5 py-4 sm:table-cell">
                   <Badge variant="brand" size="sm">
-                    {TYPE_LABELS[template.templateType ?? ''] ??
-                      template.templateType ??
-                      'Unknown'}
+                    {templateTypeLabel(template.templateType)}
                   </Badge>
                 </td>
                 <td className="hidden px-5 py-4 text-center sm:table-cell">

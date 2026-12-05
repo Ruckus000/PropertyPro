@@ -76,6 +76,7 @@ import { FieldOverlay } from '@/components/esign/field-overlay';
 import { ESIGN_FIELD_COLORS } from '@/components/esign/esign-field-colors';
 import { templateHasSourceDocument } from '@/lib/esign/template-readiness';
 import { formatShortDate } from '@/lib/utils/format-date';
+import { templateTypeLabel } from '@/components/esign/template-type-labels';
 
 const PdfViewer = dynamic(
   () => import('@/components/pdf/pdf-viewer').then((m) => m.PdfViewer),
@@ -94,16 +95,6 @@ interface TemplateDetailClientProps {
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-
-const TYPE_LABELS: Record<string, string> = {
-  proxy: 'Proxy',
-  consent: 'Consent',
-  lease_addendum: 'Lease Addendum',
-  maintenance_auth: 'Maintenance Auth',
-  violation_ack: 'Violation Acknowledgment',
-  assessment_agreement: 'Assessment Agreement',
-  custom: 'Custom',
-};
 
 const STATUS_GLYPH: Record<string, { kind: StatusGlyphKind; label: string }> = {
   active: { kind: 'done', label: 'Active' },
@@ -384,9 +375,7 @@ export function TemplateDetailClient({
               <div>
                 <dt className={TERM}>Type</dt>
                 <dd className="mt-1 text-sm text-content">
-                  {TYPE_LABELS[template.templateType ?? ''] ??
-                    template.templateType ??
-                    'Unknown'}
+                  {templateTypeLabel(template.templateType)}
                 </dd>
               </div>
               <div>

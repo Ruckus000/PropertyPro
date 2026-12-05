@@ -32,7 +32,7 @@ import { useUrlView } from '@/hooks/use-url-view';
 import { mostUrgentRequest, outstandingSigners } from '@/lib/esign/submission-status';
 import { AwaitingYouPanel, awaitingViewer } from './awaiting-you-panel';
 import { RequestsView } from './requests-view';
-import { TemplatesView } from './templates-view';
+import { TemplatesView, type StarterFormListItem } from './templates-view';
 import { UrgentRequestStrip } from './urgent-request-strip';
 import { WaitingView } from './waiting-view';
 import { PlanLostBanner } from './request/plan-lost-banner';
@@ -80,6 +80,8 @@ export interface EsignPageShellProps {
    * and offers no way to send or to make a template.
    */
   canManage?: boolean;
+  /** The starter forms this community can send (server-computed: the attorney gate reads a hash). */
+  starterForms?: StarterFormListItem[];
 }
 
 export function EsignPageShell({
@@ -87,6 +89,7 @@ export function EsignPageShell({
   viewerUserId,
   viewerEmail,
   canManage = true,
+  starterForms = [],
 }: EsignPageShellProps) {
   const { view: urlView, setView } = useUrlView<EsignView>('view', coerceEsignView);
   const view = canManage ? urlView : coerceReadOnlyView(urlView);
@@ -202,7 +205,7 @@ export function EsignPageShell({
 
         {canManage ? (
           <TabsContent value="templates" className="mt-0">
-            <TemplatesView communityId={communityId} />
+            <TemplatesView communityId={communityId} starterForms={starterForms} />
           </TabsContent>
         ) : null}
       </PageLayout>
