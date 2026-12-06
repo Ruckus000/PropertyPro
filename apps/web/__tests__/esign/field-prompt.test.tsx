@@ -84,6 +84,28 @@ describe('FieldPrompt', () => {
     expect(screen.getAllByText('Sign here')).toHaveLength(1);
   });
 
+  it('says "Initial here" for an initials box', () => {
+    const ini = field({ id: 'ini', type: 'initials', label: 'Initials, page 2' });
+    render(<FieldPrompt field={ini} value={undefined} />);
+    expect(screen.getByText('Initial here')).toBeInTheDocument();
+    expect(screen.getByTestId('field-prompt')).toHaveTextContent('Initials, page 2');
+    expect(screen.queryByText('Sign here')).not.toBeInTheDocument();
+  });
+
+  it('says whether the date signed has been added', () => {
+    const date = field({ id: 'dt', type: 'date', label: 'Date signed' });
+    const { rerender } = render(<FieldPrompt field={date} value={undefined} />);
+    const strip = screen.getByTestId('field-prompt');
+    expect(strip).toHaveTextContent('Date signed');
+    expect(strip).toHaveTextContent('Not added yet');
+
+    rerender(
+      <FieldPrompt field={date} value={{ fieldId: 'dt', type: 'date', value: '2026-12-06', signedAt: 'x' }} />,
+    );
+    expect(strip).toHaveTextContent('Date added');
+    expect(strip).not.toHaveTextContent('Not added yet');
+  });
+
   it('pins itself above the on-screen keyboard while one is open', () => {
     const listeners: Record<string, () => void> = {};
     const viewport = {
