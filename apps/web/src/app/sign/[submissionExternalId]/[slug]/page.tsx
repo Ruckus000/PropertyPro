@@ -39,6 +39,7 @@ import {
 } from '@/hooks/use-esign-signing';
 import { PdfViewer } from '@/components/pdf/pdf-viewer';
 import { SigningField } from '@/components/esign/sign/signing-field';
+import { FieldPrompt } from '@/components/esign/sign/field-prompt';
 import { SignatureCaptureUnavailable } from '@/components/esign/signature-capture-unavailable';
 import {
   LoadingSkeleton,
@@ -153,6 +154,8 @@ export default function SigningPage() {
   const [capture, setCapture] = useState<CaptureRequest | null>(null);
   const [returnFocusId, setReturnFocusId] = useState<string | null>(null);
   const [lastActiveId, setLastActiveId] = useState<string | null>(null);
+  // The field the prompt strip speaks for. Unlike lastActiveId it clears when the signer moves on.
+  const [promptId, setPromptId] = useState<string | null>(null);
   const [pendingFocusId, setPendingFocusId] = useState<string | null>(null);
   const [showDecline, setShowDecline] = useState(false);
   const [declineReason, setDeclineReason] = useState('');
@@ -285,6 +288,19 @@ export default function SigningPage() {
     setLastActiveId(field.id);
   }, []);
 
+  // Focus names the active field for the keyboard; a tap names it in handleFieldActivate,
+  // because iOS Safari does not focus a button it taps. Focus anywhere else ends it.
+  useEffect(() => {
+    if (!isActive) return;
+    const ids = new Set(fields.map((f) => f.id));
+    const onFocusIn = (event: FocusEvent) => {
+      const id = (event.target as Element | null)?.closest?.('[data-field-id]')?.getAttribute('data-field-id');
+      setPromptId(id && ids.has(id) ? id : null);
+    };
+    document.addEventListener('focusin', onFocusIn);
+    return () => document.removeEventListener('focusin', onFocusIn);
+  }, [isActive, fields]);
+
   const focusConsent = useCallback(() => {
     consentRef.current?.scrollIntoView?.({ block: 'center' });
     consentRef.current?.focus();
@@ -309,6 +325,7 @@ export default function SigningPage() {
   const handleFieldActivate = useCallback(
     (field: EsignFieldDefinition) => {
       setLastActiveId(field.id);
+      setPromptId(field.id);
       const current = signedValues[field.id];
       if (field.type === 'signature' || field.type === 'initials') {
         const cached = field.type === 'signature' ? cachedSignature : cachedInitials;
@@ -752,6 +769,7 @@ export default function SigningPage() {
     ? `${requesterName} asked you to sign ${documentName}`
     : `You have been asked to sign ${documentName}`;
   const message = notice ?? submitError;
+  const promptField = currentPageFields.find((f) => f.id === promptId) ?? null;
   const counter =
     requiredFields.length === 0
       ? 'No required fields'
@@ -786,6 +804,7 @@ export default function SigningPage() {
           </p>
         </div>
       )}
+      <FieldPrompt field={promptField} value={promptField ? signedValues[promptField.id] : undefined} />
       <div className="mx-auto max-w-4xl px-4 py-2">
         <div className="flex items-center justify-between gap-2">
           <p role="status" aria-live="polite" className="text-sm text-content-secondary">
