@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -953,5 +953,74 @@ describe('signing page: phone and access (E-Sign study slice 8)', () => {
     await user.click(await ready());
     expect(await screen.findByAltText(/Preview of your typed signature/)).toBeInTheDocument();
     expect(screen.queryByAltText(/^Preview of your initials/)).not.toBeInTheDocument();
+  });
+  // R20: on a phone the form is drawn at about 0.48 scale, so its printed words are unreadable.
+  describe('prompt strip', () => {
+    const SENTENCE = 'I have received and read the community rules, and I agree to follow them.';
+    const ONE_PAGE = [
+      field({ id: 'txt', type: 'text', label: 'Unit number', required: false, y: 10 }),
+      field({ id: 'sig', type: 'signature', label: 'Owner Signature', y: 30 }),
+      field({ id: 'chk', type: 'checkbox', label: SENTENCE, y: 50, width: 3, height: 2 }),
+    ];
+    const strip = () => screen.queryByTestId('field-prompt');
+
+    it('is not drawn before a field is active', async () => {
+      renderPage(context({ fields: ONE_PAGE }));
+      await ready();
+      expect(strip()).not.toBeInTheDocument();
+    });
+
+    it("shows a text box's label while it is filled in, and keeps it after typing", async () => {
+      const user = userEvent.setup();
+      renderPage(context({ fields: ONE_PAGE }));
+      await user.click(await screen.findByLabelText(/Unit number/));
+      expect(strip()).toHaveTextContent('Unit number');
+      await user.type(screen.getByLabelText(/Unit number/), '204B');
+      expect(strip()).toHaveTextContent('Unit number');
+      expect(screen.getByLabelText(/Unit number/)).toHaveValue('204B');
+    });
+
+    it('states the whole sentence a resident ticks', async () => {
+      renderPage(context({ fields: ONE_PAGE }));
+      await ready();
+      const box = screen.getByRole('checkbox', { name: new RegExp(SENTENCE.slice(0, 20)) });
+      // A tap with no focus, as iOS Safari delivers it: the tap alone must name the field.
+      fireEvent.click(box);
+      expect(document.activeElement).not.toBe(box);
+      expect(strip()).toHaveTextContent(SENTENCE);
+      expect(strip()).toHaveTextContent('Ticked');
+      // The box itself behaves as before: one tap ticks it.
+      expect(screen.getByRole('checkbox', { name: new RegExp(SENTENCE.slice(0, 20)) })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+    });
+
+    it('says "Sign here" for the signature box once it is signed and focus is back on it', async () => {
+      const user = userEvent.setup();
+      renderPage(context({ fields: ONE_PAGE }));
+      await signFirst(user);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(strip()).toHaveTextContent('Sign here'));
+      expect(strip()).toHaveTextContent('Owner Signature');
+      expect(strip()).toHaveTextContent('Signed');
+    });
+
+    it('goes away when the signer moves on to the consent box', async () => {
+      const user = userEvent.setup();
+      renderPage(context({ fields: ONE_PAGE }));
+      await user.click(await screen.findByLabelText(/Unit number/));
+      expect(strip()).toBeInTheDocument();
+      await user.click(screen.getByRole('checkbox', { name: /About signing electronically/ }));
+      expect(strip()).not.toBeInTheDocument();
+    });
+
+    it('follows Next field to the field it moves to', async () => {
+      const user = userEvent.setup();
+      renderPage(context({ fields: ONE_PAGE }));
+      await ready();
+      await user.click(screen.getByRole('button', { name: 'Next field' }));
+      await waitFor(() => expect(strip()).toHaveTextContent('Sign here'));
+    });
   });
 });
