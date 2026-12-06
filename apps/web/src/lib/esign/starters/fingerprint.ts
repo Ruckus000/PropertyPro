@@ -9,17 +9,21 @@
 import { createHash } from 'node:crypto';
 import type { CommunityType } from '@propertypro/shared';
 import {
-  DATE_CAPTION,
   DATE_FIELD,
-  SIGNATURE_CAPTION,
+  FIXED_WORDS,
   SIGNATURE_FIELD,
+  STARTER_EDITION,
   STARTER_WORDS,
   type StarterDefinition,
   type StarterValues,
 } from './definitions';
 
-/** The footer words that are printed on every form. */
-export const FOOTER_WORDS = 'Form page 1 of 1';
+/**
+ * Where things sit is not wording: column spans and the bold first column can
+ * be retuned without a new approval (design review R18). Field ids, `required`
+ * and the order of the blocks stay in, because they change what is signed.
+ */
+const LAYOUT_KEYS = new Set(['span', 'spans', 'boldFirst']);
 
 function holes(fixed: Record<string, string>): StarterValues {
   return new Proxy(fixed, {
@@ -47,16 +51,21 @@ export function wordingText(definition: StarterDefinition, communityType: Commun
       fixed,
       title: definition.title(values, words),
       purpose: definition.purpose(values, words),
+      before: definition.before(values, words),
       blocks: definition.blocks(values, words),
     };
   });
-  return JSON.stringify({
-    code: definition.code,
-    communityType,
-    frames,
-    signature: [SIGNATURE_CAPTION, SIGNATURE_FIELD.label, DATE_CAPTION, DATE_FIELD.label],
-    footer: FOOTER_WORDS,
-  });
+  return JSON.stringify(
+    {
+      code: definition.code,
+      edition: STARTER_EDITION,
+      communityType,
+      frames,
+      signature: [SIGNATURE_FIELD.label, DATE_FIELD.label],
+      fixed: FIXED_WORDS,
+    },
+    (key, value: unknown) => (LAYOUT_KEYS.has(key) ? undefined : value),
+  );
 }
 
 /** The full SHA-256 of the wording. Approvals are checked against this. */

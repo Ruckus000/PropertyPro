@@ -31,6 +31,11 @@ export interface SigningContext {
   isWaiting: boolean;
   waitingFor: string | null;
   pdfUrl: string | null;
+  /**
+   * The document is a starter form, whose every field is a printed box with its
+   * label in the corner. The page draws those fields clear, so the label shows.
+   */
+  boxedForm?: boolean;
   community: { name: string; timeZone: string };
   /** Who a reply reaches. `email` is null when no current manager has an address on file. `isRequester` is true only when that person sent the request. */
   sender: { name: string; email: string | null; isRequester: boolean } | null;

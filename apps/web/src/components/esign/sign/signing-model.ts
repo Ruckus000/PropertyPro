@@ -108,13 +108,13 @@ export function todayInZone(timeZone: string, now: Date = new Date()): string {
   return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
-/** "2026-11-30" as "Nov 30, 2026", with no time zone shifting. */
+/** "2026-11-30" as "November 30, 2026", with no time zone shifting, as the signed copy prints it. */
 export function formatIsoDate(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
   if (!y || !m || !d) return iso;
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', {
     timeZone: 'UTC',
-    month: 'short',
+    month: 'long',
     day: 'numeric',
     year: 'numeric',
   });

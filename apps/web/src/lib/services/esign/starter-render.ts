@@ -25,7 +25,8 @@ import {
 import { checkStarterInput, StarterInputError, type StarterRawInput } from '@/lib/esign/starters/input';
 import { renderStarter, type StarterRender } from '@/lib/esign/starters/render';
 import { starterTextCopy } from '@/lib/esign/starters/text-copy';
-import { loadSigningFontBytes } from '@/lib/services/esign-pdf-service';
+import { addressLineOf, contactLineOf } from '@/lib/esign/starters/community-lines';
+import { loadStarterFontBytes } from '@/lib/services/esign-pdf-service';
 import type { EsignStarterRecord } from './types';
 
 /** One starter form as a screen lists it. Plain data, safe to pass to a client component. */
@@ -56,7 +57,9 @@ export function listStarterForms(communityType: CommunityType, isDemo: boolean):
         availability,
         homeLabel: words.Home,
         details: definition.details.map((detail) =>
-          detail.kind === 'text' && detail.defaultFrom ? { ...detail, defaultValue: words[detail.defaultFrom] } : { ...detail },
+          detail.kind === 'list' && detail.defaultFrom
+            ? { ...detail, defaultValue: JSON.stringify(words[detail.defaultFrom].map((name) => [name, ''])) }
+            : { ...detail },
         ),
       },
     ];
@@ -75,12 +78,6 @@ export interface RenderedStarter {
   communityType: CommunityType;
 }
 
-function addressLineOf(row: Record<string, unknown>): string {
-  const text = (key: string) => (typeof row[key] === 'string' ? (row[key] as string).trim() : '');
-  const cityLine = [text('city'), [text('state'), text('zipCode')].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-  return [text('addressLine1'), text('addressLine2'), cityLine].filter(Boolean).join(', ');
-}
-
 /**
  * Check the values and draw the form. Refuses a form this community may not
  * send (wrong kind, or waiting for an attorney and not a demo) and any value
@@ -91,6 +88,8 @@ export async function renderStarterForCommunity(
   isDemo: boolean,
   key: string,
   raw: StarterRawInput,
+  /** `R-XXXX-XXXX` for a send; null for a preview, which has no request yet. */
+  reference: string | null,
 ): Promise<RenderedStarter> {
   const definition = findStarterForm(key);
   if (!definition) throw new NotFoundError('Starter form not found');
@@ -116,8 +115,16 @@ export async function renderStarterForCommunity(
     const { stored, printed } = checkStarterInput(definition, communityType, raw);
     const render = await renderStarter(
       definition,
-      { communityType, associationName, addressLine: addressLineOf(row), values: printed, draft: availability === 'draft' },
-      loadSigningFontBytes(),
+      {
+        communityType,
+        associationName,
+        addressLine: addressLineOf(row),
+        contactLine: contactLineOf(row),
+        values: printed,
+        draft: availability === 'draft',
+        reference,
+      },
+      loadStarterFontBytes(),
     );
     return {
       definition,

@@ -54,24 +54,19 @@ const UNPRINTABLE = /[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F-\u009F\u200E\
 
 /** One line: runs of spaces, tabs and line breaks become one space. */
 function oneLine(value: string): string {
-  return value.replace(UNPRINTABLE, '').replace(/\s+/g, ' ').trim();
-}
-
-/** Line breaks kept (as `\n`), other runs of space folded, blank lines dropped. */
-function keepLines(value: string): string {
-  return value
-    .split(/\r\n|\r|\n/)
-    .map(oneLine)
-    .filter(Boolean)
-    .join('\n');
+  // A lone surrogate (half of a character) prints as an empty box.
+  return value.replace(UNPRINTABLE, '').replace(/\p{Cs}/gu, '').replace(/\s+/g, ' ').trim();
 }
 
 function checkDetail(detail: StarterDetail, raw: string | undefined): { stored: string; printed: string } {
   const value = raw ?? '';
   switch (detail.kind) {
     case 'text': {
-      const stored = detail.max > 120 ? keepLines(value) : oneLine(value);
-      if (!stored) throw new StarterInputError(detail.key, `Enter ${detail.label.toLowerCase()}.`);
+      const stored = oneLine(value);
+      if (!stored) {
+        if (detail.optional) return { stored: '', printed: '' };
+        throw new StarterInputError(detail.key, `Enter ${detail.label.toLowerCase()}.`);
+      }
       if (stored.length > detail.max) {
         throw new StarterInputError(detail.key, `${detail.label} can be at most ${detail.max} characters.`);
       }
@@ -89,13 +84,60 @@ function checkDetail(detail: StarterDetail, raw: string | undefined): { stored: 
       }
       return { stored, printed: stored };
     }
+    case 'list': {
+      const stored = JSON.stringify(checkList(detail, value));
+      return { stored, printed: stored };
+    }
   }
+}
+
+/**
+ * A list detail arrives as a JSON array of rows. Each cell is folded to one
+ * line; a row left wholly empty is dropped; a row missing a required value is
+ * refused, naming the row.
+ */
+function checkList(detail: Extract<StarterDetail, { kind: 'list' }>, value: string): string[][] {
+  const unreadable = () => new StarterInputError(detail.key, `${detail.label} could not be read. Enter the rows again.`);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value || '[]');
+  } catch {
+    throw unreadable();
+  }
+  if (!Array.isArray(parsed)) throw unreadable();
+  const rows: string[][] = [];
+  for (const entry of parsed) {
+    if (!Array.isArray(entry) || entry.length > detail.columns.length || entry.some((cell) => typeof cell !== 'string')) {
+      throw unreadable();
+    }
+    const row = detail.columns.map((_column, index) => oneLine((entry[index] as string | undefined) ?? ''));
+    if (row.every((cell) => !cell)) continue;
+    const number = rows.length + 1;
+    detail.columns.forEach((column, index) => {
+      const cell = row[index]!;
+      if (!cell && !column.optional) {
+        throw new StarterInputError(detail.key, `Row ${number}: enter the ${column.label.toLowerCase()}.`);
+      }
+      if (cell.length > column.max) {
+        throw new StarterInputError(
+          detail.key,
+          `Row ${number}: the ${column.label.toLowerCase()} can be at most ${column.max} characters.`,
+        );
+      }
+    });
+    rows.push(row);
+  }
+  if (rows.length === 0) throw new StarterInputError(detail.key, `Add at least one row to ${detail.label.toLowerCase()}.`);
+  if (rows.length > detail.maxRows) {
+    throw new StarterInputError(detail.key, `${detail.label} can have at most ${detail.maxRows} rows.`);
+  }
+  return rows;
 }
 
 /**
  * Check every value and return two copies: `stored` as typed (dates as
  * `YYYY-MM-DD`), which is what a "Send again" reopens with, and `printed`,
- * which is what the page shows.
+ * which is what the page shows. A list is JSON in both.
  */
 export function checkStarterInput(
   definition: StarterDefinition,

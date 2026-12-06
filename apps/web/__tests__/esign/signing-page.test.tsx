@@ -246,9 +246,9 @@ describe('signing page', () => {
     await ready();
     const date = screen.getByRole('button', { name: /Date signed/ });
     await user.click(date);
-    expect(screen.getByText('Nov 30, 2026')).toBeInTheDocument();
+    expect(screen.getByText('November 30, 2026')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Date signed/ }));
-    expect(screen.queryByText('Nov 30, 2026')).not.toBeInTheDocument();
+    expect(screen.queryByText('November 30, 2026')).not.toBeInTheDocument();
   });
 
   it('submits dates as YYYY-MM-DD and finishes with the signed message', async () => {

@@ -18,7 +18,7 @@ export const esignStarterPreviewContract = defineRoute({
       signerName: z.string().max(200),
       unit: z.string().max(200),
       details: z
-        .record(z.string().max(60), z.string().max(400))
+        .record(z.string().max(60), z.string().max(2000))
         .refine((details) => Object.keys(details).length <= 10, 'Too many details'),
     }),
   },

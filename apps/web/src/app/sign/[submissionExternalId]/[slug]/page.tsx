@@ -866,6 +866,7 @@ export default function SigningPage() {
                   field={field}
                   value={signedValues[field.id]}
                   crowded={isCrowded(field, currentPageFields)}
+                  boxed={data.boxedForm === true}
                   onActivate={handleFieldActivate}
                   onTextChange={handleTextChange}
                 />

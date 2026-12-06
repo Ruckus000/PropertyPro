@@ -30,7 +30,13 @@ import { useCreateEsignSubmission } from '@/hooks/use-esign-submissions';
 import { ApiRequestError, requestJson } from '@/lib/api/request-json';
 import { failureMessage } from '@/lib/api/failure-message';
 import { describeDelivery } from '@/lib/esign/delivery-message';
-import { STARTER_NAME_MAX, STARTER_ROLE, STARTER_UNIT_MAX } from '@/lib/esign/starters/definitions';
+import {
+  listRows,
+  STARTER_NAME_MAX,
+  STARTER_ROLE,
+  STARTER_UNIT_MAX,
+  type StarterDetail,
+} from '@/lib/esign/starters/definitions';
 import type { StarterFormSummary, StarterSendAgain } from '@/lib/services/esign/starter-render';
 
 // pdfjs loads only when a preview is asked for.
@@ -56,14 +62,37 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** A starter request stays open this long, as a request built in the builder does by default. */
 const EXPIRES_IN_DAYS = 14;
 
+type ListDetail = Extract<StarterDetail, { kind: 'list' }>;
+
 function initialDetails(form: StarterFormSummary, initial: StarterSendAgain | null): Record<string, string> {
   return Object.fromEntries(
     form.details.map((detail) => [
       detail.key,
       initial?.details[detail.key] ??
-        (detail.kind === 'text' ? detail.defaultValue ?? '' : detail.kind === 'choice' ? detail.options[0]?.value ?? '' : ''),
+        (detail.kind === 'choice'
+          ? detail.options[0]?.value ?? ''
+          : detail.kind === 'list'
+            ? (detail as { defaultValue?: string }).defaultValue ?? ''
+            : ''),
     ]),
   );
+}
+
+/** The rows a list shows: what the value holds, padded to the columns, and never none. */
+function rowsOf(detail: ListDetail, value: string): string[][] {
+  const rows = listRows(value).map((row) => detail.columns.map((_, index) => row[index] ?? ''));
+  return rows.length > 0 ? rows : [detail.columns.map(() => '')];
+}
+
+/** What the page can check on a list: a row with something in it must have every required column. */
+function listError(detail: ListDetail, value: string): string | null {
+  const filled = rowsOf(detail, value).filter((row) => row.some((cell) => cell.trim()));
+  if (filled.length === 0) return `Enter ${detail.label.toLowerCase()}.`;
+  for (const [index, row] of filled.entries()) {
+    const missing = detail.columns.find((column, at) => !column.optional && !(row[at] ?? '').trim());
+    if (missing) return `Row ${index + 1}: enter the ${missing.label.toLowerCase()}.`;
+  }
+  return null;
 }
 
 function base64ToBytes(value: string): Uint8Array {
@@ -116,7 +145,12 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
     if (forSend && !EMAIL.test(email.trim())) errors.email = "Enter the resident's email address.";
     if (!unit.trim()) errors.unit = `Enter the ${form.homeLabel.toLowerCase()}.`;
     for (const detail of form.details) {
-      if (!(details[detail.key] ?? '').trim()) errors[detail.key] = `Enter ${detail.label.toLowerCase()}.`;
+      if (detail.kind === 'list') {
+        const problem = listError(detail, details[detail.key] ?? '');
+        if (problem) errors[detail.key] = problem;
+      } else if (!(detail.kind === 'text' && detail.optional) && !(details[detail.key] ?? '').trim()) {
+        errors[detail.key] = `Enter ${detail.label.toLowerCase()}.`;
+      }
     }
     return errors;
   }
@@ -297,6 +331,71 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
                     {detail.hint}
                   </p>
                 ) : null;
+                if (detail.kind === 'list') {
+                  const rows = rowsOf(detail, value);
+                  const save = (next: string[][]) => set(JSON.stringify(next));
+                  const atMax = rows.length >= detail.maxRows;
+                  const blank = detail.columns.map(() => '');
+                  return (
+                    <fieldset key={detail.key} className="cq space-y-3" aria-describedby={describedBy(detail.key, Boolean(detail.hint))}>
+                      <legend className="text-sm font-medium text-content">{detail.label}</legend>
+                      {hint}
+                      <div className="space-y-3">
+                        {rows.map((row, rowIndex) => (
+                          <div key={rowIndex} className="flex flex-col gap-2 cq-md:flex-row cq-md:items-end">
+                            {detail.columns.map((column, columnIndex) => (
+                              <div key={column.key} className="min-w-0 flex-1 space-y-1">
+                                {/* Headers show once on wide boxes; each stacked row repeats them. */}
+                                <p
+                                  className={rowIndex === 0 ? 'text-sm font-medium text-content' : 'text-sm font-medium text-content cq-md:hidden'}
+                                  aria-hidden="true"
+                                >
+                                  {column.label}
+                                  {column.optional ? ' (optional)' : ''}
+                                </p>
+                                <Input
+                                  value={row[columnIndex] ?? ''}
+                                  maxLength={column.max}
+                                  autoComplete="off"
+                                  aria-label={`Row ${rowIndex + 1}, ${column.label}`}
+                                  aria-invalid={Boolean(fieldErrors[detail.key])}
+                                  onChange={(event) =>
+                                    save(
+                                      rows.map((r, at) =>
+                                        at === rowIndex ? r.map((cell, c) => (c === columnIndex ? event.target.value : cell)) : r,
+                                      ),
+                                    )
+                                  }
+                                />
+                              </div>
+                            ))}
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Remove row ${rowIndex + 1}`}
+                              disabled={rows.length === 1 && row.every((cell) => !cell)}
+                              onClick={() => save(rows.length === 1 ? [blank] : rows.filter((_, at) => at !== rowIndex))}
+                            >
+                              Remove
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Button type="button" variant="outline" size="sm" disabled={atMax} onClick={() => save([...rows, blank])}>
+                          Add row
+                        </Button>
+                        <p className="text-sm text-content-secondary">Up to {detail.maxRows} rows</p>
+                      </div>
+                      {fieldErrors[detail.key] ? (
+                        <p id={`${detail.key}-error`} role="alert" className="text-sm text-status-danger">
+                          {fieldErrors[detail.key]}
+                        </p>
+                      ) : null}
+                    </fieldset>
+                  );
+                }
                 if (detail.kind === 'choice') {
                   return (
                     <fieldset key={detail.key} className="space-y-1.5">
@@ -328,11 +427,14 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
                 };
                 return (
                   <div key={detail.key} className="space-y-1.5">
-                    <Label htmlFor={detail.key}>{detail.label}</Label>
+                    <Label htmlFor={detail.key}>
+                      {detail.label}
+                      {detail.kind === 'text' && detail.optional ? (
+                        <span className="font-normal text-content-secondary"> (optional)</span>
+                      ) : null}
+                    </Label>
                     {detail.kind === 'date' ? (
                       <Input {...common} type="date" className="w-auto md:w-auto" onChange={(event) => set(event.target.value)} />
-                    ) : detail.max > 120 ? (
-                      <Textarea {...common} rows={4} maxLength={detail.max} onChange={(event) => set(event.target.value)} />
                     ) : (
                       <Input {...common} maxLength={detail.max} onChange={(event) => set(event.target.value)} />
                     )}

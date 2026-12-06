@@ -44,7 +44,18 @@ const RULES: StarterFormSummary = {
   availability: 'draft',
   homeLabel: 'Unit',
   details: [
-    { key: 'documents', label: 'Documents given', kind: 'text', max: 240, defaultValue: 'Declaration, bylaws, and rules' },
+    {
+      key: 'documents',
+      label: 'Documents given',
+      kind: 'list',
+      maxRows: 3,
+      columns: [
+        { key: 'name', label: 'Document', max: 60 },
+        { key: 'edition', label: 'Edition or date', max: 30, optional: true },
+      ],
+      defaultValue: JSON.stringify([['Declaration', ''], ['Bylaws', '']]),
+    },
+    { key: 'givenBy', label: 'Given by', kind: 'text', max: 40, optional: true },
     { key: 'dateGiven', label: 'Date given', kind: 'date' },
   ],
 };
@@ -84,7 +95,8 @@ describe('sending a starter form', () => {
   it('starts from the default list, and names every empty field before asking the server', async () => {
     const user = userEvent.setup();
     render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
-    expect(screen.getByLabelText('Documents given')).toHaveValue('Declaration, bylaws, and rules');
+    expect(screen.getByLabelText('Row 1, Document')).toHaveValue('Declaration');
+    expect(screen.getByLabelText('Row 2, Document')).toHaveValue('Bylaws');
     expect(screen.getByText(/has not been reviewed by an attorney/)).toBeDefined();
 
     await user.click(screen.getByRole('button', { name: 'Send' }));
@@ -121,7 +133,7 @@ describe('sending a starter form', () => {
     const body = JSON.parse((init as RequestInit).body as string);
     expect(body).toMatchObject({
       communityId: 3,
-      starter: { key: 'rules-receipt', unit: '304', details: { documents: 'Declaration, bylaws, and rules', dateGiven: '2026-12-05' } },
+      starter: { key: 'rules-receipt', unit: '304', details: { documents: JSON.stringify([['Declaration', ''], ['Bylaws', '']]), givenBy: '', dateGiven: '2026-12-05' } },
       signers: [{ email: 'maria@example.com', name: 'Maria Pena', role: 'resident', sortOrder: 0 }],
       sendEmail: true,
     });
@@ -185,12 +197,98 @@ describe('sending a starter form', () => {
       <StarterSendPage
         communityId={3}
         form={RULES}
-        initial={{ key: 'rules-receipt', signerName: 'Maria Pena', signerEmail: 'maria@example.com', unit: '304', details: { documents: 'Bylaws', dateGiven: '2026-12-01' } }}
+        initial={{ key: 'rules-receipt', signerName: 'Maria Pena', signerEmail: 'maria@example.com', unit: '304', details: { documents: JSON.stringify([['Bylaws', '2020'], ['Rules', '']]), givenBy: 'Office', dateGiven: '2026-12-01' } }}
       />,
     );
     expect(screen.getByLabelText("Resident's name")).toHaveValue('Maria Pena');
     expect(screen.getByLabelText('Unit')).toHaveValue('304');
-    expect(screen.getByLabelText('Documents given')).toHaveValue('Bylaws');
+    expect(screen.getByLabelText('Row 1, Document')).toHaveValue('Bylaws');
+    expect(screen.getByLabelText('Row 1, Edition or date')).toHaveValue('2020');
+    expect(screen.getByLabelText('Row 2, Document')).toHaveValue('Rules');
+    expect(screen.getByLabelText(/Given by/)).toHaveValue('Office');
     expect(screen.getByLabelText('Date given')).toHaveValue('2026-12-01');
+  });
+
+  describe('the list of rows', () => {
+    it('adds a row, stops at the most rows, and says how many are allowed', async () => {
+      const user = userEvent.setup();
+      render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
+      expect(screen.getByText('Up to 3 rows')).toBeDefined();
+      const add = screen.getByRole('button', { name: 'Add row' });
+      await user.click(add);
+      expect(screen.getByLabelText('Row 3, Document')).toHaveValue('');
+      expect(add).toBeDisabled();
+    });
+
+    it('removes a row, and clears the last one instead of removing it', async () => {
+      const user = userEvent.setup();
+      render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
+      await user.click(screen.getByRole('button', { name: 'Remove row 1' }));
+      expect(screen.queryByLabelText('Row 2, Document')).toBeNull();
+      expect(screen.getByLabelText('Row 1, Document')).toHaveValue('Bylaws');
+      await user.click(screen.getByRole('button', { name: 'Remove row 1' }));
+      expect(screen.getByLabelText('Row 1, Document')).toHaveValue('');
+      expect(screen.getByRole('button', { name: 'Remove row 1' })).toBeDisabled();
+    });
+
+    it('sends what is typed in a row as a JSON string of rows, in the preview and the send', async () => {
+      const user = userEvent.setup();
+      mocks.requestJson.mockResolvedValueOnce({ pdfBase64: btoa('%PDF-1.7 test'), fingerprint: '1273375E', draft: true, title: 'x' });
+      render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
+      await user.type(screen.getByLabelText("Resident's name"), 'Maria Pena');
+      await user.type(screen.getByLabelText('Unit'), '304');
+      await user.type(screen.getByLabelText('Date given'), '2026-12-05');
+      await user.type(screen.getByLabelText('Row 2, Edition or date'), '2019');
+      await user.click(screen.getByRole('button', { name: 'Preview' }));
+      await screen.findByTestId('pdf-viewer');
+      const body = JSON.parse((mocks.requestJson.mock.calls[0]![1] as RequestInit).body as string);
+      expect(typeof body.details.documents).toBe('string');
+      expect(JSON.parse(body.details.documents)).toEqual([['Declaration', ''], ['Bylaws', '2019']]);
+    });
+
+    it('names a row that is missing a required cell before asking the server', async () => {
+      const user = userEvent.setup();
+      render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
+      await user.type(screen.getByLabelText('Row 2, Edition or date'), '2019');
+      await user.clear(screen.getByLabelText('Row 2, Document'));
+      await user.click(screen.getByRole('button', { name: 'Send' }));
+      expect(screen.getByText('Row 2: enter the document.')).toBeDefined();
+      expect(mocks.requestJson).not.toHaveBeenCalled();
+    });
+  });
+
+  it('labels an optional detail optional and sends without it', async () => {
+    const user = userEvent.setup();
+    mocks.requestJson.mockResolvedValueOnce({
+      submission: { id: 42, sendEmail: false },
+      signers: [],
+      delivery: { requested: false, sent: 0, waiting: 0, failed: [] },
+      replayed: false,
+    });
+    render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
+    expect(screen.getByText('(optional)', { selector: 'span' })).toBeDefined();
+    await user.type(screen.getByLabelText("Resident's name"), 'Maria Pena');
+    await user.type(screen.getByLabelText("Resident's email"), 'maria@example.com');
+    await user.type(screen.getByLabelText('Unit'), '304');
+    await user.type(screen.getByLabelText('Date given'), '2026-12-05');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/esign/submissions/42?communityId=3'));
+    const body = JSON.parse((mocks.requestJson.mock.calls[0]![1] as RequestInit).body as string);
+    expect(body.starter.details.givenBy).toBe('');
+  });
+
+  it("shows the server's refusal of a list under it as an alert", async () => {
+    const user = userEvent.setup();
+    mocks.requestJson.mockRejectedValueOnce(
+      new ApiRequestError('Row 1: the document can be at most 60 characters.', {
+        status: 400,
+        details: { fields: [{ field: 'documents', message: 'Row 1: the document can be at most 60 characters.' }] },
+      }),
+    );
+    render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
+    await fillIn(user);
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getAllByText('Row 1: the document can be at most 60 characters.').length).toBeGreaterThan(0));
   });
 });

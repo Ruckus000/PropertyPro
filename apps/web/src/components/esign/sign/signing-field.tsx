@@ -13,12 +13,18 @@ export interface SigningFieldProps {
   field: EsignFieldDefinition;
   value: FieldValue | undefined;
   crowded: boolean;
+  /**
+   * The field is a printed box with its own label (a starter form): drawn clear,
+   * so the label stays readable, and a typed answer sits low in the box as the
+   * signed copy prints it.
+   */
+  boxed?: boolean;
   onActivate: (field: EsignFieldDefinition) => void;
   onTextChange: (field: EsignFieldDefinition, value: string) => void;
 }
 
 /** One field laid over the PDF page. Position and size are the template's, untouched. */
-export function SigningField({ field, value, crowded, onActivate, onTextChange }: SigningFieldProps) {
+export function SigningField({ field, value, crowded, boxed = false, onActivate, onTextChange }: SigningFieldProps) {
   const filled = isFieldCompleted(field, value);
   const action = fieldActionLabel(field);
   const requirement = field.required ? 'required' : 'optional';
@@ -28,14 +34,22 @@ export function SigningField({ field, value, crowded, onActivate, onTextChange }
     width: `${field.width}%`,
     height: `${field.height}%`,
   };
-  const tone = filled
-    ? 'border-status-success bg-status-success-bg'
-    : 'border-interactive bg-interactive-subtle';
+  const tone = boxed
+    ? filled
+      ? 'border-status-success bg-transparent'
+      : 'border-interactive bg-transparent'
+    : filled
+      ? 'border-status-success bg-status-success-bg'
+      : 'border-interactive bg-interactive-subtle';
 
   if (field.type === 'text' || field.type === 'date_entry') {
     return (
       <div
-        className={cn('absolute flex min-h-6 min-w-6 items-center rounded border-2 transition-colors', tone)}
+        className={cn(
+          'absolute flex min-h-6 min-w-6 rounded border-2 transition-colors',
+          boxed ? 'items-end' : 'items-center',
+          tone,
+        )}
         style={style}
       >
         <input
@@ -48,7 +62,10 @@ export function SigningField({ field, value, crowded, onActivate, onTextChange }
           placeholder={field.type === 'text' ? `${action}${field.required ? '' : ' (optional)'}` : undefined}
           // min-h-6: the box's 2px border takes 4px of a 24px field, so without
           // it a small field's input is 20px tall. It centres over the border.
-          className="h-full min-h-6 w-full min-w-0 bg-transparent px-1 text-base outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          className={cn(
+            'min-h-6 w-full min-w-0 bg-transparent px-1 text-base outline-none focus-visible:ring-2 focus-visible:ring-focus',
+            boxed ? 'h-3/5' : 'h-full',
+          )}
         />
       </div>
     );

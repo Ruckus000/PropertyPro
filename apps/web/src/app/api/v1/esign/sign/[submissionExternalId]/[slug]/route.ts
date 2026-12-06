@@ -8,6 +8,7 @@ import { runRoute } from '@propertypro/api-contract';
 import { resolveClientIp } from '@/lib/api/client-ip';
 import { withErrorHandler } from '@/lib/api/error-handler';
 import { createPresignedDownloadUrl } from '@propertypro/db';
+import { isStarterSourcePath } from '@/lib/services/esign-pdf-service';
 import { readAccessToken, refuseCrossOrigin } from '@/lib/esign/access-cookie';
 import { refuseUnderSupportSession } from '@/lib/support/support-scope';
 import type { SubmitSignatureInput } from '@/lib/services/esign-service';
@@ -122,6 +123,10 @@ export const GET = withErrorHandler(
         : null,
       documentName,
       pdfUrl,
+      // Only beside the document itself: a link that cannot act learns nothing new.
+      ...(canAct && signerContext.sourceDocumentPath
+        ? { boxedForm: isStarterSourcePath(signerContext.sourceDocumentPath) }
+        : {}),
       fields: signerFields,
       isWaiting: signerContext.isWaiting,
       waitingFor: locked ? null : signerContext.waitingFor,

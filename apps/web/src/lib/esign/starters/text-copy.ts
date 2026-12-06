@@ -18,28 +18,40 @@ export function starterTextCopy(
     `The form, as text: ${definition.title(values, words)}, from ${associationName}.`,
     definition.purpose(values, words),
   ];
+  for (const note of definition.before(values, words)) lines.push(`${note.head}: ${note.body}`);
+  let part = 0;
   for (const block of definition.blocks(values, words)) {
     switch (block.kind) {
-      case 'facts':
-        for (const [label, value] of block.items) lines.push(`${label}: ${value}`);
+      case 'part':
+        part += 1;
+        lines.push(`Part ${part}, ${block.text}.`);
         break;
-      case 'box':
-        lines.push(`${block.label}: ${block.text.replace(/\n/g, '; ')}`);
+      case 'row':
+        for (const cell of block.cells) {
+          if ('field' in cell) lines.push(`You ${cell.field.required === false ? 'may type' : 'type'}: ${cell.field.label}.`);
+          else lines.push(`${cell.label}: ${cell.value}`);
+        }
         break;
-      case 'input':
-        lines.push(`You type: ${block.field.label}.`);
+      case 'table':
+        for (const row of block.rows) {
+          lines.push(
+            block.head
+              .map((head, index) => (row[index] ? `${head}: ${row[index]}` : ''))
+              .filter(Boolean)
+              .join(', '),
+          );
+        }
         break;
       case 'answerbox':
-        lines.push(`You may type: ${block.field.label.replace(/, optional$/, '')}.`);
+        lines.push(`You ${block.field.required === false ? 'may type' : 'type'}: ${block.field.label}.`);
         break;
-      case 'check':
+      case 'certify':
         lines.push(`You tick: ${block.text}`);
         break;
-      case 'signature':
-        lines.push('You sign, and the date you sign is added.');
+      case 'sign':
+        lines.push(`You sign, and the date you sign is added. Printed name: ${values.signerName}, ${words.Home} ${values.unit}.`);
         break;
-      case 'section':
-      case 'attorney':
+      case 'notice':
         break;
     }
   }

@@ -61,7 +61,8 @@ import { findStarterForm, STARTER_ROLE, STARTER_WORDS } from '@/lib/esign/starte
 import { wordingFingerprint } from '@/lib/esign/starters/fingerprint';
 import { starterAvailability } from '@/lib/esign/starters/approvals';
 import { checkStarterInput } from '@/lib/esign/starters/input';
-import { renderStarter } from '@/lib/esign/starters/render';
+import { renderStarter, type StarterFontBytes } from '@/lib/esign/starters/render';
+import { addressLineOf, contactLineOf } from '@/lib/esign/starters/community-lines';
 import { starterTextCopy } from '@/lib/esign/starters/text-copy';
 import {
   getOrCreateBillingGroupForPm,
@@ -1477,20 +1478,18 @@ function sanitizeStorageSegment(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
-/** The font the starter forms are drawn with, read relative to this file (not the cwd). */
-function readStarterFontBytes(): Uint8Array {
-  return new Uint8Array(
-    readFileSync(
-      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../apps/web/assets/fonts/DejaVuSans.ttf'),
-    ),
-  );
-}
-
-/** Join the community's address the way `addressLineOf` in starter-render.ts does. */
-function joinAddressLine(row: Record<string, unknown>): string {
-  const text = (key: string) => (typeof row[key] === 'string' ? (row[key] as string).trim() : '');
-  const cityLine = [text('city'), [text('state'), text('zipCode')].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-  return [text('addressLine1'), text('addressLine2'), cityLine].filter(Boolean).join(', ');
+/** The fonts the starter forms are drawn with, read relative to this file (not the cwd). */
+function readStarterFontBytes(): StarterFontBytes {
+  const read = (name: string) =>
+    new Uint8Array(
+      readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), `../apps/web/assets/fonts/${name}`)),
+    );
+  return {
+    regular: read('LiberationSans-Regular.ttf'),
+    bold: read('LiberationSans-Bold.ttf'),
+    italic: read('LiberationSans-Italic.ttf'),
+    fallback: read('DejaVuSans.ttf'),
+  };
 }
 
 /** The unit a persona holds: the one they own, else the one their role is linked to, else the lowest unit. */
@@ -1554,6 +1553,9 @@ async function seedStarterRequest(
   const row = community as unknown as Record<string, unknown>;
   const today = new Date().toISOString().slice(0, 10);
   const unit = await unitNumberOfPersona(communityId, signerUserId);
+  // The reference the form prints is the start of the request's id, as on a real send.
+  const submissionExternalId = crypto.randomUUID();
+  const reference = `R-${submissionExternalId.slice(0, 4)}-${submissionExternalId.slice(4, 8)}`.toUpperCase();
 
   // Demo communities are offered drafts; once an attorney approves a form's
   // words, the seed draws it as approved, exactly as a real send would.
@@ -1568,9 +1570,11 @@ async function seedStarterRequest(
     {
       communityType,
       associationName: String(row.name ?? '').trim(),
-      addressLine: joinAddressLine(row),
+      addressLine: addressLineOf(row),
+      contactLine: contactLineOf(row),
       values: printed,
       draft,
+      reference,
     },
     readStarterFontBytes(),
   );
@@ -1596,7 +1600,7 @@ async function seedStarterRequest(
       templateId: null,
       fieldsSchema: render.fieldsSchema,
       sourceDocumentPath: storagePath,
-      externalId: crypto.randomUUID(),
+      externalId: submissionExternalId,
       status: 'pending',
       signingOrder: 'parallel',
       sendEmail: false,
@@ -1995,7 +1999,12 @@ export async function runDemoSeed(options: DemoSeedOptions = {}): Promise<void> 
     starterKey: 'rules-receipt',
     senderEmail: 'board.president@sunset.local',
     signerEmail: 'owner.one@sunset.local',
-    details: (type, today) => ({ documents: STARTER_WORDS[type].rulesDefault, dateGiven: today }),
+    details: (type, today) => ({
+      documents: JSON.stringify(STARTER_WORDS[type].rulesDefault.map((name) => [name, ''])),
+      dateGiven: today,
+      givenBy: 'Board president',
+      howGiven: 'email',
+    }),
   });
   await seedEsignData(palmCommunityId, userIdsByEmail);
   await seedEsignData(apartmentCommunityId, userIdsByEmail, {
@@ -2006,7 +2015,12 @@ export async function runDemoSeed(options: DemoSeedOptions = {}): Promise<void> 
       moveType: 'in',
       walkDate: today,
       walkBy: 'Sierra Site, site manager',
-      notes: 'Living room and bedroom walls clean, carpet in good shape. Small scuff on the kitchen cabinet door. Bathroom fixtures work. All smoke alarms tested.',
+      rooms: JSON.stringify([
+        ['Living room', 'Walls clean, carpet in good shape.'],
+        ['Kitchen', 'Small scuff on the cabinet door. Appliances work.'],
+        ['Bathroom', 'Fixtures work.'],
+        ['Bedroom', 'Walls clean. Smoke alarm tested.'],
+      ]),
     }),
   });
   debugSeed('esign seed complete');

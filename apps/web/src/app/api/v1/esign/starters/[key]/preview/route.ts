@@ -23,7 +23,7 @@ export const POST = withErrorHandler(
       signerName: body.signerName,
       unit: body.unit,
       details: body.details,
-    });
+    }, null);
     return {
       title: rendered.render.title,
       fingerprint: rendered.render.fingerprint,

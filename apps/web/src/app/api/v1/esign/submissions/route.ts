@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { runRoute } from '@propertypro/api-contract';
 import { z } from 'zod';
 import { withErrorHandler } from '@/lib/api/error-handler';
@@ -18,6 +19,7 @@ import {
   listSubmissionPage,
   toDetailSigners,
 } from '@/lib/services/esign-service';
+import { starterReferenceFor } from '@/lib/esign/request-id';
 import { assertFieldsOnPages, inspectStoredPdf } from '@/lib/services/esign/send-checks';
 import {
   consumeStarterRenderBudget,
@@ -196,11 +198,16 @@ async function sendStarter(
     });
   }
   await consumeStarterRenderBudget(actorUserId);
-  const rendered = await renderStarterForCommunity(communityId, isDemo, starter.key, {
-    signerName: signer.name,
-    unit: starter.unit,
-    details: starter.details,
-  });
+  // The form prints the request's reference, so its id is fixed before drawing:
+  // a send with no request key gets one here.
+  const requestKey = body.requestKey ?? crypto.randomUUID();
+  const rendered = await renderStarterForCommunity(
+    communityId,
+    isDemo,
+    starter.key,
+    { signerName: signer.name, unit: starter.unit, details: starter.details },
+    starterReferenceFor(communityId, actorUserId, requestKey),
+  );
 
   const sourceDocumentPath = await uploadStarterDocument(communityId, rendered.render.pdfBytes);
   const input: CreateSubmissionInput = {
@@ -227,7 +234,7 @@ async function sendStarter(
     messageSubject: body.messageSubject || defaultStarterSubject(rendered),
     // The form's words as text, so the signing page carries them as real text.
     messageBody: [body.messageBody, rendered.textCopy].filter(Boolean).join('\n\n'),
-    requestKey: body.requestKey,
+    requestKey,
   };
 
   let created: Awaited<ReturnType<typeof createSubmission>>;

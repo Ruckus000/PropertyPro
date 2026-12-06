@@ -60,9 +60,9 @@ vi.mock('@/lib/services/esign/send-checks', () => ({
   assertFieldsOnPages: vi.fn(),
 }));
 vi.mock('@/lib/services/esign-pdf-service', async () => ({
-  loadSigningFontBytes: (
+  loadStarterFontBytes: (
     await vi.importActual<typeof import('../../src/lib/services/esign-pdf-service')>('../../src/lib/services/esign-pdf-service')
-  ).loadSigningFontBytes,
+  ).loadStarterFontBytes,
   uploadStarterDocument: uploadStarterDocumentMock,
   deleteStarterDocument: deleteStarterDocumentMock,
 }));
@@ -83,7 +83,23 @@ vi.mock('@propertypro/db/filters', () => ({ eq: () => ({}), and: () => ({}) }));
 vi.mock('@propertypro/db/unsafe', () => ({ createUnscopedClient: vi.fn(() => ({})) }));
 vi.mock('@propertypro/db/supabase/admin', () => ({ createAdminClient: vi.fn() }));
 
+const { renderedReferences } = vi.hoisted(() => ({ renderedReferences: [] as Array<string | null> }));
+// The real service, with the reference each drawing was given recorded.
+vi.mock('@/lib/services/esign/starter-render', async () => {
+  const actual = await vi.importActual<typeof import('../../src/lib/services/esign/starter-render')>(
+    '../../src/lib/services/esign/starter-render',
+  );
+  return {
+    ...actual,
+    renderStarterForCommunity: (...args: Parameters<typeof actual.renderStarterForCommunity>) => {
+      renderedReferences.push(args[4]);
+      return actual.renderStarterForCommunity(...args);
+    },
+  };
+});
+
 import { POST as SEND } from '../../src/app/api/v1/esign/submissions/route';
+import { externalIdForRequestKey } from '../../src/lib/esign/request-id';
 import { POST as PREVIEW } from '../../src/app/api/v1/esign/starters/[key]/preview/route';
 import { wordingFingerprint } from '../../src/lib/esign/starters/fingerprint';
 import { STARTER_FORMS } from '../../src/lib/esign/starters/definitions';
@@ -111,7 +127,12 @@ function post(url: string, body: unknown) {
 const RULES = {
   key: 'rules-receipt',
   unit: ' 304 ',
-  details: { documents: 'Declaration, bylaws, and rules', dateGiven: '2026-12-05' },
+  details: {
+    documents: JSON.stringify([['Declaration of condominium', 'March 2025'], ['Bylaws', '']]),
+    dateGiven: '2026-12-05',
+    givenBy: 'Dana Ruiz, community manager',
+    howGiven: 'email',
+  },
 };
 const sendBody = (overrides: Record<string, unknown> = {}) => ({
   communityId: COMMUNITY_ID,
@@ -154,7 +175,7 @@ describe('POST /api/v1/esign/submissions with a starter form', () => {
     expect(communityId).toBe(COMMUNITY_ID);
     expect(userId).toBe('manager-1');
     expect(input.templateId).toBeUndefined();
-    expect(input.document).toMatchObject({ name: "Receipt for the association's rules", sourceDocumentPath: STORED_PATH });
+    expect(input.document).toMatchObject({ name: 'Receipt for Association Documents', sourceDocumentPath: STORED_PATH });
     expect(input.document.fieldsSchema.fields.map((f: { id: string }) => f.id)).toEqual(['got_documents', 'signature', 'date_signed']);
     expect(input.starter).toEqual({
       key: 'rules-receipt',
@@ -163,13 +184,29 @@ describe('POST /api/v1/esign/submissions with a starter form', () => {
       fingerprint: wordingFingerprint(rules, 'condo_718'),
       draft: true,
       unit: '304',
-      details: { documents: 'Declaration, bylaws, and rules', dateGiven: '2026-12-05' },
+      details: RULES.details,
     });
     // The name printed on the form is the name the request records.
     expect(input.signers).toEqual([{ email: 'maria@example.com', name: 'Maria Pena', role: 'resident', sortOrder: 0 }]);
-    expect(input.messageSubject).toBe("Receipt for the association's rules, Maria Pena, Unit 304");
-    expect(input.messageBody).toContain('You tick: I got a copy of the documents listed on this form.');
+    expect(input.messageSubject).toBe('Receipt for Association Documents, Maria Pena, Unit 304');
+    expect(input.messageBody).toContain('You tick: I received a copy of each document listed in Part 2.');
+    expect(input.messageBody).toContain('Document: Declaration of condominium, Edition or date: March 2025');
+    // The form prints its reference before the request exists, so a send always has a request key.
+    expect(input.requestKey).toEqual(expect.any(String));
     expect(deleteStarterDocumentMock).not.toHaveBeenCalled();
+  });
+
+  it('prints the reference of the id the request is stored under, with a key given or not', async () => {
+    const referenceOf = (key: string) => {
+      const id = externalIdForRequestKey(COMMUNITY_ID, 'manager-1', key).toUpperCase();
+      return `R-${id.slice(0, 4)}-${id.slice(4, 8)}`;
+    };
+    renderedReferences.length = 0;
+    await SEND(post('/api/v1/esign/submissions', sendBody({ requestKey: '6f1c2a9e-1111-4a2b-9c3d-0e5f6a7b8c9d' })));
+    await SEND(post('/api/v1/esign/submissions', sendBody()));
+    const [given, generated] = createSubmissionMock.mock.calls.map((call) => call[2].requestKey as string);
+    expect(given).toBe('6f1c2a9e-1111-4a2b-9c3d-0e5f6a7b8c9d');
+    expect(renderedReferences).toEqual([referenceOf(given!), referenceOf(generated!)]);
   });
 
   it("keeps the manager's own subject and puts their message before the form's text", async () => {
@@ -215,11 +252,11 @@ describe('POST /api/v1/esign/submissions with a starter form', () => {
 
   it('refuses a detail over its limit, naming it, before anything is stored', async () => {
     const response = await SEND(
-      post('/api/v1/esign/submissions', sendBody({ starter: { ...RULES, details: { ...RULES.details, documents: 'x'.repeat(241) } } })),
+      post('/api/v1/esign/submissions', sendBody({ starter: { ...RULES, details: { ...RULES.details, givenBy: 'x'.repeat(61) } } })),
     );
     expect(response.status).toBe(400);
     expect((await response.json()).error.details.fields).toEqual([
-      { field: 'documents', message: 'Documents given can be at most 240 characters.' },
+      { field: 'givenBy', message: 'Given by can be at most 60 characters.' },
     ]);
     expect(uploadStarterDocumentMock).not.toHaveBeenCalled();
   });
@@ -306,7 +343,7 @@ describe('POST /api/v1/esign/starters/[key]/preview', () => {
     const response = await call('rules-receipt', previewBody);
     expect(response.status).toBe(200);
     const { data } = await response.json();
-    expect(data.title).toBe("Receipt for the association's rules");
+    expect(data.title).toBe('Receipt for Association Documents');
     expect(data.draft).toBe(true);
     expect(data.fingerprint).toBe(wordingFingerprint(STARTER_FORMS[0]!, 'condo_718'));
     expect(Buffer.from(data.pdfBase64, 'base64').subarray(0, 5).toString('latin1')).toBe('%PDF-');
