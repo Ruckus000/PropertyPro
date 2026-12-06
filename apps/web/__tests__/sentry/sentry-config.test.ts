@@ -182,6 +182,52 @@ describe('transaction events are scrubbed too (#951)', () => {
   }
 });
 
+/**
+ * Sentry v11 changed two defaults that undo the scrubbing above without any
+ * error: an unset `dataCollection` collects everything (user IP, cookies, request
+ * bodies, bound query values), and span streaming never calls
+ * `beforeSendTransaction`. Every init must pin both back.
+ */
+describe('Sentry v11 defaults are pinned back to v10', () => {
+  function expectV10Defaults(config: Record<string, unknown>) {
+    expect(config['traceLifecycle']).toBe('static');
+    expect(config['attachStacktrace']).toBe(false);
+    expect(config['dataCollection']).toMatchObject({
+      userInfo: false,
+      cookies: false,
+      httpBodies: [],
+      databaseQueryData: false,
+      queues: false,
+      genAI: { inputs: false, outputs: false },
+    });
+  }
+
+  for (const configPath of [
+    '../../src/sentry.server.config',
+    '../../src/sentry.edge.config',
+  ] as const) {
+    it(`${configPath} pins dataCollection and the static trace lifecycle`, async () => {
+      vi.stubEnv('SENTRY_DSN', 'https://test@sentry.io/123');
+
+      vi.resetModules();
+      await import(configPath);
+
+      expectV10Defaults(mockInit.mock.calls[0]?.[0] as Record<string, unknown>);
+    });
+  }
+
+  it('the browser init pins them too', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://public@sentry.io/456');
+
+    vi.resetModules();
+    await import('../../src/instrumentation-client');
+    await flushMicrotasks();
+
+    expect(mockInit).toHaveBeenCalledOnce();
+    expectV10Defaults(mockInit.mock.calls[0]?.[0] as Record<string, unknown>);
+  });
+});
+
 describe('Sentry client instrumentation', () => {
   it('uses NEXT_PUBLIC_SENTRY_DSN', async () => {
     vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://public@sentry.io/456');

@@ -1,3 +1,4 @@
+import { sentryDataCollection, sentryLifecycleOptions } from './data-collection';
 import { scrubServerEvent } from './scrub-server-event';
 
 /**
@@ -34,5 +35,9 @@ export function serverSentryOptions() {
     // `event.request` an error does, so wiring only `beforeSend` scrubs half
     // the traffic at `tracesSampleRate` 0.1.
     beforeSendTransaction: scrubServerEvent,
+    // v11 defaults collect everything and stream spans past the hook above;
+    // see data-collection.ts.
+    dataCollection: sentryDataCollection(),
+    ...sentryLifecycleOptions(),
   };
 }
