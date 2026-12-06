@@ -26,6 +26,7 @@
  * assertion ran. The assertions below already auto-wait, and
  * `expectPdfPreviewCanvas` polls for a real terminal state, so nothing is lost.
  */
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
@@ -35,8 +36,54 @@ import { clickWhenHydrated } from './helpers/hydration';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_PDF = path.join(__dirname, 'fixtures', 'sample.pdf');
 
-/** Demo seed slug with e-sign templates + Violation Acknowledgment. */
+/** Demo seed slug on a plan with E-Sign. */
 const SUNSET_CONDOS_SLUG = 'sunset-condos';
+
+/** The fields of the old seeded "Violation Acknowledgment" template, which this spec fills in. */
+const VIOLATION_FIELDS = {
+  version: 1,
+  signerRoles: ['owner'],
+  fields: [
+    { id: 'owner_name', type: 'text', signerRole: 'owner', page: 0, x: 10, y: 20, width: 35, height: 4, required: true, label: 'Owner Name' },
+    { id: 'owner_unit', type: 'text', signerRole: 'owner', page: 0, x: 55, y: 20, width: 20, height: 4, required: true, label: 'Unit Number' },
+    { id: 'violation_description', type: 'text', signerRole: 'owner', page: 0, x: 10, y: 32, width: 65, height: 4, required: false, label: 'Violation Description' },
+    { id: 'corrective_deadline', type: 'date_entry', signerRole: 'owner', page: 0, x: 10, y: 42, width: 20, height: 4, required: true, label: 'Correction Deadline' },
+    { id: 'acknowledge_checkbox', type: 'checkbox', signerRole: 'owner', page: 0, x: 10, y: 55, width: 3, height: 3, required: true, label: 'I acknowledge receipt of this violation notice' },
+    { id: 'agree_checkbox', type: 'checkbox', signerRole: 'owner', page: 0, x: 10, y: 62, width: 3, height: 3, required: true, label: 'I agree to take corrective action by the deadline' },
+    { id: 'owner_signature', type: 'signature', signerRole: 'owner', page: 0, x: 10, y: 75, width: 35, height: 8, required: true, label: 'Owner Signature' },
+    { id: 'sign_date', type: 'date', signerRole: 'owner', page: 0, x: 55, y: 77, width: 20, height: 4, required: true, label: 'Date' },
+  ],
+};
+
+/** Upload the fixture PDF and make a template from it, as the templates screen does. */
+async function createViolationTemplate(page: Page, communityId: number): Promise<{ id: number }> {
+  const pdf = await readFile(FIXTURE_PDF);
+  const presign = await page.request.post('/api/v1/esign/templates/upload', {
+    data: { communityId, fileName: 'violation-acknowledgment.pdf', fileSize: pdf.length, mimeType: 'application/pdf' },
+  });
+  expect(presign.ok(), `template upload presign failed: ${presign.status()} ${await presign.text()}`).toBe(true);
+  const { data: upload } = (await presign.json()) as { data: { path: string; uploadUrl: string } };
+
+  const put = await page.request.put(upload.uploadUrl, {
+    data: pdf,
+    headers: { 'content-type': 'application/pdf' },
+  });
+  expect(put.ok(), `template PDF upload failed: ${put.status()} ${await put.text()}`).toBe(true);
+
+  const created = await page.request.post('/api/v1/esign/templates', {
+    data: {
+      communityId,
+      name: `E2E Violation Acknowledgment ${Date.now()}`,
+      templateType: 'violation_ack',
+      sourceDocumentPath: upload.path,
+      fieldsSchema: VIOLATION_FIELDS,
+    },
+  });
+  expect(created.ok(), `template create failed: ${created.status()} ${await created.text()}`).toBe(true);
+  const { data: template } = (await created.json()) as { data: { id: number } };
+  expect(template.id).toBeTruthy();
+  return template;
+}
 
 async function assertPdfJsAssetsReachable(page: Page) {
   const [moduleResponse, workerResponse] = await Promise.all([
@@ -145,26 +192,13 @@ test.describe('E-Sign send flow (CAM)', () => {
       page.getByRole('button', { name: 'Document', exact: true }),
     ).toBeVisible({ timeout: 30_000 });
 
-    // Resolve the template through the API rather than driving the templates
-    // list. The "Send for Signing" href is covered by
-    // `__tests__/esign/template-detail-client.test.tsx`; what this spec is here
-    // to exercise is the builder and everything downstream of it.
-    const templatesResp = await page.request.get(
-      `/api/v1/esign/templates?communityId=${communityId}`,
-    );
-    const templatesJson = (await templatesResp.json()) as {
-      data?: Array<{ id: number; name: string }>;
-    };
-    const violationTemplate = (templatesJson.data ?? []).find(
-      (t) => t.name === 'Violation Acknowledgment',
-    );
-    if (!violationTemplate) {
-      testInfo.skip(
-        true,
-        'No Violation Acknowledgment template in UI. Run: scripts/with-env-local-demo-db.sh pnpm seed:demo (supply PROPERTYPRO_LOCAL_SUPABASE_* keys from `supabase status`).',
-      );
-      return;
-    }
+    // The template is made here, through the same upload and create routes the
+    // templates screen uses, rather than read from the seed: the demo seed no
+    // longer carries custom templates (it sends starter forms instead), and a
+    // template this spec owns cannot drift from the fields it fills in below.
+    // What this spec is here to exercise is the builder and everything
+    // downstream of it.
+    const violationTemplate = await createViolationTemplate(page, communityId);
 
     await page.goto(
       `/esign/submissions/new?communityId=${communityId}&templateId=${violationTemplate.id}`,

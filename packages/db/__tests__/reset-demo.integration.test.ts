@@ -278,6 +278,20 @@ describeDb('demo reset integration', () => {
     }
   }, 30_000);
 
+  it('removes the starter-form PDFs the previous seed left in storage', () => {
+    // The first reset ran against an empty double, so only the second removed
+    // anything: the two seeded starter requests' files, which the re-seed then
+    // uploaded again at the same paths.
+    const starterPath = /^documents\/communities\/\d+\/esign-starters\/demo-[a-z-]+\.pdf$/;
+    expect(double.removed).toHaveLength(2);
+    for (const path of double.removed) expect(path).toMatch(starterPath);
+    expect(double.removed.map((path) => path.slice(path.lastIndexOf('/') + 1)).sort()).toEqual([
+      'demo-move-report.pdf',
+      'demo-rules-receipt.pdf',
+    ]);
+    for (const path of double.removed) expect(double.objects.has(path), `${path} was not re-seeded`).toBe(true);
+  });
+
   // Last, so it covers every request both seed runs above made.
   it('only used the Supabase endpoints the double implements', () => {
     expect(double.unexpected).toEqual([]);
