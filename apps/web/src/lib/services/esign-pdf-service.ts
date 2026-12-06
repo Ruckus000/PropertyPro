@@ -17,7 +17,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, PDFName, degrees, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
-// AUTHZ: documents storage download/upload of e-sign PDFs at paths taken from the community-scoped submission row
+// AUTHZ: documents storage download/upload of e-sign PDFs at paths taken from the community-scoped submission row, and starter forms at server-built paths under the caller's own community
 import { createAdminClient } from '@propertypro/db/supabase/admin';
 import type { EsignFieldsSchema } from '@propertypro/shared';
 import { formatEnteredDate } from './esign/dates';
@@ -25,6 +25,7 @@ import { cleanSignerText } from './esign/text';
 import { ESIGN_IMAGE_MAX_CHARS, ESIGN_PNG_DATA_URL_PREFIX } from './esign/image-limits';
 import { formatErrorForLog } from '@propertypro/shared/observability';
 import { describeDevice } from '@/lib/esign/device';
+import { drawTick, type StarterFontBytes } from '@/lib/esign/starters/render';
 
 interface StoredValue {
   fieldId: string;
@@ -138,34 +139,56 @@ function pageGeometry(page: PDFPage): PageGeometry {
 // Font and text
 // ---------------------------------------------------------------------------
 
-let fontBytesCache: Uint8Array | null = null;
+const fontFileCache = new Map<string, Uint8Array>();
 let fontCharacterSetCache: Set<number> | null = null;
 
 /**
- * The bundled font is read from disk because a PDF font cannot be fetched or
+ * The bundled fonts are read from disk because a PDF font cannot be fetched or
  * bundled. The working directory is the app folder under `next dev` and
  * `next start` and the repo root on Vercel, where `outputFileTracingIncludes`
- * ships the file at the same relative path.
+ * ships the folder at the same relative path.
  */
-function loadFontBytes(): Uint8Array {
-  if (fontBytesCache) return fontBytesCache;
-  const relative = path.join('assets', 'fonts', 'DejaVuSans.ttf');
+function readFontFile(name: string): Uint8Array {
+  const cached = fontFileCache.get(name);
+  if (cached) return cached;
+  const relative = path.join('assets', 'fonts', name);
   const candidates = [
     path.join(process.cwd(), relative),
     path.join(process.cwd(), 'apps', 'web', relative),
   ];
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
-      fontBytesCache = new Uint8Array(fs.readFileSync(candidate));
-      return fontBytesCache;
+      const bytes = new Uint8Array(fs.readFileSync(candidate));
+      fontFileCache.set(name, bytes);
+      return bytes;
     }
   }
-  throw new Error(`The signing font file was not found (looked in ${candidates.join(', ')})`);
+  throw new Error(`The font file ${name} was not found (looked in ${candidates.join(', ')})`);
+}
+
+/** DejaVu Sans: the font every signed value is checked against and, outside starter forms, drawn in. */
+function loadSigningFontBytes(): Uint8Array {
+  return readFontFile('DejaVuSans.ttf');
+}
+
+/** Liberation Sans, the starter forms' face, with DejaVu Sans for a string it cannot draw. */
+export function loadStarterFontBytes(): StarterFontBytes {
+  return {
+    regular: readFontFile('LiberationSans-Regular.ttf'),
+    bold: readFontFile('LiberationSans-Bold.ttf'),
+    italic: readFontFile('LiberationSans-Italic.ttf'),
+    fallback: loadSigningFontBytes(),
+  };
+}
+
+/** A starter form is stored under its own folder (`uploadStarterDocument`, and the demo seed). */
+export function isStarterSourcePath(storagePath: string): boolean {
+  return /^communities\/\d+\/esign-starters\//.test(storagePath);
 }
 
 async function embedSigningFont(pdfDoc: PDFDocument): Promise<PDFFont> {
   pdfDoc.registerFontkit(fontkit);
-  return pdfDoc.embedFont(loadFontBytes(), { subset: true });
+  return pdfDoc.embedFont(loadSigningFontBytes(), { subset: true });
 }
 
 async function getFontCharacterSet(): Promise<Set<number>> {
@@ -273,8 +296,12 @@ export function layoutText(
   const start = Math.max(Math.min(height * 0.6, MAX_TEXT_SIZE), floor);
   const unitWidth = [...text].reduce((sum, char) => sum + charWidth(char), 0);
 
+  // A box tall enough for two lines at the starting size wraps before it
+  // shrinks: a long answer in a tall box reads at full size on two lines, not
+  // at 6pt on one (study PROS-8). A one-line box still shrinks first.
+  const holdsTwoLines = 2 * start * LINE_HEIGHT <= height;
   let size = start;
-  while (size > floor && unitWidth * size > innerWidth) {
+  while (!holdsTwoLines && size > floor && unitWidth * size > innerWidth) {
     size = Math.max(size - SIZE_STEP, floor);
   }
   if (unitWidth * size <= innerWidth) return { size, lines: [text] };
@@ -699,6 +726,54 @@ function appendCertificate(
 }
 
 /**
+ * A starter form's answer: 11 pt under the box's label, wrapping before it
+ * shrinks, never below 9 pt. The date the server stamps sits low in its box, on
+ * the signature's line. Returns false when the text does not fit, so the
+ * caller falls back to the shrinking layout every document uses.
+ */
+function drawStarterAnswer(
+  page: PDFPage,
+  placed: PlacedBox,
+  text: string,
+  type: string,
+  answerFont: PDFFont,
+  answerCharacters: Set<number>,
+  fallbackFont: PDFFont,
+  rotate: ReturnType<typeof degrees>,
+): boolean {
+  if (placed.height < 30 || placed.width < 30) return false;
+  const font = [...text].every((char) => char.codePointAt(0)! <= 32 || answerCharacters.has(char.codePointAt(0)!))
+    ? answerFont
+    : fallbackFont;
+  if (type === 'date') {
+    if (font.widthOfTextAtSize(text, 11) > placed.width - 8) return false;
+    const origin = localToPage(placed, 4, 15);
+    page.drawText(text, { x: origin.x, y: origin.y, size: 11, font, rotate });
+    return true;
+  }
+  const charWidth = (char: string) => font.widthOfTextAtSize(char, 1);
+  const draw = (lines: string[], size: number, first: number) =>
+    lines.forEach((line, index) => {
+      const origin = localToPage(placed, 4, first - index * size * 1.2);
+      page.drawText(line, { x: origin.x, y: origin.y, size, font, rotate });
+    });
+  for (let size = 11; size >= 9; size -= 0.5) {
+    const lines = wrapText(charWidth, text, (placed.width - 8) / size);
+    const first = placed.height - 14.5 - size;
+    const last = first - (lines.length - 1) * size * 1.2;
+    if (last < size * 0.25 + 2) continue;
+    draw(lines, size, first);
+    return true;
+  }
+  // Longer still: shrink, but only in the space under the box's printed label,
+  // so a long answer never runs over the words that name it.
+  const room = placed.height - 13;
+  const { size, lines } = layoutText(charWidth, text, placed.width - 4, room);
+  draw(lines, size, room - 1 - size * 0.95);
+  return true;
+}
+
+/**
  * Embeds every signed value into the source PDF bytes. Throws rather than
  * produce a document with a missing mark: a value that cannot be drawn, or a
  * required field with no value, fails the whole document.
@@ -708,11 +783,18 @@ async function renderSignedPdf(
   signers: SignerData[],
   fieldsSchema: EsignFieldsSchema,
   certificate?: CertificateFacts,
+  options: { starter?: boolean } = {},
 ): Promise<Uint8Array> {
   const pdfDoc = await openSourceForSigning(sourceBytes);
   const pages = pdfDoc.getPages();
   const font = await embedSigningFont(pdfDoc);
   const characters = await getFontCharacterSet();
+  // Starter forms print answers the way the form prints its own values (design
+  // review R19): Liberation Sans 11 pt in the box, under its label.
+  const answerFont = options.starter
+    ? await pdfDoc.embedFont(loadStarterFontBytes().regular, { subset: true })
+    : null;
+  const answerCharacters = answerFont ? new Set(answerFont.getCharacterSet()) : null;
 
   // A value belongs to the field with its id AND its signer's role, so one
   // signer's mark can never be drawn in another role's box. Two signers in one
@@ -788,6 +870,13 @@ async function renderSignedPdf(
         image = await pdfDoc.embedPng(bytes);
         images.set(value.value, image);
       }
+      if (options.starter && placed.width > 40 && placed.height > 30) {
+        // On the box's signing line, from the left, as a pen would sign it.
+        const scale = Math.min((placed.width - 28) / image.width, Math.min(32, placed.height - 20) / image.height);
+        const origin = localToPage(placed, 14, 10);
+        page.drawImage(image, { x: origin.x, y: origin.y, width: image.width * scale, height: image.height * scale, rotate });
+        continue;
+      }
       const scale = Math.min(placed.width / image.width, placed.height / image.height);
       const drawWidth = image.width * scale;
       const drawHeight = image.height * scale;
@@ -799,6 +888,12 @@ async function renderSignedPdf(
       page.drawImage(image, { x: origin.x, y: origin.y, width: drawWidth, height: drawHeight, rotate });
     } else if (value.type === 'checkbox') {
       if (value.value !== 'true' && value.value !== 'checked') continue;
+      if (options.starter && placed.rotate === 0) {
+        // The form prints a 14 pt box in the middle of the stub; the tick fills it.
+        const origin = localToPage(placed, (placed.width - 14) / 2, (placed.height - 14) / 2);
+        drawTick(page, origin.x, origin.y, 14);
+        continue;
+      }
       const mark = characters.has(0x2713) ? '\u2713' : 'X';
       const size = Math.max(Math.min(placed.height * 0.7, 14), MIN_TEXT_SIZE);
       const markWidth = font.widthOfTextAtSize(mark, size);
@@ -810,6 +905,9 @@ async function renderSignedPdf(
         if (!characters.has(char.codePointAt(0)!)) {
           throw new Error(`The text "${text}" has a character the document font cannot draw`);
         }
+      }
+      if (answerFont && answerCharacters && drawStarterAnswer(page, placed, text, value.type, answerFont, answerCharacters, font, rotate)) {
+        continue;
       }
       const { size, lines } = layoutText(charWidth, text, placed.width, placed.height);
       lines.forEach((line, index) => {
@@ -850,7 +948,9 @@ export async function flattenSignedPdf(
     throw new Error(`Failed to download source PDF: ${downloadError?.message ?? 'No data returned'}`);
   }
 
-  return renderSignedPdf(new Uint8Array(await fileData.arrayBuffer()), signers, fieldsSchema, certificate);
+  return renderSignedPdf(new Uint8Array(await fileData.arrayBuffer()), signers, fieldsSchema, certificate, {
+    starter: isStarterSourcePath(sourceDocumentPath),
+  });
 }
 
 /**
@@ -858,6 +958,34 @@ export async function flattenSignedPdf(
  */
 export function computeDocumentHash(pdfBytes: Uint8Array): string {
   return crypto.createHash('sha256').update(pdfBytes).digest('hex');
+}
+
+/**
+ * Stores a starter form drawn for one request, under the starter folder that no
+ * other route accepts as a source path (`assertCommunityOwnedStoragePath` pins
+ * each route to its own folder). The name is random, so two sends never share
+ * a file and a send cannot overwrite another's.
+ */
+export async function uploadStarterDocument(communityId: number, pdfBytes: Uint8Array): Promise<string> {
+  const storagePath = `communities/${communityId}/esign-starters/${crypto.randomUUID()}.pdf`;
+  const { error } = await createAdminClient()
+    .storage.from('documents')
+    .upload(storagePath, pdfBytes, { contentType: 'application/pdf', upsert: false });
+  if (error) throw new Error(`Failed to upload starter form: ${error.message}`);
+  return storagePath;
+}
+
+/** Takes back a starter form whose send did not go out. Never throws: the file is only wasted space. */
+export async function deleteStarterDocument(storagePath: string): Promise<void> {
+  try {
+    const { error } = await createAdminClient().storage.from('documents').remove([storagePath]);
+    if (error) throw new Error(error.message);
+  } catch (error) {
+    console.error('[esign-starters] could not delete an unsent starter form', {
+      storagePath,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 /**

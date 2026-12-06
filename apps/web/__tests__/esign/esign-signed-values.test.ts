@@ -94,15 +94,15 @@ describe('validateSignedValuesForSigner', () => {
     // 03:30 UTC on Dec 1 is still the evening of Nov 30 in New York.
     const now = new Date('2026-12-01T03:30:00.000Z');
     const ny = run(fields, [entry('d', 'date', 'Jan 1, 1999')], { now, timeZone: 'America/New_York' });
-    expect(ny.d!.value).toBe('Nov 30, 2026');
+    expect(ny.d!.value).toBe('November 30, 2026');
     const utc = run(fields, [entry('d', 'date', 'Jan 1, 1999')], { now, timeZone: 'UTC' });
-    expect(utc.d!.value).toBe('Dec 1, 2026');
+    expect(utc.d!.value).toBe('December 1, 2026');
   });
 
   it('stamps a date field the client never sent, so a required date cannot be skipped or forged', () => {
     const fields = schema({ id: 'd', type: 'date', required: true });
     const result = run(fields, [], { now: new Date('2026-11-30T15:00:00.000Z'), timeZone: 'America/Chicago' });
-    expect(result.d!.value).toBe('Nov 30, 2026');
+    expect(result.d!.value).toBe('November 30, 2026');
   });
 
   it('accepts a real date_entry and refuses an impossible or malformed one', () => {
@@ -135,14 +135,14 @@ describe('validateSignedValuesForSigner', () => {
 
 describe('dates', () => {
   it('formats the signing day in the given zone and falls back for a bad zone', () => {
-    expect(formatSigningDate(new Date('2026-11-30T20:00:00Z'), 'America/New_York')).toBe('Nov 30, 2026');
-    expect(formatSigningDate(new Date('2026-11-30T20:00:00Z'), 'Not/AZone')).toBe('Nov 30, 2026');
+    expect(formatSigningDate(new Date('2026-11-30T20:00:00Z'), 'America/New_York')).toBe('November 30, 2026');
+    expect(formatSigningDate(new Date('2026-11-30T20:00:00Z'), 'Not/AZone')).toBe('November 30, 2026');
   });
 
   it('validates and prints entered dates', () => {
     expect(parseIsoDate('2026-02-29')).toBeNull();
     expect(parseIsoDate('2028-02-29')).toEqual({ year: 2028, month: 2, day: 29 });
-    expect(formatEnteredDate('2026-12-01')).toBe('Dec 1, 2026');
+    expect(formatEnteredDate('2026-12-01')).toBe('December 1, 2026');
     expect(formatEnteredDate('not a date')).toBe('not a date');
   });
 });

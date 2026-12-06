@@ -19,6 +19,7 @@ import { getFeaturesForCommunity, isAdminRole } from '@propertypro/shared';
 import { EsignPageShell } from '@/components/esign/esign-page-shell';
 import { FeatureGate } from '@/components/billing/feature-gate';
 import { resolveEsignPlanAccess } from '@/lib/esign/plan-access';
+import { listStarterForms } from '@/lib/services/esign/starter-render';
 
 interface PageProps {
   searchParams: Promise<SearchParams>;
@@ -68,12 +69,18 @@ export default async function EsignPage({ searchParams }: PageProps) {
     );
   }
 
+  // Only what the list shows crosses to the client.
+  const starterForms = listStarterForms(membership.communityType, membership.isDemo).map(
+    ({ key, name, summary, availability }) => ({ key, name, summary, availability }),
+  );
+
   return (
     <FeatureGate feature="hasEsign" communityId={communityId}>
       <EsignPageShell
         communityId={communityId}
         viewerUserId={viewer.id}
         viewerEmail={viewer.email}
+        starterForms={starterForms}
       />
     </FeatureGate>
   );

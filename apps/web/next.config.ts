@@ -57,6 +57,9 @@ const nextConfig: NextConfig = {
     // tracer cannot see. Every route that can finalize a signed PDF needs it.
     "/api/v1/esign/sign/[submissionExternalId]/[slug]": ["./assets/fonts/*"],
     "/api/v1/esign/submissions/[id]/finalize": ["./assets/fonts/*"],
+    // Starter forms are drawn with the same font, on send and on preview.
+    "/api/v1/esign/submissions": ["./assets/fonts/*"],
+    "/api/v1/esign/starters/[key]/preview": ["./assets/fonts/*"],
     "/api/v1/documents/drafts/[id]/publish": [
       path.relative(
         __dirname,

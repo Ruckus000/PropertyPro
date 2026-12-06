@@ -129,6 +129,7 @@ function deriveNavSectionLabels(): Record<string, string> {
 export const PATH_LABELS: Record<string, string> = {
   '/esign/submissions/new': 'Send for signature',
   '/esign/templates/new': 'New template',
+  '/esign/templates/starter': 'Starter forms',
 };
 
 /**

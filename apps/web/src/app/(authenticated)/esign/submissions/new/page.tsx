@@ -21,6 +21,7 @@ import { requirePageCommunityMembership as requireCommunityMembership } from '@/
 import { isAdminRole, getFeaturesForCommunity } from '@propertypro/shared';
 import { EsignBuilder } from '@/components/esign/builder/esign-builder';
 import { FeatureGate } from '@/components/billing/feature-gate';
+import { findStarterOfRequest } from '@/lib/services/esign/starter-render';
 
 interface PageProps {
   searchParams: Promise<SearchParams>;
@@ -64,6 +65,17 @@ export default async function NewSubmissionPage({ searchParams }: PageProps) {
 
   if (!isAdminRole(membership.role)) {
     redirect('/dashboard?reason=insufficient-permissions');
+  }
+
+  // A starter form is drawn anew on its own page; its stored PDF is never a
+  // source the builder may reuse (the send would refuse it anyway).
+  if (fromRequestId !== undefined) {
+    const starter = await findStarterOfRequest(communityId, fromRequestId);
+    if (starter) {
+      redirect(
+        `/esign/templates/starter/${encodeURIComponent(starter.key)}?communityId=${communityId}&fromRequestId=${fromRequestId}`,
+      );
+    }
   }
 
   return (

@@ -5,6 +5,7 @@
  * entry point and re-exports this module's public names. Import from
  * `@/lib/services/esign-service`, not from here.
  */
+import { externalIdForRequestKey } from '@/lib/esign/request-id';
 import crypto from 'node:crypto';
 import { EsignReminderEmail } from '@propertypro/email';
 import {
@@ -58,21 +59,6 @@ import {
 
 /** The unique constraint on `esign_submissions.external_id`. */
 const EXTERNAL_ID_CONSTRAINT = 'esign_submissions_external_id_unique';
-
-/**
- * A request key becomes the request's external id, so the unique constraint on
- * that column is what makes a repeated send one request. The community and the
- * user are part of the hash: the same key from someone else, or in another
- * community, is a different request.
- */
-function externalIdForRequestKey(communityId: number, userId: string, requestKey: string): string {
-  const hex = crypto
-    .createHash('sha256')
-    .update(`${communityId}:${userId}:${requestKey}`)
-    .digest('hex')
-    .slice(0, 32);
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
-}
 
 /** What the sender is told about the invitations of a request they just sent. */
 export interface SubmissionDelivery {
@@ -215,6 +201,7 @@ export async function createSubmission(
           templateName: documentName,
           signerCount: records.length,
           requireCode: input.requireCode === true,
+          ...(input.starter ? { starter: input.starter } : {}),
         },
       });
 

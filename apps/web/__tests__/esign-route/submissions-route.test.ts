@@ -77,6 +77,13 @@ vi.mock('@/lib/middleware/demo-grace-guard', () => ({
 }));
 
 
+// The starter branch has its own suite (starter-send-route.test.ts).
+vi.mock('@/lib/services/esign/starter-render', () => ({
+  consumeStarterRenderBudget: vi.fn(),
+  defaultStarterSubject: vi.fn(),
+  renderStarterForCommunity: vi.fn(),
+}));
+
 vi.mock('@/lib/services/storage-validators', () => ({
   assertCommunityOwnedStoragePath: assertCommunityOwnedStoragePathMock,
 }));

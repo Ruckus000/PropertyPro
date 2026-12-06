@@ -930,6 +930,38 @@ describe('esign-service', () => {
       expect(created.eventData).toMatchObject({ requireCode: true, signerCount: 1 });
     });
 
+    it('records the starter form a request sent on its created event, and nothing for one that sent none', async () => {
+      const insertCalls: Array<{ table: unknown; data: unknown }> = [];
+      const scoped = {
+        selectFrom: vi.fn(async () => []),
+        insert: vi.fn(async (table: unknown, data: unknown) => {
+          insertCalls.push({ table, data });
+          if (Array.isArray(data)) return data.map((item, i) => ({ id: i + 1, communityId: 1, ...(item as object) }));
+          return [{ id: insertCalls.length, communityId: 1, ...(data as object) }];
+        }),
+        update: vi.fn(async () => []),
+      };
+      createScopedClientMock.mockReturnValue(withTx(scoped));
+      const starter = {
+        key: 'pet-registration',
+        code: 'PET-1',
+        communityType: 'condo_718',
+        fingerprint: '3FD68168',
+        draft: true,
+        unit: '304',
+        details: {},
+      };
+      const document = { name: 'Pet registration', sourceDocumentPath: 'communities/1/esign-starters/a.pdf', fieldsSchema: schemaForRoles(['resident']) };
+      const signers = [{ email: 'maria@test.com', name: 'Maria', role: 'resident', sortOrder: 0 }];
+
+      await createSubmission(1, 'user-1', { document, starter, signers, signingOrder: 'parallel', sendEmail: false });
+      await createSubmission(1, 'user-1', { document, signers, signingOrder: 'parallel', sendEmail: false });
+
+      const [withStarter, without] = insertCalls.filter((c) => c.table === esignEventsTable).map((c) => c.data as Record<string, unknown>);
+      expect(withStarter!.eventData).toMatchObject({ templateName: 'Pet registration', starter });
+      expect(without!.eventData).not.toHaveProperty('starter');
+    });
+
     it('asks for no code unless the sender said so', async () => {
       const insertCalls: Array<{ table: unknown; data: unknown }> = [];
       const scoped = {

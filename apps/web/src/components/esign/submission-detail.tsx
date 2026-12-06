@@ -160,6 +160,11 @@ export function SubmissionDetail({
   const canCancel = isPending || isExpired || isStuckRequest(submission);
   const canSendAgain =
     canManage && (effectiveStatus === 'declined' || effectiveStatus === 'cancelled' || isExpired);
+  // A starter form is drawn anew for the resident, never sent again from its old PDF.
+  const starterKey = starterKeyOf(events);
+  const sendAgainHref = starterKey
+    ? `/esign/templates/starter/${encodeURIComponent(starterKey)}?communityId=${communityId}&fromRequestId=${submissionId}`
+    : `/esign/submissions/new?communityId=${communityId}&fromRequestId=${submissionId}`;
 
   const title = submission.messageSubject?.trim() || data.templateName?.trim() || fallbackTitle;
   const finishReason = finalizeReason(submission, signers);
@@ -191,9 +196,7 @@ export function SubmissionDetail({
                 ) : null}
                 {canSendAgain ? (
                   <Button asChild variant="outline">
-                    <Link
-                      href={`/esign/submissions/new?communityId=${communityId}&fromRequestId=${submissionId}`}
-                    >
+                    <Link href={sendAgainHref}>
                       <Repeat className="h-4 w-4 mr-2" aria-hidden="true" />
                       Send Again
                     </Link>
@@ -438,3 +441,14 @@ export function SubmissionDetail({
 }
 
 export default SubmissionDetail;
+
+/** The starter form a request sent, from its `created` event, or null. */
+function starterKeyOf(events: ReadonlyArray<{ eventType: string; eventData: unknown }>): string | null {
+  const created = events.find((event) => event.eventType === 'created');
+  const data = created?.eventData;
+  if (!data || typeof data !== 'object') return null;
+  const starter = (data as Record<string, unknown>).starter;
+  if (!starter || typeof starter !== 'object') return null;
+  const key = (starter as Record<string, unknown>).key;
+  return typeof key === 'string' && key ? key : null;
+}

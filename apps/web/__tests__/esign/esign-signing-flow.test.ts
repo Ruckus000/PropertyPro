@@ -377,7 +377,7 @@ describe('submitSignature', () => {
         'sub-ext',
       );
       const signerUpdate = scoped.tx.update.mock.calls.find((call) => call[0] === h.tables.esignSigners)!;
-      expect((signerUpdate[1] as { signedValues: Record<string, { value: string }> }).signedValues.dated!.value).toBe('Nov 30, 2026');
+      expect((signerUpdate[1] as { signedValues: Record<string, { value: string }> }).signedValues.dated!.value).toBe('November 30, 2026');
     } finally {
       vi.useRealTimers();
     }

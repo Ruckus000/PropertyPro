@@ -25,14 +25,14 @@ export function parseIsoDate(value: string): { year: number; month: number; day:
 
 function format(date: Date, timeZone: string): string {
   return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
+    month: 'long',
     day: 'numeric',
     year: 'numeric',
     timeZone,
   }).format(date);
 }
 
-/** "Nov 30, 2026": the calendar day it is right now in the community's time zone. */
+/** "November 30, 2026": the calendar day it is right now in the community's time zone. */
 export function formatSigningDate(now: Date, timeZone: string): string {
   try {
     return format(now, timeZone);
@@ -42,7 +42,7 @@ export function formatSigningDate(now: Date, timeZone: string): string {
   }
 }
 
-/** "Nov 30, 2026" from a YYYY-MM-DD the signer picked; other text is returned untouched. */
+/** "November 30, 2026" from a YYYY-MM-DD the signer picked; other text is returned untouched. */
 export function formatEnteredDate(value: string): string {
   const parts = parseIsoDate(value);
   if (!parts) return value;

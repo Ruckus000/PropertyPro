@@ -15,6 +15,9 @@ import { pathToFileURL } from 'node:url';
 import { sql } from '@propertypro/db/filters';
 // AUTHZ: CLI/seed script — runs out-of-band of tenant scoping with explicit operator authorization.
 import { closeUnscopedClient, createUnscopedClient } from '@propertypro/db/unsafe';
+// AUTHZ: operator reset script — service-role storage cleanup for the demo communities' seeded files; never runs in a request
+import { createAdminClient } from '@propertypro/db/supabase/admin';
+import { SEED_DOCUMENTS_BUCKET } from '@propertypro/db/seed/seed-community';
 import { DEMO_COMMUNITIES, DEMO_USERS } from './config/demo-data';
 import { resolveDemoCommunityIds, runSeedSafetyChecks } from './lib/seed-safety';
 import { extractRows } from './lib/extract-rows';
@@ -231,6 +234,36 @@ async function deleteTenantDataUntilClean(
   return tables.map((table) => ({ table, deleted: combined.get(table) ?? 0 }));
 }
 
+/**
+ * Remove the starter-form PDFs the seed stores for each demo community
+ * (`communities/{id}/esign-starters/demo-*.pdf`). Best effort: the seed
+ * overwrites them at a fixed path, so a file left behind is harmless, and a
+ * storage error must not stop the reset.
+ */
+async function removeSeededStarterFiles(communityIds: number[]): Promise<void> {
+  const admin = createAdminClient();
+  for (const communityId of communityIds) {
+    const folder = `communities/${communityId}/esign-starters`;
+    try {
+      const listed = await admin.storage.from(SEED_DOCUMENTS_BUCKET).list(folder, { limit: 100, search: 'demo-' });
+      if (listed.error) throw new Error(listed.error.message);
+      const paths = (listed.data ?? [])
+        .filter((file) => file.name.startsWith('demo-') && file.name.endsWith('.pdf'))
+        .map((file) => `${folder}/${file.name}`);
+      if (paths.length === 0) continue;
+      const removed = await admin.storage.from(SEED_DOCUMENTS_BUCKET).remove(paths);
+      if (removed.error) throw new Error(removed.error.message);
+      console.log(`[reset-demo] Removed ${paths.length} seeded starter file(s) for community ${communityId}`);
+    } catch (error) {
+      console.warn(
+        `[reset-demo] Could not remove seeded starter files for community ${communityId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
+}
+
 export async function runDemoReset(options: DemoResetOptions = {}): Promise<void> {
   const startTime = Date.now();
   const syncAuthUsers = options.syncAuthUsers ?? false;
@@ -260,6 +293,7 @@ export async function runDemoReset(options: DemoResetOptions = {}): Promise<void
         console.log(`[reset-demo]   ${s.table}: ${s.deleted} rows`);
       }
     }
+    await removeSeededStarterFiles(communityIds);
   }
 
   console.log('[reset-demo] Re-seeding demo data...');

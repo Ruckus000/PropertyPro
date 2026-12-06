@@ -145,13 +145,19 @@ export function useCreateEsignSubmission(communityId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: {
-      /** Exactly one of `templateId` or `document`; the route enforces it. */
+      /** Exactly one of `templateId`, `document` or `starter`; the route enforces it. */
       templateId?: number;
       /** A send that carries its own PDF and layout, with no template saved. */
       document?: {
         name: string;
         sourceDocumentPath: string;
         fieldsSchema: EsignFieldsSchema;
+      };
+      /** A starter form the server draws for this one resident. */
+      starter?: {
+        key: string;
+        unit: string;
+        details: Record<string, string>;
       };
       signers: Array<{
         email: string;
