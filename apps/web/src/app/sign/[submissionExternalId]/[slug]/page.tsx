@@ -290,6 +290,9 @@ export default function SigningPage() {
 
   // Focus names the active field for the keyboard; a tap names it in handleFieldActivate,
   // because iOS Safari does not focus a button it taps. Focus anywhere else ends it.
+  // ponytail: a tap on a blank part of the page moves no focus, so the last field's
+  // words stay showing, also after iOS "Done" closes the keyboard. Trigger: a signer
+  // reports the strip naming a field they are not on.
   useEffect(() => {
     if (!isActive) return;
     const ids = new Set(fields.map((f) => f.id));

@@ -31,7 +31,13 @@ export interface StarterApproval {
   approvedOn: string;
 }
 
-/** Empty until an attorney approves a form. */
+/**
+ * Empty until an attorney approves a form.
+ *
+ * ponytail: until then a real community sees no starter forms at all, and the
+ * template builder has no way in to them; the "Starter forms" list on the
+ * templates page is the only door. Trigger: the first entry added here.
+ */
 export const STARTER_APPROVALS: readonly StarterApproval[] = [];
 
 /**

@@ -244,6 +244,8 @@ export async function renderStarter(
   };
 
   // ---- Head: the issuer at the left, the form box at the right, a heavy rule.
+  // ponytail: no logo slot; the issuer is the association's name in type.
+  // Trigger: a community asks for its logo on the form.
   let t = 36;
   const boxWidth = 3 * COLUMN;
   const boxX = MARGIN + MEASURE - boxWidth;
@@ -444,6 +446,8 @@ export async function renderStarter(
         fill(MARGIN + STUB + 0.25, t + SIGN_H + 0.25, MEASURE - STUB - 0.5, FACT_H - 0.5, PALE);
         hline(MARGIN + STUB, MARGIN + MEASURE, t + SIGN_H);
         label(FIXED_WORDS.printedName, MARGIN + STUB, t + SIGN_H);
+        // ponytail: an HOA reads "Maria Pena, Lot or home 42", the box's label rather
+        // than how a person writes an address. Trigger: the attorney's review of the HOA forms.
         const printedName = `${input.values.signerName}, ${words.Home} ${input.values.unit}`;
         let nameSize = 11;
         while (nameSize > 8 && face(printedName, regular).widthOfTextAtSize(printedName, nameSize) > MEASURE - STUB - 8) nameSize -= 0.5;
