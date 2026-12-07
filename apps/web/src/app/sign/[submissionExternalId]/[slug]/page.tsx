@@ -290,15 +290,53 @@ export default function SigningPage() {
 
   // Focus names the active field for the keyboard; a tap names it in handleFieldActivate,
   // because iOS Safari does not focus a button it taps. Focus anywhere else ends it.
+  // ponytail: a tap on a blank part of the page moves no focus, so the last field's
+  // words stay showing, also after iOS "Done" closes the keyboard. Trigger: a signer
+  // reports the strip naming a field they are not on.
+  // A mouse focuses on press, so a change made then would resize the pinned footer
+  // between press and release; scrolled to the bottom, the page under the pointer
+  // moves and the click is lost (the consent box after the signature dialog). A
+  // change that comes from a press waits until the click it starts is done.
   useEffect(() => {
     if (!isActive) return;
     const ids = new Set(fields.map((f) => f.id));
+    let pressed = false;
+    let pending: { id: string | null } | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onPointerDown = () => {
+      pressed = true;
+    };
+    const onPointerUp = () => {
+      pressed = false;
+      if (!pending) return;
+      const { id } = pending;
+      pending = null;
+      // The click fires after this event in the same input task; a timeout runs after it.
+      timer = setTimeout(() => setPromptId(id), 0);
+    };
     const onFocusIn = (event: FocusEvent) => {
       const id = (event.target as Element | null)?.closest?.('[data-field-id]')?.getAttribute('data-field-id');
-      setPromptId(id && ids.has(id) ? id : null);
+      const next = id && ids.has(id) ? id : null;
+      if (pressed) {
+        pending = { id: next };
+        return;
+      }
+      // A later move (Next field focusing the field it moves to) wins over a queued one.
+      clearTimeout(timer);
+      pending = null;
+      setPromptId(next);
     };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('pointerup', onPointerUp, true);
+    document.addEventListener('pointercancel', onPointerUp, true);
     document.addEventListener('focusin', onFocusIn);
-    return () => document.removeEventListener('focusin', onFocusIn);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('pointerup', onPointerUp, true);
+      document.removeEventListener('pointercancel', onPointerUp, true);
+      document.removeEventListener('focusin', onFocusIn);
+    };
   }, [isActive, fields]);
 
   const focusConsent = useCallback(() => {

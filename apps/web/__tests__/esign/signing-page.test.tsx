@@ -1012,6 +1012,31 @@ describe('signing page: phone and access (E-Sign study slice 8)', () => {
       await user.click(await screen.findByLabelText(/Unit number/));
       expect(strip()).toBeInTheDocument();
       await user.click(screen.getByRole('checkbox', { name: /About signing electronically/ }));
+      await waitFor(() => expect(strip()).not.toBeInTheDocument());
+    });
+
+    // A mouse focuses on press. Had the strip gone then, the pinned footer would
+    // shrink under a page scrolled to the bottom, and the release would land on
+    // something else: the click on the consent box was lost (e2e, after #1620).
+    it('waits for the click to finish before it goes, so the footer does not move under the pointer', async () => {
+      const user = userEvent.setup();
+      renderPage(context({ fields: ONE_PAGE }));
+      await user.click(await screen.findByLabelText(/Unit number/));
+      const consent = screen.getByRole('checkbox', { name: /About signing electronically/ });
+      await user.pointer({ keys: '[MouseLeft>]', target: consent });
+      expect(document.activeElement).toBe(consent);
+      expect(strip()).toBeInTheDocument();
+      await user.pointer({ keys: '[/MouseLeft]', target: consent });
+      expect(consent).toBeChecked();
+      await waitFor(() => expect(strip()).not.toBeInTheDocument());
+    });
+
+    it('goes at once when focus moves by keyboard', async () => {
+      const user = userEvent.setup();
+      renderPage(context({ fields: ONE_PAGE }));
+      await user.click(await screen.findByLabelText(/Unit number/));
+      expect(strip()).toBeInTheDocument();
+      act(() => screen.getByRole('checkbox', { name: /About signing electronically/ }).focus());
       expect(strip()).not.toBeInTheDocument();
     });
 

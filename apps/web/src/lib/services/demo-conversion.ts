@@ -150,6 +150,9 @@ async function convertCommunity(params: ConvertCommunityParams): Promise<boolean
     )
     .returning({ id: communities.id });
 
+  // ponytail: a starter request sent as a draft while this was a demo stays open
+  // and signable after conversion; its PDF still says DRAFT in the footer.
+  // Trigger: a demo converts with a draft starter request still pending.
   return rows.length > 0;
 }
 

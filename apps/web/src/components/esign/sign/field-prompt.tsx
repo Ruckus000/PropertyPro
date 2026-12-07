@@ -107,6 +107,8 @@ export function FieldPrompt({ field, value }: FieldPromptProps) {
   const details = [prompt.name, prompt.state, field.required ? 'Required' : 'Optional'].filter(Boolean);
   // ponytail: the lifted strip can cover a box at the very bottom of the visible area
   // while the keyboard is up. Trigger: a signer reports the box they are typing in is hidden.
+  // ponytail: in the footer it adds about 90px on a 375x667 phone, leaving less of the
+  // page in view. Trigger: a signer on a small phone reports the page is hard to see.
   const lifted = inset > 0;
 
   return (
