@@ -6,11 +6,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 /**
  * The Settings sections that only some viewers see, each fetched as a chunk of
- * its own.
+ * its own. Not the notice consent or support access sections: those import
+ * `@propertypro/shared` (and so zod), and taking that import off `/settings`'s
+ * first load changed how webpack groups the shared chunks, growing every other
+ * signed-in route by 8 to 10 KiB (measured 2026-12-08). They stay static.
  *
  * `/settings` sits close to its JS budget (scripts/perf-check.ts), and a
- * resident has no use for the manager sections' code, or an apartment tenant
- * for the owner's notice consent. `next/dynamic` splits a client component out
+ * resident has no use for the manager sections' code, or a viewer without text
+ * alerts for the SMS form. `next/dynamic` splits a client component out
  * only when it is called from a CLIENT module: called from the server page it
  * splits nothing (see community-profile-card-lazy.tsx, which measured it). So
  * every call lives in this one file, and the page imports these.
@@ -42,18 +45,6 @@ export const LazySnowbirdDigestCard = dynamic(
   },
 );
 
-export const LazyNoticeConsentCard = dynamic(
-  () => import('@/components/settings/notice-consent-card').then((mod) => mod.NoticeConsentCard),
-  {
-    ssr: false,
-    loading: () => (
-      <SectionGroup title="Official notices by email">
-        <RowsPlaceholder label="Loading notice consent…" height="h-16" />
-      </SectionGroup>
-    ),
-  },
-);
-
 export const LazySmsConsentCard = dynamic(
   () => import('@/components/settings/sms-consent-card').then((mod) => mod.SmsConsentCard),
   {
@@ -75,13 +66,5 @@ export const LazyAccessSettingsCard = dynamic(
   {
     ssr: false,
     loading: () => <RowsPlaceholder label="Loading tenant access…" />,
-  },
-);
-
-export const LazySupportAccessSettings = dynamic(
-  () => import('@/components/settings/SupportAccessSettings').then((mod) => mod.SupportAccessSettings),
-  {
-    ssr: false,
-    loading: () => <RowsPlaceholder label="Loading support access…" />,
   },
 );

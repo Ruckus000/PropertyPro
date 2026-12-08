@@ -8,13 +8,13 @@ import { SettingsMenu } from '@/components/settings/settings-menu';
 import { NotificationPreferencesForm } from '@/components/settings/notification-preferences';
 import { AccessibilitySettings } from '@/components/settings/accessibility-settings';
 import { LazyCommunityProfileCard } from '@/components/settings/community-profile-card-lazy';
+import { NoticeConsentCard } from '@/components/settings/notice-consent-card';
+import { SupportAccessSettings } from '@/components/settings/SupportAccessSettings';
 import {
   LazyAccessSettingsCard,
   LazyEmailFooterCard,
-  LazyNoticeConsentCard,
   LazySmsConsentCard,
   LazySnowbirdDigestCard,
-  LazySupportAccessSettings,
 } from '@/components/settings/settings-sections-lazy';
 import type { SettingsMenuGroup } from '@/lib/settings/settings-menu';
 
@@ -91,7 +91,7 @@ export function SettingsPage({
           <LazySnowbirdDigestCard communityId={communityId} canManage={isAdmin} />
         )}
         {/* Electronic-notice consent is an owner's statutory choice (§718.112(2)(d), §720.303). */}
-        {showNoticeConsent && <LazyNoticeConsentCard communityId={communityId} />}
+        {showNoticeConsent && <NoticeConsentCard communityId={communityId} />}
       </Section>
 
       {smsAvailable && (
@@ -151,7 +151,7 @@ export function SettingsPage({
               title="Support access"
               description="Control whether PropertyPro support staff can access this community for troubleshooting."
             />
-            <LazySupportAccessSettings communityId={communityId} />
+            <SupportAccessSettings communityId={communityId} />
           </Section>
         </>
       )}

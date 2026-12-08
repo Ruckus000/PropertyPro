@@ -57,12 +57,12 @@ vi.mock('@/components/settings/accessibility-settings', () => ({ AccessibilitySe
 vi.mock('@/components/settings/community-profile-card-lazy', () => ({ LazyCommunityProfileCard: Null }));
 vi.mock('@/components/settings/settings-sections-lazy', () => ({
   LazySnowbirdDigestCard: Null,
-  LazyNoticeConsentCard: Null,
   LazySmsConsentCard: Null,
   LazyEmailFooterCard: Null,
   LazyAccessSettingsCard: Null,
-  LazySupportAccessSettings: Null,
 }));
+vi.mock('@/components/settings/notice-consent-card', () => ({ NoticeConsentCard: Null }));
+vi.mock('@/components/settings/SupportAccessSettings', () => ({ SupportAccessSettings: Null }));
 vi.mock('@/components/shared/page-header-help-button', () => ({
   PageHeaderHelpButton: Null,
   useHelpButtonAvailable: () => false,
