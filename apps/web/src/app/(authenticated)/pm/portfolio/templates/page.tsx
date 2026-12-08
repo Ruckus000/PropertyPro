@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/components/pm/portfolio/PortfolioTemplatesManager.tsx
 /**
  * PM Portfolio Templates — `/pm/portfolio/templates` (PT-PR6).
  *
@@ -11,8 +12,6 @@ import { requirePageAuthenticatedUserId } from '@/lib/request/page-auth-context'
 import { isPmAdminInAnyCommunity, listManagedCommunitiesForPm } from '@/lib/api/pm-communities';
 import { userHasPortfolioTemplatesAccess } from '@/lib/services/site-portfolio-template-service';
 import { PortfolioTemplatesManager } from '@/components/pm/portfolio/PortfolioTemplatesManager';
-import { PageBody } from '@/components/shared/page-body';
-import { PageHeader } from '@/components/shared/page-header';
 import { redirectIfSupportSession } from '@/lib/support/support-scope';
 
 export default async function PortfolioTemplatesPage() {
@@ -34,10 +33,5 @@ export default async function PortfolioTemplatesPage() {
 
   const communities = managed.map((c) => ({ communityId: c.communityId, name: c.communityName }));
 
-  return (
-    <PageBody width="reading" spacing="none">
-      <PageHeader title="Portfolio Templates" />
-      <PortfolioTemplatesManager hasAccess={hasAccess} communities={communities} />
-    </PageBody>
-  );
+  return <PortfolioTemplatesManager hasAccess={hasAccess} communities={communities} />;
 }

@@ -1,25 +1,26 @@
 'use client';
 
 /**
- * The Communities toolbar. The page paints no title (PageHeader's h1 is
- * sr-only), so this leads with the count.
+ * The Communities toolbar, drawn as a `SectionToolbar` inside the records
+ * section. The title, the count and Add Community are the page header's.
  *
  * What it carries grows with the portfolio:
- *   chooser (1–2)  count, Reports/Templates, view switch, Add Community
- *   gallery (3–8)  + saved views (their own row), Type, Sort (cards view)
+ *   chooser (1–2)  Reports/Templates, view switch
+ *   gallery (3–8)  + saved views, Type, Sort (cards view)
  *   grouped/dense  + search
  *
- * On a phone the count and the buttons share the first row and everything
- * else stacks below (`order-last`), full width.
+ * The saved views sit on one row that scrolls sideways on a phone. Search and
+ * the selects wrap in their own row below; the tools and the view switch stay
+ * at the right edge.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Plus, Search } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { ChevronDown, Search } from 'lucide-react';
+import { SectionToolbar } from '@propertypro/ui/components/shared/section';
 import { QuickFilterTabs } from '@/components/shared/quick-filter-tabs';
 import { cn } from '@/lib/utils';
 import type { CommunityType } from '@propertypro/shared';
 import type { PortfolioView } from '@/lib/pm/portfolio-summary-keys';
-import { communityCountLabel, type CommunitiesTier } from '@/lib/pm/communities-page';
+import type { CommunitiesTier } from '@/lib/pm/communities-page';
 import { PortfolioTools } from '../PortfolioTools';
 import { ViewToggle, type ViewMode } from '../ViewToggle';
 import type { CommunitySort } from './CommunityTable';
@@ -40,7 +41,7 @@ export const SORT_OPTIONS: { id: string; label: string; sort: CommunitySort }[] 
 ];
 
 const SELECT =
-  'h-11 w-full appearance-none rounded-md border border-edge-strong bg-surface-card pl-3 pr-8 text-sm font-medium text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:h-8 md:w-auto';
+  'h-11 appearance-none rounded-md border border-edge-control bg-surface-card pl-3 pr-8 text-sm font-medium text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:h-8';
 
 function SelectBox({
   label,
@@ -54,7 +55,7 @@ function SelectBox({
   options: { value: string; label: string }[];
 }) {
   return (
-    <div className="relative">
+    <div className="relative shrink-0">
       <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={SELECT}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -124,7 +125,7 @@ function SearchBox({ value, onChange, className }: { value: string; onChange: (v
         placeholder="Search communities"
         value={text}
         onChange={(e) => setText(e.target.value)}
-        className="h-11 w-full rounded-md border border-edge-strong bg-surface-card pl-9 pr-9 text-sm text-content placeholder:text-content-placeholder focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:h-8"
+        className="h-11 w-full rounded-md border border-edge-control bg-surface-card pl-9 pr-9 text-sm text-content placeholder:text-content-placeholder focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:h-8"
       />
       <kbd
         aria-hidden="true"
@@ -138,9 +139,6 @@ function SearchBox({ value, onChange, className }: { value: string; onChange: (v
 
 interface CommunitiesToolbarProps {
   tier: CommunitiesTier;
-  portfolioCount: number;
-  /** Units across the portfolio, shown beside the count in the gallery. */
-  totalUnits: number | null;
   viewCounts: { all: number; needsAttention: number; overdueDues: number };
   view: PortfolioView | null;
   onViewChange: (view: PortfolioView | null) => void;
@@ -154,14 +152,10 @@ interface CommunitiesToolbarProps {
   onViewModeChange: (mode: ViewMode) => void;
   showTemplates: boolean;
   onSelectCommunities: () => void;
-  /** Absent when the user may not add a community: the button is not shown. */
-  onAdd?: () => void;
 }
 
 export function CommunitiesToolbar({
   tier,
-  portfolioCount,
-  totalUnits,
   viewCounts,
   view,
   onViewChange,
@@ -175,7 +169,6 @@ export function CommunitiesToolbar({
   onViewModeChange,
   showTemplates,
   onSelectCommunities,
-  onAdd,
 }: CommunitiesToolbarProps) {
   const chooser = tier === 'chooser';
   const wide = tier === 'grouped' || tier === 'dense';
@@ -189,37 +182,35 @@ export function CommunitiesToolbar({
       : []),
   ];
 
-  const [count, noun] = (() => {
-    const label = communityCountLabel(portfolioCount);
-    const i = label.indexOf(' ');
-    return [label.slice(0, i), label.slice(i + 1)];
-  })();
-
-  const viewTabs = (
-    <QuickFilterTabs
-      tabs={tabs}
-      active={view ?? 'all'}
-      onChange={(v) => onViewChange(v === 'all' ? null : (v as PortfolioView))}
-      className="w-full rounded-md bg-surface-muted p-1 md:w-fit"
-    />
-  );
+  // The saved views are the only thing in SectionToolbar's scrolling slot (they
+  // scroll on a phone with a faded edge, and wrap from md). Search and the
+  // selects get their own wrapping row so nothing is clipped or loses a focus ring.
+  const hasFieldRow = !chooser;
 
   return (
-    <div className="space-y-3">
-    <div className="flex flex-wrap items-center gap-3">
-      <p className="flex-1 text-sm text-content-secondary md:flex-none md:text-base">
-        <span className="font-semibold text-content">{count}</span> {noun}
-        {tier === 'gallery' && totalUnits !== null && (
-          <span className="hidden md:inline"> · {totalUnits.toLocaleString('en-US')} units</span>
-        )}
-      </p>
-
-      {wide && <SearchBox value={search} onChange={onSearchChange} className="order-last w-full md:order-none md:w-72" />}
-
-      <div className="hidden md:block md:flex-1" />
-
-      {!chooser && (
-        <div className={cn('order-last grid w-full gap-2 md:order-none md:flex md:w-auto', showSort ? 'grid-cols-2' : 'grid-cols-1')}>
+    <>
+      <SectionToolbar
+        filters={
+          chooser ? null : (
+            <QuickFilterTabs
+              tabs={tabs}
+              active={view ?? 'all'}
+              onChange={(v) => onViewChange(v === 'all' ? null : (v as PortfolioView))}
+              tone="ink"
+            />
+          )
+        }
+        search={
+          <div className="flex items-center gap-2">
+            <PortfolioTools showTemplates={showTemplates} onSelectCommunities={onSelectCommunities} />
+            <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-edge md:block" />
+            <ViewToggle value={viewMode} onChange={onViewModeChange} />
+          </div>
+        }
+      />
+      {hasFieldRow && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-edge px-4 py-2">
+          {wide && <SearchBox value={search} onChange={onSearchChange} className="w-full md:w-72" />}
           <SelectBox
             label="Community type"
             value={communityType ?? ''}
@@ -239,25 +230,6 @@ export function CommunitiesToolbar({
           )}
         </div>
       )}
-
-      <div className="flex items-center gap-2">
-        <PortfolioTools showTemplates={showTemplates} onSelectCommunities={onSelectCommunities} />
-        <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-edge md:block" />
-        <ViewToggle value={viewMode} onChange={onViewModeChange} />
-        {onAdd && (
-          <Button
-            variant={chooser ? 'outline' : 'default'}
-            onClick={onAdd}
-            aria-label="Add Community"
-            className="w-11 px-0 md:w-auto md:px-3"
-          >
-            <Plus aria-hidden="true" />
-            <span className="hidden md:inline">Add Community</span>
-          </Button>
-        )}
-      </div>
-    </div>
-    {!chooser && viewTabs}
-    </div>
+    </>
   );
 }

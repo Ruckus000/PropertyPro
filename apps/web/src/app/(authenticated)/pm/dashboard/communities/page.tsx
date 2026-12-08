@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/components/pm/PmDashboardClient.tsx
 /**
  * PM Portfolio Dashboard — Communities List (P3-45)
  *

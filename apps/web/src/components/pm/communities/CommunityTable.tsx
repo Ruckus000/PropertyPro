@@ -5,8 +5,8 @@
  *
  * - `grouped` (up to 24 communities): rows grouped Needs attention / On track /
  *   Not tracked, each group foldable, with a site thumbnail per row.
- * - `dense` (25 or more): one sortable table with a totals row and the
- *   measured numbers in their own columns.
+ * - `dense` (25 or more): one sortable table with a totals row. Five data
+ *   columns; occupancy and open requests sit in the line under the name.
  *
  * Both carry a checkbox per row for bulk send. On a phone the checkboxes appear
  * only in select mode (started from the toolbar's More menu), the number
@@ -28,6 +28,7 @@ import type { PortfolioSortKey } from '@/lib/pm/portfolio-summary-keys';
 import {
   STATUS_LABELS,
   communityMeta,
+  communityMetaDense,
   dashboardHref,
   formatDollars,
   groupByStatus,
@@ -64,7 +65,6 @@ const HEAD = 'h-10 font-mono text-xs font-medium uppercase tracking-wide text-co
 const DENSE_COLUMNS: { key: PortfolioSortKey; label: string; firstDir: 'asc' | 'desc'; numeric: boolean }[] = [
   { key: 'complianceScore', label: 'Compliance', firstDir: 'asc', numeric: true },
   { key: 'pastDeadlineCount', label: 'Past deadline', firstDir: 'desc', numeric: true },
-  { key: 'occupancyRate', label: 'Occupancy', firstDir: 'asc', numeric: true },
 ];
 
 function Dash({ label }: { label: string }) {
@@ -192,7 +192,7 @@ export function CommunityTable({
             {c.communityName}
           </Link>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-content-secondary">
-            <span>{communityMeta(c)}</span>
+            <span>{dense ? communityMetaDense(c) : communityMeta(c)}</span>
             {c.hasUnpublishedSiteDrafts && <UnpublishedEditsTag />}
           </div>
           <StatusLine community={c} duesAmount className="mt-1 md:hidden" />
@@ -214,12 +214,9 @@ export function CommunityTable({
                 </span>
               )}
             </td>
-            <td className={NUM}>
-              {c.occupancyRate === null ? <Dash label="Not measured" /> : `${c.occupancyRate}%`}
-            </td>
           </>
         )}
-        <td className={NUM}>{c.openMaintenanceRequests}</td>
+        {!dense && <td className={NUM}>{c.openMaintenanceRequests}</td>}
         <td className={NUM}>
           <OverdueCell cents={c.overdueDuesCents} />
         </td>
@@ -233,173 +230,161 @@ export function CommunityTable({
   const totals = dense && showTotals ? totalsOf(rows) : null;
 
   return (
-    <div className="overflow-hidden rounded-md border border-edge bg-surface-card">
-      <Table className="border-collapse text-left">
-        <thead>
-          <tr>
-            <th scope="col" className={cn(selectCell, HEAD, 'w-12 pl-4')}>
-              <label className="flex min-h-11 items-center md:min-h-0">
-                <Checkbox
-                  checked={allChecked ? true : selectedOnPage > 0 ? 'indeterminate' : false}
-                  onCheckedChange={(v) => onToggleAll(rows, v === true)}
-                  aria-label="Select all communities shown"
-                />
-              </label>
+    <Table className="border-collapse text-left">
+      <thead>
+        <tr>
+          <th scope="col" className={cn(selectCell, HEAD, 'w-12 pl-4')}>
+            <label className="flex min-h-11 items-center md:min-h-0">
+              <Checkbox
+                checked={allChecked ? true : selectedOnPage > 0 ? 'indeterminate' : false}
+                onCheckedChange={(v) => onToggleAll(rows, v === true)}
+                aria-label="Select all communities shown"
+              />
+            </label>
+          </th>
+          {!dense && (
+            <th scope="col" className="w-24 pl-4 md:pl-0">
+              <span className="sr-only">Website</span>
             </th>
-            {!dense && (
-              <th scope="col" className="w-24 pl-4 md:pl-0">
-                <span className="sr-only">Website</span>
-              </th>
-            )}
-            {dense ? (
+          )}
+          {dense ? (
+            <SortHeader
+              label="Community"
+              column="communityName"
+              firstDir="asc"
+              sort={sort}
+              onSortChange={onSortChange}
+              className="pl-4 pr-3 md:pl-3"
+            />
+          ) : (
+            <th scope="col" className={cn(HEAD, 'pl-3 pr-3')}>
+              Community
+            </th>
+          )}
+          {dense ? (
+            <SortHeader
+              label="Status"
+              column="status"
+              firstDir="asc"
+              sort={sort}
+              onSortChange={onSortChange}
+              className="hidden px-3 md:table-cell"
+            />
+          ) : (
+            <th scope="col" className={cn(HEAD, 'hidden px-3 md:table-cell')}>
+              Status
+            </th>
+          )}
+          {dense &&
+            DENSE_COLUMNS.map((col) => (
               <SortHeader
-                label="Community"
-                column="communityName"
-                firstDir="asc"
+                key={col.key}
+                label={col.label}
+                column={col.key}
+                firstDir={col.firstDir}
                 sort={sort}
                 onSortChange={onSortChange}
-                className="pl-4 pr-3 md:pl-3"
+                className={NUM}
               />
-            ) : (
-              <th scope="col" className={cn(HEAD, 'pl-3 pr-3')}>
-                Community
-              </th>
-            )}
-            {dense ? (
+            ))}
+          {dense ? (
+            <>
               <SortHeader
-                label="Status"
-                column="status"
-                firstDir="asc"
+                label="Overdue dues"
+                column="overdueDuesCents"
+                firstDir="desc"
                 sort={sort}
                 onSortChange={onSortChange}
-                className="hidden px-3 md:table-cell"
+                className={NUM}
               />
-            ) : (
-              <th scope="col" className={cn(HEAD, 'hidden px-3 md:table-cell')}>
-                Status
+            </>
+          ) : (
+            <>
+              <th scope="col" className={cn(HEAD, NUM)}>
+                Requests
               </th>
-            )}
-            {dense &&
-              DENSE_COLUMNS.map((col) => (
-                <SortHeader
-                  key={col.key}
-                  label={col.label}
-                  column={col.key}
-                  firstDir={col.firstDir}
-                  sort={sort}
-                  onSortChange={onSortChange}
-                  className={NUM}
-                />
-              ))}
-            {dense ? (
-              <>
-                <SortHeader
-                  label="Requests"
-                  column="openMaintenanceRequests"
-                  firstDir="desc"
-                  sort={sort}
-                  onSortChange={onSortChange}
-                  className={NUM}
-                />
-                <SortHeader
-                  label="Overdue dues"
-                  column="overdueDuesCents"
-                  firstDir="desc"
-                  sort={sort}
-                  onSortChange={onSortChange}
-                  className={NUM}
-                />
-              </>
-            ) : (
-              <>
-                <th scope="col" className={cn(HEAD, NUM)}>
-                  Requests
-                </th>
-                <th scope="col" className={cn(HEAD, NUM)}>
-                  Overdue dues
-                </th>
-              </>
-            )}
-            <th scope="col" className="w-10 pr-4">
-              <span className="sr-only">Open</span>
+              <th scope="col" className={cn(HEAD, NUM)}>
+                Overdue dues
+              </th>
+            </>
+          )}
+          <th scope="col" className="w-10 pr-4">
+            <span className="sr-only">Open</span>
+          </th>
+        </tr>
+      </thead>
+
+      {totals && (
+        <tbody className="hidden bg-surface-muted font-mono text-sm font-semibold text-content md:table-row-group">
+          <tr className="border-t border-edge">
+            <td className={cn(selectCell, 'pl-4')} />
+            <th scope="row" className="py-3 pl-3 pr-3 text-left text-xs uppercase tracking-wide">
+              Total {totals.count} · {totals.units.toLocaleString('en-US')} units
             </th>
+            <td className="hidden md:table-cell" />
+            <td className={NUM}>{totals.complianceScore === null ? '—' : `${totals.complianceScore}%`}</td>
+            <td className={NUM}>{totals.pastDeadline ?? '—'}</td>
+            <td className={NUM}>{totals.overdueDuesCents === null ? '—' : formatDollars(totals.overdueDuesCents)}</td>
+            <td />
           </tr>
-        </thead>
+        </tbody>
+      )}
 
-        {totals && (
-          <tbody className="hidden bg-surface-muted font-mono text-sm font-semibold text-content md:table-row-group">
-            <tr className="border-t border-edge">
-              <td className={cn(selectCell, 'pl-4')} />
-              <th scope="row" className="py-3 pl-3 pr-3 text-left text-xs uppercase tracking-wide">
-                Total {totals.count} · {totals.units.toLocaleString('en-US')} units
-              </th>
-              <td className="hidden md:table-cell" />
-              <td className={NUM}>{totals.complianceScore === null ? '—' : `${totals.complianceScore}%`}</td>
-              <td className={NUM}>{totals.pastDeadline ?? '—'}</td>
-              <td className={NUM}>{totals.occupancyRate === null ? '—' : `${totals.occupancyRate}%`}</td>
-              <td className={NUM}>{totals.openRequests}</td>
-              <td className={NUM}>{totals.overdueDuesCents === null ? '—' : formatDollars(totals.overdueDuesCents)}</td>
-              <td />
-            </tr>
-          </tbody>
-        )}
-
-        {dense ? (
-          <tbody>{rows.map(renderRow)}</tbody>
-        ) : (
-          groupByStatus(rows).map((group) => {
-            const isCollapsed = collapsed.has(group.status);
-            const shown = visibleInGroup(group.status, group.rows.length, expanded.has(group.status));
-            const hidden = group.rows.length - shown;
-            return (
-              <tbody key={group.status}>
-                <tr className="border-t border-edge bg-surface-muted">
-                  <th scope="rowgroup" colSpan={colSpan} className="p-0 text-left">
-                    <button
-                      type="button"
-                      aria-expanded={!isCollapsed}
-                      onClick={() => setCollapsed((s) => toggleIn(s, group.status))}
-                      className="flex min-h-11 w-full items-center gap-2 px-4 text-sm font-semibold text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus md:min-h-10"
+      {dense ? (
+        <tbody>{rows.map(renderRow)}</tbody>
+      ) : (
+        groupByStatus(rows).map((group) => {
+          const isCollapsed = collapsed.has(group.status);
+          const shown = visibleInGroup(group.status, group.rows.length, expanded.has(group.status));
+          const hidden = group.rows.length - shown;
+          return (
+            <tbody key={group.status}>
+              <tr className="border-t border-edge bg-surface-muted">
+                <th scope="rowgroup" colSpan={colSpan} className="p-0 text-left">
+                  <button
+                    type="button"
+                    aria-expanded={!isCollapsed}
+                    onClick={() => setCollapsed((s) => toggleIn(s, group.status))}
+                    className="flex min-h-11 w-full items-center gap-2 px-4 text-sm font-semibold text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus md:min-h-10"
+                  >
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={cn('size-4 text-content-tertiary transition-transform', isCollapsed && '-rotate-90')}
+                    />
+                    {STATUS_LABELS[group.status]}
+                    <span
+                      className={cn(
+                        'rounded-full px-2 text-xs font-semibold tabular-nums',
+                        statusCountClass(group.status),
+                      )}
                     >
-                      <ChevronDown
-                        aria-hidden="true"
-                        className={cn('size-4 text-content-tertiary transition-transform', isCollapsed && '-rotate-90')}
-                      />
-                      {STATUS_LABELS[group.status]}
-                      <span
-                        className={cn(
-                          'rounded-full px-2 text-xs font-semibold tabular-nums',
-                          statusCountClass(group.status),
-                        )}
-                      >
-                        {group.rows.length}
-                      </span>
-                    </button>
-                  </th>
-                </tr>
-                {!isCollapsed && (
-                  <Fragment>
-                    {group.rows.slice(0, shown).map(renderRow)}
-                    {hidden > 0 && (
-                      <tr className="border-t border-edge">
-                        <td colSpan={colSpan} className="p-0">
-                          <button
-                            type="button"
-                            onClick={() => setExpanded((s) => toggleIn(s, group.status))}
-                            className="flex min-h-11 w-full items-center justify-center text-sm font-medium text-content-secondary hover:bg-surface-hover hover:text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus md:min-h-10"
-                          >
-                            Show {hidden} more {STATUS_LABELS[group.status].toLowerCase()}
-                          </button>
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                )}
-              </tbody>
-            );
-          })
-        )}
-      </Table>
-    </div>
+                      {group.rows.length}
+                    </span>
+                  </button>
+                </th>
+              </tr>
+              {!isCollapsed && (
+                <Fragment>
+                  {group.rows.slice(0, shown).map(renderRow)}
+                  {hidden > 0 && (
+                    <tr className="border-t border-edge">
+                      <td colSpan={colSpan} className="p-0">
+                        <button
+                          type="button"
+                          onClick={() => setExpanded((s) => toggleIn(s, group.status))}
+                          className="flex min-h-11 w-full items-center justify-center text-sm font-medium text-content-secondary hover:bg-surface-hover hover:text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus md:min-h-10"
+                        >
+                          Show {hidden} more {STATUS_LABELS[group.status].toLowerCase()}
+                        </button>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              )}
+            </tbody>
+          );
+        })
+      )}
+    </Table>
   );
 }
