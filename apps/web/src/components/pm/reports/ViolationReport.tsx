@@ -12,7 +12,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { violationChartConfig } from './chart-configs';
-import { CommunityCell, ReportFrame, formatCents } from './ReportFrame';
+import { CommunityCell, ReportFrame, formatCents, formatCentsExact } from './ReportFrame';
 import { reportFigureLabels, usePmReport, type ViolationReportData, type ReportFilters } from '@/hooks/use-pm-reports';
 
 interface ViolationReportProps {
@@ -75,7 +75,7 @@ export function ViolationReport({ filters, enabled }: ViolationReportProps) {
           Open: r.open,
           Fined: r.fined,
           Resolved: r.resolved,
-          'Total Fines': formatCents(r.totalFinesCents),
+          'Total Fines': formatCentsExact(r.totalFinesCents),
         })),
         filename: 'violation-report',
       })}

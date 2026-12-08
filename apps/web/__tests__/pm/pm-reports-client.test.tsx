@@ -44,7 +44,7 @@ vi.mock('@/hooks/use-pm-reports', async (importOriginal) => ({
 }));
 
 import { pivotOccupancyRows } from '@/components/pm/reports/chart-configs';
-import { lastPointLabel, spreadLabelYs } from '@/components/pm/reports/last-point-label';
+import { endLabels, lastPointLabel, spreadLabelYs } from '@/components/pm/reports/last-point-label';
 import { PmReportsClient } from '@/components/pm/reports/PmReportsClient';
 
 const kpi = (label: string, value: number | string) => ({ label, value });
@@ -264,6 +264,68 @@ describe('chart data shaped as the server sends it', () => {
     expect(sorted[1]! - sorted[0]!).toBeGreaterThanOrEqual(14);
     expect(sorted[2]! - sorted[1]!).toBeGreaterThanOrEqual(14);
   });
+});
+
+describe('endLabels (occupancy end-of-line labels)', () => {
+  const xAxisMap = { 0: { scale: Object.assign((_v: unknown) => 100, { bandwidth: () => 20 }) } };
+  const yAxisMap = { 0: { scale: (v: unknown) => 200 - Number(v) } };
+  const offset = { top: 10, height: 200 };
+  const series = [
+    { key: 'community-0', month: '2026-12', value: 94 },
+    { key: 'community-1', month: '2026-12', value: 93 },
+  ];
+
+  it('writes one label per series, in its colour, right of the point, apart and inside the plot', () => {
+    const EndLabels = endLabels(series, (v) => `${v}%`);
+    const { container } = render(<svg>{EndLabels({ xAxisMap, yAxisMap, offset })}</svg>);
+    const texts = [...container.querySelectorAll('text')];
+    expect(texts).toHaveLength(2);
+    expect(texts.map((t) => t.style.fill)).toEqual(['var(--color-community-0)', 'var(--color-community-1)']);
+    expect(texts.map((t) => t.textContent)).toEqual(['94%', '93%']);
+    for (const t of texts) {
+      expect(t.getAttribute('text-anchor')).toBe('start');
+      expect(Number(t.getAttribute('x'))).toBeGreaterThan(110); // 100 + bandwidth/2, plus a gap
+      expect(Number(t.getAttribute('y'))).toBeLessThanOrEqual(10 + 200);
+    }
+    const [a, b] = texts.map((t) => Number(t.getAttribute('y')));
+    expect(Math.abs(a! - b!)).toBeGreaterThanOrEqual(14);
+  });
+
+  it('draws nothing without axis maps', () => {
+    const EndLabels = endLabels(series, (v) => `${v}%`);
+    expect(EndLabels({})).toBeNull();
+  });
+
+  it('sizes its text on the rem scale', () => {
+    const EndLabels = endLabels(series, String);
+    const { container } = render(<svg>{EndLabels({ xAxisMap, yAxisMap, offset })}</svg>);
+    expect(container.querySelector('text')!.getAttribute('font-size')).toBe('0.75rem');
+    const Last = lastPointLabel(1, () => 'x');
+    const last = render(<svg>{Last({ x: 1, y: 20, index: 0 })}</svg>);
+    expect(last.container.querySelector('text')!.getAttribute('font-size')).toBe('0.75rem');
+  });
+});
+
+describe('CSV money keeps its cents', () => {
+  for (const type of ['delinquency', 'violations'] as const) {
+    it(`${type}: 123456 cents exports $1,234.56 while the screen shows whole dollars`, async () => {
+      h.params = new URLSearchParams(`report=${type}`);
+      const data = structuredClone(REPORTS[type]) as typeof REPORTS.delinquency & typeof REPORTS.violations;
+      if (type === 'delinquency') {
+        data.tableData[0]!.days31_60 = 123456;
+        data.tableData[0]!.total = 123456;
+      } else {
+        data.tableData[0]!.totalFinesCents = 123456;
+      }
+      h.results[type] = { data };
+      h.saved.mockClear();
+      renderClient();
+      const table = await screen.findByRole('table');
+      expect(table.textContent).toContain('$1,235');
+      await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+      expect(String(h.saved.mock.calls[0]![0])).toContain('$1,234.56');
+    });
+  }
 });
 
 describe('each report', () => {

@@ -18,7 +18,7 @@ export function lastPointLabel(count: number, text: (index: number) => string) {
   return function LastPointLabel({ x, y, index }: LabelProps): ReactElement | null {
     if (index === undefined || index !== count - 1) return null;
     return (
-      <text x={Number(x)} y={Number(y) - 6} textAnchor="end" fontSize={12} style={{ fill: 'var(--text-primary)' }}>
+      <text x={Number(x)} y={Number(y) - 6} textAnchor="end" fontSize="0.75rem" style={{ fill: 'var(--text-primary)' }}>
         {text(index)}
       </text>
     );
@@ -89,7 +89,7 @@ export function endLabels(series: EndLabelSeries[], format: (value: number) => s
               x={x + 8}
               y={ys[i]! + 4}
               textAnchor="start"
-              fontSize={12}
+              fontSize="0.75rem"
               style={{ fill: `var(--color-${s.key})` }}
             >
               {format(s.value)}

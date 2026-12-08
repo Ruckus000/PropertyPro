@@ -11,7 +11,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { delinquencyChartConfig } from './chart-configs';
-import { CommunityCell, ReportFrame, formatCents } from './ReportFrame';
+import { CommunityCell, ReportFrame, formatCents, formatCentsExact } from './ReportFrame';
 import { reportFigureLabels, usePmReport, type DelinquencyReportData, type ReportFilters } from '@/hooks/use-pm-reports';
 
 interface DelinquencyReportProps {
@@ -61,11 +61,11 @@ export function DelinquencyReport({ filters, enabled }: DelinquencyReportProps) 
         headers: ['Community', '0-30 days', '31-60 days', '61-90 days', '90+ days', 'Total', 'Delinquent Units'],
         rows: tableData.map((r) => ({
           Community: r.communityName,
-          '0-30 days': formatCents(r.current0_30),
-          '31-60 days': formatCents(r.days31_60),
-          '61-90 days': formatCents(r.days61_90),
-          '90+ days': formatCents(r.days90Plus),
-          Total: formatCents(r.total),
+          '0-30 days': formatCentsExact(r.current0_30),
+          '31-60 days': formatCentsExact(r.days31_60),
+          '61-90 days': formatCentsExact(r.days61_90),
+          '90+ days': formatCentsExact(r.days90Plus),
+          Total: formatCentsExact(r.total),
           'Delinquent Units': r.unitsDelinquent,
         })),
         filename: 'delinquency-report',
