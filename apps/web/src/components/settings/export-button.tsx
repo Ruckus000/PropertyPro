@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useReauth } from '@/hooks/use-reauth';
 import { useExportData } from '@/hooks/use-export-data';
 import { ReauthModal } from '@/components/auth/reauth-modal';
+import { Button } from '@/components/ui/button';
 
 interface ExportButtonProps {
   communityId: number;
@@ -52,21 +53,15 @@ export function ExportButton({ communityId }: ExportButtonProps) {
   return (
     <>
       <ReauthModal isOpen={isOpen} onCancel={onCancel} verify={verify} />
-      <div>
-      <button
-        type="button"
-        onClick={handleExport}
-        disabled={loading}
-        aria-busy={loading}
-        className="rounded-md bg-interactive px-4 py-2 text-sm font-medium text-content-inverse hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:opacity-50"
-      >
-        {loading ? 'Exporting…' : 'Download CSV export'}
-      </button>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-status-danger">
-          {error}
-        </p>
-      )}
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {error && (
+          <p role="alert" className="min-w-0 text-sm text-status-danger">
+            {error}
+          </p>
+        )}
+        <Button type="button" onClick={handleExport} disabled={loading} aria-busy={loading}>
+          {loading ? 'Exporting…' : 'Download CSV export'}
+        </Button>
       </div>
     </>
   );

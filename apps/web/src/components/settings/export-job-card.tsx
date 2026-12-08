@@ -1,6 +1,17 @@
 'use client';
 
 import { useState } from 'react';
+import { AlertBanner } from '@propertypro/ui/components/shared/alert-banner';
+import {
+  Section,
+  SectionError,
+  SectionFooter,
+  SectionHeader,
+  SectionRow,
+} from '@propertypro/ui/components/shared/section';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   isExportJobInFlight,
   useCancelExportJob,
@@ -10,6 +21,7 @@ import {
   useRequestExportJob,
   type ExportJob,
 } from '@/hooks/use-export-job';
+import { failureMessage } from '@/lib/api/failure-message';
 import { formatBytes } from '@/lib/utils/format-bytes';
 
 interface ExportJobCardProps {
@@ -19,11 +31,16 @@ interface ExportJobCardProps {
 /**
  * Full-archive export: request, watch, download.
  *
- * The card deliberately shows warnings as prominently as the download button.
+ * The section deliberately shows warnings as prominently as the download button.
  * An export that looks complete but silently dropped a document file is worse
  * than one that failed, because the gap is only discovered when the record is
  * needed — so the manifest's warnings are surfaced here, in the poll response,
- * and in the completion email.
+ * and in the completion email. They are a row with a warning glyph and word
+ * (not a banner), so the list of what was left out reads as part of the job.
+ *
+ * Its worker resumes across invocations — see export-worker.ts for how the
+ * volume cursor and the within-table cursor each avoid re-writing work already
+ * done.
  *
  * See docs/audits/2026-08-09-legal-risk-audit.md F-07.
  */
@@ -55,7 +72,7 @@ export function ExportJobCard({ communityId }: ExportJobCardProps) {
           : 'Export started. This can take several minutes — we’ll email you when it’s ready.',
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not start the export.');
+      setError(failureMessage(err, 'Could not start the export.'));
     }
   }
 
@@ -66,115 +83,164 @@ export function ExportJobCard({ communityId }: ExportJobCardProps) {
       await cancelJob.mutateAsync(job.id);
       setNotice('Export canceled.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not cancel the export.');
+      setError(failureMessage(err, 'Could not cancel the export.'));
     }
   }
 
+  const header = (
+    <SectionHeader
+      id="full-archive"
+      title="Full archive"
+      description="Every record we hold for this community, including the uploaded document files themselves. Prepared in the background; you can close this page."
+    />
+  );
+
+  // A failed read is not "no export yet": drawing the Request button as if no
+  // job existed could start a second copy of the whole association.
+  if (jobsQuery.isError) {
+    return (
+      <Section aria-labelledby="full-archive">
+        {header}
+        <SectionError
+          message="We couldn’t load your exports."
+          onRetry={() => void jobsQuery.refetch()}
+        />
+      </Section>
+    );
+  }
+
+  if (jobsQuery.isLoading) {
+    return (
+      <Section aria-labelledby="full-archive" aria-busy="true">
+        {header}
+        <div className="space-y-3 px-4 py-3">
+          <Skeleton className="h-5 w-1/3" />
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+      </Section>
+    );
+  }
+
   return (
-    <div className="rounded-md border border-edge bg-surface-card p-5">
-      <h3 className="text-base font-semibold text-content">
-        Full archive
-      </h3>
-      <p className="mt-1 text-sm text-content-secondary">
-        Every record we hold for this community, including the uploaded document
-        files themselves. Prepared in the background; you can close this page.
-      </p>
-
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={handleRequest}
-          disabled={requestJob.isPending || inFlight}
-          aria-busy={requestJob.isPending}
-          className="rounded-md bg-interactive px-4 py-2 text-sm font-medium text-content-inverse hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:opacity-50"
-        >
-          {inFlight ? 'Preparing…' : 'Prepare full archive'}
-        </button>
-
-        {inFlight && (
-          <button
-            type="button"
-            onClick={handleCancel}
-            disabled={cancelJob.isPending}
-            className="rounded-md border border-edge px-4 py-2 text-sm font-medium text-content hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:opacity-50"
-          >
-            Cancel
-          </button>
-        )}
-      </div>
+    <Section aria-labelledby="full-archive">
+      {header}
 
       {notice && (
-        <p role="status" className="mt-3 text-sm text-content-secondary">
+        <p role="status" className="border-b border-edge px-4 py-3 text-sm text-content-secondary">
           {notice}
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-3 text-sm text-status-danger">
-          {error}
-        </p>
+        <div className="border-b border-edge px-4 py-3">
+          <AlertBanner status="danger" title={error} />
+        </div>
       )}
 
       {job && <JobStatus job={job} />}
 
       {warnings.length > 0 && (
-        <div className="mt-4 rounded-md border border-status-warning-border bg-status-warning-bg p-3">
-          <p className="text-sm font-medium text-status-warning">
-            {warnings.length === 1
-              ? '1 item could not be included'
-              : `${warnings.length} items could not be included`}
-          </p>
-          <ul className="mt-2 space-y-1 text-sm text-content-secondary">
+        <SectionRow
+          label={
+            <StatusGlyph
+              kind="attention"
+              label={
+                warnings.length === 1
+                  ? '1 item could not be included'
+                  : `${warnings.length} items could not be included`
+              }
+            />
+          }
+        >
+          <ul className="space-y-1 text-sm text-content-secondary">
             {warnings.slice(0, 10).map((warning, index) => (
-              <li key={`${warning.code}-${warning.documentId ?? index}`}>
-                {warning.detail}
-              </li>
+              <li key={`${warning.code}-${warning.documentId ?? index}`}>{warning.detail}</li>
             ))}
           </ul>
           {warnings.length > 10 && (
-            <p className="mt-2 text-sm text-content-secondary">
+            <p className="text-sm text-content-secondary">
               The complete list is in <code>manifest.json</code> inside the archive.
             </p>
           )}
-        </div>
+        </SectionRow>
       )}
 
       {job?.status === 'ready' && parts.length > 0 && (
         <PartDownloads communityId={communityId} jobId={job.id} parts={parts} />
       )}
-    </div>
+
+      <SectionFooter>
+        {inFlight && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleCancel}
+            disabled={cancelJob.isPending}
+          >
+            Cancel
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant={inFlight ? 'outline' : 'default'}
+          onClick={handleRequest}
+          disabled={requestJob.isPending || inFlight}
+          aria-busy={requestJob.isPending}
+        >
+          {inFlight ? 'Preparing…' : 'Prepare full archive'}
+        </Button>
+      </SectionFooter>
+    </Section>
   );
 }
 
+const STATUS_VIEW: Record<
+  ExportJob['status'],
+  { kind: StatusGlyphKind; word: string; sentence: string }
+> = {
+  queued: {
+    kind: 'not-started',
+    word: 'Queued',
+    sentence: 'Preparation starts within a few minutes.',
+  },
+  running: { kind: 'in-progress', word: 'Preparing', sentence: 'Preparing your archive…' },
+  ready: { kind: 'done', word: 'Ready', sentence: 'Ready to download.' },
+  failed: { kind: 'overdue', word: 'Failed', sentence: 'Preparation failed.' },
+  expired: {
+    kind: 'not-started',
+    word: 'Deleted',
+    sentence: 'This archive has been deleted. Request a new one — there is no charge.',
+  },
+  cancelled: { kind: 'not-started', word: 'Canceled', sentence: 'Canceled.' },
+};
+
 function JobStatus({ job }: { job: ExportJob }) {
-  const label: Record<ExportJob['status'], string> = {
-    queued: 'Queued — preparation starts within a few minutes.',
-    running: 'Preparing your archive…',
-    ready: 'Ready to download.',
-    failed: 'Preparation failed.',
-    expired: 'This archive has been deleted. Request a new one — there is no charge.',
-    cancelled: 'Canceled.',
-  };
+  const view = STATUS_VIEW[job.status];
 
   return (
-    <div className="mt-4 text-sm text-content-secondary">
-      <p>{label[job.status]}</p>
-      {job.status === 'failed' && job.errorMessage && (
-        <p role="alert" className="mt-1 text-status-danger">
-          {job.errorMessage}
-        </p>
-      )}
-      {job.status === 'ready' && job.expiresAt && (
-        <p className="mt-1">
-          These files are deleted on{' '}
-          {new Date(job.expiresAt).toLocaleDateString('en-US', {
-            month: 'long',
-            day: 'numeric',
-            year: 'numeric',
-          })}
-          .
-        </p>
-      )}
-    </div>
+    <SectionRow
+      label={<StatusGlyph kind={view.kind} label={view.word} />}
+      description={
+        <>
+          <span className="block">{view.sentence}</span>
+          {job.status === 'failed' && job.errorMessage && (
+            <span role="alert" className="mt-1 block text-status-danger">
+              {job.errorMessage}
+            </span>
+          )}
+          {job.status === 'ready' && job.expiresAt && (
+            <span className="mt-1 block">
+              These files are deleted on{' '}
+              {new Date(job.expiresAt).toLocaleDateString('en-US', {
+                month: 'long',
+                day: 'numeric',
+                year: 'numeric',
+              })}
+              .
+            </span>
+          )}
+        </>
+      }
+    />
   );
 }
 
@@ -198,39 +264,39 @@ function PartDownloads({
       const { url } = await download.mutateAsync({ jobId, partIndex });
       window.location.assign(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not start the download.');
+      setError(failureMessage(err, 'Could not start the download.'));
     }
   }
 
   return (
-    <div className="mt-4">
+    <>
       {parts.length > 1 && (
-        <p className="mb-2 text-sm text-content-secondary">
+        <p className="border-b border-edge px-4 py-3 text-sm text-content-secondary">
           The archive was split into {parts.length} files by size. Download each one.
         </p>
       )}
-      <ul className="space-y-2">
-        {parts.map((part) => (
-          <li key={part.id} className="flex items-center gap-3">
-            <button
+      {parts.map((part) => (
+        <SectionRow
+          key={part.id}
+          label={`Part ${part.partIndex + 1}`}
+          description={formatBytes(part.byteSize)}
+          control={
+            <Button
               type="button"
+              variant="outline"
               onClick={() => handleDownload(part.partIndex)}
               disabled={download.isPending}
-              className="rounded-md border border-edge px-3 py-1.5 text-sm font-medium text-content hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:opacity-50"
             >
               Download part {part.partIndex + 1}
-            </button>
-            <span className="text-sm text-content-secondary">
-              {formatBytes(part.byteSize)}
-            </span>
-          </li>
-        ))}
-      </ul>
+            </Button>
+          }
+        />
+      ))}
       {error && (
-        <p role="alert" className="mt-2 text-sm text-status-danger">
-          {error}
-        </p>
+        <div className="border-b border-edge px-4 py-3">
+          <AlertBanner status="danger" title={error} />
+        </div>
       )}
-    </div>
+    </>
   );
 }
