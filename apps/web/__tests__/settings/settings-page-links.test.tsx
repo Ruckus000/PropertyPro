@@ -70,8 +70,13 @@ vi.mock('@/components/shared/page-header-help-button', () => ({
 
 vi.mock('@propertypro/db', () => ({ users: {} }));
 vi.mock('@propertypro/db/filters', () => ({ eq: vi.fn() }));
-vi.mock('@propertypro/db/unsafe', () => ({ createUnscopedClient: vi.fn() }));
-vi.mock('@/lib/sms/dispatch-flag', () => ({ isSmsDispatchGloballyEnabled: () => false }));
+vi.mock('@propertypro/db/unsafe', () => ({
+  createUnscopedClient: () => ({
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [{ phone: null, phoneVerifiedAt: null }] }) }) }),
+  }),
+}));
+const smsFlag = vi.hoisted(() => ({ value: false }));
+vi.mock('@/lib/sms/dispatch-flag', () => ({ isSmsDispatchGloballyEnabled: () => smsFlag.value }));
 
 import SettingsPage from '../../src/app/(authenticated)/settings/page';
 
@@ -96,6 +101,43 @@ const MANAGER = { ...RESIDENT, role: 'property_manager', isUnitOwner: false, isA
 function hrefs(html: string): string[] {
   return [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!.replace(/&amp;/g, '&'));
 }
+
+describe('every menu section has its heading', () => {
+  const PERSONAS: Record<string, { membership: Record<string, unknown>; sms?: boolean }> = {
+    rootManagerCondo: { membership: { ...RESIDENT, role: 'root_manager', isUnitOwner: false, isAdmin: true } },
+    propertyManagerCondo: { membership: MANAGER },
+    owner: { membership: RESIDENT },
+    tenant: { membership: { ...RESIDENT, isUnitOwner: false } },
+    rootManagerApartment: {
+      membership: { ...RESIDENT, role: 'root_manager', isUnitOwner: false, isAdmin: true, communityType: 'apartment' },
+    },
+    smsEnabled: { membership: { ...RESIDENT, smsDispatchEnabled: true }, sms: true },
+  };
+  const COMMUNITY_SECTIONS = ['community-profile', 'email-footer', 'tenant-access', 'support-access'];
+
+  for (const [name, { membership, sms }] of Object.entries(PERSONAS)) {
+    it(name, async () => {
+      vi.clearAllMocks();
+      requireAuthenticatedUserIdMock.mockResolvedValue('user-1');
+      requireCommunityMembershipMock.mockResolvedValue(membership);
+      smsFlag.value = !!sms;
+      const html = await renderSettings({ communityId: '42' });
+
+      if (sms) expect(html).toMatch(/<h2[^>]* id="sms-alerts"/);
+      const sectionIds = [...html.matchAll(/<a[^>]* href="#([^"]+)"/g)].map((m) => m[1]!);
+      expect(sectionIds.length).toBeGreaterThan(0);
+      for (const id of sectionIds) {
+        expect(html, id).toMatch(new RegExp(`<h2[^>]* id="${id}"`));
+      }
+      if (!membership.isAdmin) {
+        for (const id of COMMUNITY_SECTIONS) {
+          expect(html, id).not.toMatch(new RegExp(`<h2[^>]* id="${id}"`));
+        }
+      }
+      smsFlag.value = false;
+    });
+  }
+});
 
 describe('settings page', () => {
   beforeEach(() => {
