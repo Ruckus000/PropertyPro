@@ -28,7 +28,8 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/pm/reports',
 }));
 
-vi.mock('@/hooks/use-pm-reports', () => ({
+vi.mock('@/hooks/use-pm-reports', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-pm-reports')>()),
   getPmReportQueryOptions: (type: string, filters: unknown) => ({
     queryKey: ['pm', 'report', type, filters],
     queryFn: async () => null,
@@ -39,73 +40,81 @@ vi.mock('@/hooks/use-pm-reports', () => ({
   },
 }));
 
+import { pivotOccupancyRows } from '@/components/pm/reports/chart-configs';
+import { lastPointLabel, spreadLabelYs } from '@/components/pm/reports/last-point-label';
 import { PmReportsClient } from '@/components/pm/reports/PmReportsClient';
 
 const kpi = (label: string, value: number | string) => ({ label, value });
 
+// Shaped EXACTLY like the server's report types (packages/db pm-portfolio.ts):
+// no communityId on any row, money in cents, occupancy chart rows long, the
+// violations chart by category. Rows are the real sandbox rows.
 const REPORTS = {
   maintenance: {
     kpis: {
-      totalRequests: kpi('Total Requests', 41),
-      avgResolution: kpi('Avg Resolution', 3),
+      totalRequests: kpi('Total Requests', 9),
+      avgResolution: kpi('Avg Resolution', 5),
       openRequests: kpi('Open Requests', 7),
     },
     chartData: [
-      { month: 'Jan', open: 2, inProgress: 1, resolved: 4 },
-      { month: 'Feb', open: 3, inProgress: 2, resolved: 5 },
+      { month: '2026-11', open: 2, inProgress: 1, resolved: 4, total: 7 },
+      { month: '2026-12', open: 3, inProgress: 2, resolved: 5, total: 10 },
     ],
     tableData: [
-      { communityId: 1, communityName: 'Alpha Towers', total: 20, open: 3, avgResolutionDays: 2, longestOpenDays: 9 },
+      { communityName: 'Sunset Ridge Apartments', totalRequests: 9, open: 7, avgResolutionDays: 5, longestOpenDays: 5 },
     ],
   },
   compliance: {
     kpis: {
-      portfolioScore: kpi('Portfolio Score', 88),
-      atRisk: kpi('At Risk', 2),
-      overdueDocuments: kpi('Overdue Documents', 5),
+      portfolioScore: kpi('Portfolio Score', 51),
+      atRisk: kpi('At Risk', 1),
+      overdueDocuments: kpi('Overdue Documents', 0),
     },
-    chartData: [{ communityName: 'Alpha Towers', satisfied: 8, overdue: 1, missing: 0 }],
+    chartData: [
+      { communityName: 'Sunset Condos', communityType: 'condo_718', score: 51, satisfied: 8, overdue: 1, missing: 3 },
+    ],
     tableData: [
-      { communityId: 1, communityName: 'Alpha Towers', score: 90, satisfied: 8, overdue: 1, missing: 0, status: 'at_risk' },
+      { communityName: 'Sunset Condos', communityType: 'condo_718', score: 51, satisfied: 8, overdue: 1, missing: 3 },
     ],
   },
   occupancy: {
     kpis: {
       currentOccupancy: kpi('Occupancy Rate', 94),
-      vacantUnits: kpi('Vacant Units', 12),
-      expiringLeases: kpi('Expiring Leases', 6),
+      vacantUnits: kpi('Vacant Units', 26),
+      expiringLeases: kpi('Expiring Leases', 4),
     },
     chartData: [
-      { month: 'Jan', 'Alpha Towers': 90 },
-      { month: 'Feb', 'Alpha Towers': 94 },
+      { month: '2026-11', communityName: 'Sunset Ridge Apartments', occupancyRate: 0 },
+      { month: '2026-12', communityName: 'Sunset Ridge Apartments', occupancyRate: 0 },
     ],
-    communityNames: ['Alpha Towers'],
     tableData: [
-      { communityId: 1, communityName: 'Alpha Towers', totalUnits: 120, occupied: 113, vacant: 7, rate: 94, expiringLeases: 3 },
+      { communityName: 'Sunset Ridge Apartments', totalUnits: 26, occupied: 0, vacant: 26, occupancyRate: 0, expiring60d: 0 },
     ],
   },
   violations: {
     kpis: {
-      totalViolations: kpi('Total Violations', 14),
-      openViolations: kpi('Open Violations', 4),
-      totalFines: kpi('Total Fines', 125000),
+      totalViolations: kpi('Total Violations', 8),
+      openViolations: kpi('Open Violations', 8),
+      totalFines: kpi('Total Fines', 225000),
     },
-    chartData: [{ communityName: 'Alpha Towers', open: 2, fined: 1, resolved: 5 }],
+    chartData: [{ category: 'noise', open: 2, resolved: 0, total: 2 }],
     tableData: [
-      { communityId: 1, communityName: 'Alpha Towers', total: 8, open: 2, fined: 1, resolved: 5, totalFines: 50000 },
+      { communityName: 'Sunset Condos', totalViolations: 4, open: 4, fined: 1, resolved: 0, totalFinesCents: 225000 },
     ],
   },
   delinquency: {
     kpis: {
-      totalOutstanding: kpi('Total Outstanding', 250000),
-      delinquentUnits: kpi('Delinquent Units', 9),
-      avgDaysOverdue: kpi('Avg Days Overdue', 41),
+      totalOutstanding: kpi('Total Outstanding', 225000),
+      delinquentUnits: kpi('Delinquent Units', 6),
+      avgDaysOverdue: kpi('Avg Days Overdue', 37),
     },
-    chartData: [{ communityName: 'Alpha Towers', days0to30: 100, days31to60: 50, days61to90: 20, days90plus: 10 }],
+    chartData: [
+      { communityName: 'Sunset Condos', current0_30: 0, days31_60: 225000, days61_90: 0, days90Plus: 0, total: 225000 },
+    ],
     tableData: [
       {
-        communityId: 1, communityName: 'Alpha Towers', days0to30: 100, days31to60: 50,
-        days61to90: 20, days90plus: 10, total: 180, delinquentUnits: 4,
+        communityName: 'Sunset Condos', current0_30: 0, days31_60: 225000, days61_90: 0,
+        days90Plus: 0, total: 225000, unitsDelinquent: 6,
       },
     ],
   },
@@ -117,6 +126,21 @@ const LABELS: Record<keyof typeof REPORTS, string[]> = {
   occupancy: ['Occupancy Rate', 'Vacant Units', 'Expiring Leases'],
   violations: ['Total Violations', 'Open Violations', 'Total Fines'],
   delinquency: ['Total Outstanding', 'Delinquent Units', 'Avg Days Overdue'],
+};
+
+const TABLE_TEXT: Record<keyof typeof REPORTS, string[]> = {
+  maintenance: ['Sunset Ridge Apartments', '9', '7', '5d'],
+  compliance: ['Sunset Condos', '8 satisfied', '51%', 'At Risk'],
+  occupancy: ['26 units', '0 expiring', '26', '0%'],
+  violations: ['4 total', '0 resolved', '$2,250'],
+  delinquency: ['$0 at 0-30d', '6 units', '$2,250'],
+};
+const BAND_TEXT: Record<keyof typeof REPORTS, string[]> = {
+  maintenance: ['9', '5d', '7'],
+  compliance: ['51%', '1', '0'],
+  occupancy: ['94%', '26', '4'],
+  violations: ['8', '$2,250'],
+  delinquency: ['$2,250', '6', '37d'],
 };
 
 function renderClient() {
@@ -194,6 +218,39 @@ describe('the open report is in the address', () => {
   });
 });
 
+describe('chart data shaped as the server sends it', () => {
+  it('pivots long occupancy rows into one series per community', () => {
+    const { communityNames, rows } = pivotOccupancyRows([
+      { month: '2026-12', communityName: 'B', occupancyRate: 80 },
+      { month: '2026-11', communityName: 'A', occupancyRate: 70 },
+      { month: '2026-11', communityName: 'B', occupancyRate: 75 },
+      { month: '2026-12', communityName: 'A', occupancyRate: 72 },
+    ]);
+    expect(communityNames).toEqual(['B', 'A']);
+    expect(rows).toEqual([
+      { month: '2026-11', A: 70, B: 75 },
+      { month: '2026-12', A: 72, B: 80 },
+    ]);
+  });
+
+  it('lastPointLabel writes only at the last index', () => {
+    const Label = lastPointLabel(3, (i) => `total ${i}`);
+    expect(Label({ x: 1, y: 2, index: 0 })).toBeNull();
+    expect(Label({ x: 1, y: 2, index: 1 })).toBeNull();
+    expect(Label({ x: 1, y: 2 })).toBeNull();
+    const { container } = render(<svg>{Label({ x: 1, y: 20, index: 2 })}</svg>);
+    expect(container.querySelector('text')?.textContent).toBe('total 2');
+  });
+
+  it('spreadLabelYs keeps far labels put and parts near ones, in input order', () => {
+    expect(spreadLabelYs([100, 10], 14)).toEqual([100, 10]);
+    const out = spreadLabelYs([52, 50, 120], 14);
+    expect(out[2]).toBe(120);
+    expect(Math.abs(out[0]! - out[1]!)).toBeGreaterThanOrEqual(14);
+    expect(out[1]).toBe(50); // the upper one stays; the lower one yields
+  });
+});
+
 describe('each report', () => {
   for (const type of Object.keys(REPORTS) as Array<keyof typeof REPORTS>) {
     it(`${type}: a loaded report shows its three figures and at most five columns`, async () => {
@@ -201,13 +258,26 @@ describe('each report', () => {
       renderClient();
       for (const label of LABELS[type]) {
         // A column can share a figure's name ("Avg Resolution"), so look in the band.
-        const term = (await screen.findAllByText(label)).find((el) => el.tagName === 'DT');
+        const term = (await screen.findAllByText(label, {}, { timeout: 5000 })).find((el) => el.tagName === 'DT');
         expect(term).toBeDefined();
       }
       expect(screen.getByRole('button', { name: 'Export CSV' })).toBeInTheDocument();
       const headers = screen.getAllByRole('columnheader');
       expect(headers.length).toBeGreaterThan(1);
       expect(headers.length).toBeLessThanOrEqual(5);
+    });
+
+    it(`${type}: draws real numbers, never undefined, NaN or a bare percent`, async () => {
+      h.params = new URLSearchParams(`report=${type}`);
+      renderClient();
+      const table = await screen.findByRole('table', {}, { timeout: 5000 });
+      const text = table.textContent ?? '';
+      expect(text).not.toMatch(/undefined|NaN/);
+      expect(text).not.toMatch(/(^|\D)%/);
+      for (const expected of TABLE_TEXT[type]) expect(text).toContain(expected);
+      const band = screen.getAllByRole('definition').map((d) => d.textContent).join(' ');
+      expect(band).not.toMatch(/undefined|NaN/);
+      for (const expected of BAND_TEXT[type]) expect(band).toContain(expected);
     });
 
     it(`${type}: a failed read says so, draws no figures, and Try again refetches`, async () => {

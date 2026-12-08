@@ -2,7 +2,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 export default function PmReportsLoading() {
   return (
-    <section aria-busy="true" aria-label="Loading reports" role="status" className="flex flex-col gap-5">
+    <section aria-busy="true" aria-label="Loading reports" role="status" className="cq flex flex-col gap-5">
       <div className="space-y-2 border-b border-edge-strong pb-4">
         <Skeleton className="h-9 w-40" />
         <Skeleton className="h-4 w-full max-w-2xl" />
@@ -16,7 +16,7 @@ export default function PmReportsLoading() {
         <Skeleton className="h-8 w-24" />
       </div>
 
-      <div className="grid grid-cols-3 gap-x-6 border-b-4 border-double border-edge-strong pb-4">
+      <div className="grid grid-cols-2 cq-md:grid-cols-4 gap-x-6 gap-y-4 border-b-4 border-double border-edge-strong pb-4">
         <Skeleton className="h-14 w-full" />
         <Skeleton className="h-14 w-full" />
         <Skeleton className="h-14 w-full" />

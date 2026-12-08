@@ -13,20 +13,24 @@ import {
 } from '@/components/ui/table';
 import { complianceChartConfig } from './chart-configs';
 import { CommunityCell, ReportFrame } from './ReportFrame';
-import { usePmReport, type ComplianceReportData, type ReportFilters } from '@/hooks/use-pm-reports';
+import { reportFigureLabels, usePmReport, type ComplianceReportData, type ReportFilters } from '@/hooks/use-pm-reports';
 
 interface ComplianceReportProps {
   filters: ReportFilters;
   enabled: boolean;
 }
 
-// The words are the ones this table has always shown; the glyph says which
-// state each is.
-const STATUS: Record<string, { label: string; kind: StatusGlyphKind }> = {
-  compliant: { label: 'Compliant', kind: 'done' },
-  at_risk: { label: 'At Risk', kind: 'attention' },
-  non_compliant: { label: 'Non-Compliant', kind: 'overdue' },
-};
+// The server sends no status, only a score, and counts a community "at risk"
+// below 80 (`getComplianceStatusReport`'s atRiskCount) — so the table uses the
+// same line. The words are the ones this table has always shown; the glyph says
+// which state each is.
+const AT_RISK_BELOW = 80;
+
+function statusFor(score: number): { label: string; kind: StatusGlyphKind } {
+  return score < AT_RISK_BELOW
+    ? { label: 'At Risk', kind: 'attention' }
+    : { label: 'Compliant', kind: 'done' };
+}
 
 export function ComplianceReport({ filters, enabled }: ComplianceReportProps) {
   const { data, isLoading, isError, refetch } = usePmReport<ComplianceReportData>(
@@ -35,34 +39,20 @@ export function ComplianceReport({ filters, enabled }: ComplianceReportProps) {
     { enabled },
   );
 
-  const chartData = data?.chartData ?? [];
-  const tableData = data?.tableData ?? [];
-
-  const csvRows = tableData.map((r) => ({
-    Community: r.communityName,
-    'Score (%)': r.score,
-    Satisfied: r.satisfied,
-    Overdue: r.overdue,
-    Missing: r.missing,
-    Status: r.status,
-  }));
-
   return (
     <ReportFrame
       isLoading={isLoading}
-      failed={isError || !data}
+      data={data}
+      isError={isError}
       onRetry={() => refetch()}
-      figureLabels={['Portfolio Score', 'At Risk', 'Overdue Documents']}
-      figures={() => {
-        const { kpis } = data!;
-        return [
-          { label: kpis.portfolioScore.label, value: `${kpis.portfolioScore.value}%` },
-          { label: kpis.atRisk.label, value: kpis.atRisk.value },
-          { label: kpis.overdueDocuments.label, value: kpis.overdueDocuments.value },
-        ];
-      }}
+      figureLabels={reportFigureLabels('compliance')}
+      figures={({ kpis }) => [
+        { label: kpis.portfolioScore.label, value: `${kpis.portfolioScore.value}%` },
+        { label: kpis.atRisk.label, value: kpis.atRisk.value },
+        { label: kpis.overdueDocuments.label, value: kpis.overdueDocuments.value },
+      ]}
       chartTitle="Compliance by Community"
-      chart={
+      chart={({ chartData }) =>
         chartData.length > 0 ? (
           <ChartContainer config={complianceChartConfig} aria-label="Grouped bar chart showing compliance status per community">
             <BarChart data={chartData}>
@@ -79,12 +69,19 @@ export function ComplianceReport({ filters, enabled }: ComplianceReportProps) {
         ) : null
       }
       tableTitle="Community Compliance Details"
-      csv={{
+      csv={({ tableData }) => ({
         headers: ['Community', 'Score (%)', 'Satisfied', 'Overdue', 'Missing', 'Status'],
-        rows: csvRows,
+        rows: tableData.map((r) => ({
+          Community: r.communityName,
+          'Score (%)': r.score,
+          Satisfied: r.satisfied,
+          Overdue: r.overdue,
+          Missing: r.missing,
+          Status: statusFor(r.score).label,
+        })),
         filename: 'compliance-report',
-      }}
-      table={
+      })}
+      table={({ tableData }) => (
         <Table>
           <TableHeader>
             <TableRow>
@@ -97,9 +94,9 @@ export function ComplianceReport({ filters, enabled }: ComplianceReportProps) {
           </TableHeader>
           <TableBody>
             {tableData.map((row) => {
-              const status = STATUS[row.status] ?? STATUS.compliant!;
+              const status = statusFor(row.score);
               return (
-                <TableRow key={row.communityId}>
+                <TableRow key={row.communityName}>
                   <TableCell>
                     <CommunityCell name={row.communityName} detail={`${row.satisfied} satisfied`} />
                   </TableCell>
@@ -121,7 +118,7 @@ export function ComplianceReport({ filters, enabled }: ComplianceReportProps) {
             )}
           </TableBody>
         </Table>
-      }
+      )}
     />
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, LabelList } from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Customized } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from '@/components/ui/chart';
 import {
   Table,
@@ -14,11 +14,12 @@ import {
 import {
   buildOccupancyChartConfig,
   occupancySeriesKey,
+  pivotOccupancyRows,
   toOccupancySeriesRows,
 } from './chart-configs';
 import { CommunityCell, ReportFrame } from './ReportFrame';
-import { lastPointLabel } from './last-point-label';
-import { usePmReport, type OccupancyReportData, type ReportFilters } from '@/hooks/use-pm-reports';
+import { endLabels } from './last-point-label';
+import { reportFigureLabels, usePmReport, type OccupancyReportData, type ReportFilters } from '@/hooks/use-pm-reports';
 
 interface OccupancyReportProps {
   filters: ReportFilters;
@@ -32,53 +33,52 @@ export function OccupancyReport({ filters, enabled }: OccupancyReportProps) {
     { enabled },
   );
 
-  const chartConfig = useMemo(
-    () => buildOccupancyChartConfig(data?.communityNames ?? []),
-    [data?.communityNames],
-  );
-  const seriesRows = useMemo(
-    () => toOccupancySeriesRows(data?.chartData ?? [], data?.communityNames ?? []),
-    [data?.chartData, data?.communityNames],
-  );
-
-  const communityNames = data?.communityNames ?? [];
-  const tableData = data?.tableData ?? [];
-  const label = lastPointLabel(seriesRows.length, (v) => `${v}%`);
-
-  const csvRows = tableData.map((r) => ({
-    Community: r.communityName,
-    'Total Units': r.totalUnits,
-    Occupied: r.occupied,
-    Vacant: r.vacant,
-    'Rate (%)': r.rate,
-    'Expiring Leases': r.expiringLeases,
-  }));
+  // The server sends one row per community per month; the chart wants a row per
+  // month with a column per community.
+  const chart = useMemo(() => {
+    const { communityNames, rows } = pivotOccupancyRows(data?.chartData ?? []);
+    const seriesRows = toOccupancySeriesRows(rows, communityNames);
+    const last = seriesRows[seriesRows.length - 1];
+    const ends = last
+      ? communityNames.flatMap((_n, i) => {
+          const value = last[occupancySeriesKey(i)];
+          return typeof value === 'number'
+            ? [{ key: occupancySeriesKey(i), month: String(last.month), value }]
+            : [];
+        })
+      : [];
+    return {
+      communityNames,
+      seriesRows,
+      config: buildOccupancyChartConfig(communityNames),
+      EndLabels: endLabels(ends, (v) => `${v}%`),
+    };
+  }, [data?.chartData]);
 
   return (
     <ReportFrame
       isLoading={isLoading}
-      failed={isError || !data}
+      data={data}
+      isError={isError}
       onRetry={() => refetch()}
-      figureLabels={['Occupancy Rate', 'Vacant Units', 'Expiring Leases']}
-      figures={() => {
-        const { kpis } = data!;
-        return [
-          { label: kpis.currentOccupancy.label, value: `${kpis.currentOccupancy.value}%` },
-          { label: kpis.vacantUnits.label, value: kpis.vacantUnits.value },
-          { label: kpis.expiringLeases.label, value: kpis.expiringLeases.value },
-        ];
-      }}
+      figureLabels={reportFigureLabels('occupancy')}
+      figures={({ kpis }) => [
+        { label: kpis.currentOccupancy.label, value: `${kpis.currentOccupancy.value}%` },
+        { label: kpis.vacantUnits.label, value: kpis.vacantUnits.value },
+        { label: kpis.expiringLeases.label, value: kpis.expiringLeases.value },
+      ]}
       chartTitle="Occupancy Trends"
-      chart={
-        seriesRows.length > 0 ? (
-          <ChartContainer config={chartConfig} aria-label="Multi-series line chart showing occupancy trends per community over time">
-            <LineChart data={seriesRows} margin={{ top: 16, right: 24 }}>
+      chart={() =>
+        chart.seriesRows.length > 0 ? (
+          <ChartContainer config={chart.config} aria-label="Multi-series line chart showing occupancy trends per community over time">
+            {/* The right margin is the room for each line's end label. */}
+            <LineChart data={chart.seriesRows} margin={{ top: 16, right: 48 }}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="month" />
               <YAxis domain={[0, 100]} unit="%" />
               <ChartTooltip content={<ChartTooltipContent />} />
               <ChartLegend content={<ChartLegendContent />} />
-              {communityNames.map((_name, i) => (
+              {chart.communityNames.map((_name, i) => (
                 <Line
                   key={occupancySeriesKey(i)}
                   type="monotone"
@@ -86,21 +86,27 @@ export function OccupancyReport({ filters, enabled }: OccupancyReportProps) {
                   stroke={`var(--color-${occupancySeriesKey(i)})`}
                   strokeWidth={2}
                   dot={false}
-                >
-                  <LabelList dataKey={occupancySeriesKey(i)} content={label} />
-                </Line>
+                />
               ))}
+              <Customized component={chart.EndLabels} />
             </LineChart>
           </ChartContainer>
         ) : null
       }
       tableTitle="Community Occupancy Details"
-      csv={{
+      csv={({ tableData }) => ({
         headers: ['Community', 'Total Units', 'Occupied', 'Vacant', 'Rate (%)', 'Expiring Leases'],
-        rows: csvRows,
+        rows: tableData.map((r) => ({
+          Community: r.communityName,
+          'Total Units': r.totalUnits,
+          Occupied: r.occupied,
+          Vacant: r.vacant,
+          'Rate (%)': r.occupancyRate,
+          'Expiring Leases': r.expiring60d,
+        })),
         filename: 'occupancy-report',
-      }}
-      table={
+      })}
+      table={({ tableData }) => (
         <Table>
           <TableHeader>
             <TableRow>
@@ -112,16 +118,16 @@ export function OccupancyReport({ filters, enabled }: OccupancyReportProps) {
           </TableHeader>
           <TableBody>
             {tableData.map((row) => (
-              <TableRow key={row.communityId}>
+              <TableRow key={row.communityName}>
                 <TableCell>
                   <CommunityCell
                     name={row.communityName}
-                    detail={`${row.totalUnits} units · ${row.expiringLeases} expiring`}
+                    detail={`${row.totalUnits} units · ${row.expiring60d} expiring`}
                   />
                 </TableCell>
                 <TableCell className="text-right">{row.occupied}</TableCell>
                 <TableCell className="text-right">{row.vacant}</TableCell>
-                <TableCell className="text-right">{row.rate}%</TableCell>
+                <TableCell className="text-right">{row.occupancyRate}%</TableCell>
               </TableRow>
             ))}
             {tableData.length === 0 && (
@@ -133,7 +139,7 @@ export function OccupancyReport({ filters, enabled }: OccupancyReportProps) {
             )}
           </TableBody>
         </Table>
-      }
+      )}
     />
   );
 }

@@ -10,7 +10,7 @@ import { useUrlView } from '@/hooks/use-url-view';
 import { ReportFilters, parseReportFilters } from './ReportFilters';
 import { ReportTabSkeleton } from './ReportTabSkeleton';
 import { PageHeader } from '@/components/shared/page-header';
-import { getPmReportQueryOptions, type ReportFilters as ReportFilterValues, type ReportType } from '@/hooks/use-pm-reports';
+import { getPmReportQueryOptions, reportFigureLabels, type ReportFilters as ReportFilterValues, type ReportType } from '@/hooks/use-pm-reports';
 
 interface Community {
   communityId: number;
@@ -62,19 +62,19 @@ const REPORT_COMPONENT_PRELOADERS: Record<
 
 const REPORT_COMPONENTS: Record<ReportType, ComponentType<ReportPanelProps>> = {
   maintenance: dynamic(loadMaintenanceReport, {
-    loading: () => <ReportTabSkeleton />,
+    loading: () => <ReportTabSkeleton figureLabels={reportFigureLabels('maintenance')} />,
   }),
   compliance: dynamic(loadComplianceReport, {
-    loading: () => <ReportTabSkeleton />,
+    loading: () => <ReportTabSkeleton figureLabels={reportFigureLabels('compliance')} />,
   }),
   occupancy: dynamic(loadOccupancyReport, {
-    loading: () => <ReportTabSkeleton />,
+    loading: () => <ReportTabSkeleton figureLabels={reportFigureLabels('occupancy')} />,
   }),
   violations: dynamic(loadViolationReport, {
-    loading: () => <ReportTabSkeleton />,
+    loading: () => <ReportTabSkeleton figureLabels={reportFigureLabels('violations')} />,
   }),
   delinquency: dynamic(loadDelinquencyReport, {
-    loading: () => <ReportTabSkeleton />,
+    loading: () => <ReportTabSkeleton figureLabels={reportFigureLabels('delinquency')} />,
   }),
 };
 

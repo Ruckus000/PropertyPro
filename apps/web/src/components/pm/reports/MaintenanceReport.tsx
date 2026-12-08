@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, LabelList } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from '@/components/ui/chart';
 import {
@@ -13,7 +14,7 @@ import {
 import { maintenanceChartConfig } from './chart-configs';
 import { CommunityCell, ReportFrame } from './ReportFrame';
 import { lastPointLabel } from './last-point-label';
-import { usePmReport, type MaintenanceReportData, type ReportFilters } from '@/hooks/use-pm-reports';
+import { reportFigureLabels, usePmReport, type MaintenanceReportData, type ReportFilters } from '@/hooks/use-pm-reports';
 
 interface MaintenanceReportProps {
   filters: ReportFilters;
@@ -27,34 +28,28 @@ export function MaintenanceReport({ filters, enabled }: MaintenanceReportProps) 
     { enabled },
   );
 
-  const chartData = data?.chartData ?? [];
-  const tableData = data?.tableData ?? [];
-  const label = lastPointLabel(chartData.length, String);
-
-  const csvRows = tableData.map((r) => ({
-    Community: r.communityName,
-    Total: r.total,
-    Open: r.open,
-    'Avg Resolution (days)': r.avgResolutionDays,
-    'Longest Open (days)': r.longestOpenDays,
-  }));
+  // One label: the last month's total, above the top of the stack. The rows
+  // carry it; a stacked series' own value is only its band.
+  const chartRows = data?.chartData;
+  const totalLabel = useMemo(
+    () => lastPointLabel(chartRows?.length ?? 0, (i) => String(chartRows?.[i]?.total ?? '')),
+    [chartRows],
+  );
 
   return (
     <ReportFrame
       isLoading={isLoading}
-      failed={isError || !data}
+      data={data}
+      isError={isError}
       onRetry={() => refetch()}
-      figureLabels={['Total Requests', 'Avg Resolution', 'Open Requests']}
-      figures={() => {
-        const { kpis } = data!;
-        return [
-          { label: kpis.totalRequests.label, value: kpis.totalRequests.value },
-          { label: kpis.avgResolution.label, value: `${kpis.avgResolution.value}d` },
-          { label: kpis.openRequests.label, value: kpis.openRequests.value },
-        ];
-      }}
+      figureLabels={reportFigureLabels('maintenance')}
+      figures={({ kpis }) => [
+        { label: kpis.totalRequests.label, value: kpis.totalRequests.value },
+        { label: kpis.avgResolution.label, value: `${kpis.avgResolution.value}d` },
+        { label: kpis.openRequests.label, value: kpis.openRequests.value },
+      ]}
       chartTitle="Maintenance Volume Over Time"
-      chart={
+      chart={({ chartData }) =>
         chartData.length > 0 ? (
           <ChartContainer config={maintenanceChartConfig} aria-label="Stacked area chart showing maintenance request volumes over time">
             <AreaChart data={chartData} margin={{ top: 16, right: 24 }}>
@@ -70,9 +65,7 @@ export function MaintenanceReport({ filters, enabled }: MaintenanceReportProps) 
                 fill="var(--color-resolved)"
                 stroke="var(--color-resolved)"
                 fillOpacity={0.6}
-              >
-                <LabelList dataKey="resolved" content={label} />
-              </Area>
+              />
               <Area
                 type="monotone"
                 dataKey="inProgress"
@@ -80,9 +73,7 @@ export function MaintenanceReport({ filters, enabled }: MaintenanceReportProps) 
                 fill="var(--color-inProgress)"
                 stroke="var(--color-inProgress)"
                 fillOpacity={0.6}
-              >
-                <LabelList dataKey="inProgress" content={label} />
-              </Area>
+              />
               <Area
                 type="monotone"
                 dataKey="open"
@@ -91,19 +82,25 @@ export function MaintenanceReport({ filters, enabled }: MaintenanceReportProps) 
                 stroke="var(--color-open)"
                 fillOpacity={0.6}
               >
-                <LabelList dataKey="open" content={label} />
+                <LabelList dataKey="open" content={totalLabel} />
               </Area>
             </AreaChart>
           </ChartContainer>
         ) : null
       }
       tableTitle="By Community"
-      csv={{
+      csv={({ tableData }) => ({
         headers: ['Community', 'Total', 'Open', 'Avg Resolution (days)', 'Longest Open (days)'],
-        rows: csvRows,
+        rows: tableData.map((r) => ({
+          Community: r.communityName,
+          Total: r.totalRequests,
+          Open: r.open,
+          'Avg Resolution (days)': r.avgResolutionDays,
+          'Longest Open (days)': r.longestOpenDays,
+        })),
         filename: 'maintenance-report',
-      }}
-      table={
+      })}
+      table={({ tableData }) => (
         <Table>
           <TableHeader>
             <TableRow>
@@ -116,9 +113,9 @@ export function MaintenanceReport({ filters, enabled }: MaintenanceReportProps) 
           </TableHeader>
           <TableBody>
             {tableData.map((row) => (
-              <TableRow key={row.communityId}>
+              <TableRow key={row.communityName}>
                 <TableCell><CommunityCell name={row.communityName} /></TableCell>
-                <TableCell className="text-right">{row.total}</TableCell>
+                <TableCell className="text-right">{row.totalRequests}</TableCell>
                 <TableCell className="text-right">{row.open}</TableCell>
                 <TableCell className="text-right">{row.avgResolutionDays}d</TableCell>
                 <TableCell className="text-right">{row.longestOpenDays}d</TableCell>
@@ -133,7 +130,7 @@ export function MaintenanceReport({ filters, enabled }: MaintenanceReportProps) 
             )}
           </TableBody>
         </Table>
-      }
+      )}
     />
   );
 }

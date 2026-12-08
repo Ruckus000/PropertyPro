@@ -2,8 +2,10 @@
 
 /**
  * The frame every portfolio report shares: a band of three figures, the chart
- * section, then the table section. A report supplies what is in them; this owns
- * the three states, so a failed or loading read can never be drawn as a zero.
+ * section, then the table section. A report supplies what is in them as
+ * functions of the loaded data; this owns the three states, so a failed or
+ * loading read can never be drawn as a zero and a report cannot reach for data
+ * that is not there.
  */
 import type { ReactNode } from 'react';
 import { KeyFigureBand, type KeyFigure } from '@propertypro/ui/components/shared/key-figure-band';
@@ -12,35 +14,36 @@ import { ChartSkeleton } from '@/components/shared/chart-skeleton';
 import { ChartEmptyState } from '@/components/shared/chart-empty-state';
 import { CsvExportButton } from '@/components/shared/csv-export-button';
 
-interface ReportFrameProps {
+interface ReportFrameProps<T> {
   isLoading: boolean;
-  /** A failed read, or no data to draw. */
-  failed: boolean;
+  /** `undefined` after a failed read; the frame then shows the error and calls none of the functions below. */
+  data: T | undefined;
+  isError: boolean;
   onRetry: () => void;
-  /** Three figures; read only once the report has loaded. */
-  figures: () => KeyFigure[];
-  /** The three figure names, shown while loading so a skeleton says what it is waiting for. */
+  /** The three figure names, shown while loading so a skeleton says what it waits for. */
   figureLabels: [string, string, string];
+  figures: (data: T) => KeyFigure[];
   chartTitle: string;
   /** The chart itself; `null` when there is nothing to plot. */
-  chart: ReactNode | null;
+  chart: (data: T) => ReactNode | null;
   tableTitle: string;
-  csv: { headers: string[]; rows: Record<string, unknown>[]; filename: string };
-  table: ReactNode;
+  csv: (data: T) => { headers: string[]; rows: Record<string, unknown>[]; filename: string };
+  table: (data: T) => ReactNode;
 }
 
-export function ReportFrame({
+export function ReportFrame<T>({
   isLoading,
-  failed,
+  data,
+  isError,
   onRetry,
-  figures,
   figureLabels,
+  figures,
   chartTitle,
   chart,
   tableTitle,
   csv,
   table,
-}: ReportFrameProps) {
+}: ReportFrameProps<T>) {
   if (isLoading) {
     return (
       <div className="flex flex-col gap-5" aria-busy="true">
@@ -55,7 +58,7 @@ export function ReportFrame({
     );
   }
 
-  if (failed) {
+  if (isError || data === undefined) {
     return (
       <Section>
         <SectionError message="We couldn't load this report." onRetry={onRetry} />
@@ -63,19 +66,20 @@ export function ReportFrame({
     );
   }
 
+  const csvSpec = csv(data);
   return (
     <div className="flex flex-col gap-5">
-      <KeyFigureBand figures={figures()} />
+      <KeyFigureBand figures={figures(data)} />
       <Section>
         <SectionHeader title={chartTitle} />
-        <div className="p-4">{chart ?? <ChartEmptyState type="empty" />}</div>
+        <div className="p-4">{chart(data) ?? <ChartEmptyState type="empty" />}</div>
       </Section>
       <Section>
         <SectionHeader
           title={tableTitle}
-          action={<CsvExportButton headers={csv.headers} rows={csv.rows} filename={csv.filename} />}
+          action={<CsvExportButton headers={csvSpec.headers} rows={csvSpec.rows} filename={csvSpec.filename} />}
         />
-        {table}
+        {table(data)}
       </Section>
     </div>
   );
@@ -89,4 +93,14 @@ export function CommunityCell({ name, detail }: { name: string; detail?: string 
       {detail ? <div className="text-sm text-content-secondary">{detail}</div> : null}
     </div>
   );
+}
+
+/** Whole dollars from cents. */
+export function formatCents(cents: number): string {
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(cents / 100);
 }

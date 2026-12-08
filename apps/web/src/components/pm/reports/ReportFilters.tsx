@@ -138,7 +138,7 @@ export function ReportFilters({ communities }: ReportFiltersProps) {
       {/* Community multi-select */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="gap-1">
+          <Button variant="outline" className="gap-1">
             {selectedLabel}
             <ChevronDown className="h-4 w-4" />
           </Button>
@@ -176,7 +176,7 @@ export function ReportFilters({ communities }: ReportFiltersProps) {
       </select>
 
       {/* Apply button */}
-      <Button size="sm" onClick={handleApply}>
+      <Button onClick={handleApply}>
         Apply
       </Button>
     </div>
