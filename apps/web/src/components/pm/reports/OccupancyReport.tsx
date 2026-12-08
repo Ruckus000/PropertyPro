@@ -68,6 +68,11 @@ export function OccupancyReport({ filters, enabled }: OccupancyReportProps) {
         { label: kpis.expiringLeases.label, value: kpis.expiringLeases.value },
       ]}
       chartTitle="Occupancy Trends"
+      emptyChart={
+        <p className="text-sm text-content-secondary">
+          Occupancy over time isn&apos;t recorded yet. The figures above are as of today.
+        </p>
+      }
       chart={() =>
         chart.seriesRows.length > 0 ? (
           <ChartContainer config={chart.config} aria-label="Multi-series line chart showing occupancy trends per community over time">
@@ -102,7 +107,9 @@ export function OccupancyReport({ filters, enabled }: OccupancyReportProps) {
           Occupied: r.occupied,
           Vacant: r.vacant,
           'Rate (%)': r.occupancyRate,
-          'Expiring Leases': r.expiring60d,
+          // The server cannot count expiring leases yet and sends a fixed 0; a
+          // zero in a file someone imports would be read as a count. Left empty.
+          'Expiring Leases': '',
         })),
         filename: 'occupancy-report',
       })}
@@ -122,7 +129,7 @@ export function OccupancyReport({ filters, enabled }: OccupancyReportProps) {
                 <TableCell>
                   <CommunityCell
                     name={row.communityName}
-                    detail={`${row.totalUnits} units · ${row.expiring60d} expiring`}
+                    detail={`${row.totalUnits} units`}
                   />
                 </TableCell>
                 <TableCell className="text-right">{row.occupied}</TableCell>

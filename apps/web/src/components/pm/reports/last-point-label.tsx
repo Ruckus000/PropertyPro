@@ -28,14 +28,22 @@ export function lastPointLabel(count: number, text: (index: number) => string) {
 /**
  * Push labels apart so none sits within `minGap` px of its neighbour. Sorts by
  * position, spreads downward, and returns the nudged positions in the INPUT
- * order. Two labels already far enough apart do not move.
+ * order. Two labels already far enough apart do not move. Nothing goes below
+ * `maxY` (the plot's bottom edge): a run that would is pulled back up.
  */
-export function spreadLabelYs(ys: number[], minGap = 14): number[] {
+export function spreadLabelYs(ys: number[], minGap = 14, maxY = Infinity): number[] {
   const order = ys.map((y, i) => ({ y, i })).sort((a, b) => a.y - b.y);
   for (let k = 1; k < order.length; k++) {
     const prev = order[k - 1]!;
     const cur = order[k]!;
     if (cur.y - prev.y < minGap) cur.y = prev.y + minGap;
+  }
+  // Spreading downward can run past the plot's bottom; pull the run back up.
+  let limit = maxY;
+  for (let k = order.length - 1; k >= 0; k--) {
+    const o = order[k]!;
+    if (o.y > limit) o.y = limit;
+    limit = o.y - minGap;
   }
   const out = new Array<number>(ys.length);
   for (const o of order) out[o.i] = o.y;
@@ -56,6 +64,7 @@ interface AxisMap {
 interface CustomizedChartProps {
   xAxisMap?: AxisMap;
   yAxisMap?: AxisMap;
+  offset?: { top?: number; height?: number };
 }
 
 /**
@@ -64,11 +73,12 @@ interface CustomizedChartProps {
  * together. Needs a chart right margin wide enough for the text.
  */
 export function endLabels(series: EndLabelSeries[], format: (value: number) => string) {
-  return function EndLabels({ xAxisMap, yAxisMap }: CustomizedChartProps): ReactElement | null {
+  return function EndLabels({ xAxisMap, yAxisMap, offset }: CustomizedChartProps): ReactElement | null {
     const xScale = xAxisMap ? Object.values(xAxisMap)[0]?.scale : undefined;
     const yScale = yAxisMap ? Object.values(yAxisMap)[0]?.scale : undefined;
     if (!xScale || !yScale || series.length === 0) return null;
-    const ys = spreadLabelYs(series.map((s) => yScale(s.value)));
+    const bottom = (offset?.top ?? 0) + (offset?.height ?? Infinity) - 4;
+    const ys = spreadLabelYs(series.map((s) => yScale(s.value)), 14, bottom);
     return (
       <g>
         {series.map((s, i) => {

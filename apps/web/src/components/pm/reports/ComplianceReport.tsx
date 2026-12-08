@@ -20,16 +20,19 @@ interface ComplianceReportProps {
   enabled: boolean;
 }
 
-// The server sends no status, only a score, and counts a community "at risk"
-// below 80 (`getComplianceStatusReport`'s atRiskCount) — so the table uses the
-// same line. The words are the ones this table has always shown; the glyph says
-// which state each is.
+// The server sends no status, only counts. A community is Compliant only with
+// nothing overdue and nothing missing; below 80 it is At risk (the server's own
+// line, `getComplianceStatusReport`'s atRiskCount); anything else (a good score
+// with an overdue or missing posting) Needs attention. The glyph says which.
 const AT_RISK_BELOW = 80;
 
-function statusFor(score: number): { label: string; kind: StatusGlyphKind } {
-  return score < AT_RISK_BELOW
-    ? { label: 'At Risk', kind: 'attention' }
-    : { label: 'Compliant', kind: 'done' };
+function statusFor(row: { score: number; overdue: number; missing: number }): {
+  label: string;
+  kind: StatusGlyphKind;
+} {
+  if (row.missing === 0 && row.overdue === 0) return { label: 'Compliant', kind: 'done' };
+  if (row.score < AT_RISK_BELOW) return { label: 'At risk', kind: 'overdue' };
+  return { label: 'Needs attention', kind: 'attention' };
 }
 
 export function ComplianceReport({ filters, enabled }: ComplianceReportProps) {
@@ -77,7 +80,7 @@ export function ComplianceReport({ filters, enabled }: ComplianceReportProps) {
           Satisfied: r.satisfied,
           Overdue: r.overdue,
           Missing: r.missing,
-          Status: statusFor(r.score).label,
+          Status: statusFor(r).label,
         })),
         filename: 'compliance-report',
       })}
@@ -94,7 +97,7 @@ export function ComplianceReport({ filters, enabled }: ComplianceReportProps) {
           </TableHeader>
           <TableBody>
             {tableData.map((row) => {
-              const status = statusFor(row.score);
+              const status = statusFor(row);
               return (
                 <TableRow key={row.communityName}>
                   <TableCell>

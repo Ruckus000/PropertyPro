@@ -26,6 +26,8 @@ interface ReportFrameProps<T> {
   chartTitle: string;
   /** The chart itself; `null` when there is nothing to plot. */
   chart: (data: T) => ReactNode | null;
+  /** What the chart section says when there is nothing to plot; default is the filter-advice empty state. */
+  emptyChart?: ReactNode;
   tableTitle: string;
   csv: (data: T) => { headers: string[]; rows: Record<string, unknown>[]; filename: string };
   table: (data: T) => ReactNode;
@@ -40,6 +42,7 @@ export function ReportFrame<T>({
   figures,
   chartTitle,
   chart,
+  emptyChart,
   tableTitle,
   csv,
   table,
@@ -72,7 +75,7 @@ export function ReportFrame<T>({
       <KeyFigureBand figures={figures(data)} />
       <Section>
         <SectionHeader title={chartTitle} />
-        <div className="p-4">{chart(data) ?? <ChartEmptyState type="empty" />}</div>
+        <div className="p-4">{chart(data) ?? emptyChart ?? <ChartEmptyState type="empty" />}</div>
       </Section>
       <Section>
         <SectionHeader

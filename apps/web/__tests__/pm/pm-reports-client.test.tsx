@@ -20,7 +20,10 @@ const h = vi.hoisted(() => ({
   replace: vi.fn(),
   refetch: vi.fn(),
   results: {} as Record<string, unknown>,
+  saved: vi.fn(),
 }));
+
+vi.mock('@/lib/utils/save-csv-file', () => ({ saveCsvFile: (...a: unknown[]) => h.saved(...a) }));
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => h.params,
@@ -75,6 +78,8 @@ const REPORTS = {
     ],
     tableData: [
       { communityName: 'Sunset Condos', communityType: 'condo_718', score: 51, satisfied: 8, overdue: 1, missing: 3 },
+      { communityName: 'Palm Shores', communityType: 'hoa_720', score: 85, satisfied: 17, overdue: 2, missing: 0 },
+      { communityName: 'Bay Club', communityType: 'condo_718', score: 100, satisfied: 20, overdue: 0, missing: 0 },
     ],
   },
   occupancy: {
@@ -130,8 +135,8 @@ const LABELS: Record<keyof typeof REPORTS, string[]> = {
 
 const TABLE_TEXT: Record<keyof typeof REPORTS, string[]> = {
   maintenance: ['Sunset Ridge Apartments', '9', '7', '5d'],
-  compliance: ['Sunset Condos', '8 satisfied', '51%', 'At Risk'],
-  occupancy: ['26 units', '0 expiring', '26', '0%'],
+  compliance: ['Sunset Condos', '8 satisfied', '51%', 'At risk', 'Needs attention', 'Compliant'],
+  occupancy: ['26 units', '26', '0%'],
   violations: ['4 total', '0 resolved', '$2,250'],
   delinquency: ['$0 at 0-30d', '6 units', '$2,250'],
 };
@@ -249,6 +254,14 @@ describe('chart data shaped as the server sends it', () => {
     expect(Math.abs(out[0]! - out[1]!)).toBeGreaterThanOrEqual(14);
     expect(out[1]).toBe(50); // the upper one stays; the lower one yields
   });
+
+  it('spreadLabelYs pulls a run back up rather than past the plot bottom', () => {
+    const out = spreadLabelYs([190, 192, 194], 14, 200);
+    expect(Math.max(...out)).toBeLessThanOrEqual(200);
+    const sorted = [...out].sort((a, b) => a - b);
+    expect(sorted[1]! - sorted[0]!).toBeGreaterThanOrEqual(14);
+    expect(sorted[2]! - sorted[1]!).toBeGreaterThanOrEqual(14);
+  });
 });
 
 describe('each report', () => {
@@ -258,7 +271,7 @@ describe('each report', () => {
       renderClient();
       for (const label of LABELS[type]) {
         // A column can share a figure's name ("Avg Resolution"), so look in the band.
-        const term = (await screen.findAllByText(label, {}, { timeout: 5000 })).find((el) => el.tagName === 'DT');
+        const term = (await screen.findAllByText(label)).find((el) => el.tagName === 'DT');
         expect(term).toBeDefined();
       }
       expect(screen.getByRole('button', { name: 'Export CSV' })).toBeInTheDocument();
@@ -270,7 +283,7 @@ describe('each report', () => {
     it(`${type}: draws real numbers, never undefined, NaN or a bare percent`, async () => {
       h.params = new URLSearchParams(`report=${type}`);
       renderClient();
-      const table = await screen.findByRole('table', {}, { timeout: 5000 });
+      const table = await screen.findByRole('table');
       const text = table.textContent ?? '';
       expect(text).not.toMatch(/undefined|NaN/);
       expect(text).not.toMatch(/(^|\D)%/);
@@ -308,7 +321,34 @@ describe('each report', () => {
     h.params = new URLSearchParams('report=compliance');
     renderClient();
     const table = await screen.findByRole('table');
-    expect(within(table).getByText('At Risk')).toBeInTheDocument();
-    expect(table.querySelector('svg')).not.toBeNull();
+    // One row per state: a good score with an overdue posting is not "Compliant".
+    const rowFor = (name: string) => within(within(table).getByText(name).closest('tr')!);
+    expect(rowFor('Sunset Condos').getByText('At risk')).toBeInTheDocument();
+    expect(rowFor('Palm Shores').getByText('Needs attention')).toBeInTheDocument();
+    expect(rowFor('Palm Shores').queryByText('Compliant')).toBeNull();
+    expect(rowFor('Bay Club').getByText('Compliant')).toBeInTheDocument();
+    expect(table.querySelectorAll('svg')).toHaveLength(3);
+  });
+
+  it('occupancy claims no expiring count the server cannot give, in the row or the CSV', async () => {
+    h.params = new URLSearchParams('report=occupancy');
+    renderClient();
+    const table = await screen.findByRole('table');
+    expect(table.textContent).not.toMatch(/expiring/i);
+    await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+    expect(h.saved).toHaveBeenCalledTimes(1);
+    const [csv] = h.saved.mock.calls[0]!;
+    const [header, row] = String(csv).split('\r\n');
+    expect(header).toContain('Expiring Leases');
+    expect(row!.endsWith(',')).toBe(true); // the last cell is empty, not 0
+  });
+
+  it('occupancy with no chart rows says so plainly, with no filter advice', async () => {
+    h.params = new URLSearchParams('report=occupancy');
+    h.results.occupancy = { data: { ...REPORTS.occupancy, chartData: [] } };
+    renderClient();
+    expect(await screen.findByText(/Occupancy over time isn.t recorded yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/adjusting your date range/i)).toBeNull();
+    expect(screen.queryByText('No data for the selected period')).toBeNull();
   });
 });

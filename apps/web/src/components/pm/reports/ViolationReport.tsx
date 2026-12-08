@@ -54,7 +54,7 @@ export function ViolationReport({ filters, enabled }: ViolationReportProps) {
             >
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis type="number" allowDecimals={false} />
-              <YAxis dataKey="category" type="category" width={150} />
+              <YAxis dataKey="category" type="category" width={110} interval={0} />
               <ChartTooltip content={<ChartTooltipContent />} />
               <ChartLegend content={<ChartLegendContent />} />
               <Bar dataKey="open" stackId="violations" fill="var(--color-open)" />
