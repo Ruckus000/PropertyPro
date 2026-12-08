@@ -40,7 +40,7 @@ import { AttentionQueueList } from '@/components/dashboard/overview/attention-qu
 import { WeekAgendaList } from '@/components/dashboard/overview/week-agenda-list';
 import { QuickActions } from '@/components/dashboard/overview/quick-actions';
 import { loadDashboardOverview } from '@/lib/dashboard/load-dashboard-overview';
-import { buildAttentionQueue, countOwedByTier } from '@/lib/dashboard/attention-queue';
+import { buildAttentionQueue, countByTier } from '@/lib/dashboard/attention-queue';
 import { buildStatusSentence, resolveDashboardAudience, type StatusSentence } from '@/lib/dashboard/status-sentence';
 import { buildWeekAgenda } from '@/lib/dashboard/week-agenda';
 import { buildMetricTiles, buildQuickActions } from '@/lib/dashboard/quick-actions';
@@ -255,8 +255,9 @@ async function DashboardPanels({
           now,
           timeZone,
         });
-  // Records posted late are not owed: the headline and the queue header count alike.
-  const tiers = countOwedByTier(attention ?? []);
+  // The queue holds only what is owed (a record posted late is not in it), so
+  // the headline and the queue header count the same rows.
+  const tiers = countByTier(attention ?? []);
   // The e-sign card gates on effective features too: a plan without e-sign shows none.
   const pendingSigners = features.hasEsign ? data.pendingSigners : [];
   // A document someone else must sign first is shown, but is not the viewer's to sign yet.

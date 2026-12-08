@@ -13,6 +13,7 @@
  */
 import type { CommunityType } from '../../index';
 import { postingClockApplies } from '../posting-deadline';
+import { isOwedOverdue, type OwedRowInput } from './clock';
 import { withDerivedStatus, type MeetingScoring } from './derive-checklist-status';
 import type { LinkedDocumentState } from './linked-document-state';
 import { summarizeMeetingNotices } from './meeting-notice-status';
@@ -25,7 +26,10 @@ import {
 export interface DerivedCompliance {
   /** Null when no row applies. */
   score: number | null;
-  /** Rows past their posting deadline (`overdue`). */
+  /**
+   * Rows past their posting deadline and still owed. A record posted late is
+   * not counted here (`isPostedLateRecord`), though it stays out of `satisfied`.
+   */
   pastDeadline: number;
   satisfied: number;
   applicable: number;
@@ -47,11 +51,12 @@ export function deriveCompliance(
   let satisfied = 0;
   let pastDeadline = 0;
   for (const row of rows) {
-    const status = withDerivedStatus(row, documentStates, clockApplies, meetings, now)['status'];
+    const derived = withDerivedStatus(row, documentStates, clockApplies, meetings, now);
+    const status = derived['status'];
     if (status === 'not_applicable') continue;
     applicable += 1;
     if (status === 'satisfied') satisfied += 1;
-    if (status === 'overdue') pastDeadline += 1;
+    if (isOwedOverdue(derived as OwedRowInput)) pastDeadline += 1;
   }
   return {
     score: applicable > 0 ? Math.round((satisfied / applicable) * 100) : null,

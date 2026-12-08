@@ -140,8 +140,9 @@ export function summarizeMeetingNotices(
  * The row's status from its meetings, in precedence order:
  *
  * 1. A missed notice in the last 12 months → `overdue`, with the latest
- *    deadline that was missed. It cannot be cured afterwards, so it counts
- *    until the meeting ages out of the window.
+ *    deadline that was missed: the latest with no notice on record, when there
+ *    is one, else the latest posted late. It cannot be cured afterwards, so it
+ *    stays in the score until the meeting ages out of the window.
  * 2. An upcoming notice due within 7 days and not yet recorded → `unsatisfied`,
  *    with that deadline, so it surfaces in "Action needed" like any other
  *    posting due soon. Further out, it does not lower the score: scheduling
@@ -160,7 +161,12 @@ export function meetingNoticeStatus(
     // The deadline that was missed, never the next one: callers render it as
     // "Nd overdue" and put it in the daily alert, so an overdue row carrying a
     // future post-by (or none) read as "due in 6d" / "No deadline".
-    const lastMissed = summary.missed.reduce((latest, miss) =>
+    // A notice with none on record wins over one posted late: the row's clock
+    // is read from the miss it names, and a late posting is recorded, not owed
+    // (`isPostedLateRecord`). Naming the late one would hide the missing one.
+    const unposted = summary.missed.filter((miss) => miss.noticePostedAt === null);
+    const named = unposted.length > 0 ? unposted : summary.missed;
+    const lastMissed = named.reduce((latest, miss) =>
       Date.parse(miss.postBy) > Date.parse(latest.postBy) ? miss : latest,
     );
     return { status: 'overdue', deadline: lastMissed.postBy };

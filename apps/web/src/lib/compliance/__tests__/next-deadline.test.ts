@@ -63,10 +63,11 @@ describe('findNextStatutoryDeadline', () => {
     expect(result.more).toBe(1);
   });
 
-  it('does not offer a record posted late (status overdue, clock met_late) and says quiet', () => {
+  // Recorded, not owed (owner decision 2026-12-08): nothing is left to do on it.
+  it('does not offer a record posted late (status overdue, clock met_late) and says nothing is due', () => {
     const late = row('718_a', { id: 1, doc: { receivedDays: -60, postedDays: -20 } });
     expect(late.status).toBe('overdue');
-    expect(find([late])).toEqual(QUIET);
+    expect(find([late])).toEqual(NOTHING);
   });
 
   it('gives owed_now with no date for a yearly record over a year old', () => {

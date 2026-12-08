@@ -206,3 +206,38 @@ describe('withDerivedStatus on a meeting-notice row', () => {
     expect(withDerivedStatus(linkedRow, docs, true, { notices: quiet, minutes: null }, NOW)['status']).toBe('satisfied');
   });
 });
+
+/**
+ * A notice posted late is recorded, not owed (owner decision 2026-12-08). The
+ * row's clock is read from the miss it names, so naming a late one when an
+ * earlier meeting has no notice at all would drop a missing notice from every
+ * count of what is owed.
+ */
+describe('a missing notice is never hidden behind one posted late', () => {
+  const docs = new Map([[9, { deletedAt: null, isDraft: false }]]);
+  const row = {
+    templateKey: '718_meeting_notices',
+    isApplicable: true,
+    documentId: 9,
+    documentPostedAt: daysFromNow(-20).toISOString(),
+    deadline: null,
+    rollingWindow: { months: 12 },
+  };
+  // Board meeting 10 days ago, no notice; board meeting 3 days ago, noticed 1 hour before it.
+  const unposted = meeting({ id: 2, meetingType: 'board', startsAt: daysFromNow(-10) });
+  const late = meeting({ id: 3, meetingType: 'board', startsAt: daysFromNow(-3), noticePostedAt: new Date(daysFromNow(-3).getTime() - HOUR) });
+
+  it('names the latest notice with none on record, though a later one went up late', () => {
+    const summary = summarizeMeetingNotices([unposted, late], 'condo_718', NOW);
+    expect(meetingNoticeStatus(summary, NOW)).toEqual({ status: 'overdue', deadline: daysFromNow(-12).toISOString() });
+    const derived = withDerivedStatus(row, docs, true, { notices: summary, minutes: null }, NOW);
+    expect(derived['clock']).toMatchObject({ state: 'overdue', deadline: daysFromNow(-12).toISOString(), postedAt: null });
+  });
+
+  it('names the late one, as posted late, when every missed notice did go up', () => {
+    const summary = summarizeMeetingNotices([late], 'condo_718', NOW);
+    const derived = withDerivedStatus(row, docs, true, { notices: summary, minutes: null }, NOW);
+    expect(derived['status']).toBe('overdue');
+    expect(derived['clock']).toMatchObject({ state: 'met_late', deadline: daysFromNow(-5).toISOString() });
+  });
+});

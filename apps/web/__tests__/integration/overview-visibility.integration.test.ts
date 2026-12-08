@@ -79,6 +79,27 @@ describeDb('overview visibility (integration)', () => {
       isApplicable: true,
       deadline: new Date('2020-01-01T00:00:00.000Z'),
     });
+    // Posted late, a month ago: recorded, not owed (owner decision 2026-12-08).
+    // Its status stays overdue for 12 months, so it is not satisfied, but it is
+    // not a critical item either.
+    const DAY = 86_400_000;
+    const [lateDoc] = await scoped.insert(kit.dbModule.documents, {
+      title: t('LATE_POSTED'),
+      filePath: `communities/${communityId}/documents/late.pdf`,
+      fileName: 'late.pdf',
+      fileSize: 10,
+      mimeType: 'application/pdf',
+      receivedAt: new Date(Date.now() - 80 * DAY),
+      postedAt: new Date(Date.now() - 30 * DAY),
+    });
+    await scoped.insert(kit.dbModule.complianceChecklistItems, {
+      templateKey: `overview-late-${kit.runSuffix}`,
+      title: 'Annual budget',
+      category: 'financial',
+      isApplicable: true,
+      documentId: (lateDoc as { id: number }).id,
+      documentPostedAt: new Date(Date.now() - 30 * DAY),
+    });
     // The board marked this one not applicable: it counts nowhere.
     await scoped.insert(kit.dbModule.complianceChecklistItems, {
       templateKey: `overview-na-${kit.runSuffix}`,
@@ -125,7 +146,7 @@ describeDb('overview visibility (integration)', () => {
     expect(managerCard?.complianceScore).toBe(0);
   });
 
-  it('counts critical items as the compliance page does: not-applicable never, and none below the size threshold (audit S-02)', async () => {
+  it('counts critical items as the compliance page does: not-applicable never, a record posted late never, and none below the size threshold (audit S-02)', async () => {
     const communityId = requireCommunity(kit!, 'communityA').id;
     const managerId = requireUser(kit!, 'actorA').id;
     const scoped = kit!.dbModule.createScopedClient(communityId);
@@ -134,6 +155,7 @@ describeDb('overview visibility (integration)', () => {
       (await getCommunityCards(managerId, null)).find((c) => c.communityId === communityId)!;
 
     // Unit count unknown, so the website rule (and its posting clock) applies.
+    // One: the unposted insurance row. The budget posted late is not counted.
     expect((await card()).criticalItemCount).toBe(1);
 
     // A 10-unit condo is below §718.111(12)(g)'s 25-unit threshold: no posting
@@ -142,7 +164,8 @@ describeDb('overview visibility (integration)', () => {
     try {
       const small = await card();
       expect(small.criticalItemCount).toBe(0);
-      expect(small.complianceScore).toBe(0);
+      // With no posting clock the budget is simply posted: 1 of 3 satisfied.
+      expect(small.complianceScore).toBe(33);
     } finally {
       await scoped.update(communities, { unitCount: null }, eq(communities.id, communityId));
     }

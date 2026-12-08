@@ -9,7 +9,7 @@ import { deadlineLevel, timeLeftShows } from '@/lib/meetings/meeting-status';
 import type { ChecklistItemData } from './compliance-checklist-item';
 import { getTemplateDefaultVisibility } from './compliance-visibility';
 import { resolveComplianceCta } from '@/lib/utils/compliance-cta';
-import { VISIBILITY_LABEL, VISIBILITY_VARIANT, statusLabel, statusVariant } from './compliance-pill-mapping';
+import { VISIBILITY_LABEL, VISIBILITY_VARIANT, statusLabel, itemStatusVariant } from './compliance-pill-mapping';
 import { MeetingNoticeChecks } from './meeting-notice-checks';
 import { MeetingMinutesChecks } from './meeting-minutes-checks';
 
@@ -104,7 +104,7 @@ export function ComplianceDetailPanel({
       )}
 
       <div className="mt-2 flex flex-wrap gap-2">
-        <Badge variant={statusVariant(selectedItem.status)}>{statusLabel(selectedItem)}</Badge>
+        <Badge variant={itemStatusVariant(selectedItem)}>{statusLabel(selectedItem)}</Badge>
         <Badge variant={VISIBILITY_VARIANT[vis]}>{VISIBILITY_LABEL[vis]}</Badge>
         {selectedItem.statuteReference && (
           <Badge variant="neutral">{selectedItem.statuteReference}</Badge>

@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { statusLabel, statusVariant, VISIBILITY_LABEL, VISIBILITY_VARIANT } from '../compliance-pill-mapping';
+import {
+  itemStatusVariant,
+  matchesFilter,
+  statusLabel,
+  statusVariant,
+  VISIBILITY_LABEL,
+  VISIBILITY_VARIANT,
+} from '../compliance-pill-mapping';
 import type { ChecklistItemData } from '../compliance-checklist-item';
 
 function makeItem(overrides: Partial<ChecklistItemData> = {}): ChecklistItemData {
@@ -51,5 +58,31 @@ describe('VISIBILITY_LABEL / VISIBILITY_VARIANT', () => {
     expect(VISIBILITY_VARIANT.owner_portal).toBe('owner');
     expect(VISIBILITY_VARIANT.owner_only).toBe('owner');
     expect(VISIBILITY_VARIANT.board).toBe('board');
+  });
+});
+
+describe('a record posted late: recorded, not owed', () => {
+  const lateClock = {
+    state: 'met_late' as const,
+    deadline: '2026-05-01T00:00:00.000Z',
+    postedAt: '2026-05-04T00:00:00.000Z',
+    basis: 'statute' as const,
+  };
+  const postedLate = makeItem({ status: 'overdue', clock: lateClock });
+  const owed = makeItem({ status: 'overdue' });
+
+  it('reads "Posted late" in a neutral badge, not "Overdue" in danger', () => {
+    expect(statusLabel(postedLate)).toBe('Posted late');
+    expect(itemStatusVariant(postedLate)).toBe('neutral');
+    expect(statusLabel(owed)).toBe('Overdue');
+    expect(itemStatusVariant(owed)).toBe('danger');
+  });
+
+  it('is in the Posted late filter, not the Overdue or Action needed filters', () => {
+    expect(matchesFilter(postedLate, 'posted_late')).toBe(true);
+    expect(matchesFilter(postedLate, 'overdue')).toBe(false);
+    expect(matchesFilter(postedLate, 'action_needed')).toBe(false);
+    expect(matchesFilter(owed, 'overdue')).toBe(true);
+    expect(matchesFilter(owed, 'posted_late')).toBe(false);
   });
 });

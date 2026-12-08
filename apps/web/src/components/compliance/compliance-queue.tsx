@@ -3,13 +3,19 @@
 import React, { useMemo, useState } from 'react';
 import { Badge } from '@propertypro/ui';
 import type { BoardDesignation } from '@propertypro/shared';
-import { sortByPriority, needsAttention, SEVEN_DAYS_MS } from '@/lib/utils/compliance-calculator';
+import {
+  isOwedOverdue,
+  isPostedLateRecord,
+  needsAttention,
+  SEVEN_DAYS_MS,
+  sortByPriority,
+} from '@/lib/utils/compliance-calculator';
 import { resolveComplianceCta } from '@/lib/utils/compliance-cta';
 import { TimeLeft } from '@/components/shared/time-left';
 import { deadlineLevel, timeLeftShows } from '@/lib/meetings/meeting-status';
 import type { ChecklistItemData } from './compliance-checklist-item';
 import { getTemplateDefaultVisibility } from './compliance-visibility';
-import { VISIBILITY_LABEL, statusLabel, statusVariant, matchesFilter } from './compliance-pill-mapping';
+import { VISIBILITY_LABEL, statusLabel, itemStatusVariant, matchesFilter } from './compliance-pill-mapping';
 import type { FilterKey } from './compliance-pill-mapping';
 export type { FilterKey } from './compliance-pill-mapping';
 type SortKey = 'status' | 'deadline' | 'statute';
@@ -149,7 +155,8 @@ export function ComplianceQueue({
   const counts = useMemo(() => ({
     all: items.length,
     action_needed: items.filter((i) => needsAttention(i)).length,
-    overdue: items.filter((i) => i.status === 'overdue').length,
+    overdue: items.filter(isOwedOverdue).length,
+    posted_late: items.filter(isPostedLateRecord).length,
     due_soon: items.filter(
       (i) => i.status === 'unsatisfied' && !!i.deadline &&
         (new Date(i.deadline).getTime() - Date.now()) <= SEVEN_DAYS_MS,
@@ -201,6 +208,12 @@ export function ComplianceQueue({
         <FilterChip active={filter === 'due_soon'} onClick={() => onFilterChange('due_soon')}>
           {`Due ≤ 7 days ${counts.due_soon}`}
         </FilterChip>
+        {/* Only when there is one to find: a record posted late is the exception. */}
+        {(counts.posted_late > 0 || filter === 'posted_late') && (
+          <FilterChip active={filter === 'posted_late'} onClick={() => onFilterChange('posted_late')}>
+            {`Posted late ${counts.posted_late}`}
+          </FilterChip>
+        )}
         <FilterChip active={filter === 'satisfied'} onClick={() => onFilterChange('satisfied')}>
           {`Satisfied ${counts.satisfied}`}
         </FilterChip>
@@ -276,7 +289,7 @@ export function ComplianceQueue({
                       </div>
                     </td>
                     <td className="px-3 py-4">
-                      <Badge variant={statusVariant(item.status)}>{statusLabel(item)}</Badge>
+                      <Badge variant={itemStatusVariant(item)}>{statusLabel(item)}</Badge>
                     </td>
                     <td className="whitespace-nowrap px-3 py-4 text-right text-sm">{deadlineCell(item, now, timeZone)}</td>
                     <td className="px-3 py-4 text-right">

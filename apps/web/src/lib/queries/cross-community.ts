@@ -15,7 +15,7 @@
 // AUTHZ: Cross-community query helpers — unified owner dashboard + aggregated notifications. User is the authorization anchor; callers MUST resolve the user's authorized community ids via getAuthorizedCommunityIds() and then run scoped queries per community.
 import { findUserCommunitiesUnscoped } from '@propertypro/db/unsafe';
 import { buildAccessibleDocumentsFilter, createScopedClient } from '@propertypro/db';
-import type { RbacResource } from '@propertypro/shared';
+import { isPostedLateRecord, type OwedRowInput, type RbacResource } from '@propertypro/shared';
 import { checkPermissionV2 } from '@/lib/db/access-control';
 import { requireCommunityMembership, type CommunityMembership } from '@/lib/api/community-membership';
 import { listVisibleAnnouncements } from '@/lib/announcements/read-visibility';
@@ -158,6 +158,8 @@ export async function getCommunityCards(
       let criticalCount = 0;
       for (const item of applicable) {
         if (item['status'] === 'satisfied') continue;
+        // A record posted late is recorded, not owed: no count of what needs doing.
+        if (isPostedLateRecord(item as OwedRowInput)) continue;
         if (item['status'] === 'overdue') {
           criticalCount++;
           continue;

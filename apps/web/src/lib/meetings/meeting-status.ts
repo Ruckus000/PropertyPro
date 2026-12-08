@@ -225,8 +225,9 @@ export function deadlineLevel(clock: TimeLeftClock, now: Date): EscalationTier |
 
 /**
  * Whether the time-left chip draws anything for this clock. The single
- * predicate behind `TimeLeft`, the queue's header count and the row's words:
- * keep them on it so a row never loses its date to a chip that renders null.
+ * predicate behind `TimeLeft` and the row's words: keep them on it so a row
+ * never loses its date to a chip that renders null. Whether a record posted
+ * late is owed is `isPostedLateRecord` (`@propertypro/shared`), not this.
  */
 export function timeLeftShows(clock: TimeLeftClock): boolean {
   switch (clock.state) {
@@ -244,14 +245,6 @@ export function timeLeftShows(clock: TimeLeftClock): boolean {
     default:
       return false;
   }
-}
-
-/**
- * A record posted late whose chip says how late. Nothing is owed on it any
- * more, so no header, headline or banner counts it.
- */
-export function isPostedLate(clock: TimeLeftClock): boolean {
-  return clock.state === 'met_late' && timeLeftShows(clock);
 }
 
 /** Whether the chip prints the deadline's date itself (open or overdue with a deadline). */

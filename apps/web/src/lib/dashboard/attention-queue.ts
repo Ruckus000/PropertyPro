@@ -17,7 +17,6 @@ import {
   meetingNoticeClock,
   noticeWindowLabel,
   timeLeftPrintsDate,
-  isPostedLate,
   type TimeLeftBasis,
   type TimeLeftClock,
 } from '@/lib/meetings/meeting-status';
@@ -39,8 +38,8 @@ export interface AttentionItem {
   /**
    * The row's words. Where the time-left chip prints the date (an open or overdue
    * clock with a deadline) the date is left out, so a compliance row has nothing
-   * else to say (empty string). A record posted late keeps "Was due {date}": its
-   * chip says how late, not when.
+   * else to say (empty string). A record posted late is not in the queue at all:
+   * it is recorded, not owed (`needsAttention`).
    */
   detail: string;
   /** ISO. Null for a board-action item with no deadline (and an overdue item missing one). */
@@ -70,6 +69,7 @@ function complianceRows(
 ): AttentionItem[] {
   const { audience, communityId, designation, now, timeZone } = input;
   const href = `/communities/${communityId}/compliance`;
+  // `needsAttention` leaves out a record posted late: recorded, not owed.
   return checklist
     .filter((item) => needsAttention(item, now))
     .map((item) => {
@@ -218,17 +218,4 @@ export function countByTier(items: AttentionItem[]): Record<AttentionTier, numbe
   const counts: Record<AttentionTier, number> = { critical: 0, urgent: 0, aware: 0 };
   for (const item of items) counts[item.tier] += 1;
   return counts;
-}
-
-/**
- * Whether the row is a record posted late whose chip says how late. Nothing is
- * owed on it any more, so no header or headline counts it.
- */
-function isPostedLateItem(item: AttentionItem): boolean {
-  return item.clock !== null && isPostedLate(item.clock);
-}
-
-/** `countByTier` over what is still owed: records posted late are left out. */
-export function countOwedByTier(items: AttentionItem[]): Record<AttentionTier, number> {
-  return countByTier(items.filter((item) => !isPostedLateItem(item)));
 }
