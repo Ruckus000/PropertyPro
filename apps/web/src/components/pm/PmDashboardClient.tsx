@@ -76,19 +76,27 @@ export interface PmDashboardClientProps {
   showTemplates?: boolean;
 }
 
+/** The section as it will look: a toolbar row, then a few community rows. */
 function LoadingState() {
   return (
-    <div role="status" className="space-y-6 p-4">
+    <div role="status">
       <span className="sr-only">Loading communities</span>
-      <div className="flex items-center justify-between gap-3">
-        <Skeleton className="h-5 w-36" />
-        <Skeleton className="h-8 w-48" />
+      <div className="flex items-center justify-between gap-3 border-b border-edge px-4 py-2">
+        <div className="flex gap-2">
+          <Skeleton className="h-8 w-16" />
+          <Skeleton className="h-8 w-32" />
+        </div>
+        <Skeleton className="h-8 w-20" />
       </div>
-      <div className="grid gap-4 md:grid-cols-2 md:gap-6 lg:grid-cols-3">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <Skeleton key={i} className="h-72 rounded-md" />
-        ))}
-      </div>
+      {Array.from({ length: 3 }).map((_, i) => (
+        <div key={i} className="flex items-center gap-4 border-b border-edge px-4 py-3 last:border-b-0">
+          <Skeleton className="h-12 w-20 rounded-sm" />
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-4 w-48" />
+            <Skeleton className="h-4 w-32" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -301,7 +309,7 @@ export function PmDashboardClient({ showTemplates = false }: PmDashboardClientPr
       }`
     : undefined;
 
-  // The cards sit on the page itself; a list sits in the section's box.
+  // The cards sit on the page itself, under the toolbar's section; a list sits in it.
   const bare = Boolean(data && tier && viewMode === 'cards');
 
   return (
@@ -346,7 +354,10 @@ export function PmDashboardClient({ showTemplates = false }: PmDashboardClientPr
             />
           )}
 
-          <Section bare={bare} aria-busy={isLoading && !data}>
+          <Section
+            aria-busy={isLoading && !data}
+            className={cn(bare && '[&>*:last-child]:border-b-0')}
+          >
             {isLoading && !data ? (
               <LoadingState />
             ) : !data || !tier ? (
@@ -356,7 +367,6 @@ export function PmDashboardClient({ showTemplates = false }: PmDashboardClientPr
               />
             ) : (
               <>
-                <div className={cn(bare && 'mb-4 rounded-md border border-edge bg-surface-card')}>
                   <CommunitiesToolbar
                     tier={tier}
                     viewCounts={data.viewCounts}
@@ -376,11 +386,12 @@ export function PmDashboardClient({ showTemplates = false }: PmDashboardClientPr
                       setSelecting(true);
                     }}
                   />
-                </div>
-                {renderCommunities()}
+                {!bare && renderCommunities()}
               </>
             )}
           </Section>
+
+          {bare && renderCommunities()}
 
           {data && data.totalCount > PAGE_SIZE && (
             <nav aria-label="Pages" className="flex items-center justify-between gap-3 text-sm text-content-secondary">

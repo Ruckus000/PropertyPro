@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { PortfolioCommunity } from '../../src/hooks/use-portfolio-dashboard';
 import {
   communityMeta,
+  communityMetaDense,
   defaultViewMode,
   groupByStatus,
   pickTier,
@@ -170,5 +171,21 @@ describe('safeBrandColor', () => {
     expect(safeBrandColor('#1F5C53')).toBe('#1F5C53');
     expect(safeBrandColor('red; background-image: url(x)')).toBeNull();
     expect(safeBrandColor(null)).toBeNull();
+  });
+});
+
+describe('communityMetaDense', () => {
+  it('adds occupancy and open requests when there are some', () => {
+    expect(communityMetaDense(community({ occupancyRate: 92, openMaintenanceRequests: 4 }))).toBe(
+      'Condo · 148 units · 92% occupied · 4 open requests',
+    );
+    expect(communityMetaDense(community({ occupancyRate: 92, openMaintenanceRequests: 1 }))).toContain('1 open request');
+    expect(communityMetaDense(community({ occupancyRate: 92, openMaintenanceRequests: 1 }))).not.toContain('requests');
+  });
+
+  it('says nothing about occupancy that was not measured, or requests when there are none', () => {
+    expect(communityMetaDense(community({ occupancyRate: null, openMaintenanceRequests: 0 }))).toBe(
+      'Condo · 148 units',
+    );
   });
 });

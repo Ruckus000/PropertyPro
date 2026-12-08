@@ -181,46 +181,54 @@ export function CommunitiesToolbar({
       : []),
   ];
 
+  // The saved views are the only thing in SectionToolbar's scrolling slot (they
+  // scroll on a phone with a faded edge, and wrap from md). Search and the
+  // selects get their own wrapping row so nothing is clipped or loses a focus ring.
+  const hasFieldRow = !chooser;
+
   return (
-    <SectionToolbar
-      filters={
-        chooser ? null : (
-          <div className="flex items-center gap-2">
+    <>
+      <SectionToolbar
+        filters={
+          chooser ? null : (
             <QuickFilterTabs
               tabs={tabs}
               active={view ?? 'all'}
               onChange={(v) => onViewChange(v === 'all' ? null : (v as PortfolioView))}
               tone="ink"
-              className="shrink-0"
             />
-            {wide && <SearchBox value={search} onChange={onSearchChange} className="w-56 shrink-0" />}
-            <SelectBox
-              label="Community type"
-              value={communityType ?? ''}
-              onChange={(v) => onTypeChange(v ? (v as CommunityType) : null)}
-              options={TYPE_OPTIONS}
-            />
-            {showSort && (
-              <SelectBox
-                label="Sort communities"
-                value={sortId ?? 'attention'}
-                onChange={(id) => {
-                  const option = SORT_OPTIONS.find((o) => o.id === id);
-                  if (option) onSortChange(option.sort);
-                }}
-                options={SORT_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
-              />
-            )}
+          )
+        }
+        search={
+          <div className="flex items-center gap-2">
+            <PortfolioTools showTemplates={showTemplates} onSelectCommunities={onSelectCommunities} />
+            <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-edge md:block" />
+            <ViewToggle value={viewMode} onChange={onViewModeChange} />
           </div>
-        )
-      }
-      search={
-        <div className="flex items-center gap-2">
-          <PortfolioTools showTemplates={showTemplates} onSelectCommunities={onSelectCommunities} />
-          <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-edge md:block" />
-          <ViewToggle value={viewMode} onChange={onViewModeChange} />
+        }
+      />
+      {hasFieldRow && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-edge px-4 py-2">
+          {wide && <SearchBox value={search} onChange={onSearchChange} className="w-full md:w-72" />}
+          <SelectBox
+            label="Community type"
+            value={communityType ?? ''}
+            onChange={(v) => onTypeChange(v ? (v as CommunityType) : null)}
+            options={TYPE_OPTIONS}
+          />
+          {showSort && (
+            <SelectBox
+              label="Sort communities"
+              value={sortId ?? 'attention'}
+              onChange={(id) => {
+                const option = SORT_OPTIONS.find((o) => o.id === id);
+                if (option) onSortChange(option.sort);
+              }}
+              options={SORT_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
+            />
+          )}
         </div>
-      }
-    />
+      )}
+    </>
   );
 }
