@@ -49,6 +49,8 @@ export function SmsConsentCard({
       />
     );
   }
+  // Neither loading nor failed, and nothing to show (a disabled query): draw nothing.
+  if (!isLoading && !data) return null;
   if (isLoading || !data) {
     return (
       <div role="status" className="px-4 py-3">

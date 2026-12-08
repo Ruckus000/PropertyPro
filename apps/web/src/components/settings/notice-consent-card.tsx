@@ -37,6 +37,7 @@ function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
+// The Notifications section's one filled button is "Save Preferences"; every action here is outline.
 export function NoticeConsentCard({ communityId }: Props) {
   const { data, isLoading, isError, refetch } = useNoticeConsent(communityId);
   const setConsent = useSetNoticeConsent(communityId);
@@ -89,7 +90,7 @@ export function NoticeConsentCard({ communityId }: Props) {
               </AlertDialogContent>
             </AlertDialog>
             {consentedWithStaleEmail ? (
-              <Button size="sm" disabled={setConsent.isPending} onClick={() => setConsent.mutate(true)}>
+              <Button variant="outline" size="sm" disabled={setConsent.isPending} onClick={() => setConsent.mutate(true)}>
                 Consent for {data.currentEmail}
               </Button>
             ) : null}
@@ -99,7 +100,7 @@ export function NoticeConsentCard({ communityId }: Props) {
         <>
           <p className="px-4 py-3 text-sm text-content-secondary">{noticeConsentText(data.currentEmail)}</p>
           <SectionFooter note={<SaveErrorNote show={setConsent.isError} />}>
-            <Button size="sm" disabled={setConsent.isPending} onClick={() => setConsent.mutate(true)}>
+            <Button variant="outline" size="sm" disabled={setConsent.isPending} onClick={() => setConsent.mutate(true)}>
               Give consent
             </Button>
           </SectionFooter>

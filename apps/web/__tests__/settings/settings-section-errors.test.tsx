@@ -140,3 +140,11 @@ describe('Settings sections: a failed read', () => {
     });
   }
 });
+
+describe('Text alerts card: idle with no data', () => {
+  it('draws nothing (neither a skeleton forever nor a form)', () => {
+    h.prefs.mockReturnValue({ data: undefined, isLoading: false, isError: false, refetch });
+    const { container } = render(<SmsConsentCard communityId={3} currentPhone={null} phoneVerified={false} />);
+    expect(container.innerHTML).toBe('');
+  });
+});
