@@ -40,17 +40,9 @@ const DYNAMIC_ALLOWLIST = new Set<string>([
   '--color-satisfied', // ComplianceReport.tsx
   '--color-overdue', // ComplianceReport.tsx
   '--color-missing', // ComplianceReport.tsx
-  // Delinquency's keys are underscore-free on purpose: this guard's var regex stops
-  // at `_`, so `--color-current0_30` would read as `--color-current0`. The Bar
-  // dataKeys stay the server's field names; only the config keys differ.
-  '--color-bucket0to30', // DelinquencyReport.tsx
-  '--color-bucket31to60', // DelinquencyReport.tsx
-  '--color-bucket61to90', // DelinquencyReport.tsx
-  '--color-bucket90plus', // DelinquencyReport.tsx
   '--color-resolved', // MaintenanceReport.tsx, ViolationReport.tsx
   '--color-inProgress', // MaintenanceReport.tsx
   '--color-open', // MaintenanceReport.tsx, ViolationReport.tsx
-  '--color-fined', // ViolationReport.tsx
   // OccupancyReport.tsx builds `` `var(--color-${name.replace(/\s/g, '-')})` ``
   // — the regex only captures the static `--color-` prefix from the template
   // literal, not the interpolated key.

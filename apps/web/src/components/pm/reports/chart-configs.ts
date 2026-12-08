@@ -129,20 +129,24 @@ export const violationChartConfig: ChartConfig = {
 // Delinquency — stacked horizontal bar (aging buckets)
 // ---------------------------------------------------------------------------
 
+// Keyed by the server's field names, because the legend and tooltip find a series
+// by its dataKey. The Bars take their fill from this config directly rather than
+// `var(--color-<key>)`: guard:token-coverage's var regex stops at `_`, so
+// `--color-current0_30` would read as the undefined `--color-current0`.
 export const delinquencyChartConfig: ChartConfig = {
-  bucket0to30: {
+  current0_30: {
     label: '0-30 days',
     color: 'hsl(142, 71%, 45%)',     // green-500  // design-tokens:exempt — recharts fill/stroke requires a literal color string per series; not a themeable UI surface
   },
-  bucket31to60: {
+  days31_60: {
     label: '31-60 days',
     color: 'hsl(48, 96%, 53%)',      // yellow-400  // design-tokens:exempt — recharts fill/stroke requires a literal color string per series; not a themeable UI surface
   },
-  bucket61to90: {
+  days61_90: {
     label: '61-90 days',
     color: 'hsl(25, 95%, 53%)',      // orange-500  // design-tokens:exempt — recharts fill/stroke requires a literal color string per series; not a themeable UI surface
   },
-  bucket90plus: {
+  days90Plus: {
     label: '90+ days',
     color: 'hsl(0, 84%, 60%)',       // red-500  // design-tokens:exempt — recharts fill/stroke requires a literal color string per series; not a themeable UI surface
   },

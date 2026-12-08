@@ -48,10 +48,10 @@ export function DelinquencyReport({ filters, enabled }: DelinquencyReportProps) 
               <YAxis dataKey="communityName" type="category" width={150} />
               <ChartTooltip content={<ChartTooltipContent valueFormatter={formatCents} />} />
               <ChartLegend content={<ChartLegendContent />} />
-              <Bar dataKey="current0_30" stackId="aging" fill="var(--color-bucket0to30)" />
-              <Bar dataKey="days31_60" stackId="aging" fill="var(--color-bucket31to60)" />
-              <Bar dataKey="days61_90" stackId="aging" fill="var(--color-bucket61to90)" />
-              <Bar dataKey="days90Plus" stackId="aging" fill="var(--color-bucket90plus)" radius={[0, 4, 4, 0]} />
+              <Bar dataKey="current0_30" stackId="aging" fill={delinquencyChartConfig.current0_30!.color} />
+              <Bar dataKey="days31_60" stackId="aging" fill={delinquencyChartConfig.days31_60!.color} />
+              <Bar dataKey="days61_90" stackId="aging" fill={delinquencyChartConfig.days61_90!.color} />
+              <Bar dataKey="days90Plus" stackId="aging" fill={delinquencyChartConfig.days90Plus!.color} radius={[0, 4, 4, 0]} />
             </BarChart>
           </ChartContainer>
         ) : null

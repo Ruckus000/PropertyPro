@@ -243,7 +243,8 @@ const ChartTooltipContent = React.forwardRef<
                             {itemConfig?.label || item.name}
                           </span>
                         </div>
-                        {item.value && (
+                        {/* A formatter also answers for 0; with none, behaviour is unchanged. */}
+                        {(valueFormatter && typeof item.value === "number" ? true : item.value) && (
                           <span className="font-mono font-medium tabular-nums text-content">
                             {valueFormatter && typeof item.value === "number"
                               ? valueFormatter(item.value)
