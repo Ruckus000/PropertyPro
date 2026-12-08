@@ -818,6 +818,76 @@ describeDb('one charge is paid once (db-backed integration)', () => {
     });
   });
 
+  describe('a refund that arrives before its payment is recorded', () => {
+    /** Paid at Stripe; its success event has not been recorded (it failed, or is late). */
+    async function paidButUnrecorded() {
+      const id = await newCharge('assessment_line_item');
+      const { paymentIntentId, clientSecret } = await openForm('assessment_line_item', id);
+      stripe.confirmCard(clientSecret);
+      return { id, paymentIntentId };
+    }
+    const amounts = async (id: number) =>
+      (await ledgerFor('assessment_line_item', id)).map((e) => [e.entryType, e.amountCents]);
+
+    it('a full refund first: the payment is recorded with it, nothing is owed, and the charge stays open', async () => {
+      const { id, paymentIntentId } = await paidButUnrecorded();
+
+      await finance.processFinanceStripeEvent(stripe.refundEvent(paymentIntentId));
+      expect(await amounts(id)).toEqual([
+        ['payment', -AMOUNT],
+        ['refund', AMOUNT],
+      ]);
+      expect((await chargeRow('assessment_line_item', id))['status']).toBe('pending');
+
+      // The success event comes at last, and finds nothing left to record.
+      await finance.processFinanceStripeEvent(stripe.succeededEvent(paymentIntentId));
+      expect(await amounts(id)).toEqual([
+        ['payment', -AMOUNT],
+        ['refund', AMOUNT],
+      ]);
+      expect((await chargeRow('assessment_line_item', id))['status']).toBe('pending');
+
+      // No receipt for money that was all given back. Receipts go out after the handler returns.
+      await new Promise((resolve) => { setTimeout(resolve, 150); });
+      const receipts = testInbox.filter(
+        (m) => (m.react.props as { confirmationNumber?: string }).confirmationNumber === paymentIntentId,
+      );
+      expect(receipts).toEqual([]);
+    });
+
+    it('a partial refund first: the payment is recorded, the charge is paid, and only the refund is credited', async () => {
+      const { id, paymentIntentId } = await paidButUnrecorded();
+
+      await finance.processFinanceStripeEvent(stripe.refundEvent(paymentIntentId, 10_000));
+      // Recorded by the refund itself, before any success event.
+      expect(await amounts(id)).toEqual([
+        ['payment', -AMOUNT],
+        ['refund', 10_000],
+      ]);
+      expect((await chargeRow('assessment_line_item', id))['status']).toBe('paid');
+
+      await finance.processFinanceStripeEvent(stripe.succeededEvent(paymentIntentId));
+      expect(await amounts(id)).toEqual([
+        ['payment', -AMOUNT],
+        ['refund', 10_000],
+      ]);
+      expect((await chargeRow('assessment_line_item', id))['status']).toBe('paid');
+    });
+
+    it('a refund event delivered twice posts the payment and the refund once', async () => {
+      const { id, paymentIntentId } = await paidButUnrecorded();
+      const refund = stripe.refundEvent(paymentIntentId, 10_000);
+
+      await finance.processFinanceStripeEvent(refund);
+      await finance.processFinanceStripeEvent(refund);
+
+      expect(await amounts(id)).toEqual([
+        ['payment', -AMOUNT],
+        ['refund', 10_000],
+      ]);
+    });
+  });
+
   it('a late fee added after the form was opened: the old, smaller form can no longer be paid', async () => {
     const id = await newCharge('assessment_line_item');
     const old = await openForm('assessment_line_item', id);

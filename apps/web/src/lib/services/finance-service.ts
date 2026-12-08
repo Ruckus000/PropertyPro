@@ -2608,8 +2608,20 @@ async function hasPaymentEntry(tx: ScopedClient, paymentIntentId: string): Promi
 
 async function handlePaymentIntentSucceeded(
   event: Stripe.Event,
-  /** Recorded only now, because a refund of it came back. */
-  { returned = false }: { returned?: boolean } = {},
+  {
+    returned = false,
+    beforeRefund = false,
+  }: {
+    /** Recorded only now, because a refund of it came back. */
+    returned?: boolean;
+    /**
+     * Recorded only now, because a refund of it arrived first (its own success
+     * event failed, or is late). Recorded even when refunded in full, so the
+     * refund has the payment to stand against, and the charge-refunded handler
+     * then reopens the charge.
+     */
+    beforeRefund?: boolean;
+  } = {},
 ): Promise<void> {
   const stripe = getStripeClient();
   const requestOptions = connectRequestOptions(event);
@@ -2667,7 +2679,7 @@ async function handlePaymentIntentSucceeded(
       { expand: ['balance_transaction'] },
       requestOptions,
     );
-    if (latestCharge.amount_refunded >= latestCharge.amount) {
+    if (latestCharge.amount_refunded >= latestCharge.amount && !beforeRefund) {
       // The refund may be our own automatic one, made by an earlier delivery of
       // this event that then failed to tell the managers.
       await settleSurplusPayment(communityId, freshIntent.id);
@@ -2867,7 +2879,9 @@ async function handlePaymentIntentSucceeded(
       extra: { communityId, payableType, payableId, reason: outcome.surplus },
     });
   }
-  if (processed && !outcome.alreadyRecorded) {
+  // No receipt for a payment that was refunded in full before it was recorded.
+  const refundedInFull = latestCharge !== null && latestCharge.amount_refunded >= latestCharge.amount;
+  if (processed && !outcome.alreadyRecorded && !refundedInFull) {
     // Fire-and-forget payment confirmation email — never block webhook processing
     sendPaymentConfirmationEmail(
       communityId,
@@ -3025,6 +3039,28 @@ async function handleChargeRefunded(event: Stripe.Event): Promise<void> {
   }
 
   const convenienceFeeCents = parseMetadataInt(metadata, 'convenienceFeeCents') ?? 0;
+
+  // A refund of a payment the ledger does not hold yet: Stripe does not order
+  // events, and a success event that failed is delivered again later. Posted
+  // alone, the refund would bill the unit for money it was given back. So the
+  // payment is recorded first, as its own success event would have (under its
+  // own fence key, so this event's fence still guards the refund). When the
+  // success event comes, it finds the payment recorded and posts nothing.
+  if (
+    paymentIntent
+    && paymentIntent.status === 'succeeded'
+    && !(await hasPaymentEntry(createScopedClient(communityId), paymentIntent.id))
+  ) {
+    await handlePaymentIntentSucceeded(
+      {
+        ...event,
+        id: `${event.id}:payment`,
+        type: 'payment_intent.succeeded',
+        data: { object: paymentIntent },
+      } as Stripe.PaymentIntentSucceededEvent,
+      { beforeRefund: true },
+    );
+  }
 
   await runFinanceEventWrites(communityId, event, async (tx) => {
     // Only reset payable status AFTER validating the refund amount — avoid modifying
