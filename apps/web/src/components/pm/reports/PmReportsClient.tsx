@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { PAGE_TAB, PAGE_TABS_LIST } from '@/components/shared/page-tabs';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useUrlView } from '@/hooks/use-url-view';
 import { ReportFilters, parseReportFilters } from './ReportFilters';
@@ -30,13 +31,6 @@ const DEFAULT_REPORT_TAB: ReportType = 'maintenance';
 
 const DESCRIPTION =
   'Maintenance, compliance, occupancy, violations and delinquency across the communities you manage.';
-
-// The report switch as underline tabs, the same look as Meetings' (ink, not coral).
-// TabsList wraps, so five tabs never run off a phone.
-const REPORT_TABS_LIST =
-  'h-auto w-full justify-start gap-1 rounded-none border-b border-edge-strong bg-transparent p-0 text-content-tertiary';
-const REPORT_TAB =
-  'rounded-none border-b-2 border-transparent px-3 py-2 hover:text-content data-[state=active]:border-content data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-content data-[state=active]:shadow-none';
 
 const loadMaintenanceReport = () =>
   import('./MaintenanceReport').then((module) => module.MaintenanceReport);
@@ -121,9 +115,9 @@ export function PmReportsClient({ communities }: PmReportsClientProps) {
         template="canvas"
         header={<PageHeader title="Reports" description={DESCRIPTION} />}
         tabs={
-          <TabsList aria-label="Report" className={REPORT_TABS_LIST}>
+          <TabsList aria-label="Report" className={PAGE_TABS_LIST}>
             {TABS.map((tab) => (
-              <TabsTrigger key={tab.value} value={tab.value} className={REPORT_TAB}>
+              <TabsTrigger key={tab.value} value={tab.value} className={PAGE_TAB}>
                 {tab.label}
               </TabsTrigger>
             ))}

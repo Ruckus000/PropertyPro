@@ -9,8 +9,7 @@
  *
  * Four tabs, in the URL as `?tab=` (`useUrlView`, so Back leaves the page):
  *
- * - **Overview**: what just happened (the publish, the "Email owners" offer),
- *   edits waiting to be published with **Keep editing** and **Review and
+ * - **Overview**: edits waiting to be published with **Keep editing** and **Review and
  *   publish**, a preview of the live site beside its status, the records still
  *   missing, and quick ways into the editor's Welcome and Look.
  * - **Records** (condos and HOAs): the Florida records list (`MissingRecordsAlert`).
@@ -18,6 +17,9 @@
  * - **Settings**: everything that takes effect when saved: the contact details
  *   the site shows, the transparency page, and the site settings that moved out
  *   of the editor (`LiveSiteSettings`, loaded on the tab's first visit).
+ *
+ * What just happened (the publish, the "Email owners" offer) is the page's
+ * banner, above every tab.
  *
  * Everything comes from the page's loader (`loadWebsiteHome`, D19); nothing
  * here reads the server on render. Dates print in the community's time zone,
@@ -28,6 +30,7 @@ import Link from 'next/link';
 import { ExternalLink, ImageIcon, LayoutTemplate, Phone, Pencil } from 'lucide-react';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { PAGE_TAB, PAGE_TABS_LIST } from '@/components/shared/page-tabs';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -149,7 +152,7 @@ export function WebsiteHome({ communityId, data, published, now, timeZone, siteS
         header={
           <PageHeader
             title="Website"
-            description="Your association's public website."
+            description="Your community's public website."
             actions={
               <>
                 <Button asChild variant="outline" className={TOUCH}>
@@ -170,9 +173,9 @@ export function WebsiteHome({ communityId, data, published, now, timeZone, siteS
           />
         }
         tabs={
-          <TabsList aria-label="Website">
+          <TabsList aria-label="Website" className={PAGE_TABS_LIST}>
             {tabs.map((id) => (
-              <TabsTrigger key={id} value={id}>
+              <TabsTrigger key={id} value={id} className={PAGE_TAB}>
                 {tabLabels[id]}
                 {id === 'records' && missingRequired > 0 ? (
                   <>
@@ -189,112 +192,114 @@ export function WebsiteHome({ communityId, data, published, now, timeZone, siteS
         }
       >
         <TabsContent value="overview" className="mt-0">
-          <section aria-labelledby="overview-heading" className="space-y-6">
+          <section aria-labelledby="overview-heading">
             <h2 id="overview-heading" className="sr-only">
               Overview
             </h2>
+            <div className="space-y-6">
 
-            {facts.hasUnpublishedChanges && (
-              <AlertBanner
-                status="info"
-                role="status"
-                data-testid="draft-strip"
-                title={draftSummary(facts.pendingDraftCount, lookDrafted)}
-                description="Your website shows them once you publish."
-                action={
-                  <div className="flex flex-wrap gap-2">
-                    <Button asChild variant="ghost" size="sm" className={TOUCH}>
-                      <Link href={editorHref}>Keep editing</Link>
-                    </Button>
-                    <Button asChild variant="outline" size="sm" className={TOUCH}>
-                      <Link href={`${editorHref}&publish=1`}>Review and publish</Link>
-                    </Button>
-                  </div>
-                }
-              />
-            )}
+              {facts.hasUnpublishedChanges && (
+                <AlertBanner
+                  status="info"
+                  role="status"
+                  data-testid="draft-strip"
+                  title={draftSummary(facts.pendingDraftCount, lookDrafted)}
+                  description="Your website shows them once you publish."
+                  action={
+                    <div className="flex flex-wrap gap-2">
+                      <Button asChild variant="ghost" size="sm" className={TOUCH}>
+                        <Link href={editorHref}>Keep editing</Link>
+                      </Button>
+                      <Button asChild variant="outline" size="sm" className={TOUCH}>
+                        <Link href={`${editorHref}&publish=1`}>Review and publish</Link>
+                      </Button>
+                    </div>
+                  }
+                />
+              )}
 
-            <div className="grid gap-6 cq-lg:grid-cols-2">
-              <LookPreviewFrame
-                communityId={communityId}
-                lookId={null}
-                title="Your website's home page"
-                width={PREVIEW.width}
-                height={PREVIEW.height}
-                fit
-                className="rounded-md border border-edge"
-              />
-              <SiteStatusList
-                communityId={communityId}
-                siteUrl={facts.siteUrl}
-                liveLookId={facts.liveLookId}
-                hasUnpublishedChanges={facts.hasUnpublishedChanges}
-                lastPublish={data.lastPublish}
-                records={
-                  records.level === 'required'
-                    ? { posted: facts.recordsPosted, total: facts.recordsTotal, missing: missingRequired }
-                    : null
-                }
-                onShowRecords={() => setView('records')}
-                now={now}
-                formatDateTime={format.dateTime}
-              />
+              <div className="grid gap-6 cq-lg:grid-cols-2">
+                <LookPreviewFrame
+                  communityId={communityId}
+                  lookId={null}
+                  title="Your website's home page"
+                  width={PREVIEW.width}
+                  height={PREVIEW.height}
+                  fit
+                  className="rounded-md border border-edge"
+                />
+                <SiteStatusList
+                  communityId={communityId}
+                  siteUrl={facts.siteUrl}
+                  liveLookId={facts.liveLookId}
+                  hasUnpublishedChanges={facts.hasUnpublishedChanges}
+                  lastPublish={data.lastPublish}
+                  records={
+                    records.level === 'required'
+                      ? { posted: facts.recordsPosted, total: facts.recordsTotal, missing: missingRequired }
+                      : null
+                  }
+                  onShowRecords={() => setView('records')}
+                  now={now}
+                  formatDateTime={format.dateTime}
+                />
+              </div>
+
+              {missingRequired > 0 && (
+                <AlertBanner
+                  status="warning"
+                  role="status"
+                  data-testid="records-attention"
+                  title={
+                    missingRequired === 1
+                      ? '1 record Florida requires is missing'
+                      : `${missingRequired} records Florida requires are missing`
+                  }
+                  description={records.missing
+                    .slice(0, 3)
+                    .map((item) => item.title)
+                    .join(', ')
+                    .concat(missingRequired > 3 ? ', and more.' : '.')}
+                  action={
+                    <Button type="button" className={TOUCH} onClick={() => setView('records')}>
+                      Add records
+                    </Button>
+                  }
+                />
+              )}
+
+              <section aria-labelledby="quick-edits-heading" className="space-y-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 id="quick-edits-heading" className="text-base font-semibold text-content">
+                    Quick edits
+                  </h3>
+                  <p className="text-sm text-content-secondary">Changes wait for Publish.</p>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <QuickEdit
+                    href={editorHref}
+                    icon={<ImageIcon className="size-4" aria-hidden="true" />}
+                    title="Welcome"
+                    line="The words and photo at the top of your home page"
+                  />
+                  <QuickEdit
+                    href={`${editorHref}&item=look`}
+                    icon={<LayoutTemplate className="size-4" aria-hidden="true" />}
+                    title="Look"
+                    line={lookName}
+                  />
+                  <QuickEdit
+                    onClick={() => setView('settings')}
+                    icon={<Phone className="size-4" aria-hidden="true" />}
+                    title="Contact details"
+                    line={contactLine}
+                  />
+                </div>
+                <p className="text-sm text-content-secondary">
+                  Meetings, news and records fill in by themselves from the rest of PropertyPro.
+                </p>
+              </section>
             </div>
-
-            {missingRequired > 0 && (
-              <AlertBanner
-                status="warning"
-                role="status"
-                data-testid="records-attention"
-                title={
-                  missingRequired === 1
-                    ? '1 record Florida requires is missing'
-                    : `${missingRequired} records Florida requires are missing`
-                }
-                description={records.missing
-                  .slice(0, 3)
-                  .map((item) => item.title)
-                  .join(', ')
-                  .concat(missingRequired > 3 ? ', and more.' : '.')}
-                action={
-                  <Button type="button" className={TOUCH} onClick={() => setView('records')}>
-                    Add records
-                  </Button>
-                }
-              />
-            )}
-
-            <section aria-labelledby="quick-edits-heading" className="space-y-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 id="quick-edits-heading" className="text-base font-semibold text-content">
-                  Quick edits
-                </h3>
-                <p className="text-sm text-content-secondary">Changes wait for Publish.</p>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <QuickEdit
-                  href={editorHref}
-                  icon={<ImageIcon className="size-4" aria-hidden="true" />}
-                  title="Welcome"
-                  line="The words and photo at the top of your home page"
-                />
-                <QuickEdit
-                  href={`${editorHref}&item=look`}
-                  icon={<LayoutTemplate className="size-4" aria-hidden="true" />}
-                  title="Look"
-                  line={lookName}
-                />
-                <QuickEdit
-                  onClick={() => setView('settings')}
-                  icon={<Phone className="size-4" aria-hidden="true" />}
-                  title="Contact details"
-                  line={contactLine}
-                />
-              </div>
-              <p className="text-sm text-content-secondary">
-                Meetings, news and records fill in by themselves from the rest of PropertyPro.
-              </p>
-            </section>
           </section>
         </TabsContent>
 

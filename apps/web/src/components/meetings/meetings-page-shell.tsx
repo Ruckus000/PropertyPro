@@ -4,6 +4,7 @@ import { startTransition, useDeferredValue, useEffect, useRef, useState } from '
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { endOfMonth, format, isSameDay, startOfMonth } from 'date-fns';
 import { Button } from '@/components/ui/button';
+import { PAGE_TAB, PAGE_TABS_LIST } from '@/components/shared/page-tabs';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { PageHeader } from '@/components/shared/page-header';
@@ -59,11 +60,6 @@ function coerceMeetingsView(value: string | null): MeetingsView {
 }
 
 // The view switch as underline tabs, the same look as Documents' (ink, not coral).
-const VIEW_TABS_LIST =
-  'h-auto w-full justify-start gap-1 rounded-none border-b border-edge-strong bg-transparent p-0 text-content-tertiary';
-const VIEW_TAB =
-  'rounded-none border-b-2 border-transparent px-3 py-2 hover:text-content data-[state=active]:border-content data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-content data-[state=active]:shadow-none';
-
 interface MeetingsPageShellProps {
   communityId: number;
   userId: string;
@@ -178,9 +174,9 @@ export function MeetingsPageShell({
         }
         tabs={
           firstRun || meetingsPending ? undefined : (
-            <TabsList aria-label="View" className={VIEW_TABS_LIST}>
+            <TabsList aria-label="View" className={PAGE_TABS_LIST}>
               {VIEWS.map((option) => (
-                <TabsTrigger key={option.value} value={option.value} className={VIEW_TAB}>
+                <TabsTrigger key={option.value} value={option.value} className={PAGE_TAB}>
                   {option.label}
                   {option.value === 'minutes' && owedMinutes > 0 ? (
                     <>
