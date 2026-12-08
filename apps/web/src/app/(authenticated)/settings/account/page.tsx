@@ -18,6 +18,7 @@ import { requirePageAuthenticatedUser as requireAuthenticatedUser } from '@/lib/
 import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
 import { resolvePageCommunityContext } from '@/lib/tenant/resolve-community-context';
 import { toUrlSearchParams } from '@/lib/tenant/community-resolution';
+import { ForbiddenError } from '@/lib/api/errors';
 import { settingsMenuFor } from '@/lib/settings/settings-menu';
 import { AccountPage } from '@/components/settings/account-page';
 
@@ -41,9 +42,18 @@ export default async function AccountSettingsPage({
     searchParams: toUrlSearchParams(resolvedSearchParams),
     headers: requestHeaders,
   });
-  const membership = context.communityId
-    ? await requireCommunityMembership(context.communityId, user.id)
-    : null;
+  // A community the person has left, one that was deleted, or one from another
+  // subdomain is not a reason to lose the page that holds Delete account: draw
+  // it without the menu. Only the membership refusal is caught; anything else
+  // (including Next's redirect/notFound control flow) still propagates.
+  let membership = null;
+  if (context.communityId) {
+    try {
+      membership = await requireCommunityMembership(context.communityId, user.id);
+    } catch (error) {
+      if (!(error instanceof ForbiddenError)) throw error;
+    }
+  }
 
   // Fetch phone from the users table (not available in Supabase auth metadata)
   const db = createUnscopedClient();

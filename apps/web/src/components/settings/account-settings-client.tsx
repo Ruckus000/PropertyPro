@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { Clock, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 // The zod-free SUBPATH: the barrel would pull zod into this route.
 import { PASSWORD_POLICY, validatePassword } from '@propertypro/shared/password-policy';
 import {
@@ -396,15 +396,7 @@ function DeleteAccountSection() {
           <div className="space-y-3 px-4 py-4">
             <AlertBanner
               status="danger"
-              title={
-                <span className="inline-flex items-center gap-2">
-                  <Clock size={16} aria-hidden="true" />
-                  <span>
-                    Deletion scheduled &mdash; {getDaysUntil(deletionRequest.coolingEndsAt)} days
-                    remaining in cooling period.
-                  </span>
-                </span>
-              }
+              title={`Deletion scheduled \u2014 ${getDaysUntil(deletionRequest.coolingEndsAt)} days remaining in cooling period.`}
             />
             {cancelDeletion.isError && (
               <AlertBanner
