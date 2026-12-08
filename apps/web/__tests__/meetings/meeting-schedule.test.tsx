@@ -237,7 +237,11 @@ describe('MeetingSchedule — one urgency signal per row', () => {
     await user.click(screen.getByRole('button', { name: /Past/ }));
 
     const [row] = screen.getAllByRole('row').slice(1);
-    expect(within(row!).getByText('No notice on record')).toBeInTheDocument();
+    // The wide column's words; the below-lg twin is pinned further down.
+    const wide = within(row!)
+      .getAllByText('No notice on record')
+      .filter((element) => element.closest('.hidden') !== null);
+    expect(wide).toHaveLength(1);
     expect(container.querySelector('[data-pips]')).toBeNull();
     expect(within(row!).queryByText(/over/)).not.toBeInTheDocument();
   });
@@ -359,6 +363,29 @@ describe('MeetingSchedule — a held meeting’s late notice below lg', () => {
     const row = await pastRow({ ...JULY_BOARD, noticePostedAt: '2026-07-01T14:00:00.000Z' });
 
     expect(within(row).queryByText(/^Notice/, { selector: 'div' })).not.toBeInTheDocument();
+  });
+
+  const NEVER_POSTED: MeetingListItem = { ...AUGUST_BOARD, noticePostedAt: null };
+
+  it('a held meeting with no notice stamp says so below lg too', async () => {
+    const row = await pastRow(NEVER_POSTED);
+
+    const lines = within(row).getAllByText('No notice on record').filter(shownBelowLg);
+    expect(lines).toHaveLength(1);
+    // Neutral, as in the wide column, and gone once that column returns.
+    expect(lines[0]).toHaveClass('lg:hidden', 'text-content-tertiary');
+  });
+
+  it('an upcoming meeting not yet noticed does not read as having none on record', () => {
+    renderSchedule({ meetings: [SEPTEMBER_BOARD] });
+
+    expect(screen.queryByText('No notice on record')).not.toBeInTheDocument();
+  });
+
+  it('adds nothing for a reader with no notice stamp either (D4)', async () => {
+    const row = await pastRow(NEVER_POSTED, { canWrite: false });
+
+    expect(within(row).queryByText('No notice on record')).not.toBeInTheDocument();
   });
 
   it('adds nothing for a reader (D4)', async () => {

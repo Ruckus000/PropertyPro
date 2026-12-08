@@ -90,7 +90,8 @@ function RangeButton({
  * only the Meeting column carries a hint, and it is the one that absorbs
  * slack. Narrow screens fold When into the title cell and drop the notice
  * window; the status stays, because it is the column that says what is owed.
- * A held meeting's late notice folds into the title cell too.
+ * So does what a held meeting's notice column says when something was wrong:
+ * posted late, or none on record.
  *
  * The notice window and status columns are the manager's deadline tracking
  * ("post by…", "late", "Notice was due…"), so only a viewer who can write
@@ -213,6 +214,9 @@ export function MeetingSchedule({
                     >
                       Notice posted {heldLate.shortfallLabel} late
                     </div>
+                  ) : null}
+                  {canWrite && !isUpcoming && !meeting.noticePostedAt ? (
+                    <div className="text-xs text-content-tertiary lg:hidden">No notice on record</div>
                   ) : null}
                 </TableCell>
                 <TableCell className="hidden tabular-nums md:table-cell">

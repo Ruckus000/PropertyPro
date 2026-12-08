@@ -353,8 +353,12 @@ describe('ComplianceCommandCenter', () => {
       const band = screen.getByLabelText('Compliance summary');
       expect(screen.queryByText('Requirements are now in effect')).not.toBeInTheDocument();
       expect(within(band).queryByText('Needs attention')).not.toBeInTheDocument();
-      // The figure's value is still the status count, matching the Overdue filter.
-      expect(screen.getByRole('button', { name: /^Overdue 1/ })).toBeInTheDocument();
+      // Recorded, not owed (owner decision 2026-12-08): out of the Overdue figure
+      // and the Overdue filter, into its own filter, named on the Readiness line.
+      expect(screen.getByRole('button', { name: /^Overdue 0/ })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^Posted late 1/ })).toBeInTheDocument();
+      expect(within(band).getByText('1 of 2 items satisfied, 1 posted late')).toBeInTheDocument();
+      expect(within(band).getByText('Past deadline').closest('dd')?.textContent).toBe('0Past deadline');
     });
 
     it('an aged-out record (status unsatisfied, clock out_of_window) raises the banner', () => {

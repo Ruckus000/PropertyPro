@@ -285,3 +285,23 @@ describe('withDerivedStatus on the minutes row', () => {
     );
   });
 });
+
+/**
+ * Minutes posted late are recorded, not owed (owner decision 2026-12-08), so
+ * they must not outrank minutes still missing: the row would read "Posted late"
+ * and drop out of board action while a meeting has no minutes at all.
+ */
+describe('missing minutes outrank minutes posted late', () => {
+  it('is unsatisfied (board action) when one meeting lacks minutes and another posted late', () => {
+    const summary = summarizeMeetingMinutes(
+      [
+        board({ startsAt: daysFromNow(-90), ...posted(80, 45) }),
+        board({ startsAt: daysFromNow(-40) }),
+        board({ startsAt: daysFromNow(-10) }),
+      ],
+      NOW,
+    );
+    expect(summary.missed.map((m) => m.reason).sort()).toEqual(['not_posted', 'posted_late']);
+    expect(meetingMinutesStatus(summary)).toEqual({ status: 'unsatisfied', deadline: null, postedAt: null });
+  });
+});

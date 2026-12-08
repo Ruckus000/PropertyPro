@@ -61,6 +61,7 @@ vi.mock('@/lib/services/stripe-service', () => ({
 
 vi.mock('@/lib/services/violations-service', () => ({
   markViolationFinePaidForLineItem: vi.fn(),
+  reopenViolationFineForLineItem: vi.fn(),
 }));
 
 vi.mock('@/lib/services/oauth-state', () => ({

@@ -25,12 +25,13 @@ describe('transformKpis', () => {
 
   it('compliance: atRiskCount becomes atRisk', () => {
     const out = transformKpis('compliance', { portfolioScore: 51, atRiskCount: 1, overdueDocuments: 0 });
-    expect(out.atRisk).toEqual({ label: 'At Risk', value: 1 });
+    // One word per state: the table's status and the CSV say "At risk" too.
+    expect(out.atRisk).toEqual({ label: 'At risk', value: 1 });
     expect(out.overdueDocuments).toEqual({ label: 'Overdue Documents', value: 0 });
   });
 
   it('the loading labels are the same names the band shows, in band order', () => {
     expect(reportFigureLabels('delinquency')).toEqual(['Total Outstanding', 'Delinquent Units', 'Avg Days Overdue']);
-    expect(reportFigureLabels('compliance')).toEqual(['Portfolio Score', 'At Risk', 'Overdue Documents']);
+    expect(reportFigureLabels('compliance')).toEqual(['Portfolio Score', 'At risk', 'Overdue Documents']);
   });
 });

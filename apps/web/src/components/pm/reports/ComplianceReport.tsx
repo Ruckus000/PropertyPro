@@ -50,11 +50,24 @@ export function ComplianceReport({ filters, enabled }: ComplianceReportProps) {
       isPlaceholderData={isPlaceholderData}
       onRetry={() => refetch()}
       figureLabels={reportFigureLabels('compliance')}
-      figures={({ kpis }) => [
-        { label: kpis.portfolioScore.label, value: `${kpis.portfolioScore.value}%` },
-        { label: kpis.atRisk.label, value: kpis.atRisk.value },
-        { label: kpis.overdueDocuments.label, value: kpis.overdueDocuments.value },
-      ]}
+      notApplicable={({ kpis }) =>
+        kpis === null
+          ? {
+              title: 'No condominiums or HOAs in this report',
+              description:
+                'The compliance report scores condominiums and HOAs against their statutory posting checklist. None of the communities in this report is a condominium or an HOA, so there is nothing to score.',
+            }
+          : null
+      }
+      figures={({ kpis }) =>
+        kpis
+          ? [
+              { label: kpis.portfolioScore.label, value: `${kpis.portfolioScore.value}%` },
+              { label: kpis.atRisk.label, value: kpis.atRisk.value },
+              { label: kpis.overdueDocuments.label, value: kpis.overdueDocuments.value },
+            ]
+          : []
+      }
       chartTitle="Compliance by Community"
       chart={({ chartData }) =>
         chartData.length > 0 ? (

@@ -764,7 +764,22 @@ describeDb('pm portfolio unsafe query helper (integration)', () => {
     expect(report.tableData).toEqual([
       expect.objectContaining({ score: 50, satisfied: 1, missing: 1 }),
     ]);
-    expect(report.kpis.portfolioScore).toBe(50);
+    expect(report.kpis?.portfolioScore).toBe(50);
+  });
+
+  it('a report over no community of its kind does not apply: kpis is null, never a 0', async () => {
+    const { getComplianceStatusReport, getOccupancyTrendsReport } = await import('../src/unsafe');
+
+    // Community B is the only apartment; A is a condo.
+    const complianceOverApartment = await getComplianceStatusReport(pmUserId, [communityBId]);
+    expect(complianceOverApartment).toEqual({ kpis: null, chartData: [], tableData: [] });
+
+    const occupancyOverCondo = await getOccupancyTrendsReport(pmUserId, [communityAId]);
+    expect(occupancyOverCondo).toEqual({ kpis: null, chartData: [], tableData: [] });
+
+    // Controls: each report applies once a community of its kind is in it.
+    expect((await getOccupancyTrendsReport(pmUserId, [communityBId])).kpis).not.toBeNull();
+    expect((await getComplianceStatusReport(pmUserId, [communityAId])).kpis).not.toBeNull();
   });
 
   it('findPortfolioStatusInputsUnscoped returns facts, live checklist rows and every linked document state', async () => {

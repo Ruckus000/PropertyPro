@@ -1,5 +1,11 @@
 import type { ChecklistItemData } from './compliance-checklist-item';
-import { BOARD_ACTION_TEMPLATE_KEYS, needsAttention, SEVEN_DAYS_MS } from '@/lib/utils/compliance-calculator';
+import {
+  BOARD_ACTION_TEMPLATE_KEYS,
+  isOwedOverdue,
+  isPostedLateRecord,
+  needsAttention,
+  SEVEN_DAYS_MS,
+} from '@/lib/utils/compliance-calculator';
 import type { ComplianceStatus } from '@/lib/utils/compliance-calculator';
 import type { DefaultVisibility } from '@propertypro/shared';
 
@@ -21,6 +27,7 @@ export const VISIBILITY_VARIANT: Record<DefaultVisibility, VisibilityBadgeVarian
 };
 
 export function statusLabel(item: ChecklistItemData): string {
+  if (isPostedLateRecord(item)) return 'Posted late';
   if (item.status === 'satisfied') return 'Satisfied';
   if (item.status === 'overdue') return 'Overdue';
   if (item.status === 'not_applicable') return 'Not applicable';
@@ -35,12 +42,18 @@ export function statusVariant(status: ComplianceStatus): StatusBadgeVariant {
   return 'warning';
 }
 
-export type FilterKey = 'all' | 'action_needed' | 'overdue' | 'due_soon' | 'satisfied';
+/** The row's badge: a record posted late is recorded, not owed, so neutral, not danger. */
+export function itemStatusVariant(item: Pick<ChecklistItemData, 'status' | 'clock'>): StatusBadgeVariant {
+  return isPostedLateRecord(item) ? 'neutral' : statusVariant(item.status);
+}
+
+export type FilterKey = 'all' | 'action_needed' | 'overdue' | 'due_soon' | 'posted_late' | 'satisfied';
 
 export function matchesFilter(item: ChecklistItemData, filter: FilterKey): boolean {
   if (filter === 'all') return true;
   if (filter === 'action_needed') return needsAttention(item);
-  if (filter === 'overdue') return item.status === 'overdue';
+  if (filter === 'overdue') return isOwedOverdue(item);
+  if (filter === 'posted_late') return isPostedLateRecord(item);
   if (filter === 'satisfied') return item.status === 'satisfied';
   if (filter === 'due_soon') {
     return !!item.deadline && item.status === 'unsatisfied' &&

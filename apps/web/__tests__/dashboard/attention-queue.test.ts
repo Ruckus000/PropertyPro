@@ -11,7 +11,6 @@ import { formatDeadlineStamp } from '@/lib/meetings/meeting-status';
 import {
   buildAttentionQueue,
   countByTier,
-  countOwedByTier,
   type AttentionItem,
 } from '@/lib/dashboard/attention-queue';
 
@@ -296,14 +295,9 @@ describe('buildAttentionQueue clock and basis', () => {
     expect(undated?.detail).toBe(`Due ${formatDeadlineStamp(inDays(5), TZ)}`);
   });
 
-  it('a record posted late keeps its "Was due" date, since its chip prints none', () => {
+  it('a late clock with no posted time keeps its "Was due" date, since its chip prints none', () => {
     const deadline = inDays(-10).toISOString();
-    const clock = {
-      state: 'met_late' as const,
-      deadline,
-      postedAt: inDays(-7).toISOString(),
-      basis: 'statute' as const,
-    };
+    const clock = { state: 'met_late' as const, deadline, postedAt: null, basis: 'statute' as const };
     const [row] = build({ checklist: [checklistItem({ id: 1, status: 'overdue', deadline, clock })] });
     expect(row?.detail).toBe(`Was due ${formatDeadlineStamp(deadline, TZ)}`);
   });
@@ -328,8 +322,8 @@ describe('buildAttentionQueue clock and basis', () => {
   });
 });
 
-describe('countOwedByTier', () => {
-  it('leaves out a record posted late and counts the rest', () => {
+describe('a record posted late: recorded, not owed', () => {
+  it('is left out of the queue, so the header and the headline cannot count it', () => {
     const deadline = inDays(-10).toISOString();
     const lateClock = {
       state: 'met_late' as const,
@@ -343,11 +337,11 @@ describe('countOwedByTier', () => {
         checklistItem({ id: 2, status: 'overdue', deadline: inDays(-1).toISOString() }),
       ],
     });
-    expect(countByTier(items)).toEqual({ critical: 2, urgent: 0, aware: 0 });
-    expect(countOwedByTier(items)).toEqual({ critical: 1, urgent: 0, aware: 0 });
+    expect(items.map((i) => i.id)).toEqual(['compliance:2']);
+    expect(countByTier(items)).toEqual({ critical: 1, urgent: 0, aware: 0 });
   });
 
-  it('counts a late clock with no posted time, which the chip cannot draw', () => {
+  it('keeps a late clock with no posted time, which the chip cannot draw', () => {
     const deadline = inDays(-10).toISOString();
     const items = build({
       checklist: [
@@ -359,6 +353,6 @@ describe('countOwedByTier', () => {
         }),
       ],
     });
-    expect(countOwedByTier(items).critical).toBe(1);
+    expect(countByTier(items).critical).toBe(1);
   });
 });

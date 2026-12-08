@@ -66,7 +66,8 @@ export interface ComplianceRow {
 }
 
 export interface ComplianceReportData {
-  kpis: { portfolioScore: ReportKpi; atRisk: ReportKpi; overdueDocuments: ReportKpi };
+  /** `null`: the report covers no condominium or HOA community, so it does not apply. */
+  kpis: { portfolioScore: ReportKpi; atRisk: ReportKpi; overdueDocuments: ReportKpi } | null;
   chartData: ComplianceRow[];
   tableData: ComplianceRow[];
 }
@@ -89,7 +90,8 @@ export interface OccupancyTableRow {
 }
 
 export interface OccupancyReportData {
-  kpis: { currentOccupancy: ReportKpi; vacantUnits: ReportKpi; expiringLeases: ReportKpi };
+  /** `null`: the report covers no apartment community, so it does not apply. */
+  kpis: { currentOccupancy: ReportKpi; vacantUnits: ReportKpi; expiringLeases: ReportKpi } | null;
   chartData: OccupancyChartPoint[];
   tableData: OccupancyTableRow[];
 }
@@ -183,7 +185,8 @@ export const MAINTENANCE_KPI_MAP: Record<string, string> = {
 };
 export const COMPLIANCE_KPI_MAP: Record<string, string> = {
   portfolioScore: 'Portfolio Score',
-  atRiskCount: 'At Risk',
+  // The same word the table's status and the CSV use for a score below 80.
+  atRiskCount: 'At risk',
   overdueDocuments: 'Overdue Documents',
 };
 export const OCCUPANCY_KPI_MAP: Record<string, string> = {
@@ -250,7 +253,8 @@ async function fetchPmReport<T extends ReportData>(
 
   const raw = await requestJson<Record<string, unknown>>(url);
 
-  // Transform raw KPIs into ReportKpi objects
+  // Transform raw KPIs into ReportKpi objects. A `null` kpis (a report that
+  // does not apply) passes through as `null`.
   if (raw.kpis && typeof raw.kpis === 'object') {
     raw.kpis = transformKpis(reportType, raw.kpis as Record<string, unknown>);
   }

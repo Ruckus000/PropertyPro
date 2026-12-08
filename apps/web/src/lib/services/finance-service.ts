@@ -37,7 +37,7 @@ import { captureMessage } from '@sentry/nextjs';
 import { AssessmentPaymentReceivedEmail, sendEmail } from '@propertypro/email';
 import { generateCSV } from '@/lib/services/csv-export';
 import { getStripeClient } from '@/lib/services/stripe-service';
-import { markViolationFinePaidForLineItem } from '@/lib/services/violations-service';
+import { markViolationFinePaidForLineItem, reopenViolationFineForLineItem } from '@/lib/services/violations-service';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, UnprocessableEntityError } from '@/lib/api/errors';
 import { centsToDollars, parseDateOnly } from '@/lib/finance/common';
 import { assessmentMonthOutOfRange, recurringDueDate } from '@/lib/finance/date-only';
@@ -3082,6 +3082,8 @@ async function handleChargeRefunded(event: Stripe.Event): Promise<void> {
           },
           eq(assessmentLineItems.id, payable.payableId),
         );
+        // A fine billed by this line item is owed again with it.
+        await reopenViolationFineForLineItem(tx, payable.payableId, payerUserId);
       } else {
         await tx.update(
           rentObligations,

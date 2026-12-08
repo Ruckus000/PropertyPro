@@ -11,9 +11,14 @@
  * - useDeleteTemplate      — DELETE
  * - useApplyTemplate       — POST   /api/v1/pm/portfolio/templates/{id}/apply
  *
- * Mirrors the raw-fetch + readJsonError style of use-custom-domain.ts.
+ * Every request goes through `requestJson`, so a refusal from the server throws
+ * an `ApiRequestError` carrying the server's words, and a request that never
+ * got an answer throws the browser's own error. Show either with
+ * `failureMessage(error, fallback)`: it keeps the server's words and replaces
+ * the browser's ("Failed to fetch") with the fallback.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { JSON_HEADERS, requestJson } from '@/lib/api/request-json';
 
 export interface PortfolioTemplate {
   id: number;
@@ -34,17 +39,6 @@ export interface ApplyResult {
 
 const listKey = ['pm', 'portfolio', 'templates'] as const;
 
-async function readJsonError(res: Response): Promise<string> {
-  try {
-    const body = (await res.json()) as { error?: { message?: string } };
-    return body.error?.message ?? `Request failed (HTTP ${res.status})`;
-  } catch {
-    return `Request failed (HTTP ${res.status})`;
-  }
-}
-
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
-
 export interface PortfolioTemplatesQueryOptions {
   enabled?: boolean;
   retry?: boolean;
@@ -56,10 +50,10 @@ export function usePortfolioTemplates(options: PortfolioTemplatesQueryOptions = 
     queryKey: listKey,
     ...options,
     queryFn: async ({ signal }) => {
-      const res = await fetch('/api/v1/pm/portfolio/templates', { signal });
-      if (!res.ok) throw new Error(await readJsonError(res));
-      const body = (await res.json()) as { data: { templates: PortfolioTemplate[] } };
-      return body.data.templates;
+      const body = await requestJson<{ templates: PortfolioTemplate[] }>('/api/v1/pm/portfolio/templates', {
+        signal,
+      });
+      return body.templates;
     },
   });
 }
@@ -68,14 +62,11 @@ export function useCreateTemplate() {
   const qc = useQueryClient();
   return useMutation<PortfolioTemplate, Error, { communityId: number; name: string }>({
     mutationFn: async (input) => {
-      const res = await fetch('/api/v1/pm/portfolio/templates', {
+      return requestJson<PortfolioTemplate>('/api/v1/pm/portfolio/templates', {
         method: 'POST',
         headers: JSON_HEADERS,
         body: JSON.stringify(input),
       });
-      if (!res.ok) throw new Error(await readJsonError(res));
-      const body = (await res.json()) as { data: PortfolioTemplate };
-      return body.data;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: listKey }),
   });
@@ -85,14 +76,11 @@ export function useRenameTemplate() {
   const qc = useQueryClient();
   return useMutation<PortfolioTemplate, Error, { id: number; name: string }>({
     mutationFn: async (input) => {
-      const res = await fetch('/api/v1/pm/portfolio/templates', {
+      return requestJson<PortfolioTemplate>('/api/v1/pm/portfolio/templates', {
         method: 'PATCH',
         headers: JSON_HEADERS,
         body: JSON.stringify(input),
       });
-      if (!res.ok) throw new Error(await readJsonError(res));
-      const body = (await res.json()) as { data: PortfolioTemplate };
-      return body.data;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: listKey }),
   });
@@ -102,12 +90,11 @@ export function useDeleteTemplate() {
   const qc = useQueryClient();
   return useMutation<void, Error, number>({
     mutationFn: async (id) => {
-      const res = await fetch('/api/v1/pm/portfolio/templates', {
+      await requestJson<{ ok: true }>('/api/v1/pm/portfolio/templates', {
         method: 'DELETE',
         headers: JSON_HEADERS,
         body: JSON.stringify({ id }),
       });
-      if (!res.ok) throw new Error(await readJsonError(res));
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: listKey }),
   });
@@ -116,14 +103,12 @@ export function useDeleteTemplate() {
 export function useApplyTemplate() {
   return useMutation<ApplyResult[], Error, { id: number; communityIds: number[] }>({
     mutationFn: async ({ id, communityIds }) => {
-      const res = await fetch(`/api/v1/pm/portfolio/templates/${id}/apply`, {
+      const body = await requestJson<{ results: ApplyResult[] }>(`/api/v1/pm/portfolio/templates/${id}/apply`, {
         method: 'POST',
         headers: JSON_HEADERS,
         body: JSON.stringify({ communityIds }),
       });
-      if (!res.ok) throw new Error(await readJsonError(res));
-      const body = (await res.json()) as { data: { results: ApplyResult[] } };
-      return body.data.results;
+      return body.results;
     },
   });
 }

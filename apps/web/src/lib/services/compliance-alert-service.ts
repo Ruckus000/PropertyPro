@@ -13,7 +13,12 @@ import {
   visitorLog,
 } from '@propertypro/db';
 import { and, gte, inArray, isNull, lte } from '@propertypro/db/filters';
-import { postingClockApplies, type CommunityType } from '@propertypro/shared';
+import {
+  isOwedOverdue,
+  postingClockApplies,
+  type CommunityType,
+  type OwedRowInput,
+} from '@propertypro/shared';
 // AUTHZ: Compliance alert cron — cross-community overdue scanning
 import { createUnscopedClient } from '@propertypro/db/unsafe';
 import { sendNotification } from '@/lib/services/notification-service';
@@ -199,7 +204,8 @@ export async function checkAndAlertOverdueItems(
     const documentId = (row['documentId'] as number | null) ?? null;
     const linked = documentId != null ? documentStateById.get(documentId) : undefined;
 
-    if (row['status'] === 'overdue') {
+    // A record posted late is recorded, not owed: no daily email about it.
+    if (isOwedOverdue(row as OwedRowInput)) {
       // A draft is as absent to owners as a deleted file.
       const documentDeleted =
         linked != null && (linked.deletedAt != null || linked.isDraft);

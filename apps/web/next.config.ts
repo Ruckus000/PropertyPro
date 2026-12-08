@@ -121,6 +121,16 @@ const nextConfig: NextConfig = {
         destination: "/auth/login",
         permanent: true,
       },
+      // The legal pages live under /legal, but people type the short form. On
+      // the apex host, middleware reads any unknown one-segment path as a
+      // retired community slug and 308s `/terms` to `terms.<root>`, a subdomain
+      // no community owns ("Community not found"). Config redirects run before
+      // middleware, so these win.
+      ...(["terms", "privacy", "accessibility"] as const).map((page) => ({
+        source: `/${page}`,
+        destination: `/legal/${page}`,
+        permanent: true,
+      })),
     ];
   },
 };

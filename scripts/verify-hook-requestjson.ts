@@ -162,7 +162,6 @@ const KNOWN_RAW_FETCH_HOOKS = new Set<string>([
   'apps/web/src/hooks/use-payment-intent.ts',
   'apps/web/src/hooks/use-payment-portal.ts',
   'apps/web/src/hooks/use-phone-verification.ts',
-  'apps/web/src/hooks/use-portfolio-templates.ts',
   'apps/web/src/hooks/use-publish-site.ts',
   'apps/web/src/hooks/use-reauth.ts',
   'apps/web/src/hooks/use-residents-management.ts',
