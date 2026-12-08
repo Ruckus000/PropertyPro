@@ -63,12 +63,57 @@ describe('TransparencyToggle', () => {
     expect(refetch).toHaveBeenCalled();
   });
 
+  it('keeps the form drawn when a background refetch fails but data is held', () => {
+    useTransparencySettingsMock.mockReturnValue({ ...loaded(), isError: true });
+    render(<TransparencyToggle communityId={1} subdomain="sunset" />);
+    expect(screen.getByRole('switch', { name: 'Enable public transparency page' })).toBeInTheDocument();
+    expect(screen.queryByText(/couldn’t load the transparency settings/)).toBeNull();
+  });
+
+  it('keeps the status on the saved state until the change is saved', () => {
+    useTransparencySettingsMock.mockReturnValue(loaded());
+    render(<TransparencyToggle communityId={1} subdomain="sunset" />);
+    expect(screen.getByText('Page is not publicly visible')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable public transparency page' }));
+    expect(screen.getByText('Page is not publicly visible')).toBeInTheDocument();
+    expect(screen.queryByText('Page is live')).toBeNull();
+    expect(screen.getByText('Unsaved change. Save to apply.')).toBeInTheDocument();
+    // The acknowledgement note sits beside the status, not in place of it.
+    expect(
+      screen.getByText('Check the acknowledgment box before enabling transparency for the first time.'),
+    ).toBeInTheDocument();
+  });
+
+  it('moves the status to the new state once saved and clears the banner on a further change', async () => {
+    const mutate = vi.fn((_vars: unknown, opts: { onSuccess: (d: unknown) => void }) =>
+      opts.onSuccess({ enabled: true, acknowledgedAt: '2026-05-18T00:00:00.000Z' }),
+    );
+    useTransparencySettingsMock.mockReturnValue(loaded());
+    useUpdateTransparencySettingsMock.mockReturnValue(makeMutation({ mutate }));
+    render(<TransparencyToggle communityId={1} subdomain="sunset" />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable public transparency page' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Acknowledge the page\'s scope' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Settings' }));
+    await waitFor(() => expect(screen.getByText('Page is live')).toBeInTheDocument());
+    expect(screen.getByText('Transparency settings updated.')).toBeInTheDocument();
+    expect(screen.queryByText('Unsaved change. Save to apply.')).toBeNull();
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable public transparency page' }));
+    expect(screen.queryByText('Transparency settings updated.')).toBeNull();
+  });
+
+  it('adds no second named region when the page above already has a heading', () => {
+    useTransparencySettingsMock.mockReturnValue(loaded());
+    const { container } = render(<TransparencyToggle communityId={1} subdomain="sunset" heading={false} />);
+    expect(container.querySelector('section[aria-label]')).toBeNull();
+    expect(container.querySelector('section[aria-labelledby]')).toBeNull();
+  });
+
   it('seeds the switch from the query and shows the preview link', () => {
     useTransparencySettingsMock.mockReturnValue(
       loaded({ enabled: true, acknowledgedAt: '2026-05-18T00:00:00.000Z' }),
     );
     render(<TransparencyToggle communityId={1} subdomain="sunset" />);
-    expect(screen.getByRole('switch', { name: 'Enable compliance transparency page' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Enable public transparency page' })).toBeChecked();
     expect(screen.getByText('Page is live')).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: 'Preview what your transparency page will look like' }),
@@ -97,12 +142,12 @@ describe('TransparencyToggle', () => {
     useTransparencySettingsMock.mockReturnValue(loaded());
     useUpdateTransparencySettingsMock.mockReturnValue(makeMutation({ mutate }));
     render(<TransparencyToggle communityId={1} subdomain="sunset" />);
-    fireEvent.click(screen.getByRole('switch', { name: 'Enable compliance transparency page' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Acknowledge transparency page scope' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable public transparency page' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Acknowledge the page\'s scope' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save Settings' }));
     await waitFor(() => expect(screen.getByText('Failed to save settings')).toBeInTheDocument());
-    expect(screen.getByRole('switch', { name: 'Enable compliance transparency page' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Acknowledge transparency page scope' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Enable public transparency page' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Acknowledge the page\'s scope' })).toBeChecked();
   });
 
   it('resets transient state and reseeds when communityId changes', async () => {
@@ -110,21 +155,21 @@ describe('TransparencyToggle', () => {
       loaded({ enabled: true, acknowledgedAt: '2026-01-01T00:00:00.000Z' }),
     );
     const { rerender } = render(<TransparencyToggle communityId={1} subdomain="sunset" />);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Acknowledge transparency page scope' }));
-    expect(screen.getByRole('checkbox', { name: 'Acknowledge transparency page scope' })).toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Acknowledge the page\'s scope' }));
+    expect(screen.getByRole('checkbox', { name: 'Acknowledge the page\'s scope' })).toBeChecked();
 
     useTransparencySettingsMock.mockReturnValue(loaded());
     rerender(<TransparencyToggle communityId={2} subdomain="palm" />);
     await waitFor(() =>
-      expect(screen.getByRole('checkbox', { name: 'Acknowledge transparency page scope' })).not.toBeChecked(),
+      expect(screen.getByRole('checkbox', { name: 'Acknowledge the page\'s scope' })).not.toBeChecked(),
     );
-    expect(screen.getByRole('switch', { name: 'Enable compliance transparency page' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Enable public transparency page' })).not.toBeChecked();
   });
 
   it('blocks save until the acknowledgment box is checked when enabling', () => {
     useTransparencySettingsMock.mockReturnValue(loaded());
     render(<TransparencyToggle communityId={1} subdomain="sunset" />);
-    fireEvent.click(screen.getByRole('switch', { name: 'Enable compliance transparency page' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable public transparency page' }));
     expect(screen.getByRole('button', { name: 'Save Settings' })).toBeDisabled();
     expect(
       screen.getByText('Check the acknowledgment box before enabling transparency for the first time.'),

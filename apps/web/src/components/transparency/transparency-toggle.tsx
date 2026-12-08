@@ -48,13 +48,16 @@ export function TransparencyToggle({ communityId, subdomain, heading = true }: P
   const header = heading ? (
     <SectionHeader id="transparency-settings" title={SECTION_TITLE} description={SECTION_DESCRIPTION} />
   ) : null;
-  const sectionProps: { 'aria-labelledby'?: string; 'aria-label'?: string } = heading
+  // With no heading of its own the page above already names this region; a second
+  // label would nest a named region inside a named region.
+  const sectionProps: { 'aria-labelledby'?: string } = heading
     ? { 'aria-labelledby': 'transparency-settings' }
-    : { 'aria-label': SECTION_TITLE };
+    : {};
 
   // A failed read is not "off": drawing the switch would let someone save over
-  // a setting they never saw.
-  if (settingsQuery.isError) {
+  // a setting they never saw. A failed background refetch with data in hand is
+  // not a failed read: the form stays.
+  if (settingsQuery.isError && !settingsQuery.data) {
     return (
       <Section {...sectionProps}>
         {header}
@@ -105,9 +108,11 @@ function TransparencyForm({
   subdomain: string;
   initial: TransparencySettings;
   header: React.ReactNode;
-  sectionProps: { 'aria-labelledby'?: string; 'aria-label'?: string };
+  sectionProps: { 'aria-labelledby'?: string };
 }) {
   const [enabled, setEnabled] = useState(initial.enabled);
+  // What is stored: the footer status reads this, never the unsaved switch.
+  const [savedEnabled, setSavedEnabled] = useState(initial.enabled);
   const [acknowledgedAt, setAcknowledgedAt] = useState<string | null>(initial.acknowledgedAt);
   const [acknowledged, setAcknowledged] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -131,6 +136,7 @@ function TransparencyForm({
       {
         onSuccess: (data) => {
           setEnabled(data.enabled);
+          setSavedEnabled(data.enabled);
           setAcknowledgedAt(data.acknowledgedAt);
           setSuccess(true);
         },
@@ -155,62 +161,74 @@ function TransparencyForm({
           </div>
         ) : null}
 
-        <SectionRow
-          inlineControl
-          label={<Label htmlFor="transparency-enabled">Enable public transparency page</Label>}
-          description={
-            <>
-              When enabled, your public URL is available at{' '}
-              <code className="break-all">{transparencyUrl}</code>.{' '}
-              <a
-                className="font-medium text-content-link underline"
-                href={transparencyUrl}
-                rel="noreferrer"
-                target="_blank"
-              >
-                Preview what your transparency page will look like
-              </a>
-            </>
-          }
-          control={
-            <Switch
-              id="transparency-enabled"
-              aria-label="Enable compliance transparency page"
-              checked={enabled}
-              onCheckedChange={setEnabled}
-            />
-          }
-        />
+        <div>
+          <SectionRow
+            inlineControl
+            label={<Label htmlFor="transparency-enabled" className="text-base">Enable public transparency page</Label>}
+            description={
+              <>
+                When enabled, your public URL is available at{' '}
+                <code className="break-all">{transparencyUrl}</code>.{' '}
+                <a
+                  className="font-medium text-content-link underline"
+                  href={transparencyUrl}
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  Preview what your transparency page will look like
+                </a>
+              </>
+            }
+            control={
+              <Switch
+                id="transparency-enabled"
+                checked={enabled}
+                onCheckedChange={(value) => {
+                  setEnabled(value);
+                  setSuccess(false);
+                }}
+              />
+            }
+          />
 
-        <SectionRow
-          inlineControl
-          label={<Label htmlFor="transparency-ack">Acknowledge the page&apos;s scope</Label>}
-          description="I understand that this page displays factual data tracked within PropertyPro. It does not constitute legal certification, and tracked items are publicly visible."
-          control={
-            <Checkbox
-              id="transparency-ack"
-              aria-label="Acknowledge transparency page scope"
-              checked={acknowledged}
-              onCheckedChange={(value) => setAcknowledged(value === true)}
-            />
-          }
-        />
+          <SectionRow
+            inlineControl
+            label={
+              <Label htmlFor="transparency-ack" className="text-base">
+                Acknowledge the page&apos;s scope
+              </Label>
+            }
+            description="I understand that this page displays factual data tracked within PropertyPro. It does not constitute legal certification, and tracked items are publicly visible."
+            control={
+              <Checkbox
+                id="transparency-ack"
+                checked={acknowledged}
+                onCheckedChange={(value) => {
+                  setAcknowledged(value === true);
+                  setSuccess(false);
+                }}
+              />
+            }
+          />
+        </div>
 
         <SectionFooter
           note={
-            needsAcknowledgment ? (
-              <span className="text-status-danger">
-                Check the acknowledgment box before enabling transparency for the first time.
-              </span>
-            ) : (
+            <span className="flex flex-col gap-1">
               <StatusGlyph
-                kind={enabled ? 'done' : 'not-started'}
-                label={enabled ? 'Page is live' : 'Page is not publicly visible'}
+                kind={savedEnabled ? 'done' : 'not-started'}
+                label={savedEnabled ? 'Page is live' : 'Page is not publicly visible'}
               />
-            )
+              {enabled !== savedEnabled ? <span>Unsaved change. Save to apply.</span> : null}
+              {needsAcknowledgment ? (
+                <span className="text-status-danger">
+                  Check the acknowledgment box before enabling transparency for the first time.
+                </span>
+              ) : null}
+            </span>
           }
         >
-          <Button disabled={saving || needsAcknowledgment} type="submit">
+          <Button size="sm" disabled={saving || needsAcknowledgment} type="submit">
             {saving ? 'Saving...' : 'Save Settings'}
           </Button>
         </SectionFooter>

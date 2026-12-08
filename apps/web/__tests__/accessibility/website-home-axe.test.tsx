@@ -22,6 +22,13 @@ import { axe } from 'vitest-axe';
 import type { ReactNode } from 'react';
 import type { WebsiteHomeData } from '@/lib/services/website-home-service';
 
+// Radix Switch and Checkbox read their size through ResizeObserver, absent in jsdom.
+global.ResizeObserver = class ResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/components/website-home/website-home-lazy', async (importOriginal) => ({
@@ -190,7 +197,7 @@ describe('website overview — axe', () => {
     const { container } = renderHome(DATA);
     expect(screen.getByRole('heading', { level: 2, name: 'Settings' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Details on your site' })).toBeInTheDocument();
-    expect(await screen.findByRole('checkbox', { name: 'Enable compliance transparency page' })).toBeInTheDocument();
+    expect(await screen.findByRole('switch', { name: 'Enable public transparency page' })).toBeInTheDocument();
     expect(screen.getByText('Live site settings')).toBeInTheDocument();
 
     expect(await axe(container)).toHaveNoViolations();

@@ -12,14 +12,14 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "role=switch[name=\"Enable compliance transparency page\"]"
+          "selector": "role=switch[name=\"Enable public transparency page\"]"
         }
       ],
       "clipTo": [
-        "role=switch[name=\"Enable compliance transparency page\"]",
+        "role=switch[name=\"Enable public transparency page\"]",
         "role=link[name=\"Preview what your transparency page will look like\"]"
       ],
-      "highlight": "role=switch[name=\"Enable compliance transparency page\"]",
+      "highlight": "role=switch[name=\"Enable public transparency page\"]",
       "step": 2
     },
     {
@@ -35,7 +35,7 @@
         }
       ],
       "clipTo": [
-        "role=checkbox[name=\"Acknowledge transparency page scope\"]",
+        "role=checkbox[name=\"Acknowledge the page's scope\"]",
         "role=button[name=\"Save Settings\"]"
       ],
       "highlight": "role=button[name=\"Save Settings\"]",
