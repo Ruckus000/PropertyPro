@@ -81,6 +81,13 @@ describe('NotificationPreferencesForm', () => {
     const busy = container.querySelector('[aria-busy="true"]');
     expect(busy).not.toBeNull();
     expect(busy!.querySelectorAll('.animate-pulse').length).toBeGreaterThan(3);
+    // Label-side bars shrink with their column (no fixed width wider than it at 320px).
+    const labelBars = busy!.querySelectorAll('.min-w-0 .animate-pulse');
+    expect(labelBars.length).toBe(8);
+    for (const bar of labelBars) {
+      expect(bar.className).toMatch(/\bw-full\b/);
+      expect(bar.className).toMatch(/\bmax-w-/);
+    }
   });
 
   it('shows the load error and no form on query error, and retries on request', () => {

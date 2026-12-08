@@ -87,10 +87,10 @@ export function NotificationPreferencesForm({
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="flex items-center justify-between gap-4 border-b border-edge px-4 py-3 last:border-b-0">
             <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-4 w-40" />
-              <Skeleton className="h-3 w-3/4" />
+              <Skeleton className="h-4 w-full max-w-40" />
+              <Skeleton className="h-3 w-full max-w-sm" />
             </div>
-            <Skeleton className="h-8 w-28 shrink-0" />
+            <Skeleton className="h-8 w-24 shrink-0" />
           </div>
         ))}
       </div>
