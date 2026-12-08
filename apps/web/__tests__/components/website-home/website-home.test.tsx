@@ -739,7 +739,7 @@ describe('on the page kit', () => {
     renderHome(
       data({ facts: { ...data().facts, communityType: 'apartment' } }, { level: 'none', missing: [], conditional: [] }),
     );
-    expect(screen.getByText("Your community's public website.")).toBeInTheDocument();
+    expect(screen.getByText("Your community's website.")).toBeInTheDocument();
     expect(screen.queryByText(/association/i)).not.toBeInTheDocument();
   });
 

@@ -59,7 +59,6 @@ function coerceMeetingsView(value: string | null): MeetingsView {
   }
 }
 
-// The view switch as underline tabs, the same look as Documents' (ink, not coral).
 interface MeetingsPageShellProps {
   communityId: number;
   userId: string;

@@ -152,7 +152,7 @@ export function WebsiteHome({ communityId, data, published, now, timeZone, siteS
         header={
           <PageHeader
             title="Website"
-            description="Your community's public website."
+            description="Your community's website."
             actions={
               <>
                 <Button asChild variant="outline" className={TOUCH}>
