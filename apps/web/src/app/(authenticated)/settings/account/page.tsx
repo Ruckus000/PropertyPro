@@ -1,27 +1,49 @@
+// page-template: delegated to apps/web/src/components/settings/account-page.tsx
 export const dynamic = 'force-dynamic';
 
 /**
  * Account Settings page (E-02).
  *
  * Server component that authenticates the user and passes current
- * profile data to the client component. No community context needed —
- * this is a user-level settings page.
+ * profile data to the page. The page itself is user-level and needs no
+ * community; when the visit carries one, the Settings menu is drawn beside it.
  */
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { users } from '@propertypro/db';
 import { eq } from '@propertypro/db/filters';
 // AUTHZ: E-02: Account settings page — reads user row (no community_id on users table)
 import { createUnscopedClient } from '@propertypro/db/unsafe';
 import { requirePageAuthenticatedUser as requireAuthenticatedUser } from '@/lib/request/page-auth-context';
-import { AccountSettingsClient } from '@/components/settings/account-settings-client';
+import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
+import { resolvePageCommunityContext } from '@/lib/tenant/resolve-community-context';
+import { toUrlSearchParams } from '@/lib/tenant/community-resolution';
+import { settingsMenuFor } from '@/lib/settings/settings-menu';
+import { AccountPage } from '@/components/settings/account-page';
 
-export default async function AccountSettingsPage() {
+export default async function AccountSettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [resolvedSearchParams, requestHeaders] = await Promise.all([searchParams, headers()]);
+
   let user;
   try {
     user = await requireAuthenticatedUser();
   } catch {
     redirect('/auth/login');
   }
+
+  // No redirect without a community: this page needs none. With one, the menu
+  // is drawn; without, the frame has no menu.
+  const context = resolvePageCommunityContext({
+    searchParams: toUrlSearchParams(resolvedSearchParams),
+    headers: requestHeaders,
+  });
+  const membership = context.communityId
+    ? await requireCommunityMembership(context.communityId, user.id)
+    : null;
 
   // Fetch phone from the users table (not available in Supabase auth metadata)
   const db = createUnscopedClient();
@@ -34,7 +56,8 @@ export default async function AccountSettingsPage() {
   const dbUser = rows[0];
 
   return (
-    <AccountSettingsClient
+    <AccountPage
+      menu={membership ? settingsMenuFor(membership) : undefined}
       userId={user.id}
       email={user.email ?? ''}
       fullName={dbUser?.fullName ?? (user.user_metadata?.full_name as string) ?? ''}

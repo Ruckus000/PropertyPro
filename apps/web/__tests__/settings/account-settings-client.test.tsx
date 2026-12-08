@@ -457,3 +457,49 @@ describe('AccountSettingsClient — danger zone', () => {
     expect(screen.getByText('Cannot cancel right now')).toBeDefined();
   });
 });
+
+describe('AccountSettingsClient — settings template (batch 8)', () => {
+  it('a failed deletion-status read draws SectionError with Try again, never the Delete button', () => {
+    const refetch = vi.fn();
+    useDeletionStatusMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      refetch,
+    });
+    renderComponent();
+
+    expect(screen.queryByRole('button', { name: 'Delete My Account' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(refetch).toHaveBeenCalled();
+  });
+
+  it('a failed profile save shows a danger banner in the Profile section and keeps the typed name', async () => {
+    updateProfileMutate.mockImplementation((_input, opts) =>
+      opts.onError(new Error('Server says no')),
+    );
+    renderComponent();
+
+    fireEvent.change(screen.getByLabelText('Full Name'), { target: { value: 'Typed Name' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    const banner = await screen.findByText('Server says no');
+    expect(banner.closest('section')?.getAttribute('aria-labelledby')).toBe('profile-heading');
+    expect((screen.getByLabelText('Full Name') as HTMLInputElement).value).toBe('Typed Name');
+  });
+
+  it.each([
+    ['Save Changes', 'profile-heading'],
+    ['Update Password', 'password-heading'],
+  ])('%s sits in its own section footer', (name, headingId) => {
+    renderComponent();
+    const button = screen.getByRole('button', { name });
+    expect(button.closest('section')?.getAttribute('aria-labelledby')).toBe(headingId);
+    expect(button.parentElement?.parentElement?.className).toContain('border-t');
+  });
+
+  it('draws Delete account as its own section', () => {
+    renderComponent();
+    expect(screen.getByRole('heading', { name: 'Delete account' })).toBeDefined();
+  });
+});

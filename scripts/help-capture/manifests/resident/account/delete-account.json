@@ -20,7 +20,7 @@
         }
       ],
       "clipTo": [
-        "role=heading[name=\"Danger Zone\"s]",
+        "role=heading[name=\"Delete account\"s]",
         "role=button[name=\"Delete My Account\"s]"
       ],
       "highlight": "role=button[name=\"Delete My Account\"s]",
