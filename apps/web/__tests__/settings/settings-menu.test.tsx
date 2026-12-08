@@ -56,6 +56,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('SettingsMenu focus ring', () => {
+  it('items use an inset ring so the scroll container cannot clip it', () => {
+    render(<SettingsMenu groups={GROUPS} inPage />);
+    for (const name of ['Account', 'Notifications', 'Billing']) {
+      expect(screen.getByRole('link', { name }).className).toContain('focus-visible:ring-inset');
+    }
+  });
+});
+
 describe('SettingsMenu in page', () => {
   it('highlights the first section on a page too short to scroll', async () => {
     const { main } = renderInShell({ scrollHeight: 800 });

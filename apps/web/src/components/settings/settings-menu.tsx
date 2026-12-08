@@ -139,7 +139,7 @@ export function SettingsMenu({
                 'relative min-h-11 shrink-0 whitespace-nowrap rounded-md px-3 py-2 text-sm transition-colors duration-quick md:min-h-0',
                 'before:absolute before:bottom-0 before:left-3 before:right-3 before:h-0.5 before:rounded-full',
                 'cq-lg:before:bottom-2 cq-lg:before:left-0 cq-lg:before:right-auto cq-lg:before:top-2 cq-lg:before:h-auto cq-lg:before:w-0.5',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus',
                 active
                   ? 'font-semibold text-content before:bg-surface-inverse'
                   : 'text-content-secondary hover:bg-surface-hover hover:text-content',
