@@ -92,13 +92,17 @@ describe('Settings row parts', () => {
     expect(h).toHaveClass('scroll-mt-6');
   });
   it('keeps an inline control on the label line', () => {
-    const { container } = render(<SectionRow label="Quiet" control={<button>Go</button>} inlineControl />);
-    expect(container.querySelector('.justify-between')).not.toHaveClass('flex-col');
+    render(<SectionRow label="Quiet" control={<button>Go</button>} inlineControl />);
+    const line = screen.getByRole('button', { name: 'Go' }).parentElement!.parentElement!;
+    expect(line).toHaveClass('items-center', 'justify-between');
+    expect(line).not.toHaveClass('flex-col');
     expect(screen.getByRole('button', { name: 'Go' })).toBeVisible();
   });
   it('stacks a non-inline control under its label on narrow boxes', () => {
-    const { container } = render(<SectionRow label="Quiet" description="d" control={<button>Go</button>} />);
-    expect(container.querySelector('.flex-col')).not.toBeNull();
+    render(<SectionRow label="Quiet" description="d" control={<button>Go</button>} />);
+    const line = screen.getByRole('button', { name: 'Go' }).parentElement!.parentElement!;
+    expect(line).toHaveClass('flex-col');
+    expect(line).not.toHaveClass('items-center');
     expect(screen.getByText('d')).toBeVisible();
   });
   it('renders a group title as an h3 with its description id', () => {
@@ -122,5 +126,17 @@ describe('Settings row parts', () => {
   it('lets footer buttons wrap', () => {
     render(<SectionFooter note="n"><button>One</button><button>Two</button></SectionFooter>);
     expect(screen.getByRole('button', { name: 'One' }).parentElement).toHaveClass('flex-wrap');
+  });
+  it('stacks the note above the buttons below sm', () => {
+    const { container } = render(<SectionFooter note="n"><button>One</button></SectionFooter>);
+    expect(container.firstChild).toHaveClass('flex-col', 'sm:flex-row');
+    expect(container.firstChild!.firstChild).toHaveTextContent('n');
+  });
+  it('keeps a noteless footer end-aligned with no empty note element', () => {
+    const { container } = render(<SectionFooter><button>One</button></SectionFooter>);
+    expect(container.firstChild).toHaveClass('justify-end');
+    expect(container.firstChild).not.toHaveClass('flex-col');
+    expect(container.firstChild!.childNodes).toHaveLength(1);
+    expect(container.querySelector('span')).toBeNull();
   });
 });

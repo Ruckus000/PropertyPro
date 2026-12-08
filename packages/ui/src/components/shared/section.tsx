@@ -80,9 +80,17 @@ export function SectionFooter({
   children?: React.ReactNode;
 }) {
   return (
-    // Below `sm` the note sits above the buttons; buttons wrap rather than overflow.
-    <div className="flex flex-col gap-2 border-t border-edge px-4 py-2 text-xs text-content-secondary sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-      <span className="min-w-0">{note}</span>
+    // With a note: below `sm` it sits above the buttons. Without one the buttons stay
+    // at the right edge at every width and no empty element adds a gap.
+    <div
+      className={cn(
+        "border-t border-edge px-4 py-2 text-xs text-content-secondary",
+        note
+          ? "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+          : "flex items-center justify-end gap-3",
+      )}
+    >
+      {note ? <span className="min-w-0">{note}</span> : null}
       {children ? <div className="flex flex-wrap items-center gap-2 sm:shrink-0">{children}</div> : null}
     </div>
   );
