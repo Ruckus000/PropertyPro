@@ -709,6 +709,33 @@ describe('the overview', () => {
   });
 });
 
+describe('on the page kit', () => {
+  it('paints "Website" as a visible h1 inside a canvas page', () => {
+    renderHome();
+    const title = screen.getByRole('heading', { level: 1, name: 'Website' });
+    expect(title).not.toHaveClass('sr-only');
+    expect(title.closest('[data-page-template="canvas"]')).not.toBeNull();
+  });
+
+  it('puts the tab list in the layout, after the header and not inside it', () => {
+    renderHome();
+    const tablist = screen.getByRole('tablist', { name: 'Website' });
+    const root = tablist.closest('[data-page-template="canvas"]') as HTMLElement;
+    const header = screen.getByRole('heading', { level: 1, name: 'Website' }).closest('header') ?? screen.getByRole('heading', { level: 1 }).parentElement!;
+    expect(header.contains(tablist)).toBe(false);
+    const kids = Array.from(root.children);
+    const headerIndex = kids.findIndex((el) => el.contains(screen.getByRole('heading', { level: 1, name: 'Website' })));
+    expect(kids.indexOf(tablist)).toBeGreaterThan(headerIndex);
+  });
+
+  it('keeps the "updated" note in the banner slot on every tab', () => {
+    tabRef.value = 'settings';
+    renderHome(data(), { published: true });
+    expect(screen.getByText("Sunset Condos's website has been updated.")).toBeInTheDocument();
+    tabRef.value = null;
+  });
+});
+
 describe('settings', () => {
   beforeEach(() => {
     tabRef.value = 'settings';

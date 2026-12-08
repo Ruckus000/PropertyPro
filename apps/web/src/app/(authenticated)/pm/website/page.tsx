@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/components/website-home/website-home.tsx
 /**
  * The website overview (design D; website builder spec C2, D7).
  *
@@ -37,7 +38,6 @@ import { getBrandingForCommunity, getCommunityPublicInfo } from '@/lib/api/brand
 import { loadSiteQuotaBytes } from '@/lib/services/site-settings-service';
 import { resolveAssetsBytesUsed } from '@/lib/site-assets/quota';
 import { resolveFooterSettings, resolveSiteSettings } from '@/lib/site-editor/site-settings';
-import { PageBody } from '@/components/shared/page-body';
 import { WebsiteHome } from '@/components/website-home/website-home';
 
 export const dynamic = 'force-dynamic';
@@ -98,39 +98,36 @@ export default async function WebsiteHomePage({ searchParams }: PageProps) {
   ]);
 
   return (
-    <PageBody>
-      {/* The page's PageHeader (and its <h1>) is the overview's: its toolbar holds the tabs. */}
-      <WebsiteHome
-        communityId={communityId}
-        data={data}
-        published={params['published'] === '1'}
-        now={new Date().toISOString()}
-        timeZone={membership.timezone}
-        siteSettings={{
-          community: {
-            name: membership.communityName,
-            slug: data.slug,
-            communityType: membership.communityType as 'condo_718' | 'hoa_720' | 'apartment',
+    <WebsiteHome
+      communityId={communityId}
+      data={data}
+      published={params['published'] === '1'}
+      now={new Date().toISOString()}
+      timeZone={membership.timezone}
+      siteSettings={{
+        community: {
+          name: membership.communityName,
+          slug: data.slug,
+          communityType: membership.communityType as 'condo_718' | 'hoa_720' | 'apartment',
+        },
+        tagline: branding?.tagline ?? null,
+        initialSettings: {
+          settings: resolveSiteSettings(branding),
+          footer: resolveFooterSettings(branding),
+          storage: {
+            assetsBytesUsed: resolveAssetsBytesUsed(branding),
+            quotaBytes: siteQuotaBytes,
           },
-          tagline: branding?.tagline ?? null,
-          initialSettings: {
-            settings: resolveSiteSettings(branding),
-            footer: resolveFooterSettings(branding),
-            storage: {
-              assetsBytesUsed: resolveAssetsBytesUsed(branding),
-              quotaBytes: siteQuotaBytes,
-            },
-          },
-          hasSiteCustomDomain: features.hasSiteCustomDomain,
-          initialNotice: communityInfo?.urgentNoticeText
-            ? {
-                text: communityInfo.urgentNoticeText,
-                expiresAt: communityInfo.urgentNoticeExpiresAt?.toISOString() ?? null,
-                setAt: null,
-              }
-            : null,
-        }}
-      />
-    </PageBody>
+        },
+        hasSiteCustomDomain: features.hasSiteCustomDomain,
+        initialNotice: communityInfo?.urgentNoticeText
+          ? {
+              text: communityInfo.urgentNoticeText,
+              expiresAt: communityInfo.urgentNoticeExpiresAt?.toISOString() ?? null,
+              setAt: null,
+            }
+          : null,
+      }}
+    />
   );
 }
