@@ -4,10 +4,10 @@ import * as React from 'react';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SettingsCard, SettingsRow } from '@/components/settings/settings-layout';
+import { SectionError, SectionRow } from '@propertypro/ui/components/shared/section';
 import { useAccessSettings, useUpdateAccessSettings } from '@/hooks/use-access-settings';
 
-interface Props {
+export interface Props {
   communityId: number;
 }
 
@@ -16,19 +16,19 @@ interface Props {
  * "Tenant access" section supplies the title and description.
  */
 export function AccessSettingsCard({ communityId }: Props) {
-  const { data, isLoading, isError } = useAccessSettings(communityId);
+  const { data, isLoading, isError, refetch } = useAccessSettings(communityId);
   const update = useUpdateAccessSettings(communityId);
 
   return (
-    <SettingsCard>
-      {isError ? (
-        <p className="px-5 py-4 text-sm text-status-danger">Couldn’t load this setting. Refresh to try again.</p>
+    <>
+      {isError && !data ? (
+        <SectionError message="We couldn’t load this setting." onRetry={() => void refetch()} />
       ) : isLoading || !data ? (
-        <div className="px-5 py-4">
+        <div className="px-4 py-3">
           <Skeleton className="h-12 w-full" />
         </div>
       ) : (
-        <SettingsRow
+        <SectionRow
           inlineControl
           label={
             <Label htmlFor="tenants-inspection-reports" className="text-base">
@@ -52,8 +52,8 @@ export function AccessSettingsCard({ communityId }: Props) {
           }
         >
           {update.isError && <p className="text-sm text-status-danger">That change didn’t save. Try again.</p>}
-        </SettingsRow>
+        </SectionRow>
       )}
-    </SettingsCard>
+    </>
   );
 }

@@ -75,13 +75,16 @@ describe('NotificationPreferencesForm', () => {
     expect(screen.getByText('Loading preferences...')).toBeDefined();
   });
 
-  it('renders the form with the load-error banner on query error', () => {
-    setPrefs({ isError: true });
+  it('shows the load error and no form on query error, and retries on request', () => {
+    const refetch = vi.fn();
+    usePrefsMock.mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch });
     renderForm();
-    expect(screen.getByText('Failed to load preferences')).toBeDefined();
-    expect(
-      screen.getByRole('button', { name: 'Save Preferences' }),
-    ).toBeDefined();
+    expect(screen.getByRole('alert').textContent).toContain("We couldn't load your notification preferences.");
+    // Nothing is drawn in a saved-looking state, and nothing can be saved over the unseen values.
+    expect(screen.queryByRole('button', { name: 'Save Preferences' })).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it('saves and shows the success banner', () => {

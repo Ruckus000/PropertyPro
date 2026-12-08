@@ -9,7 +9,6 @@
 import * as React from 'react';
 import { MailCheck } from 'lucide-react';
 import { NOTICE_CONSENT_RECORD_ONLY_NOTE, noticeConsentText } from '@propertypro/shared';
-import { AlertBanner } from '@/components/shared/alert-banner';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,10 +22,14 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SettingsCard, SettingsCardFooter, SettingsCardHeader } from '@/components/settings/settings-layout';
+import {
+  SectionError,
+  SectionFooter,
+  SectionGroup,
+} from '@propertypro/ui/components/shared/section';
 import { useNoticeConsent, useSetNoticeConsent } from '@/hooks/use-notice-consent';
 
-interface Props {
+export interface Props {
   communityId: number;
 }
 
@@ -41,29 +44,16 @@ export function NoticeConsentCard({ communityId }: Props) {
   const consentedWithStaleEmail = !!data?.consented && data.email !== data.currentEmail;
 
   return (
-    <SettingsCard>
-      <SettingsCardHeader title="Official notices by email" description={NOTICE_CONSENT_RECORD_ONLY_NOTE} />
+    <SectionGroup title="Official notices by email" description={NOTICE_CONSENT_RECORD_ONLY_NOTE}>
       {isLoading ? (
-        <div className="px-5 py-4">
+        <div className="px-4 py-3">
           <Skeleton className="h-16 w-full" />
         </div>
       ) : isError || !data || !data.currentEmail ? (
-        <div className="px-5 py-4">
-          <AlertBanner
-            status="danger"
-            variant="subtle"
-            title="We couldn't load your consent"
-            description="Please try again."
-            action={
-              <Button variant="outline" size="sm" onClick={() => void refetch()}>
-                Try again
-              </Button>
-            }
-          />
-        </div>
+        <SectionError message="We couldn't load your consent." onRetry={() => void refetch()} />
       ) : data.consented ? (
         <>
-          <div className="space-y-2 px-5 py-4">
+          <div className="space-y-2 px-4 py-3">
             <p className="flex items-start gap-2 text-sm text-content">
               <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-status-success" aria-hidden="true" />
               <span>
@@ -77,7 +67,7 @@ export function NoticeConsentCard({ communityId }: Props) {
               </p>
             ) : null}
           </div>
-          <SettingsCardFooter note={<SaveErrorNote show={setConsent.isError} />}>
+          <SectionFooter note={<SaveErrorNote show={setConsent.isError} />}>
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button variant="outline" size="sm" disabled={setConsent.isPending}>
@@ -103,19 +93,19 @@ export function NoticeConsentCard({ communityId }: Props) {
                 Consent for {data.currentEmail}
               </Button>
             ) : null}
-          </SettingsCardFooter>
+          </SectionFooter>
         </>
       ) : (
         <>
-          <p className="px-5 py-4 text-sm text-content-secondary">{noticeConsentText(data.currentEmail)}</p>
-          <SettingsCardFooter note={<SaveErrorNote show={setConsent.isError} />}>
+          <p className="px-4 py-3 text-sm text-content-secondary">{noticeConsentText(data.currentEmail)}</p>
+          <SectionFooter note={<SaveErrorNote show={setConsent.isError} />}>
             <Button size="sm" disabled={setConsent.isPending} onClick={() => setConsent.mutate(true)}>
               Give consent
             </Button>
-          </SettingsCardFooter>
+          </SectionFooter>
         </>
       )}
-    </SettingsCard>
+    </SectionGroup>
   );
 }
 

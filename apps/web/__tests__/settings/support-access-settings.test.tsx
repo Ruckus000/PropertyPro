@@ -74,18 +74,19 @@ describe('SupportAccessSettings', () => {
     expect(screen.getByTestId('support-access-settings-loading')).not.toBeNull();
   });
 
-  it('renders the full-card error when load fails and no data', () => {
+  it('renders the section error when load fails and no data', () => {
     setQuery({ error: new Error('You lack permission.') });
     setToggle();
     render(<SupportAccessSettings communityId={42} />);
-    expect(screen.getByRole('alert').textContent).toBe('You lack permission.');
+    expect(screen.getByRole('alert').textContent).toContain('You lack permission.');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
   });
 
   it('falls back to the network literal when the error has no message', () => {
     setQuery({ error: new Error('') });
     setToggle();
     render(<SupportAccessSettings communityId={42} />);
-    expect(screen.getByRole('alert').textContent).toBe(
+    expect(screen.getByRole('alert').textContent).toContain(
       'Network error. Please try again.',
     );
   });
@@ -187,9 +188,10 @@ describe('SupportAccessSettings', () => {
     setQuery({ error: new TypeError('Failed to fetch') });
     setToggle();
     render(<SupportAccessSettings communityId={42} />);
-    expect(screen.getByRole('alert').textContent).toBe(
+    expect(screen.getByRole('alert').textContent).toContain(
       'Network error. Please try again.',
     );
+    expect(screen.queryByText(/Failed to fetch/)).toBeNull();
   });
 
   it('shows the network literal on a toggle TypeError rejection', async () => {

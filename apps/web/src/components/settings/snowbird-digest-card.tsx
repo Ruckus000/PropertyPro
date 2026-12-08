@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SettingsCard, SettingsCardHeader, SettingsRow } from '@/components/settings/settings-layout';
+import { SectionError, SectionGroup, SectionRow } from '@propertypro/ui/components/shared/section';
 import {
   useSetSnowbirdCadence,
   useSetSnowbirdCommunityEnabled,
@@ -19,7 +19,7 @@ import {
   type SnowbirdCadence,
 } from '@/hooks/use-snowbird-digest';
 
-interface Props {
+export interface Props {
   communityId: number;
   /** Admin-tier viewers get the board enable/disable toggle. */
   canManage: boolean;
@@ -31,29 +31,33 @@ interface Props {
  * Owners are subscribed weekly by default once the board enables it.
  */
 export function SnowbirdDigestCard({ communityId, canManage }: Props) {
-  const { data, isLoading } = useSnowbirdDigest(communityId);
+  const { data, isLoading, isError, refetch } = useSnowbirdDigest(communityId);
   const setCadence = useSetSnowbirdCadence(communityId);
   const setEnabled = useSetSnowbirdCommunityEnabled(communityId);
 
   return (
-    <SettingsCard>
-      <SettingsCardHeader
-        title="Community digest"
-        description={
-          <>
-            An occasional email recap of board decisions, new documents, and upcoming deadlines —
-            handy if you&apos;re away from the community.
-          </>
-        }
-      />
-      {isLoading || !data ? (
-        <div className="px-5 py-4">
+    <SectionGroup
+      title="Community digest"
+      description={
+        <>
+          An occasional email recap of board decisions, new documents, and upcoming deadlines —
+          handy if you&apos;re away from the community.
+        </>
+      }
+    >
+      {isError && !data ? (
+        <SectionError
+          message="We couldn't load your community digest settings."
+          onRetry={() => void refetch()}
+        />
+      ) : isLoading || !data ? (
+        <div className="px-4 py-3">
           <Skeleton className="h-10 w-full" />
         </div>
       ) : (
         <>
           {canManage && (
-            <SettingsRow
+            <SectionRow
               inlineControl
               label={<Label htmlFor="snowbird-enabled" className="text-base">Send the digest to owners</Label>}
               description="When on, owners receive it weekly by default and can change their own cadence."
@@ -69,7 +73,7 @@ export function SnowbirdDigestCard({ communityId, canManage }: Props) {
           )}
 
           {data.communityEnabled ? (
-            <SettingsRow
+            <SectionRow
               label={<Label htmlFor="snowbird-cadence" className="text-base">How often you receive it</Label>}
               description="Saved as soon as you choose."
               control={
@@ -89,7 +93,7 @@ export function SnowbirdDigestCard({ communityId, canManage }: Props) {
               }
             />
           ) : (
-            <p className="px-5 py-4 text-sm text-content-secondary">
+            <p className="px-4 py-3 text-sm text-content-secondary">
               {canManage
                 ? 'Turn the digest on above to let owners receive it.'
                 : "The community digest isn't turned on yet."}
@@ -97,6 +101,6 @@ export function SnowbirdDigestCard({ communityId, canManage }: Props) {
           )}
         </>
       )}
-    </SettingsCard>
+    </SectionGroup>
   );
 }

@@ -10,7 +10,7 @@ import {
   unitThreshold,
   type CommunityType,
 } from '@propertypro/shared';
-// From the file, as settings-layout.tsx does.
+// From the file, not `@/lib/utils` (which re-exports the `@propertypro/ui` barrel).
 import { cn } from '@propertypro/ui/utils/cn';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { Button } from '@/components/ui/button';
@@ -18,11 +18,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
-  SettingsCard,
-  SettingsCardFooter,
-  SettingsCardHeader,
-  SettingsRow,
-} from '@/components/settings/settings-layout';
+  SectionError,
+  SectionFooter,
+  SectionGroup,
+  SectionRow,
+} from '@propertypro/ui/components/shared/section';
 import { CommunityProfileCardSkeleton } from '@/components/settings/community-profile-card-skeleton';
 import {
   useCommunityProfile,
@@ -154,7 +154,7 @@ export interface CommunityProfileCardProps {
 }
 
 export function CommunityProfileCard({ communityId, communityType }: CommunityProfileCardProps) {
-  const { data: profile, isError, error } = useCommunityProfile(communityId);
+  const { data: profile, isError, error, refetch } = useCommunityProfile(communityId);
 
   // A profile already in hand wins over a failed refresh of it.
   if (profile) {
@@ -171,16 +171,15 @@ export function CommunityProfileCard({ communityId, communityType }: CommunityPr
 
   if (isError) {
     const lapsed = error instanceof ApiRequestError && error.code === 'SUBSCRIPTION_REQUIRED';
+    // A lapsed subscription is the server's answer, not a hiccup: its reason
+    // is shown and a retry would only ask again.
     return (
-      <SettingsCard>
-        <div className="px-5 py-4">
-          <AlertBanner
-            status="danger"
-            title="We couldn't load your community profile."
-            description={lapsed ? error.message : 'Please refresh the page to try again.'}
-          />
-        </div>
-      </SettingsCard>
+      <SectionError
+        message={
+          lapsed ? `We couldn't load your community profile. ${error.message}` : "We couldn't load your community profile."
+        }
+        onRetry={lapsed ? undefined : () => void refetch()}
+      />
     );
   }
 
@@ -273,7 +272,8 @@ function ProfileForm({ communityId, communityType, profile }: FormProps) {
 
   return (
     <form onSubmit={handleSubmit} noValidate>
-      <SettingsCard>
+      {/* The groups and rows in a box of their own, so the last drops its rule above the footer's. */}
+      <div>
         <FieldGroup id="community-profile-group-name" title="Name">
           <ProfileField
             {...bind('name')}
@@ -301,7 +301,7 @@ function ProfileForm({ communityId, communityType, profile }: FormProps) {
           <ProfileField {...bind('zipCode')} label="ZIP code" className="sm:col-span-2" />
         </FieldGroup>
 
-        <SettingsRow
+        <SectionRow
           label={
             <Label htmlFor={countId} className="text-base">
               Number of {noun}
@@ -334,7 +334,7 @@ function ProfileForm({ communityId, communityType, profile }: FormProps) {
             </p>
           ) : null}
           {errors.unitCount ? <FieldError id={`${countId}-error`}>{errors.unitCount}</FieldError> : null}
-        </SettingsRow>
+        </SectionRow>
 
         <FieldGroup
           id="community-profile-group-contact"
@@ -352,22 +352,23 @@ function ProfileForm({ communityId, communityType, profile }: FormProps) {
           />
         </FieldGroup>
 
-        {failure ? (
-          <div className="px-5 py-4">
-            <AlertBanner
-              status="danger"
-              title="We couldn't save your changes. Please try again."
-              description={failure.description}
-            />
-          </div>
-        ) : null}
+      </div>
 
-        <SettingsCardFooter note="Changes show on your website right away.">
-          <Button type="submit" size="sm" disabled={!changed || saving}>
-            {saving ? 'Saving…' : 'Save profile'}
-          </Button>
-        </SettingsCardFooter>
-      </SettingsCard>
+      {failure ? (
+        <div className="border-t border-edge px-4 py-3">
+          <AlertBanner
+            status="danger"
+            title="We couldn't save your changes. Please try again."
+            description={failure.description}
+          />
+        </div>
+      ) : null}
+
+      <SectionFooter note="Changes show on your website right away.">
+        <Button type="submit" size="sm" disabled={!changed || saving}>
+          {saving ? 'Saving…' : 'Save profile'}
+        </Button>
+      </SectionFooter>
     </form>
   );
 }
@@ -393,14 +394,16 @@ function FieldGroup({
       role="group"
       aria-labelledby={`${id}-title`}
       aria-describedby={description ? `${id}-description` : undefined}
+      className="border-b border-edge last:border-b-0"
     >
-      <SettingsCardHeader
+      <SectionGroup
         title={title}
         description={description}
         titleId={`${id}-title`}
         descriptionId={`${id}-description`}
-      />
-      <div className="grid gap-4 px-5 pb-5 sm:grid-cols-6">{children}</div>
+      >
+        <div className="grid gap-4 px-4 py-3 sm:grid-cols-6">{children}</div>
+      </SectionGroup>
     </div>
   );
 }

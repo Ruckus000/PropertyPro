@@ -1,4 +1,3 @@
-import { SettingsCard } from '@/components/settings/settings-layout';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /**
@@ -13,11 +12,9 @@ import { Skeleton } from '@/components/ui/skeleton';
  */
 export function CommunityProfileCardSkeleton() {
   return (
-    <SettingsCard>
-      <div role="status" className="px-5 py-4">
-        <span className="sr-only">Loading community profile…</span>
-        <Skeleton className="h-96 w-full" />
-      </div>
-    </SettingsCard>
+    <div role="status" className="px-4 py-3">
+      <span className="sr-only">Loading community profile…</span>
+      <Skeleton className="h-96 w-full" />
+    </div>
   );
 }

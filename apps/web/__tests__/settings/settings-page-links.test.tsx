@@ -1,12 +1,13 @@
 /**
- * The Settings page's "Account details" link must carry the community.
+ * The Settings page on the settings template: its menu, its sections and the
+ * links it draws.
  *
  * On the apex (or `www`, or a preview host) the community comes only from
  * `?communityId=`. A bare `/settings/account` there has no tenant context, so
  * middleware bounces it to /select-community and the member has to pick their
- * community again just to edit their own name. Every other link on this page
- * already carried `?communityId=`; this one did not (pattern:
- * `lib/dashboard/quick-actions.ts`, `updateContact`).
+ * community again just to edit their own name. Every link in the menu carries
+ * `?communityId=` (pattern: `lib/dashboard/quick-actions.ts`, `updateContact`).
+ * Each section's heading carries the id the menu jumps to.
  */
 import React from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -52,16 +53,20 @@ vi.mock('@/lib/request/page-community-context', () => ({
 // hooks; none of them is under test here.
 const { Null } = vi.hoisted(() => ({ Null: () => null }));
 vi.mock('@/components/settings/notification-preferences', () => ({ NotificationPreferencesForm: Null }));
-vi.mock('@/components/settings/snowbird-digest-card', () => ({ SnowbirdDigestCard: Null }));
 vi.mock('@/components/settings/accessibility-settings', () => ({ AccessibilitySettings: Null }));
-vi.mock('@/components/settings/sms-consent-card', () => ({ SmsConsentCard: Null }));
-vi.mock('@/components/settings/notice-consent-card', () => ({ NoticeConsentCard: Null }));
-vi.mock('@/components/settings/SupportAccessSettings', () => ({ SupportAccessSettings: Null }));
-vi.mock('@/components/settings/access-settings-card', () => ({ AccessSettingsCard: Null }));
-vi.mock('@/components/settings/email-footer-card', () => ({ EmailFooterCard: Null }));
 vi.mock('@/components/settings/community-profile-card-lazy', () => ({ LazyCommunityProfileCard: Null }));
-vi.mock('@/components/settings/settings-nav', () => ({ SettingsNav: Null }));
-vi.mock('@/components/shared/page-header', () => ({ PageHeader: Null }));
+vi.mock('@/components/settings/settings-sections-lazy', () => ({
+  LazySnowbirdDigestCard: Null,
+  LazyNoticeConsentCard: Null,
+  LazySmsConsentCard: Null,
+  LazyEmailFooterCard: Null,
+  LazyAccessSettingsCard: Null,
+  LazySupportAccessSettings: Null,
+}));
+vi.mock('@/components/shared/page-header-help-button', () => ({
+  PageHeaderHelpButton: Null,
+  useHelpButtonAvailable: () => false,
+}));
 
 vi.mock('@propertypro/db', () => ({ users: {} }));
 vi.mock('@propertypro/db/filters', () => ({ eq: vi.fn() }));
@@ -75,24 +80,34 @@ async function renderSettings(searchParams: Record<string, string>): Promise<str
   return renderToStaticMarkup(element);
 }
 
-describe('settings page — account link', () => {
+const RESIDENT = {
+  communityId: 42,
+  communityName: 'Sunset Condos',
+  role: 'resident',
+  isUnitOwner: true,
+  isAdmin: false,
+  designation: null,
+  communityType: 'condo_718',
+  subscriptionPlan: 'professional',
+  smsDispatchEnabled: false,
+};
+const MANAGER = { ...RESIDENT, role: 'property_manager', isUnitOwner: false, isAdmin: true };
+
+function hrefs(html: string): string[] {
+  return [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!.replace(/&amp;/g, '&'));
+}
+
+describe('settings page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     requireAuthenticatedUserIdMock.mockResolvedValue('user-1');
-    requireCommunityMembershipMock.mockResolvedValue({
-      role: 'resident',
-      isUnitOwner: true,
-      isAdmin: false,
-      communityType: 'condo_718',
-      subscriptionPlan: 'professional',
-      smsDispatchEnabled: false,
-    });
+    requireCommunityMembershipMock.mockResolvedValue(RESIDENT);
   });
 
-  it('links Account details with the current communityId', async () => {
+  it('links Account in the menu with the current communityId', async () => {
     const html = await renderSettings({ communityId: '42' });
 
-    expect(html).toContain('href="/settings/account?communityId=42"');
+    expect(hrefs(html)).toContain('/settings/account?communityId=42');
     expect(html).not.toContain('href="/settings/account"');
   });
 
@@ -100,5 +115,56 @@ describe('settings page — account link', () => {
     await renderSettings({ communityId: '42' });
 
     expect(requireCommunityMembershipMock).toHaveBeenCalledWith(42, 'user-1');
+  });
+
+  it('gives a manager a menu whose every link carries communityId, and no Payments & billing section', async () => {
+    requireCommunityMembershipMock.mockResolvedValue(MANAGER);
+    const html = await renderSettings({ communityId: '42' });
+
+    const links = hrefs(html).filter((h) => h.startsWith('/settings'));
+    // The pages off /settings; the sections on it are `#id` anchors that jump in place.
+    expect(links.length).toBeGreaterThanOrEqual(3);
+    for (const link of links) expect(link).toContain('communityId=42');
+    expect(links).toContain('/settings/payments?communityId=42');
+    expect(hrefs(html)).toContain('#community-profile');
+    expect(html).not.toContain('Payments &amp; billing');
+    expect(html).not.toContain('Payments & billing');
+  });
+
+  it('puts the id the menu jumps to on each section heading', async () => {
+    requireCommunityMembershipMock.mockResolvedValue(MANAGER);
+    const html = await renderSettings({ communityId: '42' });
+
+    for (const id of [
+      'notifications',
+      'display',
+      'community-profile',
+      'email-footer',
+      'tenant-access',
+      'support-access',
+    ]) {
+      expect(html, id).toMatch(new RegExp(`<h2[^>]* id="${id}"`));
+    }
+    // Text alerts is off in this fixture, and so is its heading and its menu item.
+    expect(html).not.toMatch(/<h2[^>]* id="sms-alerts"/);
+  });
+
+  it('shows a tenant no Community group and no community sections', async () => {
+    requireCommunityMembershipMock.mockResolvedValue({ ...RESIDENT, isUnitOwner: false });
+    const html = await renderSettings({ communityId: '42' });
+
+    expect(html).not.toContain('>Community<');
+    for (const id of ['community-profile', 'email-footer', 'tenant-access', 'support-access']) {
+      expect(html, id).not.toMatch(new RegExp(`<h2[^>]* id="${id}"`));
+    }
+    expect(html).toMatch(/<h2[^>]* id="notifications"/);
+    expect(html).toMatch(/<h2[^>]* id="display"/);
+  });
+
+  it('draws the page title and description from PageHeader', async () => {
+    const html = await renderSettings({ communityId: '42' });
+
+    expect(html).toMatch(/<h1[^>]*>Settings<\/h1>/);
+    expect(html).toContain('Your preferences, and this community');
   });
 });
