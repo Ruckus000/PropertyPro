@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 
 const {
   usePortfolioTemplatesMock,
@@ -101,6 +101,8 @@ describe('PortfolioTemplatesManager', () => {
     expect(container.querySelectorAll('[aria-hidden="true"] .animate-pulse').length).toBeGreaterThan(0);
     expect(screen.queryByText(/no templates/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId('templates-list')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Your templates' }).closest('section')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('status')).toHaveTextContent('Loading templates');
   });
 
   it('a template with no logo says "No logo"', () => {
@@ -256,6 +258,64 @@ describe('PortfolioTemplatesManager', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete template' }));
     expect(del.mutate).toHaveBeenCalledTimes(1);
-    expect(del.mutate).toHaveBeenCalledWith(11);
+    expect(del.mutate).toHaveBeenCalledWith(11, expect.objectContaining({ onSuccess: expect.any(Function) }));
+  });
+
+  it('a failed apply result stands out in danger; an applied one stays quiet', () => {
+    const apply = mutation({
+      mutate: vi.fn((_v, opts: { onSuccess: (r: unknown) => void }) =>
+        opts.onSuccess([
+          { communityId: 1, communityName: 'Sunset Condos', status: 'applied' },
+          { communityId: 2, communityName: 'Palm Shores', status: 'failed', reason: 'Trial ended' },
+        ]),
+      ),
+    });
+    useApplyTemplateMock.mockReturnValue(apply);
+    render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    fireEvent.click(screen.getAllByRole('checkbox')[0]!);
+    fireEvent.click(screen.getByRole('button', { name: /apply to 1 community/i }));
+    fireEvent.click(screen.getByRole('button', { name: /confirm — replace branding/i }));
+    const [ok, failed] = Array.from(screen.getByTestId('apply-results').querySelectorAll('li'));
+    expect(failed).toHaveClass('text-status-danger');
+    expect(failed).toHaveTextContent('Palm Shores — Failed: Trial ended');
+    expect(ok).not.toHaveClass('text-status-danger');
+  });
+
+  it('opening another row\u2019s editor keeps focus in it when the first editor closes', () => {
+    usePortfolioTemplatesMock.mockReturnValue({
+      data: [TEMPLATE, { ...TEMPLATE, id: 12, name: 'Harbor' }],
+      isLoading: false,
+      isError: false,
+    });
+    render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
+    // Row B (second) opens its editor first, then row A's Rename is pressed.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Rename' })[1]!);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Rename' })[0]!);
+    const fields = screen.getAllByLabelText('New template name');
+    expect(fields).toHaveLength(1); // one editor open at a time
+    expect(fields[0]).toHaveFocus();
+    expect(fields[0]).toHaveValue('Coastal');
+  });
+
+  it('after a confirmed delete, focus moves to the templates section, not the page body', async () => {
+    const del = mutation({
+      // The server answers after Radix has closed the dialog and handed focus back.
+      mutate: vi.fn((_id, opts: { onSuccess: () => void }) => {
+        setTimeout(() => opts.onSuccess(), 50);
+      }),
+    });
+    useDeleteTemplateMock.mockReturnValue(del);
+    render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete template' }));
+    const section = screen.getByRole('heading', { name: 'Your templates' }).closest('[tabindex="-1"]');
+    await waitFor(() => expect(section).toHaveFocus());
+  });
+
+  it('Close in the apply panel is a quiet ghost button, not a coral link', () => {
+    render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(screen.getByRole('button', { name: 'Close' })).not.toHaveClass('text-interactive');
   });
 });

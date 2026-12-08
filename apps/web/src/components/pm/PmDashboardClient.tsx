@@ -9,7 +9,8 @@
  * list is the user's call at every size; the size only picks the default.
  *
  * A list page on the page kit: the title and count and Add Community are the
- * header's; the toolbar and the records share one section.
+ * header's. The toolbar and the records share one section, except in cards view,
+ * where the cards sit outside it.
  *
  * Search, type and saved view live in the URL so a filtered page can be
  * shared and survives a reload. Sort, page and selection are local.
@@ -17,7 +18,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Plus, SearchX } from 'lucide-react';
+import { Building2, Plus, SearchX } from 'lucide-react';
 import { COMMUNITY_TYPES, type CommunityType } from '@propertypro/shared';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -327,6 +328,7 @@ export function PmDashboardClient({ showTemplates = false }: PmDashboardClientPr
         header={
           <PageHeader
             title="Communities"
+            icon={<Building2 aria-hidden="true" />}
             description={description}
             hideHelpButton
             actions={
@@ -367,25 +369,25 @@ export function PmDashboardClient({ showTemplates = false }: PmDashboardClientPr
               />
             ) : (
               <>
-                  <CommunitiesToolbar
-                    tier={tier}
-                    viewCounts={data.viewCounts}
-                    view={view}
-                    onViewChange={(v) => updateParams({ view: v })}
-                    search={search}
-                    onSearchChange={(s) => updateParams({ search: s || null })}
-                    communityType={communityType}
-                    onTypeChange={(t) => updateParams({ communityType: t })}
-                    sortId={SORT_OPTIONS.find((o) => o.sort.key === sort.key && o.sort.dir === sort.dir)?.id ?? null}
-                    onSortChange={setSort}
-                    viewMode={viewMode}
-                    onViewModeChange={handleViewModeChange}
-                    showTemplates={showTemplates}
-                    onSelectCommunities={() => {
-                      if (viewMode !== 'list') handleViewModeChange('list');
-                      setSelecting(true);
-                    }}
-                  />
+                <CommunitiesToolbar
+                  tier={tier}
+                  viewCounts={data.viewCounts}
+                  view={view}
+                  onViewChange={(v) => updateParams({ view: v })}
+                  search={search}
+                  onSearchChange={(s) => updateParams({ search: s || null })}
+                  communityType={communityType}
+                  onTypeChange={(t) => updateParams({ communityType: t })}
+                  sortId={SORT_OPTIONS.find((o) => o.sort.key === sort.key && o.sort.dir === sort.dir)?.id ?? null}
+                  onSortChange={setSort}
+                  viewMode={viewMode}
+                  onViewModeChange={handleViewModeChange}
+                  showTemplates={showTemplates}
+                  onSelectCommunities={() => {
+                    if (viewMode !== 'list') handleViewModeChange('list');
+                    setSelecting(true);
+                  }}
+                />
                 {!bare && renderCommunities()}
               </>
             )}

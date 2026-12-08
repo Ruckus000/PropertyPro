@@ -104,7 +104,7 @@ export function PortfolioTemplatesManager({ hasAccess, communities }: Props) {
           <SectionFirstRun
             headingLevel={2}
             title="Portfolio templates come with Operations Plus"
-            description="Save a community's brand and apply it across your whole portfolio in one action."
+            description="Save a community’s brand and apply it across your whole portfolio in one action."
             action={
               firstId === undefined ? undefined : (
                 <Button asChild>
@@ -173,6 +173,8 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
     communities[0]?.communityId ?? '',
   );
 
+  // The deleted row (and its Delete button) is gone; focus lands on the section.
+  const sectionRef = useRef<HTMLDivElement>(null);
   const [deleteName, setDeleteName] = useState<string | null>(null);
   const [renameId, setRenameId] = useState<number | null>(null);
   const [renameValue, setRenameValue] = useState('');
@@ -223,7 +225,7 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
   return (
     <div className="flex flex-col gap-5">
       <Section>
-        <SectionHeader title="Save a community's brand as a template" />
+        <SectionHeader title="Save a community’s brand as a template" />
         <div className="px-4 py-4">
           <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
             <div className="space-y-1.5">
@@ -268,19 +270,25 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
         </div>
       </Section>
 
-      <Section>
+      <div ref={sectionRef} tabIndex={-1} className="focus:outline-none">
+      <Section aria-busy={templatesQuery.isLoading}>
         <SectionHeader title="Your templates" />
 
         {templatesQuery.isLoading && (
-          <div className="space-y-2 px-4 py-4" aria-hidden="true">
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-          </div>
+          <>
+            <p role="status" className="sr-only">
+              Loading templates
+            </p>
+            <div className="space-y-2 px-4 py-4" aria-hidden="true">
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          </>
         )}
 
         {templatesQuery.isError && (
           <SectionError
-            message="We couldn't load your templates. Please try again."
+            message="We couldn’t load your templates. Please try again."
             onRetry={() => void templatesQuery.refetch()}
           />
         )}
@@ -288,7 +296,7 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
         {del.isError && (
           <div className="px-4 py-3">
             <InlineAlert>
-              {`We couldn't delete "${deleteName ?? 'that template'}". ${del.error.message}`}
+              {`We couldn’t delete "${deleteName ?? 'that template'}". ${del.error.message}`}
             </InlineAlert>
           </div>
         )}
@@ -297,7 +305,7 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
           <div data-testid="templates-empty">
             <SectionFirstRun
               title="No templates yet"
-              description="Save a community's brand above to create your first one."
+              description="Save a community’s brand above to create your first one."
             />
           </div>
         )}
@@ -317,6 +325,7 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
                   setRenameId(t.id);
                   setRenameValue(t.name);
                 }}
+                anyRenaming={renameId !== null}
                 onCancelRename={() => setRenameId(null)}
                 onSaveRename={() =>
                   rename.mutate(
@@ -328,7 +337,7 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
                 renameError={rename.isError ? rename.error.message : null}
                 onDelete={() => {
                   setDeleteName(t.name);
-                  del.mutate(t.id);
+                  del.mutate(t.id, { onSuccess: () => sectionRef.current?.focus() });
                 }}
                 deletePending={del.isPending}
                 onOpenApply={() => openApply(t.id)}
@@ -347,6 +356,7 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
           </RecordList>
         )}
       </Section>
+      </div>
     </div>
   );
 }
@@ -358,6 +368,8 @@ interface TemplateItemProps {
   renameValue: string;
   setRenameValue: (v: string) => void;
   onStartRename: () => void;
+  /** Some row (this one or another) has its editor open. */
+  anyRenaming: boolean;
   onCancelRename: () => void;
   onSaveRename: () => void;
   renamePending: boolean;
@@ -389,8 +401,10 @@ function TemplateItem(p: TemplateItemProps) {
   const wasRenaming = useRef(false);
   useEffect(() => {
     if (p.renaming) renameInputRef.current?.focus();
-    else if (wasRenaming.current) renameBtnRef.current?.focus();
+    // Not when another row's editor opened meanwhile: that field owns focus now.
+    else if (wasRenaming.current && !p.anyRenaming) renameBtnRef.current?.focus();
     wasRenaming.current = p.renaming;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on this row's editor opening or closing only
   }, [p.renaming]);
 
   return (
@@ -508,7 +522,13 @@ function TemplateItem(p: TemplateItemProps) {
           {p.results && (
             <ul data-testid="apply-results" className="mt-3 space-y-1">
               {p.results.map((r) => (
-                <li key={r.communityId} className="flex items-center gap-2 text-sm text-content">
+                <li
+                  key={r.communityId}
+                  className={cn(
+                    'flex items-center gap-2 text-sm',
+                    r.status === 'applied' ? 'text-content' : 'font-medium text-status-danger',
+                  )}
+                >
                   {/* The word is in the text beside it; keep AT from hearing it twice. */}
                   <span aria-hidden="true" className="inline-flex">
                     <StatusGlyph
@@ -529,7 +549,7 @@ function TemplateItem(p: TemplateItemProps) {
           )}
 
           <div className="mt-3">
-            <Button type="button" variant="link" className="px-0" onClick={p.onCloseApply}>
+            <Button type="button" variant="ghost" onClick={p.onCloseApply}>
               Close
             </Button>
           </div>

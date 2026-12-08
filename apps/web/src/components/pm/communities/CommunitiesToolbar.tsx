@@ -9,8 +9,9 @@
  *   gallery (3–8)  + saved views, Type, Sort (cards view)
  *   grouped/dense  + search
  *
- * The choices sit on one row that scrolls sideways on a phone; the tools and
- * the view switch stay at the right edge.
+ * The saved views sit on one row that scrolls sideways on a phone. Search and
+ * the selects wrap in their own row below; the tools and the view switch stay
+ * at the right edge.
  */
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
