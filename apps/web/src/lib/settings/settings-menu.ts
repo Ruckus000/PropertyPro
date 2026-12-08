@@ -81,7 +81,9 @@ export function buildSettingsMenu(
   const showTenantAccess = m.isAdmin && m.communityType !== 'apartment';
   const showTransparency =
     getFeaturesForCommunity(m.communityType).hasTransparencyPage &&
-    checkPermissionV2(m.role, m.communityType, 'settings', 'read', {
+    // `write`, not `read`: the page's only action (PATCH transparency/settings) needs it,
+    // so a resident who can read but not save is not offered a page they cannot use.
+    checkPermissionV2(m.role, m.communityType, 'settings', 'write', {
       isUnitOwner: m.isUnitOwner,
     });
 

@@ -49,9 +49,9 @@ describe('buildSettingsMenu', () => {
     expect(got).toEqual(expect.arrayContaining(['billing', 'payments', 'export']));
   });
 
-  it('a tenant gets Personal only; a unit owner also gets Transparency (real settings:read matrix)', () => {
+  it('a tenant and a unit owner get Personal only: Transparency needs settings:write, which owners lack', () => {
     expect(ids(PERSONAS.tenantCondo!)).toEqual(['account', 'notifications', 'display']);
-    expect(ids(PERSONAS.ownerCondo!)).toEqual(['account', 'notifications', 'display', 'transparency']);
+    expect(ids(PERSONAS.ownerCondo!)).toEqual(['account', 'notifications', 'display']);
   });
 
   it('a board-designated resident gets Data export but not Billing', () => {
@@ -99,15 +99,19 @@ describe('menu agrees with each page gate', () => {
       // Mirrors settings/roles/page.tsx: `membership.role !== 'root_manager'` redirects.
       expect(got.has('roles')).toBe(m.role === 'root_manager');
       expect(got.has('export')).toBe(m.isAdmin || hasBoardDesignation(m.designation));
-      // Mirrors settings/transparency/page.tsx: hasTransparencyPage else 404, then requirePermission.
-      let allowed = true;
-      try {
-        requirePermission(m as unknown as CommunityMembership, 'settings', 'read');
-      } catch {
-        allowed = false;
+      // Transparency is offered only where the page admits (settings/transparency/page.tsx:
+      // hasTransparencyPage else 404, then requirePermission settings:read) AND its only
+      // action, the PATCH, would be accepted (settings:write). The menu is therefore a
+      // subset of the page gate: assert implication, not equality.
+      if (got.has('transparency')) {
+        expect(getFeaturesForCommunity(m.communityType).hasTransparencyPage).toBe(true);
+        expect(() =>
+          requirePermission(m as unknown as CommunityMembership, 'settings', 'read'),
+        ).not.toThrow();
+        expect(() =>
+          requirePermission(m as unknown as CommunityMembership, 'settings', 'write'),
+        ).not.toThrow();
       }
-      const transparency = getFeaturesForCommunity(m.communityType).hasTransparencyPage && allowed;
-      expect(got.has('transparency')).toBe(transparency);
     });
   }
 });
