@@ -6,6 +6,7 @@ import {
 } from '@/lib/utils/email-preferences';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   SectionError,
   SectionFooter,
@@ -79,7 +80,21 @@ export function NotificationPreferencesForm({
   }
 
   if (loading) {
-    return <p className="px-4 py-3 text-sm text-content-secondary">Loading preferences...</p>;
+    // Rows that mirror the form (label and help at the left, a control at the right), so the swap moves nothing.
+    return (
+      <div role="status" aria-busy="true" data-testid="preferences-loading">
+        <span className="sr-only">Loading preferences...</span>
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="flex items-center justify-between gap-4 border-b border-edge px-4 py-3 last:border-b-0">
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-3 w-3/4" />
+            </div>
+            <Skeleton className="h-8 w-28 shrink-0" />
+          </div>
+        ))}
+      </div>
+    );
   }
 
   // A failed read is not "every box ticked": with nothing loaded there is no

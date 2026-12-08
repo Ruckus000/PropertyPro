@@ -75,6 +75,14 @@ describe('NotificationPreferencesForm', () => {
     expect(screen.getByText('Loading preferences...')).toBeDefined();
   });
 
+  it('draws skeleton rows, marked busy, while prefs load', () => {
+    setPrefs({ isLoading: true });
+    const { container } = renderForm();
+    const busy = container.querySelector('[aria-busy="true"]');
+    expect(busy).not.toBeNull();
+    expect(busy!.querySelectorAll('.animate-pulse').length).toBeGreaterThan(3);
+  });
+
   it('shows the load error and no form on query error, and retries on request', () => {
     const refetch = vi.fn();
     usePrefsMock.mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch });
