@@ -474,6 +474,52 @@ describe('AccountSettingsClient — settings template (batch 8)', () => {
     expect(refetch).toHaveBeenCalled();
   });
 
+  it('a failed deletion request says so in the Delete account section while the dialog is closed', () => {
+    useRequestAccountDeletionMock.mockReturnValue({
+      mutate: requestDeletionMutate,
+      reset: requestDeletionReset,
+      isPending: false,
+      isError: true,
+      error: new Error('Deletion is not available right now'),
+    });
+    renderComponent();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const message = screen.getByText('Deletion is not available right now');
+    expect(message.closest('section')?.getAttribute('aria-labelledby')).toBe('delete-account-heading');
+  });
+
+  it('the root-offboarding acknowledgement is not drawn as a failure in the section', () => {
+    useRequestAccountDeletionMock.mockReturnValue({
+      mutate: requestDeletionMutate,
+      reset: requestDeletionReset,
+      isPending: false,
+      isError: true,
+      error: new MockAckError([]),
+    });
+    renderComponent();
+
+    expect(screen.queryByText('Root-offboarding acknowledgement required.')).toBeNull();
+  });
+
+  it('keeps the held deletion request drawn when a background refetch fails', () => {
+    useDeletionStatusMock.mockReturnValue({
+      data: {
+        id: 1,
+        status: 'cooling',
+        coolingEndsAt: new Date(Date.now() + 5 * 86400000).toISOString(),
+        createdAt: new Date().toISOString(),
+      },
+      isLoading: false,
+      isError: true,
+      refetch: vi.fn(),
+    });
+    renderComponent();
+
+    expect(screen.getByText(/Deletion scheduled/)).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
   it('a failed profile save shows a danger banner in the Profile section and keeps the typed name', async () => {
     updateProfileMutate.mockImplementation((_input, opts) =>
       opts.onError(new Error('Server says no')),
@@ -501,5 +547,32 @@ describe('AccountSettingsClient — settings template (batch 8)', () => {
   it('draws Delete account as its own section', () => {
     renderComponent();
     expect(screen.getByRole('heading', { name: 'Delete account' })).toBeDefined();
+  });
+});
+
+describe('AccountPage menu', () => {
+  it('marks Account current when a community resolves and the menu is given', async () => {
+    const { AccountPage } = await import('../../src/components/settings/account-page');
+    render(
+      <AccountPage
+        userId="user-1"
+        email="jane@example.com"
+        fullName="Jane Doe"
+        phone=""
+        menu={[
+          {
+            label: 'Personal',
+            items: [{ id: 'account', label: 'Account', href: '/settings/account', section: false }],
+          } as never,
+        ]}
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'Account' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('draws no menu without a community', async () => {
+    const { AccountPage } = await import('../../src/components/settings/account-page');
+    render(<AccountPage userId="user-1" email="jane@example.com" fullName="Jane Doe" phone="" />);
+    expect(document.querySelector('[aria-current="page"]')).toBeNull();
   });
 });

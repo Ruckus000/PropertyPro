@@ -33,6 +33,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AlertBanner } from '@/components/shared/alert-banner';
+import { failureMessage } from '@/lib/api/failure-message';
 import { useReauth } from '@/hooks/use-reauth';
 import { ReauthModal } from '@/components/auth/reauth-modal';
 
@@ -248,7 +249,7 @@ export function AccountSettingsClient({
           </div>
 
           <SectionFooter>
-            <Button type="submit" disabled={profileLoading || !profileDirty}>
+            <Button size="sm" type="submit" disabled={profileLoading || !profileDirty}>
               {profileLoading ? 'Saving...' : 'Save Changes'}
             </Button>
           </SectionFooter>
@@ -331,7 +332,7 @@ export function AccountSettingsClient({
           </div>
 
           <SectionFooter>
-            <Button type="submit" disabled={!canSubmitPassword}>
+            <Button size="sm" type="submit" disabled={!canSubmitPassword}>
               {passwordLoading ? 'Updating...' : 'Update Password'}
             </Button>
           </SectionFooter>
@@ -350,6 +351,16 @@ function getDaysUntil(dateStr: string): number {
   const now = new Date();
   const diff = target.getTime() - now.getTime();
   return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
+}
+
+/**
+ * The words for a failed deletion request. The hook throws a plain Error carrying
+ * the server's message; the browser's own network text (a TypeError) says nothing
+ * a person can act on, so that case falls back to `failureMessage`.
+ */
+function deletionFailureMessage(error: unknown): string {
+  if (error instanceof Error && !(error instanceof TypeError) && error.message) return error.message;
+  return failureMessage(error, 'Failed to request deletion. Please try again.');
 }
 
 function DeleteAccountSection() {
@@ -384,9 +395,10 @@ function DeleteAccountSection() {
         <div className="px-4 py-4">
           <Skeleton className="h-8 w-48" />
         </div>
-      ) : deletionStatus.isError ? (
+      ) : deletionStatus.isError && deletionStatus.data === undefined ? (
         // A failed read must not draw the Delete button: it would claim there is
-        // no request when we do not know.
+        // no request when we do not know. A failed background refetch with the
+        // answer already in hand is not a failed read.
         <SectionError
           message="We couldn't check whether a deletion is scheduled."
           onRetry={() => deletionStatus.refetch()}
@@ -412,6 +424,7 @@ function DeleteAccountSection() {
           <SectionFooter>
             <Button
               type="button"
+              size="sm"
               variant="outline"
               onClick={() => cancelDeletion.mutate()}
               disabled={cancelDeletion.isPending}
@@ -421,13 +434,23 @@ function DeleteAccountSection() {
           </SectionFooter>
         </>
       ) : (
-        <SectionFooter>
-          {/* The section's only action, so it carries the destructive fill. */}
-          <Button type="button" variant="destructive" onClick={() => setDialogOpen(true)}>
-            <Trash2 aria-hidden="true" />
-            Delete My Account
-          </Button>
-        </SectionFooter>
+        <>
+          {/* The dialog closes before the request is sent, so a failure has to be
+              said here, in the section. The root-offboarding acknowledgement is a
+              question, not a failure: its own dialog asks it. */}
+          {requestDeletion.isError && !(requestDeletion.error instanceof RootOffboardingAckRequired) ? (
+            <div className="px-4 py-4">
+              <AlertBanner status="danger" title={deletionFailureMessage(requestDeletion.error)} />
+            </div>
+          ) : null}
+          <SectionFooter>
+            {/* The section's only action, so it carries the destructive fill. */}
+            <Button type="button" size="sm" variant="destructive" onClick={() => setDialogOpen(true)}>
+              <Trash2 aria-hidden="true" />
+              Delete My Account
+            </Button>
+          </SectionFooter>
+        </>
       )}
 
       {/* ── Confirmation Dialog ─────────────── */}
@@ -469,17 +492,6 @@ function DeleteAccountSection() {
               </div>
             </DialogDescription>
           </DialogHeader>
-
-          {requestDeletion.isError && (
-            <AlertBanner
-              status="danger"
-              title={
-                requestDeletion.error instanceof Error
-                  ? requestDeletion.error.message
-                  : 'Failed to request deletion. Please try again.'
-              }
-            />
-          )}
 
           <DialogFooter>
             <Button
@@ -591,6 +603,8 @@ function DeleteAccountSection() {
                 // the first attempt, so it is not repeated here.
                 requestDeletion.mutate(true, {
                   onSuccess: () => setRootOffboarding(null),
+                  // Close this dialog so the failure shows in the section.
+                  onError: () => setRootOffboarding(null),
                 });
               }}
             >
