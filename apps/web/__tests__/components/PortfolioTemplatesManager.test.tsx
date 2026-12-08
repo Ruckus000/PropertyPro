@@ -162,6 +162,23 @@ describe('PortfolioTemplatesManager', () => {
     expect(labels).toHaveLength(0);
   });
 
+  it('after a successful apply the confirm is disarmed, so one click cannot apply twice', () => {
+    const apply = mutation({
+      mutate: vi.fn((_v, opts: { onSuccess: (r: unknown) => void }) =>
+        opts.onSuccess([{ communityId: 1, communityName: 'Sunset Condos', status: 'applied' }]),
+      ),
+    });
+    useApplyTemplateMock.mockReturnValue(apply);
+    render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    fireEvent.click(screen.getAllByRole('checkbox')[0]!);
+    fireEvent.click(screen.getByRole('button', { name: /apply to 1 community/i }));
+    fireEvent.click(screen.getByRole('button', { name: /confirm — replace branding/i }));
+    expect(screen.getByTestId('apply-results')).toHaveTextContent('Sunset Condos — Applied');
+    expect(screen.queryByRole('button', { name: /confirm — replace branding/i })).not.toBeInTheDocument();
+    expect(apply.mutate).toHaveBeenCalledTimes(1);
+  });
+
   it('shows the empty state', () => {
     usePortfolioTemplatesMock.mockReturnValue({ data: [], isLoading: false, isError: false });
     render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);

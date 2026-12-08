@@ -216,7 +216,13 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
     if (applyId === null || selected.size === 0) return;
     apply.mutate(
       { id: applyId, communityIds: Array.from(selected) },
-      { onSuccess: (r) => setResults(r) },
+      // Disarm the confirm: a second click on it would push the branding again.
+      {
+        onSuccess: (r) => {
+          setResults(r);
+          setConfirming(false);
+        },
+      },
     );
   }
 
@@ -296,7 +302,7 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
         {del.isError && (
           <div className="px-4 py-3">
             <InlineAlert>
-              {`We couldn’t delete "${deleteName ?? 'that template'}". ${del.error.message}`}
+              {`We couldn’t delete ${deleteName ? `“${deleteName}”` : 'that template'}. ${del.error.message}`}
             </InlineAlert>
           </div>
         )}
@@ -532,7 +538,7 @@ function TemplateItem(p: TemplateItemProps) {
                   {/* The word is in the text beside it; keep AT from hearing it twice. */}
                   <span aria-hidden="true" className="inline-flex">
                     <StatusGlyph
-                      kind={r.status === 'applied' ? 'done' : 'attention'}
+                      kind={r.status === 'applied' ? 'done' : 'overdue'}
                       label={r.status === 'applied' ? 'Applied' : 'Failed'}
                       hideLabel
                     />
