@@ -111,6 +111,8 @@ const ChartTooltipContent = React.forwardRef<
       indicator?: "line" | "dot" | "dashed"
       nameKey?: string
       labelKey?: string
+      /** How a number value prints; default `toLocaleString()`. Keeps the row's indicator and label, unlike `formatter`. */
+      valueFormatter?: (value: number) => string
     }
 >(
   (
@@ -128,6 +130,7 @@ const ChartTooltipContent = React.forwardRef<
       color,
       nameKey,
       labelKey,
+      valueFormatter,
     },
     ref
   ) => {
@@ -240,9 +243,12 @@ const ChartTooltipContent = React.forwardRef<
                             {itemConfig?.label || item.name}
                           </span>
                         </div>
-                        {item.value && (
+                        {/* A formatter also answers for 0; with none, behaviour is unchanged. */}
+                        {(valueFormatter && typeof item.value === "number" ? true : item.value) && (
                           <span className="font-mono font-medium tabular-nums text-content">
-                            {item.value.toLocaleString()}
+                            {valueFormatter && typeof item.value === "number"
+                              ? valueFormatter(item.value)
+                              : item.value?.toLocaleString()}
                           </span>
                         )}
                       </div>

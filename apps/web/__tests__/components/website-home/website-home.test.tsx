@@ -709,6 +709,55 @@ describe('the overview', () => {
   });
 });
 
+describe('on the page kit', () => {
+  it('paints "Website" as a visible h1 inside a canvas page', () => {
+    renderHome();
+    const title = screen.getByRole('heading', { level: 1, name: 'Website' });
+    expect(title).not.toHaveClass('sr-only');
+    expect(title.closest('[data-page-template="canvas"]')).not.toBeNull();
+  });
+
+  it('puts the tab list in the layout, after the header and not inside it', () => {
+    renderHome();
+    const tablist = screen.getByRole('tablist', { name: 'Website' });
+    const root = tablist.closest('[data-page-template="canvas"]') as HTMLElement;
+    const header = screen.getByRole('heading', { level: 1, name: 'Website' }).closest('[data-page-header="true"]') as HTMLElement;
+    expect(header).not.toBeNull();
+    expect(header.contains(tablist)).toBe(false);
+    const kids = Array.from(root.children);
+    const headerIndex = kids.findIndex((el) => el.contains(screen.getByRole('heading', { level: 1, name: 'Website' })));
+    expect(kids.indexOf(tablist)).toBeGreaterThan(headerIndex);
+  });
+
+  it('shows the "updated" note above the Settings tab, in the banner slot', () => {
+    tabRef.value = 'settings';
+    renderHome(data(), { published: true });
+    expect(screen.getByText("Sunset Condos's website has been updated.")).toBeInTheDocument();
+  });
+
+  it('describes the site as the community\'s for every type, apartments included', () => {
+    renderHome(
+      data({ facts: { ...data().facts, communityType: 'apartment' } }, { level: 'none', missing: [], conditional: [] }),
+    );
+    expect(screen.getByText("Your community's website.")).toBeInTheDocument();
+    expect(screen.queryByText(/association/i)).not.toBeInTheDocument();
+  });
+
+  it('lays the tabs out as left-aligned underline tabs, not the default centred band', () => {
+    renderHome();
+    const list = screen.getByRole('tablist', { name: 'Website' });
+    expect(list).toHaveClass('justify-start', 'border-b', 'bg-transparent');
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveClass('border-b-2', 'rounded-none');
+  });
+
+  it('adds no spacing between the tab row and the first thing in the Overview', () => {
+    renderHome();
+    const panel = screen.getByRole('tabpanel');
+    const first = panel.querySelector('#overview-heading') as HTMLElement;
+    expect(first.closest('section')!.className).not.toMatch(/space-y/);
+  });
+});
+
 describe('settings', () => {
   beforeEach(() => {
     tabRef.value = 'settings';

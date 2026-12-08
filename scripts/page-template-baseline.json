@@ -6,8 +6,6 @@
   "apps/web/src/app/(authenticated)/help/manage/page.tsx",
   "apps/web/src/app/(authenticated)/help/statutes/[ref]/page.tsx",
   "apps/web/src/app/(authenticated)/help/statutes/page.tsx",
-  "apps/web/src/app/(authenticated)/pm/reports/page.tsx",
-  "apps/web/src/app/(authenticated)/pm/website/page.tsx",
   "apps/web/src/app/(authenticated)/select-community/page.tsx",
   "apps/web/src/app/(authenticated)/settings/account/page.tsx",
   "apps/web/src/app/(authenticated)/settings/billing/change-plan/page.tsx",

@@ -84,6 +84,8 @@ const NOT_ROOTS: Record<string, string> = {
     'ApartmentDashboardSkeleton is only the Suspense fallback inside the page PageLayout, whose root element carries `cq`',
   'apps/web/src/components/dashboard/apartment-dashboard.tsx':
     'ApartmentDashboard is only rendered by ApartmentDashboardPanels, inside the apartment page PageLayout, whose root element carries `cq`',
+  'apps/web/src/components/website-home/website-home.tsx':
+    'WebsiteHome renders its grid inside its own PageLayout, whose root element carries `cq`',
   'apps/web/src/components/dashboard/overview/quick-actions.tsx':
     'QuickActions is only rendered inside the dashboard PageLayout, whose root element carries `cq`',
 };

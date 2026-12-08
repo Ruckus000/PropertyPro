@@ -27,18 +27,23 @@ export interface ReportKpi {
   trend?: 'up' | 'down' | 'neutral';
 }
 
+// These row shapes mirror the server's report types
+// (`packages/db/src/queries/pm-portfolio.ts`, "Report Query Types") field for
+// field. Every money field is in CENTS. No row carries a community id: a
+// community is identified by its name within one portfolio.
+
 // --- Maintenance ---
 export interface MaintenanceChartPoint {
   month: string;
   open: number;
   inProgress: number;
   resolved: number;
+  total: number;
 }
 
 export interface MaintenanceTableRow {
-  communityId: number;
   communityName: string;
-  total: number;
+  totalRequests: number;
   open: number;
   avgResolutionDays: number;
   longestOpenDays: number;
@@ -51,97 +56,85 @@ export interface MaintenanceReportData {
 }
 
 // --- Compliance ---
-export interface ComplianceChartPoint {
+export interface ComplianceRow {
   communityName: string;
-  satisfied: number;
-  overdue: number;
-  missing: number;
-}
-
-export interface ComplianceTableRow {
-  communityId: number;
-  communityName: string;
+  communityType: string;
   score: number;
   satisfied: number;
   overdue: number;
   missing: number;
-  status: 'compliant' | 'at_risk' | 'non_compliant';
 }
 
 export interface ComplianceReportData {
   kpis: { portfolioScore: ReportKpi; atRisk: ReportKpi; overdueDocuments: ReportKpi };
-  chartData: ComplianceChartPoint[];
-  tableData: ComplianceTableRow[];
+  chartData: ComplianceRow[];
+  tableData: ComplianceRow[];
 }
 
 // --- Occupancy ---
+/** One community in one month: the server sends the series long, not pivoted. */
 export interface OccupancyChartPoint {
   month: string;
-  [communityName: string]: string | number;
+  communityName: string;
+  occupancyRate: number;
 }
 
 export interface OccupancyTableRow {
-  communityId: number;
   communityName: string;
   totalUnits: number;
   occupied: number;
   vacant: number;
-  rate: number;
-  expiringLeases: number;
+  occupancyRate: number;
+  expiring60d: number;
 }
 
 export interface OccupancyReportData {
   kpis: { currentOccupancy: ReportKpi; vacantUnits: ReportKpi; expiringLeases: ReportKpi };
   chartData: OccupancyChartPoint[];
   tableData: OccupancyTableRow[];
-  communityNames: string[];
 }
 
 // --- Violations ---
+/** By category, not by community. */
 export interface ViolationChartPoint {
-  communityName: string;
+  category: string;
   open: number;
-  fined: number;
   resolved: number;
+  total: number;
 }
 
 export interface ViolationTableRow {
-  communityId: number;
   communityName: string;
-  total: number;
+  totalViolations: number;
   open: number;
   fined: number;
   resolved: number;
-  totalFines: number;
+  totalFinesCents: number;
 }
 
 export interface ViolationReportData {
+  /** `totalFines` is in cents. */
   kpis: { totalViolations: ReportKpi; openViolations: ReportKpi; totalFines: ReportKpi };
   chartData: ViolationChartPoint[];
   tableData: ViolationTableRow[];
 }
 
-// --- Delinquency ---
+// --- Delinquency (cents) ---
 export interface DelinquencyChartPoint {
   communityName: string;
-  days0to30: number;
-  days31to60: number;
-  days61to90: number;
-  days90plus: number;
+  current0_30: number;
+  days31_60: number;
+  days61_90: number;
+  days90Plus: number;
+  total: number;
 }
 
-export interface DelinquencyTableRow {
-  communityId: number;
-  communityName: string;
-  days0to30: number;
-  days31to60: number;
-  days61to90: number;
-  days90plus: number;
-  total: number;
-  delinquentUnits: number;
+export interface DelinquencyTableRow extends DelinquencyChartPoint {
+  unitsDelinquent: number;
 }
 
 export interface DelinquencyReportData {
+  /** `totalOutstanding` is in cents. */
   kpis: {
     totalOutstanding: ReportKpi;
     delinquentUnits: ReportKpi;
@@ -183,27 +176,27 @@ function toKpi(label: string, value: unknown): ReportKpi {
 }
 
 // Maintenance KPI labels
-const MAINTENANCE_KPI_MAP: Record<string, string> = {
+export const MAINTENANCE_KPI_MAP: Record<string, string> = {
   totalRequests: 'Total Requests',
   avgResolutionDays: 'Avg Resolution',
   openRequests: 'Open Requests',
 };
-const COMPLIANCE_KPI_MAP: Record<string, string> = {
+export const COMPLIANCE_KPI_MAP: Record<string, string> = {
   portfolioScore: 'Portfolio Score',
   atRiskCount: 'At Risk',
   overdueDocuments: 'Overdue Documents',
 };
-const OCCUPANCY_KPI_MAP: Record<string, string> = {
+export const OCCUPANCY_KPI_MAP: Record<string, string> = {
   currentOccupancy: 'Occupancy Rate',
   vacantUnits: 'Vacant Units',
   expiringLeases: 'Expiring Leases',
 };
-const VIOLATION_KPI_MAP: Record<string, string> = {
+export const VIOLATION_KPI_MAP: Record<string, string> = {
   totalViolations: 'Total Violations',
   openViolations: 'Open Violations',
   totalFines: 'Total Fines',
 };
-const DELINQUENCY_KPI_MAP: Record<string, string> = {
+export const DELINQUENCY_KPI_MAP: Record<string, string> = {
   totalOutstandingCents: 'Total Outstanding',
   delinquentUnits: 'Delinquent Units',
   avgDaysOverdue: 'Avg Days Overdue',
@@ -224,7 +217,12 @@ const KPI_RENAME: Record<string, Record<string, string>> = {
   delinquency: { totalOutstandingCents: 'totalOutstanding' },
 };
 
-function transformKpis(reportType: ReportType, rawKpis: Record<string, unknown>): Record<string, ReportKpi> {
+/** The three figure names for a report, in the order its band draws them. */
+export function reportFigureLabels(reportType: ReportType): [string, string, string] {
+  return Object.values(KPI_MAP_BY_TYPE[reportType] ?? {}) as [string, string, string];
+}
+
+export function transformKpis(reportType: ReportType, rawKpis: Record<string, unknown>): Record<string, ReportKpi> {
   const labelMap = KPI_MAP_BY_TYPE[reportType] ?? {};
   const renameMap = KPI_RENAME[reportType] ?? {};
   const result: Record<string, ReportKpi> = {};

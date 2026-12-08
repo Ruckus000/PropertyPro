@@ -40,14 +40,9 @@ const DYNAMIC_ALLOWLIST = new Set<string>([
   '--color-satisfied', // ComplianceReport.tsx
   '--color-overdue', // ComplianceReport.tsx
   '--color-missing', // ComplianceReport.tsx
-  '--color-days0to30', // DelinquencyReport.tsx
-  '--color-days31to60', // DelinquencyReport.tsx
-  '--color-days61to90', // DelinquencyReport.tsx
-  '--color-days90plus', // DelinquencyReport.tsx
   '--color-resolved', // MaintenanceReport.tsx, ViolationReport.tsx
   '--color-inProgress', // MaintenanceReport.tsx
   '--color-open', // MaintenanceReport.tsx, ViolationReport.tsx
-  '--color-fined', // ViolationReport.tsx
   // OccupancyReport.tsx builds `` `var(--color-${name.replace(/\s/g, '-')})` ``
   // — the regex only captures the static `--color-` prefix from the template
   // literal, not the interpolated key.
