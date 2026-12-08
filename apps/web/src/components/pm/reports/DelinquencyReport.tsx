@@ -20,7 +20,7 @@ interface DelinquencyReportProps {
 }
 
 export function DelinquencyReport({ filters, enabled }: DelinquencyReportProps) {
-  const { data, isLoading, isError, refetch } = usePmReport<DelinquencyReportData>(
+  const { data, isLoading, isError, isPlaceholderData, refetch } = usePmReport<DelinquencyReportData>(
     'delinquency',
     filters,
     { enabled },
@@ -31,6 +31,7 @@ export function DelinquencyReport({ filters, enabled }: DelinquencyReportProps) 
       isLoading={isLoading}
       data={data}
       isError={isError}
+      isPlaceholderData={isPlaceholderData}
       onRetry={() => refetch()}
       figureLabels={reportFigureLabels('delinquency')}
       figures={({ kpis }) => [

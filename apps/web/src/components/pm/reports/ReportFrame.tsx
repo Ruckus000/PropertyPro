@@ -13,12 +13,16 @@ import { Section, SectionError, SectionHeader } from '@propertypro/ui/components
 import { ChartSkeleton } from '@/components/shared/chart-skeleton';
 import { ChartEmptyState } from '@/components/shared/chart-empty-state';
 import { CsvExportButton } from '@/components/shared/csv-export-button';
+import { AlertBanner } from '@/components/shared/alert-banner';
+import { Button } from '@/components/ui/button';
 
 interface ReportFrameProps<T> {
   isLoading: boolean;
   /** `undefined` after a failed read; the frame then shows the error and calls none of the functions below. */
   data: T | undefined;
   isError: boolean;
+  /** `data` is the previous filters' read, shown while the new one loads. */
+  isPlaceholderData?: boolean;
   onRetry: () => void;
   /** The three figure names, shown while loading so a skeleton says what it waits for. */
   figureLabels: [string, string, string];
@@ -37,6 +41,7 @@ export function ReportFrame<T>({
   isLoading,
   data,
   isError,
+  isPlaceholderData = false,
   onRetry,
   figureLabels,
   figures,
@@ -61,7 +66,9 @@ export function ReportFrame<T>({
     );
   }
 
-  if (isError || data === undefined) {
+  // No read has ever loaded: only the error. A refresh that failed after a good
+  // read keeps the figures on screen under a warning (below).
+  if (data === undefined) {
     return (
       <Section>
         <SectionError message="We couldn't load this report." onRetry={onRetry} />
@@ -71,7 +78,23 @@ export function ReportFrame<T>({
 
   const csvSpec = csv(data);
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5" aria-busy={isPlaceholderData || undefined}>
+      {isError ? (
+        <AlertBanner
+          status="danger"
+          title="We couldn't refresh this report."
+          description="What you see may be out of date. Try again in a moment."
+          action={
+            <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+              Try again
+            </Button>
+          }
+        />
+      ) : isPlaceholderData ? (
+        <p role="status" className="text-sm text-content-secondary">
+          Updating for the new filters. The figures below are from the previous ones.
+        </p>
+      ) : null}
       <KeyFigureBand figures={figures(data)} />
       <Section>
         <SectionHeader title={chartTitle} />

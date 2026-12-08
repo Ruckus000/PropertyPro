@@ -27,7 +27,7 @@ interface OccupancyReportProps {
 }
 
 export function OccupancyReport({ filters, enabled }: OccupancyReportProps) {
-  const { data, isLoading, isError, refetch } = usePmReport<OccupancyReportData>(
+  const { data, isLoading, isError, isPlaceholderData, refetch } = usePmReport<OccupancyReportData>(
     'occupancy',
     filters,
     { enabled },
@@ -60,6 +60,7 @@ export function OccupancyReport({ filters, enabled }: OccupancyReportProps) {
       isLoading={isLoading}
       data={data}
       isError={isError}
+      isPlaceholderData={isPlaceholderData}
       onRetry={() => refetch()}
       figureLabels={reportFigureLabels('occupancy')}
       figures={({ kpis }) => [

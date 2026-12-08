@@ -27,7 +27,7 @@ function categoryLabel(category: string): string {
 }
 
 export function ViolationReport({ filters, enabled }: ViolationReportProps) {
-  const { data, isLoading, isError, refetch } = usePmReport<ViolationReportData>(
+  const { data, isLoading, isError, isPlaceholderData, refetch } = usePmReport<ViolationReportData>(
     'violations',
     filters,
     { enabled },
@@ -43,6 +43,7 @@ export function ViolationReport({ filters, enabled }: ViolationReportProps) {
       isLoading={isLoading}
       data={data}
       isError={isError}
+      isPlaceholderData={isPlaceholderData}
       onRetry={() => refetch()}
       figureLabels={reportFigureLabels('violations')}
       figures={({ kpis }) => [

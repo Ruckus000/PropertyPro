@@ -12,7 +12,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-type Result = { data?: unknown; isLoading?: boolean; isError?: boolean; refetch?: () => void };
+type Result = { data?: unknown; isLoading?: boolean; isError?: boolean; isPlaceholderData?: boolean; refetch?: () => void };
 
 const h = vi.hoisted(() => ({
   params: new URLSearchParams(),
@@ -39,7 +39,7 @@ vi.mock('@/hooks/use-pm-reports', async (importOriginal) => ({
   }),
   usePmReport: (type: string) => {
     const r = (h.results[type] ?? { isLoading: true }) as Result;
-    return { data: r.data, isLoading: !!r.isLoading, isError: !!r.isError, refetch: r.refetch ?? h.refetch };
+    return { data: r.data, isLoading: !!r.isLoading, isError: !!r.isError, isPlaceholderData: !!r.isPlaceholderData, refetch: r.refetch ?? h.refetch };
   },
 }));
 
@@ -374,6 +374,33 @@ describe('each report', () => {
       expect(h.refetch).toHaveBeenCalledTimes(1);
     });
   }
+
+  it('a refresh that fails after a good read keeps the figures under a warning', async () => {
+    h.results.maintenance = { data: REPORTS.maintenance, isError: true };
+    renderClient();
+    expect(await screen.findByText(/We couldn.t refresh this report/)).toBeInTheDocument();
+    expect(screen.queryByText(/We couldn.t load this report/)).not.toBeInTheDocument();
+    // The last good read stays on screen.
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(screen.getAllByRole('definition').map((d) => d.textContent).join(' ')).toContain('9');
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(h.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('while new filters load, the previous figures are marked as previous', async () => {
+    h.results.maintenance = { data: REPORTS.maintenance, isPlaceholderData: true };
+    renderClient();
+    await screen.findByRole('table');
+    expect(screen.getByText(/The figures below are from the previous ones/)).toBeInTheDocument();
+    expect(screen.getByRole('table').closest('[aria-busy="true"]')).not.toBeNull();
+  });
+
+  it('a settled read carries no previous-filters note', async () => {
+    renderClient();
+    await screen.findByRole('table');
+    expect(screen.queryByText(/previous ones/)).not.toBeInTheDocument();
+    expect(screen.getByRole('table').closest('[aria-busy="true"]')).toBeNull();
+  });
 
   it('loading draws no zero in the band', async () => {
     h.results.maintenance = { isLoading: true };

@@ -36,7 +36,7 @@ function statusFor(row: { score: number; overdue: number; missing: number }): {
 }
 
 export function ComplianceReport({ filters, enabled }: ComplianceReportProps) {
-  const { data, isLoading, isError, refetch } = usePmReport<ComplianceReportData>(
+  const { data, isLoading, isError, isPlaceholderData, refetch } = usePmReport<ComplianceReportData>(
     'compliance',
     filters,
     { enabled },
@@ -47,6 +47,7 @@ export function ComplianceReport({ filters, enabled }: ComplianceReportProps) {
       isLoading={isLoading}
       data={data}
       isError={isError}
+      isPlaceholderData={isPlaceholderData}
       onRetry={() => refetch()}
       figureLabels={reportFigureLabels('compliance')}
       figures={({ kpis }) => [

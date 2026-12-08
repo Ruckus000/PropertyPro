@@ -22,7 +22,7 @@ interface MaintenanceReportProps {
 }
 
 export function MaintenanceReport({ filters, enabled }: MaintenanceReportProps) {
-  const { data, isLoading, isError, refetch } = usePmReport<MaintenanceReportData>(
+  const { data, isLoading, isError, isPlaceholderData, refetch } = usePmReport<MaintenanceReportData>(
     'maintenance',
     filters,
     { enabled },
@@ -41,6 +41,7 @@ export function MaintenanceReport({ filters, enabled }: MaintenanceReportProps) 
       isLoading={isLoading}
       data={data}
       isError={isError}
+      isPlaceholderData={isPlaceholderData}
       onRetry={() => refetch()}
       figureLabels={reportFigureLabels('maintenance')}
       figures={({ kpis }) => [
