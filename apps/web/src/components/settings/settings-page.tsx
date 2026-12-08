@@ -87,11 +87,18 @@ export function SettingsPage({
           reminderVisibility={reminderVisibility}
           showInsuranceAlerts={showInsuranceAlerts}
         />
+        {/* A rule above each block that follows the form, so its Save reads as the form's own. */}
         {showSnowbirdDigest && (
-          <LazySnowbirdDigestCard communityId={communityId} canManage={isAdmin} />
+          <div data-block="community-digest" className="border-t border-edge">
+            <LazySnowbirdDigestCard communityId={communityId} canManage={isAdmin} />
+          </div>
         )}
         {/* Electronic-notice consent is an owner's statutory choice (§718.112(2)(d), §720.303). */}
-        {showNoticeConsent && <NoticeConsentCard communityId={communityId} />}
+        {showNoticeConsent && (
+          <div data-block="notice-consent" className="border-t border-edge">
+            <NoticeConsentCard communityId={communityId} />
+          </div>
+        )}
       </Section>
 
       {smsAvailable && (

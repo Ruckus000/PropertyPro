@@ -161,6 +161,17 @@ describe('settings page', () => {
     expect(html).toMatch(/<h2[^>]* id="display"/);
   });
 
+  it('rules off each block that follows the notification form, so Save reads as the form\'s own', async () => {
+    requireCommunityMembershipMock.mockResolvedValue(RESIDENT);
+    const html = await renderSettings({ communityId: '42' });
+
+    for (const block of ['community-digest', 'notice-consent']) {
+      expect(html, block).toMatch(
+        new RegExp(`<div[^>]*class="[^"]*\\bborder-t\\b[^"]*"[^>]*data-block="${block}"|<div[^>]*data-block="${block}"[^>]*class="[^"]*\\bborder-t\\b`),
+      );
+    }
+  });
+
   it('draws the page title and description from PageHeader', async () => {
     const html = await renderSettings({ communityId: '42' });
 
