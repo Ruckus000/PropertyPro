@@ -25,6 +25,6 @@
  * Do NOT bump for a typo fix. A new version means "the agreement changed", and
  * every bump widens the set of users whose accepted version differs from current.
  */
-export const CURRENT_TERMS_VERSION = '2026-09-07.1';
+export const CURRENT_TERMS_VERSION = '2026-12-08.1';
 
 
