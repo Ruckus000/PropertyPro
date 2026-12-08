@@ -248,7 +248,7 @@ const ChartTooltipContent = React.forwardRef<
                           <span className="font-mono font-medium tabular-nums text-content">
                             {valueFormatter && typeof item.value === "number"
                               ? valueFormatter(item.value)
-                              : item.value.toLocaleString()}
+                              : item.value?.toLocaleString()}
                           </span>
                         )}
                       </div>
