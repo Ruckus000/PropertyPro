@@ -4,8 +4,9 @@
  *
  * Covers: the open report living in `?report=` (read, coerced, written with
  * replaceState and the other params kept), a failed read drawing an error and
- * never a band of zeros, a loaded report showing its three figures, and every
- * table staying within five columns.
+ * never a band of zeros, a loaded report showing its three figures, every
+ * table staying within five columns, and a report over no community of its
+ * kind (`kpis: null`) saying so in words rather than drawing a figure.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
@@ -72,7 +73,7 @@ const REPORTS = {
   compliance: {
     kpis: {
       portfolioScore: kpi('Portfolio Score', 51),
-      atRisk: kpi('At Risk', 1),
+      atRisk: kpi('At risk', 1),
       overdueDocuments: kpi('Overdue Documents', 0),
     },
     chartData: [
@@ -129,7 +130,7 @@ const REPORTS = {
 
 const LABELS: Record<keyof typeof REPORTS, string[]> = {
   maintenance: ['Total Requests', 'Avg Resolution', 'Open Requests'],
-  compliance: ['Portfolio Score', 'At Risk', 'Overdue Documents'],
+  compliance: ['Portfolio Score', 'At risk', 'Overdue Documents'],
   occupancy: ['Occupancy Rate', 'Vacant Units', 'Expiring Leases'],
   violations: ['Total Violations', 'Open Violations', 'Total Fines'],
   delinquency: ['Total Outstanding', 'Delinquent Units', 'Avg Days Overdue'],
@@ -460,6 +461,30 @@ describe('each report', () => {
     expect(header).toContain('Expiring Leases');
     expect(row!.endsWith(',')).toBe(true); // the last cell is empty, not 0
   });
+
+  const NOT_APPLICABLE = {
+    compliance: { title: 'No condominiums or HOAs in this report', words: /None of the communities in this report is a condominium or an HOA/ },
+    occupancy: { title: 'No apartments in this report', words: /None of the communities in this report is an apartment community/ },
+  } as const;
+  for (const type of Object.keys(NOT_APPLICABLE) as Array<keyof typeof NOT_APPLICABLE>) {
+    it(`${type}: a report over no community of its kind says so, and draws no figure, chart, table or CSV`, async () => {
+      h.params = new URLSearchParams(`report=${type}`);
+      // Exactly what the server sends (pm-portfolio.ts) after the hook passes the null kpis through.
+      h.results[type] = { data: { kpis: null, chartData: [], tableData: [] } };
+      renderClient();
+      expect(await screen.findByRole('heading', { name: NOT_APPLICABLE[type].title })).toBeInTheDocument();
+      expect(screen.getByText(NOT_APPLICABLE[type].words)).toBeInTheDocument();
+      // No band: neither a figure name nor a value, and above all no 0%.
+      expect(screen.queryAllByRole('definition')).toHaveLength(0);
+      for (const label of LABELS[type]) expect(screen.queryByText(label)).not.toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/(^|\D)0%/);
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Export CSV' })).not.toBeInTheDocument();
+      // Not an error, and the page around it stays.
+      expect(screen.queryByText(/We couldn.t/)).not.toBeInTheDocument();
+      expect(screen.getByRole('tablist', { name: 'Report' })).toBeInTheDocument();
+    });
+  }
 
   it('occupancy with no chart rows says so plainly, with no filter advice', async () => {
     h.params = new URLSearchParams('report=occupancy');

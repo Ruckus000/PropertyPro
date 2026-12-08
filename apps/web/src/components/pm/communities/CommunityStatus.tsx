@@ -1,31 +1,39 @@
 /**
- * How a community's measured status reads on the Communities page: a dot, the
- * label in the status colour, then what was measured. Never colour alone —
- * the label always carries the meaning.
+ * How a community's measured status reads on the Communities page: a
+ * `StatusGlyph` with its word, then what was measured. Never colour alone —
+ * the word always carries the meaning. `TONE` is this page's one status map:
+ * the glyph, the panel and the group count all read from it.
  */
 import { AlertCircle, CheckCircle2, MinusCircle, type LucideIcon } from 'lucide-react';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
 import { cn } from '@/lib/utils';
 import type { PortfolioCommunity } from '@/hooks/use-portfolio-dashboard';
 import { STATUS_LABELS, statusDetails, type CommunityStatus } from '@/lib/pm/communities-page';
 
-const TONE: Record<CommunityStatus, { text: string; dot: string; box: string; icon: LucideIcon; count: string }> = {
+// The glyph kinds follow DESIGN.md's table: `attention` is "someone needs to
+// act", `done` is "finished well", `not-started` is "nothing to do". The colours
+// match each glyph's, so a row, its group count and the chooser's panel agree.
+const TONE: Record<
+  CommunityStatus,
+  { glyph: StatusGlyphKind; text: string; box: string; icon: LucideIcon; count: string }
+> = {
   needs_attention: {
-    text: 'text-status-danger',
-    dot: 'bg-status-danger',
-    box: 'border-status-danger-border bg-status-danger-bg',
+    glyph: 'attention',
+    text: 'text-status-warning',
+    box: 'border-status-warning-border bg-status-warning-bg',
     icon: AlertCircle,
-    count: 'bg-status-danger-bg text-status-danger',
+    count: 'bg-status-warning-bg text-status-warning',
   },
   on_track: {
+    glyph: 'done',
     text: 'text-status-success',
-    dot: 'bg-status-success',
     box: 'border-status-success-border bg-status-success-bg',
     icon: CheckCircle2,
     count: 'bg-status-success-bg text-status-success',
   },
   not_tracked: {
+    glyph: 'not-started',
     text: 'text-content',
-    dot: 'bg-status-neutral',
     box: 'border-edge bg-surface-muted',
     icon: MinusCircle,
     count: 'bg-surface-muted text-content-secondary',
@@ -36,15 +44,9 @@ export function statusCountClass(status: CommunityStatus): string {
   return TONE[status].count;
 }
 
-/** The dot and the label, for the dense table's Status column. */
+/** The glyph and its word, for the dense table's Status column. */
 export function StatusLabel({ status, className }: { status: CommunityStatus; className?: string }) {
-  const tone = TONE[status];
-  return (
-    <span className={cn('inline-flex items-center gap-2 font-medium', tone.text, className)}>
-      <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full', tone.dot)} />
-      {STATUS_LABELS[status]}
-    </span>
-  );
+  return <StatusGlyph kind={TONE[status].glyph} label={STATUS_LABELS[status]} className={className} />;
 }
 
 interface StatusLineProps {
@@ -54,17 +56,16 @@ interface StatusLineProps {
   className?: string;
 }
 
-/** "• Needs attention · 3 documents past deadline". */
+/** "(!) Needs attention · 3 documents past deadline". */
 export function StatusLine({ community, requests, duesAmount, className }: StatusLineProps) {
-  const tone = TONE[community.status];
   const details = statusDetails(community, { requests, duesAmount });
   return (
     <p className={cn('text-sm text-content-secondary', className)}>
-      <span
-        aria-hidden="true"
-        className={cn('mr-2 inline-block size-1.5 rounded-full align-middle', tone.dot)}
+      <StatusGlyph
+        kind={TONE[community.status].glyph}
+        label={STATUS_LABELS[community.status]}
+        className="align-middle"
       />
-      <span className={cn('font-medium', tone.text)}>{STATUS_LABELS[community.status]}</span>
       {details.map((part) => (
         <span key={part}> · {part}</span>
       ))}

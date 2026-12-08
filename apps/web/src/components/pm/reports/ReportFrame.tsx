@@ -9,7 +9,7 @@
  */
 import type { ReactNode } from 'react';
 import { KeyFigureBand, type KeyFigure } from '@propertypro/ui/components/shared/key-figure-band';
-import { Section, SectionError, SectionHeader } from '@propertypro/ui/components/shared/section';
+import { Section, SectionError, SectionFirstRun, SectionHeader } from '@propertypro/ui/components/shared/section';
 import { ChartSkeleton } from '@/components/shared/chart-skeleton';
 import { ChartEmptyState } from '@/components/shared/chart-empty-state';
 import { CsvExportButton } from '@/components/shared/csv-export-button';
@@ -27,6 +27,13 @@ interface ReportFrameProps<T> {
   /** The three figure names, shown while loading so a skeleton says what it waits for. */
   figureLabels: [string, string, string];
   figures: (data: T) => KeyFigure[];
+  /**
+   * Says, in words, why this report has nothing to measure (an occupancy report
+   * over no apartments), or `null` when it applies. When it returns words the
+   * frame draws them in place of the figures, chart and table: a report that
+   * does not apply has no figure to show, and a 0 would read as one.
+   */
+  notApplicable?: (data: T) => { title: string; description: string } | null;
   chartTitle: string;
   /** The chart itself; `null` when there is nothing to plot. */
   chart: (data: T) => ReactNode | null;
@@ -45,6 +52,7 @@ export function ReportFrame<T>({
   onRetry,
   figureLabels,
   figures,
+  notApplicable,
   chartTitle,
   chart,
   emptyChart,
@@ -76,7 +84,7 @@ export function ReportFrame<T>({
     );
   }
 
-  const csvSpec = csv(data);
+  const doesNotApply = notApplicable?.(data) ?? null;
   return (
     <div className="flex flex-col gap-5" aria-busy={isPlaceholderData || undefined}>
       {isError ? (
@@ -95,6 +103,41 @@ export function ReportFrame<T>({
           Updating for the new filters. The figures below are from the previous ones.
         </p>
       ) : null}
+      {doesNotApply ? (
+        <Section>
+          <SectionFirstRun headingLevel={2} title={doesNotApply.title} description={doesNotApply.description} />
+        </Section>
+      ) : (
+        <AppliedReport
+          data={data}
+          figures={figures}
+          chartTitle={chartTitle}
+          chart={chart}
+          emptyChart={emptyChart}
+          tableTitle={tableTitle}
+          csv={csv}
+          table={table}
+        />
+      )}
+    </div>
+  );
+}
+
+function AppliedReport<T>({
+  data,
+  figures,
+  chartTitle,
+  chart,
+  emptyChart,
+  tableTitle,
+  csv,
+  table,
+}: Pick<ReportFrameProps<T>, 'figures' | 'chartTitle' | 'chart' | 'emptyChart' | 'tableTitle' | 'csv' | 'table'> & {
+  data: T;
+}) {
+  const csvSpec = csv(data);
+  return (
+    <>
       <KeyFigureBand figures={figures(data)} />
       <Section>
         <SectionHeader title={chartTitle} />
@@ -107,7 +150,7 @@ export function ReportFrame<T>({
         />
         {table(data)}
       </Section>
-    </div>
+    </>
   );
 }
 

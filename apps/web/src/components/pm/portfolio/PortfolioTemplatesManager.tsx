@@ -25,6 +25,7 @@ import {
 } from '@propertypro/ui/components/shared/section';
 import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { PageHeader } from '@/components/shared/page-header';
+import { failureMessage } from '@/lib/api/failure-message';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -270,7 +271,9 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
           </div>
           {create.isError && (
             <div className="mt-3">
-              <InlineAlert>{create.error.message}</InlineAlert>
+              <InlineAlert>
+                {failureMessage(create.error, 'We couldn’t save this template. Please try again.')}
+              </InlineAlert>
             </div>
           )}
         </div>
@@ -302,7 +305,7 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
         {del.isError && (
           <div className="px-4 py-3">
             <InlineAlert>
-              {`We couldn’t delete ${deleteName ? `“${deleteName}”` : 'that template'}. ${del.error.message}`}
+              {`We couldn’t delete ${deleteName ? `“${deleteName}”` : 'that template'}. ${failureMessage(del.error, 'Please try again.')}`}
             </InlineAlert>
           </div>
         )}
@@ -340,7 +343,11 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
                   )
                 }
                 renamePending={rename.isPending}
-                renameError={rename.isError ? rename.error.message : null}
+                renameError={
+                  rename.isError
+                    ? failureMessage(rename.error, 'We couldn’t rename this template. Please try again.')
+                    : null
+                }
                 onDelete={() => {
                   setDeleteName(t.name);
                   del.mutate(t.id, { onSuccess: () => sectionRef.current?.focus() });
@@ -354,7 +361,11 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
                 confirming={confirming}
                 setConfirming={setConfirming}
                 applyPending={apply.isPending}
-                applyError={apply.isError ? apply.error.message : null}
+                applyError={
+                  apply.isError
+                    ? failureMessage(apply.error, 'We couldn’t apply this template. Please try again.')
+                    : null
+                }
                 onApply={onApply}
                 results={results}
               />
