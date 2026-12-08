@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/components/pm/reports/PmReportsClient.tsx
 /**
  * PM Reports Page — Cross-portfolio analytics
  *

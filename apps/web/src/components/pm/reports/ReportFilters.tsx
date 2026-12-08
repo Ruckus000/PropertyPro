@@ -134,7 +134,7 @@ export function ReportFilters({ communities }: ReportFiltersProps) {
     DATE_PRESETS.find((p) => p.value === datePreset)?.label ?? 'Last 30 days';
 
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div role="group" aria-label="Report filters" className="flex flex-wrap items-center gap-3">
       {/* Community multi-select */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -165,7 +165,7 @@ export function ReportFilters({ communities }: ReportFiltersProps) {
       <select
         value={datePreset}
         onChange={(e) => setDatePreset(e.target.value)}
-        className="h-9 rounded-md border border-edge bg-transparent px-3 text-sm shadow-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+        className="h-11 rounded-sm border border-edge-control bg-transparent px-3 text-sm focus:border-edge-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:h-8"
         aria-label="Date range"
       >
         {DATE_PRESETS.map((p) => (
