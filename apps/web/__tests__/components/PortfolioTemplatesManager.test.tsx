@@ -24,6 +24,7 @@ vi.mock('@/hooks/use-portfolio-templates', () => ({
 }));
 
 import { PortfolioTemplatesManager } from '@/components/pm/portfolio/PortfolioTemplatesManager';
+import { ApiRequestError } from '@/lib/api/request-json';
 
 const COMMUNITIES = [
   { communityId: 1, name: 'Sunset Condos' },
@@ -128,7 +129,8 @@ describe('PortfolioTemplatesManager', () => {
 
   it('a failed rename says so inside the editor', () => {
     useRenameTemplateMock.mockReturnValue(
-      mutation({ isError: true, error: new Error('Name already in use') }),
+      // What the hook throws for a server refusal (portfolio-templates-failure-words.test.tsx).
+      mutation({ isError: true, error: new ApiRequestError('Name already in use', { status: 409 }) }),
     );
     render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
     fireEvent.click(screen.getByRole('button', { name: 'Rename' }));

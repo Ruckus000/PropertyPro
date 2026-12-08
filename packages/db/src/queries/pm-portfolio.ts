@@ -846,7 +846,11 @@ export interface ComplianceStatusRow {
 }
 
 export interface ComplianceStatusReport {
-  kpis: { portfolioScore: number; atRiskCount: number; overdueDocuments: number };
+  /**
+   * `null` when the report covers no condominium or HOA community: the report
+   * does not apply, and a score of 0 would read as a failing portfolio.
+   */
+  kpis: { portfolioScore: number; atRiskCount: number; overdueDocuments: number } | null;
   chartData: ComplianceStatusRow[];
   tableData: ComplianceStatusRow[];
 }
@@ -858,7 +862,11 @@ export interface OccupancyTrendRow {
 }
 
 export interface OccupancyTrendsReport {
-  kpis: { currentOccupancy: number; vacantUnits: number; expiringLeases: number };
+  /**
+   * `null` when the report covers no apartment community: the report does not
+   * apply, and an occupancy of 0% would read as an empty building.
+   */
+  kpis: { currentOccupancy: number; vacantUnits: number; expiringLeases: number } | null;
   chartData: OccupancyTrendRow[];
   tableData: Array<{
     communityName: string;
@@ -1007,7 +1015,8 @@ export async function getMaintenanceVolumeReport(
  * - `satisfied`: rows met.
  * - `overdue`: rows past their posting deadline.
  * - `missing`: rows not met (overdue included), as before.
- * A community with nothing applicable has no score and is left out.
+ * A community with nothing applicable has no score and is left out. With no
+ * condominium or HOA community in the report, `kpis` is `null`.
  */
 export async function getComplianceStatusReport(
   pmUserId: string,
@@ -1019,8 +1028,9 @@ export async function getComplianceStatusReport(
     return info && info.type !== 'apartment';
   });
 
+  // Nothing to score: the report does not apply (see `ComplianceStatusReport.kpis`).
   if (condoHoaIds.length === 0) {
-    return { kpis: { portfolioScore: 0, atRiskCount: 0, overdueDocuments: 0 }, chartData: [], tableData: [] };
+    return { kpis: null, chartData: [], tableData: [] };
   }
 
   const now = new Date();
@@ -1242,7 +1252,8 @@ export async function getDelinquencyAgingReport(
 }
 
 /**
- * Occupancy trends report — monthly occupancy by apartment community.
+ * Occupancy trends report — monthly occupancy by apartment community. With no
+ * apartment community in the report, `kpis` is `null`.
  */
 export async function getOccupancyTrendsReport(
   pmUserId: string,
@@ -1252,8 +1263,9 @@ export async function getOccupancyTrendsReport(
   const { communityIds, communityMap } = await getManagedCommunityIds(pmUserId, communityIdFilter);
   const apartmentIds = communityIds.filter((id) => communityMap.get(id)?.type === 'apartment');
 
+  // No apartments: the report does not apply (see `OccupancyTrendsReport.kpis`).
   if (apartmentIds.length === 0) {
-    return { kpis: { currentOccupancy: 0, vacantUnits: 0, expiringLeases: 0 }, chartData: [], tableData: [] };
+    return { kpis: null, chartData: [], tableData: [] };
   }
 
   // Get current snapshot per community

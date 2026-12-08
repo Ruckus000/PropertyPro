@@ -63,11 +63,24 @@ export function OccupancyReport({ filters, enabled }: OccupancyReportProps) {
       isPlaceholderData={isPlaceholderData}
       onRetry={() => refetch()}
       figureLabels={reportFigureLabels('occupancy')}
-      figures={({ kpis }) => [
-        { label: kpis.currentOccupancy.label, value: `${kpis.currentOccupancy.value}%` },
-        { label: kpis.vacantUnits.label, value: kpis.vacantUnits.value },
-        { label: kpis.expiringLeases.label, value: kpis.expiringLeases.value },
-      ]}
+      notApplicable={({ kpis }) =>
+        kpis === null
+          ? {
+              title: 'No apartments in this report',
+              description:
+                'The occupancy report counts leased and vacant units in apartment communities. None of the communities in this report is an apartment community, so there is nothing to count.',
+            }
+          : null
+      }
+      figures={({ kpis }) =>
+        kpis
+          ? [
+              { label: kpis.currentOccupancy.label, value: `${kpis.currentOccupancy.value}%` },
+              { label: kpis.vacantUnits.label, value: kpis.vacantUnits.value },
+              { label: kpis.expiringLeases.label, value: kpis.expiringLeases.value },
+            ]
+          : []
+      }
       chartTitle="Occupancy Trends"
       emptyChart={
         <p className="text-sm text-content-secondary">
