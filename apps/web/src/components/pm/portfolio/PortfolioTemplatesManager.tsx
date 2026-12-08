@@ -12,7 +12,7 @@
  * Owns the PageLayout. Client component: talks to the API via the
  * use-portfolio-templates hooks only.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { LayoutTemplate } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
@@ -173,6 +173,7 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
     communities[0]?.communityId ?? '',
   );
 
+  const [deleteName, setDeleteName] = useState<string | null>(null);
   const [renameId, setRenameId] = useState<number | null>(null);
   const [renameValue, setRenameValue] = useState('');
 
@@ -286,7 +287,9 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
 
         {del.isError && (
           <div className="px-4 py-3">
-            <InlineAlert>{del.error.message}</InlineAlert>
+            <InlineAlert>
+              {`We couldn't delete "${deleteName ?? 'that template'}". ${del.error.message}`}
+            </InlineAlert>
           </div>
         )}
 
@@ -310,6 +313,7 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
                 renameValue={renameValue}
                 setRenameValue={setRenameValue}
                 onStartRename={() => {
+                  rename.reset();
                   setRenameId(t.id);
                   setRenameValue(t.name);
                 }}
@@ -321,7 +325,11 @@ function ManagerBody({ communities }: { communities: CommunityOption[] }) {
                   )
                 }
                 renamePending={rename.isPending}
-                onDelete={() => del.mutate(t.id, {})}
+                renameError={rename.isError ? rename.error.message : null}
+                onDelete={() => {
+                  setDeleteName(t.name);
+                  del.mutate(t.id);
+                }}
                 deletePending={del.isPending}
                 onOpenApply={() => openApply(t.id)}
                 applyOpen={applyId === t.id}
@@ -353,6 +361,7 @@ interface TemplateItemProps {
   onCancelRename: () => void;
   onSaveRename: () => void;
   renamePending: boolean;
+  renameError: string | null;
   onDelete: () => void;
   deletePending: boolean;
   onOpenApply: () => void;
@@ -373,52 +382,68 @@ function TemplateItem(p: TemplateItemProps) {
   const count = selected.size;
   const noun = count === 1 ? 'community' : 'communities';
 
+  // The editor replaces the row, so the Rename button unmounts while renaming.
+  // Focus goes into the field on open and back to Rename when the editor closes.
+  const renameBtnRef = useRef<HTMLButtonElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+  const wasRenaming = useRef(false);
+  useEffect(() => {
+    if (p.renaming) renameInputRef.current?.focus();
+    else if (wasRenaming.current) renameBtnRef.current?.focus();
+    wasRenaming.current = p.renaming;
+  }, [p.renaming]);
+
   return (
     <>
-      <RecordRow
-        lead={null}
-        title={
-          p.renaming ? (
-            <span className="flex items-center gap-2">
-              <Input
-                value={p.renameValue}
-                maxLength={100}
-                aria-label="New template name"
-                onChange={(e) => p.setRenameValue(e.target.value)}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={p.renamePending || p.renameValue.trim().length === 0}
-                onClick={p.onSaveRename}
-              >
-                Save
-              </Button>
-              <Button type="button" variant="ghost" size="sm" onClick={p.onCancelRename}>
-                Cancel
-              </Button>
-            </span>
-          ) : (
-            t.name
-          )
-        }
-        statusWord={t.siteLogoPath ? 'Includes logo' : 'Brand template'}
-        meta={[`Created ${formatCreated(t.createdAt)}`]}
-        outcome={
-          p.renaming ? undefined : (
+      {p.renaming ? (
+        <li className="px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              ref={renameInputRef}
+              className="min-w-0 flex-1 basis-48"
+              value={p.renameValue}
+              maxLength={100}
+              aria-label="New template name"
+              onChange={(e) => p.setRenameValue(e.target.value)}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={p.renamePending || p.renameValue.trim().length === 0}
+              onClick={p.onSaveRename}
+            >
+              Save
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={p.onCancelRename}>
+              Cancel
+            </Button>
+          </div>
+          {p.renameError && (
+            <div className="mt-2">
+              <InlineAlert>{p.renameError}</InlineAlert>
+            </div>
+          )}
+        </li>
+      ) : (
+        <RecordRow
+          lead={null}
+          title={t.name}
+          statusWord={t.siteLogoPath ? 'Logo included' : 'No logo'}
+          meta={[`Created ${formatCreated(t.createdAt)}`]}
+          outcome={
             <span className="inline-flex flex-wrap items-center gap-2">
               <Button type="button" variant="outline" size="sm" onClick={p.onOpenApply}>
                 Apply
               </Button>
-              <Button type="button" variant="outline" size="sm" onClick={p.onStartRename}>
+              <Button ref={renameBtnRef} type="button" variant="outline" size="sm" onClick={p.onStartRename}>
                 Rename
               </Button>
               <DeleteTemplateButton name={t.name} disabled={p.deletePending} onConfirm={p.onDelete} />
             </span>
-          )
-        }
-      />
+          }
+        />
+      )}
 
       {p.applyOpen && (
         <li data-testid="apply-panel" className="bg-surface-muted px-4 py-4">
@@ -484,11 +509,14 @@ function TemplateItem(p: TemplateItemProps) {
             <ul data-testid="apply-results" className="mt-3 space-y-1">
               {p.results.map((r) => (
                 <li key={r.communityId} className="flex items-center gap-2 text-sm text-content">
-                  <StatusGlyph
-                    kind={r.status === 'applied' ? 'done' : 'attention'}
-                    label={r.status === 'applied' ? 'Applied' : 'Failed'}
-                    hideLabel
-                  />
+                  {/* The word is in the text beside it; keep AT from hearing it twice. */}
+                  <span aria-hidden="true" className="inline-flex">
+                    <StatusGlyph
+                      kind={r.status === 'applied' ? 'done' : 'attention'}
+                      label={r.status === 'applied' ? 'Applied' : 'Failed'}
+                      hideLabel
+                    />
+                  </span>
                   <span>
                     {r.communityName} —{' '}
                     {r.status === 'applied'

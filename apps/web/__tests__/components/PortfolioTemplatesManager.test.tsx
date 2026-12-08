@@ -90,14 +90,74 @@ describe('PortfolioTemplatesManager', () => {
 
   it('shows the created date in a fixed short format', () => {
     render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
-    expect(screen.getByTestId('templates-list')).toHaveTextContent('Includes logo');
+    expect(screen.getByTestId('templates-list')).toHaveTextContent('Logo included');
     expect(screen.getByTestId('templates-list')).toHaveTextContent('Created Feb 3, 2026');
   });
 
-  it('shows a loading skeleton', () => {
+  it('shows a loading skeleton under the real section title', () => {
     usePortfolioTemplatesMock.mockReturnValue({ data: undefined, isLoading: true, isError: false });
-    render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
+    const { container } = render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
+    expect(screen.getByRole('heading', { name: 'Your templates' })).toBeInTheDocument();
+    expect(container.querySelectorAll('[aria-hidden="true"] .animate-pulse').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/no templates/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId('templates-list')).not.toBeInTheDocument();
+  });
+
+  it('a template with no logo says "No logo"', () => {
+    usePortfolioTemplatesMock.mockReturnValue({
+      data: [{ ...TEMPLATE, siteLogoPath: null }],
+      isLoading: false,
+      isError: false,
+    });
+    render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
+    expect(screen.getByTestId('templates-list')).toHaveTextContent('No logo');
+    expect(screen.getByTestId('templates-list')).not.toHaveTextContent('Logo included');
+  });
+
+  it('rename: focus goes to the field, Cancel returns it to Rename, the row is replaced', () => {
+    render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    const input = screen.getByLabelText('New template name');
+    expect(input).toHaveFocus();
+    expect(input.closest('p')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Rename' })).toHaveFocus();
+  });
+
+  it('a failed rename says so inside the editor', () => {
+    useRenameTemplateMock.mockReturnValue(
+      mutation({ isError: true, error: new Error('Name already in use') }),
+    );
+    render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Name already in use');
+  });
+
+  it('a failed delete names the template', () => {
+    useDeleteTemplateMock.mockReturnValue(mutation({ isError: true, error: new Error('boom') }));
+    render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete template' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Coastal');
+  });
+
+  it('apply results are announced once: the glyph is hidden from assistive tech', () => {
+    const apply = mutation({
+      mutate: vi.fn((_v, opts: { onSuccess: (r: unknown) => void }) =>
+        opts.onSuccess([{ communityId: 1, communityName: 'Sunset Condos', status: 'applied' }]),
+      ),
+    });
+    useApplyTemplateMock.mockReturnValue(apply);
+    render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    fireEvent.click(screen.getAllByRole('checkbox')[0]!);
+    fireEvent.click(screen.getByRole('button', { name: /apply to 1 community/i }));
+    fireEvent.click(screen.getByRole('button', { name: /confirm — replace branding/i }));
+    const results = screen.getByTestId('apply-results');
+    const labels = Array.from(results.querySelectorAll('.sr-only')).filter(
+      (e) => !e.closest('[aria-hidden="true"]'),
+    );
+    expect(labels).toHaveLength(0);
   });
 
   it('shows the empty state', () => {
@@ -195,6 +255,7 @@ describe('PortfolioTemplatesManager', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete template' }));
-    expect(del.mutate).toHaveBeenCalledWith(11, expect.anything());
+    expect(del.mutate).toHaveBeenCalledTimes(1);
+    expect(del.mutate).toHaveBeenCalledWith(11);
   });
 });
