@@ -8,16 +8,21 @@
  * gallery up to eight, a grouped list up to 24, a dense table beyond. Cards or
  * list is the user's call at every size; the size only picks the default.
  *
+ * A list page on the page kit: the title and count and Add Community are the
+ * header's; the toolbar and the records share one section.
+ *
  * Search, type and saved view live in the URL so a filtered page can be
  * shared and survives a reload. Sort, page and selection are local.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { SearchX } from 'lucide-react';
+import { Plus, SearchX } from 'lucide-react';
 import { COMMUNITY_TYPES, type CommunityType } from '@propertypro/shared';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { Section, SectionError } from '@propertypro/ui/components/shared/section';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { EmptyState } from '@/components/shared/empty-state';
 import { DirectoryScene, PropScene } from '@propertypro/ui';
@@ -26,7 +31,7 @@ import { usePortfolioDashboard, type PortfolioCommunity } from '@/hooks/use-port
 import { useAddCommunityAccess } from '@/hooks/use-add-community';
 import { cn } from '@/lib/utils';
 import { PORTFOLIO_VIEWS, type PortfolioView } from '@/lib/pm/portfolio-summary-keys';
-import { defaultViewMode, pickTier, typeLabel } from '@/lib/pm/communities-page';
+import { communityCountLabel, defaultViewMode, pickTier, typeLabel } from '@/lib/pm/communities-page';
 import { getStoredViewMode, storeViewMode, type ViewMode } from './ViewToggle';
 import { CommunityAddedModal } from './CommunityAddedModal';
 import { SiteSetupBanner } from './SiteSetupBanner';
@@ -73,7 +78,7 @@ export interface PmDashboardClientProps {
 
 function LoadingState() {
   return (
-    <div role="status" className="space-y-6">
+    <div role="status" className="space-y-6 p-4">
       <span className="sr-only">Loading communities</span>
       <div className="flex items-center justify-between gap-3">
         <Skeleton className="h-5 w-36" />
@@ -286,55 +291,54 @@ export function PmDashboardClient({ showTemplates = false }: PmDashboardClientPr
   const from = page * PAGE_SIZE + 1;
   const to = data ? Math.min(data.totalCount, from + data.communities.length - 1) : 0;
 
+  // The count is a fact only once there is an answer: while loading, or after a
+  // failed first load, the header carries none rather than "0 communities".
+  // Units show in the gallery, and not under a type filter (they would be the
+  // whole portfolio's).
+  const description = data
+    ? `${communityCountLabel(data.portfolioCount)}${
+        tier === 'gallery' && !communityType ? ` · ${data.kpis.totalUnits.value.toLocaleString('en-US')} units` : ''
+      }`
+    : undefined;
+
+  // The cards sit on the page itself; a list sits in the section's box.
+  const bare = Boolean(data && tier && viewMode === 'cards');
+
   return (
-    <div className={cn('space-y-6', showBulkBar && 'pb-24')}>
-      <SiteSetupBanner
-        hasIncompleteSite={firstIncompleteSiteCommunity !== undefined}
-        firstIncompleteCommunityId={firstIncompleteSiteCommunity?.communityId ?? null}
-        allSitesPublished={incompleteSitesAllPublished}
-      />
-      {/* The toolbar below leads with the count; the title is for the breadcrumb and screen readers. */}
-      <PageHeader title="Communities" hideHelpButton />
-
-      {isLoading && !data ? (
-        <LoadingState />
-      ) : !data || !tier ? (
-        <AlertBanner
-          status="danger"
-          title="We couldn't load your communities."
-          description="Check your connection, then try again."
-          action={
-            <Button variant="outline" size="sm" onClick={() => void refetch()}>
-              Try again
-            </Button>
-          }
-        />
-      ) : (
-        <>
-          <CommunitiesToolbar
-            tier={tier}
-            portfolioCount={data.portfolioCount}
-            totalUnits={communityType ? null : data.kpis.totalUnits.value}
-            viewCounts={data.viewCounts}
-            view={view}
-            onViewChange={(v) => updateParams({ view: v })}
-            search={search}
-            onSearchChange={(s) => updateParams({ search: s || null })}
-            communityType={communityType}
-            onTypeChange={(t) => updateParams({ communityType: t })}
-            sortId={SORT_OPTIONS.find((o) => o.sort.key === sort.key && o.sort.dir === sort.dir)?.id ?? null}
-            onSortChange={setSort}
-            viewMode={viewMode}
-            onViewModeChange={handleViewModeChange}
-            showTemplates={showTemplates}
-            onSelectCommunities={() => {
-              if (viewMode !== 'list') handleViewModeChange('list');
-              setSelecting(true);
-            }}
-            onAdd={openAdd}
+    <>
+      <PageLayout
+        template="list"
+        records="table"
+        banner={
+          <SiteSetupBanner
+            hasIncompleteSite={firstIncompleteSiteCommunity !== undefined}
+            firstIncompleteCommunityId={firstIncompleteSiteCommunity?.communityId ?? null}
+            allSitesPublished={incompleteSitesAllPublished}
           />
-
-          {isError && (
+        }
+        header={
+          <PageHeader
+            title="Communities"
+            description={description}
+            hideHelpButton
+            actions={
+              data && openAdd ? (
+                <Button
+                  variant={tier === 'chooser' ? 'outline' : 'default'}
+                  onClick={openAdd}
+                  aria-label="Add Community"
+                  className="w-11 px-0 md:w-auto md:px-3"
+                >
+                  <Plus aria-hidden="true" />
+                  <span className="hidden md:inline">Add Community</span>
+                </Button>
+              ) : undefined
+            }
+          />
+        }
+      >
+        <div className={cn('space-y-5', showBulkBar && 'pb-24')}>
+          {data && isError && (
             <AlertBanner
               status="danger"
               title="We couldn't refresh your communities."
@@ -342,9 +346,43 @@ export function PmDashboardClient({ showTemplates = false }: PmDashboardClientPr
             />
           )}
 
-          {renderCommunities()}
+          <Section bare={bare} aria-busy={isLoading && !data}>
+            {isLoading && !data ? (
+              <LoadingState />
+            ) : !data || !tier ? (
+              <SectionError
+                message="We couldn't load your communities. Check your connection, then try again."
+                onRetry={() => void refetch()}
+              />
+            ) : (
+              <>
+                <div className={cn(bare && 'mb-4 rounded-md border border-edge bg-surface-card')}>
+                  <CommunitiesToolbar
+                    tier={tier}
+                    viewCounts={data.viewCounts}
+                    view={view}
+                    onViewChange={(v) => updateParams({ view: v })}
+                    search={search}
+                    onSearchChange={(s) => updateParams({ search: s || null })}
+                    communityType={communityType}
+                    onTypeChange={(t) => updateParams({ communityType: t })}
+                    sortId={SORT_OPTIONS.find((o) => o.sort.key === sort.key && o.sort.dir === sort.dir)?.id ?? null}
+                    onSortChange={setSort}
+                    viewMode={viewMode}
+                    onViewModeChange={handleViewModeChange}
+                    showTemplates={showTemplates}
+                    onSelectCommunities={() => {
+                      if (viewMode !== 'list') handleViewModeChange('list');
+                      setSelecting(true);
+                    }}
+                  />
+                </div>
+                {renderCommunities()}
+              </>
+            )}
+          </Section>
 
-          {data.totalCount > PAGE_SIZE && (
+          {data && data.totalCount > PAGE_SIZE && (
             <nav aria-label="Pages" className="flex items-center justify-between gap-3 text-sm text-content-secondary">
               <p>
                 Showing {from}–{to} of {data.totalCount}
@@ -364,8 +402,8 @@ export function PmDashboardClient({ showTemplates = false }: PmDashboardClientPr
               </div>
             </nav>
           )}
-        </>
-      )}
+        </div>
+      </PageLayout>
 
       {showBulkBar && (
         <BulkActionBar
@@ -399,6 +437,6 @@ export function PmDashboardClient({ showTemplates = false }: PmDashboardClientPr
           clearSelection();
         }}
       />
-    </div>
+    </>
   );
 }

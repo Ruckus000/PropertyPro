@@ -114,7 +114,7 @@ describe('layout by portfolio size', () => {
     serve(portfolio(2, (i) => (i === 2 ? { communityType: 'apartment', status: 'not_tracked', complianceScore: null } : {})));
     render(<PmDashboardClient />);
 
-    expect(screen.getByText('2', { selector: 'span' }).parentElement).toHaveTextContent('2 communities');
+    expect(screen.getByText('2 communities')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open dashboard for Community 01' })).toHaveAttribute(
       'href',
       '/pm/dashboard/1',
@@ -133,9 +133,7 @@ describe('layout by portfolio size', () => {
     serve(portfolio(5, (i) => (i === 3 ? { status: 'needs_attention', pastDeadlineCount: 3 } : {})));
     render(<PmDashboardClient />);
 
-    expect(
-      screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === '5 communities · 250 units'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('5 communities · 250 units')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Community 03/ })).toHaveAttribute('href', '/pm/dashboard/3');
     expect(screen.getByText('3 documents past deadline', { exact: false })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Needs attention/ })).toHaveTextContent('1');
@@ -202,8 +200,8 @@ describe('sort and paging', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(h.lastFilters).toMatchObject({ offset: 100 });
-    await userEvent.click(screen.getByRole('button', { name: 'Requests' }));
-    expect(h.lastFilters).toMatchObject({ sortBy: 'openMaintenanceRequests', offset: 0 });
+    await userEvent.click(screen.getByRole('button', { name: 'Past deadline' }));
+    expect(h.lastFilters).toMatchObject({ sortBy: 'pastDeadlineCount', offset: 0 });
   });
 });
 
@@ -351,7 +349,7 @@ describe('empty, loading and error', () => {
     h.dashboard.mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch });
     render(<PmDashboardClient />);
 
-    expect(screen.getByText("We couldn't load your communities.")).toBeInTheDocument();
+    expect(screen.getByText(/We couldn't load your communities\./)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(refetch).toHaveBeenCalled();
   });
@@ -401,5 +399,75 @@ describe('Add Community', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /Set up a new association/ }));
     expect(screen.getByRole('dialog')).toHaveTextContent('Add a community');
+  });
+});
+
+describe('on the page kit', () => {
+  it('paints "Communities" as a visible title with the count beneath it', () => {
+    serve(portfolio(5));
+    render(<PmDashboardClient />);
+
+    const title = screen.getByRole('heading', { level: 1, name: 'Communities' });
+    expect(title).not.toHaveClass('sr-only');
+    expect(title.closest('[data-page-template="list"]')).not.toBeNull();
+    expect(screen.getByText('5 communities · 250 units')).toBeInTheDocument();
+  });
+
+  it('shows no count while the first load is out, and never "0 communities"', () => {
+    h.dashboard.mockReturnValue({ data: undefined, isLoading: true, isError: false, refetch: vi.fn() });
+    render(<PmDashboardClient />);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Communities' })).toBeInTheDocument();
+    expect(screen.queryByText(/^\d[\d,]* communit/)).toBeNull();
+    expect(screen.queryByText(/0 communities/)).toBeNull();
+  });
+
+  it('a failed first load keeps the title, says so, offers Try again and states no count', async () => {
+    const refetch = vi.fn();
+    h.dashboard.mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch });
+    render(<PmDashboardClient />);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Communities' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent("We couldn't load your communities.");
+    expect(screen.queryByText(/\d+ communit/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(refetch).toHaveBeenCalled();
+  });
+
+  it('the dense table has five data columns; the selection and open columns are not among them', () => {
+    serve(portfolio(30));
+    render(<PmDashboardClient />);
+
+    const heads = screen.getAllByRole('columnheader').map((th) => th.textContent?.trim() ?? '');
+    const data = heads.filter((name) => name !== '' && name !== 'Open' && !/^Select all/.test(name));
+    // Occupancy and open requests are in the line under each name.
+    expect(data).toEqual(['Community', 'Status', 'Compliance', 'Past deadline', 'Overdue dues']);
+  });
+
+  it('puts occupancy and open requests under the community name in the dense table', () => {
+    serve(portfolio(30, (i) => (i === 1 ? { occupancyRate: 92, occupiedUnits: 46, openMaintenanceRequests: 4 } : {})));
+    render(<PmDashboardClient />);
+
+    const row = screen.getByRole('link', { name: 'Community 01' }).closest('tr')!;
+    expect(row).toHaveTextContent('92% occupied');
+    expect(row).toHaveTextContent('4 open requests');
+  });
+
+  it('marks the selected saved view in ink, not coral', () => {
+    serve(portfolio(5, (i) => (i === 1 ? { status: 'needs_attention', pastDeadlineCount: 2 } : {})));
+    render(<PmDashboardClient />);
+
+    const all = screen.getByRole('button', { name: /^All/ });
+    expect(all).toHaveAttribute('aria-pressed', 'true');
+    expect(all).toHaveClass('bg-surface-muted');
+    expect(all).not.toHaveClass('bg-interactive');
+  });
+
+  it('Add Community sits in the page header', () => {
+    serve(portfolio(5));
+    render(<PmDashboardClient />);
+
+    const add = screen.getByRole('button', { name: 'Add Community' });
+    expect(add.closest('[data-page-header]')).not.toBeNull();
   });
 });

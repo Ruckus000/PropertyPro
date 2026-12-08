@@ -125,6 +125,18 @@ export function communityMeta(c: PortfolioCommunity, opts: { long?: boolean } = 
   return parts.join(' · ');
 }
 
+/**
+ * The dense table's line under a community's name: its meta, plus the two
+ * measured numbers the table has no column for (occupancy, open requests).
+ * Occupancy is shown only where it was measured; requests only when there are some.
+ */
+export function communityMetaDense(c: PortfolioCommunity): string {
+  const parts = [communityMeta(c)];
+  if (c.occupancyRate !== null) parts.push(`${c.occupancyRate}% occupied`);
+  if (c.openMaintenanceRequests > 0) parts.push(plural(c.openMaintenanceRequests, 'open request', 'open requests'));
+  return parts.join(' · ');
+}
+
 export function groupByStatus(
   rows: readonly PortfolioCommunity[],
 ): { status: CommunityStatus; rows: PortfolioCommunity[] }[] {

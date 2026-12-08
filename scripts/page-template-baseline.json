@@ -6,7 +6,6 @@
   "apps/web/src/app/(authenticated)/help/manage/page.tsx",
   "apps/web/src/app/(authenticated)/help/statutes/[ref]/page.tsx",
   "apps/web/src/app/(authenticated)/help/statutes/page.tsx",
-  "apps/web/src/app/(authenticated)/pm/dashboard/communities/page.tsx",
   "apps/web/src/app/(authenticated)/pm/portfolio/templates/page.tsx",
   "apps/web/src/app/(authenticated)/pm/reports/page.tsx",
   "apps/web/src/app/(authenticated)/pm/website/page.tsx",
