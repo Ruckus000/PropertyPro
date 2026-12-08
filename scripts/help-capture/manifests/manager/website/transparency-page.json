@@ -12,14 +12,14 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "role=checkbox[name=\"Enable compliance transparency page\"]"
+          "selector": "role=switch[name=\"Enable compliance transparency page\"]"
         }
       ],
       "clipTo": [
-        "role=checkbox[name=\"Enable compliance transparency page\"]",
+        "role=switch[name=\"Enable compliance transparency page\"]",
         "role=link[name=\"Preview what your transparency page will look like\"]"
       ],
-      "highlight": "role=checkbox[name=\"Enable compliance transparency page\"]",
+      "highlight": "role=switch[name=\"Enable compliance transparency page\"]",
       "step": 2
     },
     {

@@ -345,7 +345,7 @@ export function WebsiteHome({ communityId, data, published, now, timeZone, siteS
                 <h3 id="transparency-heading" className="text-base font-semibold text-content">
                   Transparency page
                 </h3>
-                <TransparencyToggle communityId={communityId} subdomain={data.slug} />
+                <TransparencyToggle communityId={communityId} subdomain={data.slug} heading={false} />
               </section>
             )}
             <LazyLiveSiteSettings

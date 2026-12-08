@@ -1,23 +1,114 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { StatusBadge } from '@propertypro/ui';
+import { useMemo, useState, type FormEvent } from 'react';
+import { AlertBanner } from '@propertypro/ui/components/shared/alert-banner';
+import {
+  Section,
+  SectionError,
+  SectionFooter,
+  SectionHeader,
+  SectionRow,
+} from '@propertypro/ui/components/shared/section';
+import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import {
   useTransparencySettings,
   useUpdateTransparencySettings,
+  type TransparencySettings,
 } from '@/hooks/use-transparency';
 import { buildCommunityUrl } from '@/lib/utils/community-url';
 
 interface Props {
   communityId: number;
   subdomain: string;
+  /**
+   * Draw the section's own heading. Off where a page already puts a heading
+   * above this section (the website home's Settings tab).
+   */
+  heading?: boolean;
 }
 
-export function TransparencyToggle({ communityId, subdomain }: Props) {
-  const [enabled, setEnabled] = useState(false);
-  const [acknowledgedAt, setAcknowledgedAt] = useState<string | null>(null);
+const SECTION_TITLE = 'Compliance transparency page';
+const SECTION_DESCRIPTION = 'Control whether your public transparency page is visible.';
+
+/** What a person can act on: the server's own words, never the browser's network text. */
+function saveFailureMessage(error: unknown): string {
+  return error instanceof Error && !(error instanceof TypeError) && error.message
+    ? error.message
+    : 'Failed to save transparency settings.';
+}
+
+export function TransparencyToggle({ communityId, subdomain, heading = true }: Props) {
+  const settingsQuery = useTransparencySettings(communityId);
+
+  const header = heading ? (
+    <SectionHeader id="transparency-settings" title={SECTION_TITLE} description={SECTION_DESCRIPTION} />
+  ) : null;
+  const sectionProps: { 'aria-labelledby'?: string; 'aria-label'?: string } = heading
+    ? { 'aria-labelledby': 'transparency-settings' }
+    : { 'aria-label': SECTION_TITLE };
+
+  // A failed read is not "off": drawing the switch would let someone save over
+  // a setting they never saw.
+  if (settingsQuery.isError) {
+    return (
+      <Section {...sectionProps}>
+        {header}
+        <SectionError
+          message="We couldn’t load the transparency settings."
+          onRetry={() => void settingsQuery.refetch()}
+        />
+      </Section>
+    );
+  }
+
+  if (settingsQuery.isLoading || !settingsQuery.data) {
+    return (
+      <Section {...sectionProps} aria-busy="true">
+        {header}
+        <div className="space-y-3 px-4 py-3">
+          <Skeleton className="h-5 w-1/3" />
+          <Skeleton className="h-4 w-2/3" />
+          <Skeleton className="h-5 w-1/2" />
+        </div>
+      </Section>
+    );
+  }
+
+  // Keyed by community: the form seeds from the query once, so a background or
+  // post-save refetch cannot clobber unsaved edits, and a community switch
+  // starts clean.
+  return (
+    <TransparencyForm
+      key={communityId}
+      communityId={communityId}
+      subdomain={subdomain}
+      initial={settingsQuery.data}
+      header={header}
+      sectionProps={sectionProps}
+    />
+  );
+}
+
+function TransparencyForm({
+  communityId,
+  subdomain,
+  initial,
+  header,
+  sectionProps,
+}: {
+  communityId: number;
+  subdomain: string;
+  initial: TransparencySettings;
+  header: React.ReactNode;
+  sectionProps: { 'aria-labelledby'?: string; 'aria-label'?: string };
+}) {
+  const [enabled, setEnabled] = useState(initial.enabled);
+  const [acknowledgedAt, setAcknowledgedAt] = useState<string | null>(initial.acknowledgedAt);
   const [acknowledged, setAcknowledged] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,44 +117,12 @@ export function TransparencyToggle({ communityId, subdomain }: Props) {
     () => buildCommunityUrl(subdomain, '/transparency'),
     [subdomain],
   );
-
-  const settingsQuery = useTransparencySettings(communityId);
   const updateSettings = useUpdateTransparencySettings(communityId);
-
-  // Seed local form state from the query exactly once per community so a
-  // background/post-save refetch can't clobber unsaved edits.
-  const seededRef = useRef<number | null>(null);
-  useEffect(() => {
-    if (seededRef.current !== communityId) {
-      // Reset transient local state immediately on community change so a
-      // banner/checkbox from the previous community can't bleed across.
-      setAcknowledged(false);
-      setSuccess(false);
-      setError(null);
-
-      if (settingsQuery.data) {
-        seededRef.current = communityId;
-        setEnabled(settingsQuery.data.enabled);
-        setAcknowledgedAt(settingsQuery.data.acknowledgedAt);
-      } else {
-        setEnabled(false);
-        setAcknowledgedAt(null);
-      }
-    }
-  }, [settingsQuery.data, communityId]);
-
-  useEffect(() => {
-    if (settingsQuery.isError) {
-      setError('Failed to load transparency settings.');
-    }
-  }, [settingsQuery.isError]);
-
-  const loading = settingsQuery.isLoading;
   const saving = updateSettings.isPending;
+  const needsAcknowledgment = enabled && !acknowledgedAt && !acknowledged;
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
     setError(null);
     setSuccess(false);
 
@@ -75,104 +134,87 @@ export function TransparencyToggle({ communityId, subdomain }: Props) {
           setAcknowledgedAt(data.acknowledgedAt);
           setSuccess(true);
         },
-        onError: (saveError) => {
-          setError(
-            saveError instanceof Error
-              ? saveError.message
-              : 'Failed to save transparency settings.',
-          );
-        },
+        // The chosen values stay as they are so the save can be tried again.
+        onError: (saveError) => setError(saveFailureMessage(saveError)),
       },
     );
   }
 
-  if (loading) {
-    return <p className="text-sm text-content-secondary">Loading transparency settings...</p>;
-  }
-
-  const needsAcknowledgment = enabled && !acknowledgedAt && !acknowledged;
-
   return (
-    <Card className="border-edge bg-surface-card">
-      <CardHeader className="flex-row items-center justify-between space-y-0">
-        <div className="flex flex-col">
-          <CardTitle>Compliance Transparency Page</CardTitle>
-          <CardDescription>Control whether your public transparency page is visible.</CardDescription>
-        </div>
-      </CardHeader>
-
-      <CardContent>
-        <form className="space-y-4" onSubmit={onSubmit}>
-          {error ? (
-            <p className="rounded-md border border-status-danger-border bg-status-danger-bg p-3 text-sm text-status-danger">{error}</p>
-          ) : null}
-          {success ? (
-            <p className="rounded-md border border-status-success-border bg-status-success-bg p-3 text-sm text-status-success">
-              Transparency settings updated.
-            </p>
-          ) : null}
-
-          <div className="rounded-md border border-edge p-3">
-            <p className="text-sm font-medium text-content">Preview</p>
-            <a
-              className="mt-1 inline-flex text-sm font-medium text-content-link underline"
-              href={transparencyUrl}
-              rel="noreferrer"
-              target="_blank"
-            >
-              Preview what your transparency page will look like
-            </a>
+    <Section {...sectionProps}>
+      {header}
+      <form onSubmit={onSubmit}>
+        {error ? (
+          <div className="px-4 pt-3">
+            <AlertBanner status="danger" title="Couldn’t save" description={error} />
           </div>
+        ) : null}
+        {success ? (
+          <div className="px-4 pt-3">
+            <AlertBanner status="success" title="Transparency settings updated." />
+          </div>
+        ) : null}
 
-          <label className="flex items-start gap-3 rounded-md border border-edge p-3">
-            <input
+        <SectionRow
+          inlineControl
+          label={<Label htmlFor="transparency-enabled">Enable public transparency page</Label>}
+          description={
+            <>
+              When enabled, your public URL is available at{' '}
+              <code className="break-all">{transparencyUrl}</code>.{' '}
+              <a
+                className="font-medium text-content-link underline"
+                href={transparencyUrl}
+                rel="noreferrer"
+                target="_blank"
+              >
+                Preview what your transparency page will look like
+              </a>
+            </>
+          }
+          control={
+            <Switch
+              id="transparency-enabled"
               aria-label="Enable compliance transparency page"
               checked={enabled}
-              className="mt-1 h-5 w-5 rounded border-edge-strong"
-              onChange={(event) => setEnabled(event.target.checked)}
-              type="checkbox"
+              onCheckedChange={setEnabled}
             />
-            <span className="min-w-0">
-              <span className="block text-sm font-medium text-content">Enable public transparency page</span>
-              <span className="block text-sm text-content-secondary">
-                When enabled, your public URL is available at <code className="break-all">{transparencyUrl}</code>.
-              </span>
-            </span>
-          </label>
+          }
+        />
 
-          <label className="flex items-start gap-3 rounded-md border border-edge p-3">
-            <input
+        <SectionRow
+          inlineControl
+          label={<Label htmlFor="transparency-ack">Acknowledge the page&apos;s scope</Label>}
+          description="I understand that this page displays factual data tracked within PropertyPro. It does not constitute legal certification, and tracked items are publicly visible."
+          control={
+            <Checkbox
+              id="transparency-ack"
               aria-label="Acknowledge transparency page scope"
               checked={acknowledged}
-              className="mt-1 h-5 w-5 rounded border-edge-strong"
-              onChange={(event) => setAcknowledged(event.target.checked)}
-              type="checkbox"
+              onCheckedChange={(value) => setAcknowledged(value === true)}
             />
-            <span className="text-sm text-content-secondary">
-              I understand that this page displays factual data tracked within PropertyPro. It does not constitute
-              legal certification, and tracked items are publicly visible.
-            </span>
-          </label>
+          }
+        />
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-sm text-content-secondary">
-              {/* Hidden from assistive tech: the words beside it say the same, and a label on
-                  a span with no role is not read (axe aria-prohibited-attr). */}
-              <StatusBadge status={enabled ? 'completed' : 'neutral'} showLabel={false} aria-hidden="true" />
-              <span>{enabled ? 'Page is live' : 'Page is not publicly visible'}</span>
-            </div>
-            <Button disabled={saving || needsAcknowledgment} type="submit">
-              {saving ? 'Saving...' : 'Save Settings'}
-            </Button>
-          </div>
-
-          {needsAcknowledgment ? (
-            <p className="text-xs text-status-danger">
-              Check the acknowledgment box before enabling transparency for the first time.
-            </p>
-          ) : null}
-        </form>
-      </CardContent>
-    </Card>
+        <SectionFooter
+          note={
+            needsAcknowledgment ? (
+              <span className="text-status-danger">
+                Check the acknowledgment box before enabling transparency for the first time.
+              </span>
+            ) : (
+              <StatusGlyph
+                kind={enabled ? 'done' : 'not-started'}
+                label={enabled ? 'Page is live' : 'Page is not publicly visible'}
+              />
+            )
+          }
+        >
+          <Button disabled={saving || needsAcknowledgment} type="submit">
+            {saving ? 'Saving...' : 'Save Settings'}
+          </Button>
+        </SectionFooter>
+      </form>
+    </Section>
   );
 }
