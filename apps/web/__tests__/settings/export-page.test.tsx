@@ -141,7 +141,7 @@ describe('ExportJobCard when re-verification is required', () => {
   it('asks for verification instead of drawing a failed load or the Request button', () => {
     h.jobs.mockReturnValue({ isError: true, isLoading: false, data: undefined, error: reauthError(), refetch: vi.fn() });
     render(<ExportJobCard communityId={7} />);
-    expect(screen.getByText(/Verify it’s you to see and prepare archives/)).toBeDefined();
+    expect(screen.getByText(/so we check it’s you before showing or preparing one/)).toBeDefined();
     expect(screen.getByRole('button', { name: 'Verify' })).toBeDefined();
     expect(screen.queryByText(/couldn’t load your exports/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Prepare full archive' })).toBeNull();

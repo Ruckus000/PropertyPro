@@ -111,7 +111,7 @@ export function ExportJobCard({ communityId }: ExportJobCardProps) {
           {header}
           <SectionRow
             label="Verify it’s you"
-            description="Verify it’s you to see and prepare archives."
+            description="Archives hold every record, so we check it’s you before showing or preparing one."
           />
           <SectionFooter>
             <Button
