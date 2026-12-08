@@ -125,6 +125,7 @@ export function SettingsMenu({
 
   return (
     <nav ref={navRef} aria-label="Settings" className="min-w-0">
+      {/* Navigation, not a filter row: it stays one scrolling row up to `cq-lg` (batch-8 spec 5.1), so ScrollRow's wrap-from-md is overridden. */}
       <ScrollRow className="relative gap-1 md:flex-nowrap md:overflow-x-auto cq-lg:flex-col cq-lg:flex-nowrap cq-lg:items-stretch cq-lg:gap-6 cq-lg:overflow-visible">
         {groups.map((group) => (
           <div key={group.label} className="flex shrink-0 items-center gap-1 cq-lg:flex-col cq-lg:items-stretch">

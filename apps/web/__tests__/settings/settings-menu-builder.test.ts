@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { canViewBilling, getFeaturesForCommunity, hasBoardDesignation } from '@propertypro/shared';
+import type { CommunityMembership } from '@/lib/api/community-membership';
 import type { BoardDesignation, CommunityRole, CommunityType } from '@propertypro/shared';
-import { checkPermissionV2 } from '@/lib/db/access-control';
+import { requirePermission } from '@/lib/db/access-control';
 import {
   buildSettingsMenu,
   type SettingsMenuMembership,
@@ -95,11 +96,17 @@ describe('menu agrees with each page gate', () => {
     it(`${name}`, () => {
       const got = new Set(ids(m));
       expect(got.has('billing')).toBe(canViewBilling(m.role));
+      // Mirrors settings/roles/page.tsx: `membership.role !== 'root_manager'` redirects.
       expect(got.has('roles')).toBe(m.role === 'root_manager');
       expect(got.has('export')).toBe(m.isAdmin || hasBoardDesignation(m.designation));
-      const transparency =
-        getFeaturesForCommunity(m.communityType).hasTransparencyPage &&
-        checkPermissionV2(m.role, m.communityType, 'settings', 'read', { isUnitOwner: m.isUnitOwner });
+      // Mirrors settings/transparency/page.tsx: hasTransparencyPage else 404, then requirePermission.
+      let allowed = true;
+      try {
+        requirePermission(m as unknown as CommunityMembership, 'settings', 'read');
+      } catch {
+        allowed = false;
+      }
+      const transparency = getFeaturesForCommunity(m.communityType).hasTransparencyPage && allowed;
       expect(got.has('transparency')).toBe(transparency);
     });
   }
