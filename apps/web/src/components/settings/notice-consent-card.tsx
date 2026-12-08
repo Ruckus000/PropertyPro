@@ -68,7 +68,7 @@ export function NoticeConsentCard({ communityId }: Props) {
               </p>
             ) : null}
           </div>
-          <SectionFooter note={<SaveErrorNote show={setConsent.isError} />}>
+          <SectionFooter note={setConsent.isError ? <SaveErrorNote /> : undefined}>
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button variant="outline" size="sm" disabled={setConsent.isPending}>
@@ -99,7 +99,7 @@ export function NoticeConsentCard({ communityId }: Props) {
       ) : (
         <>
           <p className="px-4 py-3 text-sm text-content-secondary">{noticeConsentText(data.currentEmail)}</p>
-          <SectionFooter note={<SaveErrorNote show={setConsent.isError} />}>
+          <SectionFooter note={setConsent.isError ? <SaveErrorNote /> : undefined}>
             <Button variant="outline" size="sm" disabled={setConsent.isPending} onClick={() => setConsent.mutate(true)}>
               Give consent
             </Button>
@@ -110,8 +110,7 @@ export function NoticeConsentCard({ communityId }: Props) {
   );
 }
 
-function SaveErrorNote({ show }: { show: boolean }) {
-  if (!show) return null;
+function SaveErrorNote() {
   return (
     <span className="text-status-danger" role="alert">
       We couldn&apos;t save that. Please try again.
