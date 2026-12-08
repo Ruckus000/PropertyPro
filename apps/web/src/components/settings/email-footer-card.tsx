@@ -56,7 +56,7 @@ export function EmailFooterCard({ communityId, communityName }: Props) {
         <form onSubmit={handleSubmit}>
           <div className="space-y-2 px-4 py-3">
             <div className="flex items-baseline justify-between gap-2">
-              <Label htmlFor="email-footer">Footer text</Label>
+              <Label htmlFor="email-footer-text">Footer text</Label>
               <span className="text-sm text-content-tertiary">
                 {value.length}/{MAX_LENGTH}
               </span>
@@ -66,7 +66,7 @@ export function EmailFooterCard({ communityId, communityName }: Props) {
               phone number.
             </p>
             <Textarea
-              id="email-footer"
+              id="email-footer-text"
               value={value}
               maxLength={MAX_LENGTH}
               rows={3}
