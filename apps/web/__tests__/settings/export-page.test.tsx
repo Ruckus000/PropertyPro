@@ -17,7 +17,11 @@ const h = vi.hoisted(() => ({
 
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 vi.mock('next/link', () => ({
-  default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
 }));
 vi.mock('@/lib/request/page-auth-context', () => ({
   requirePageAuthenticatedUserId: async () => 'u1',
@@ -30,6 +34,7 @@ vi.mock('@/lib/tenant/resolve-community-context', () => ({
 }));
 vi.mock('@/lib/tenant/community-resolution', () => ({ toUrlSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/settings/settings-menu', () => ({ settingsMenuFor: () => [{ label: 'Community', items: [] }] }));
+vi.mock('@/hooks/use-export-data', () => ({ useExportData: () => h.idle() }));
 vi.mock('@/hooks/use-export-job', async () => {
   const actual = await vi.importActual<typeof import('@/hooks/use-export-job')>('@/hooks/use-export-job');
   return {
@@ -99,7 +104,31 @@ describe('ExportPage frame', () => {
   });
 });
 
+describe('ExportPage menu current item', () => {
+  const menu = [
+    { label: 'Community', items: [{ id: 'export', label: 'Data export', href: '/x/export', section: false }] },
+  ] as never;
+
+  it('marks Data export current for a viewer who can export', () => {
+    h.jobs.mockReturnValue({ isError: false, isLoading: false, data: [], refetch: vi.fn() });
+    render(<ExportPage communityId={7} canExport menu={menu} />);
+    expect(screen.getByRole('link', { name: 'Data export' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('marks no item current for a viewer who cannot export', () => {
+    render(<ExportPage communityId={7} canExport={false} menu={menu} />);
+    expect(document.querySelector('[aria-current="page"]')).toBeNull();
+  });
+});
+
 describe('ExportJobCard states', () => {
+  it('keeps the held list drawn when a background refetch fails', () => {
+    h.jobs.mockReturnValue({ isError: true, isLoading: false, data: [], refetch: vi.fn() });
+    render(<ExportJobCard communityId={7} />);
+    expect(screen.queryByText(/couldn’t load your exports/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Prepare full archive' })).toBeDefined();
+  });
+
   it('says the exports could not load and offers Try again, with no Request button', () => {
     const refetch = vi.fn();
     h.jobs.mockReturnValue({ isError: true, isLoading: false, data: undefined, refetch });

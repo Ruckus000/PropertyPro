@@ -96,8 +96,9 @@ export function ExportJobCard({ communityId }: ExportJobCardProps) {
   );
 
   // A failed read is not "no export yet": drawing the Request button as if no
-  // job existed could start a second copy of the whole association.
-  if (jobsQuery.isError) {
+  // job existed could start a second copy of the whole association. A failed
+  // background refetch with the list in hand is not a failed read.
+  if (jobsQuery.isError && !jobsQuery.data) {
     return (
       <Section aria-labelledby="full-archive">
         {header}
@@ -136,42 +137,46 @@ export function ExportJobCard({ communityId }: ExportJobCardProps) {
         </div>
       )}
 
-      {job && <JobStatus job={job} />}
+      {/* One box for the rows, so the last row's hairline gives way to the footer's. */}
+      <div>
+        {job && <JobStatus job={job} />}
 
-      {warnings.length > 0 && (
-        <SectionRow
-          label={
-            <StatusGlyph
-              kind="attention"
-              label={
-                warnings.length === 1
-                  ? '1 item could not be included'
-                  : `${warnings.length} items could not be included`
-              }
-            />
-          }
-        >
-          <ul className="space-y-1 text-sm text-content-secondary">
-            {warnings.slice(0, 10).map((warning, index) => (
-              <li key={`${warning.code}-${warning.documentId ?? index}`}>{warning.detail}</li>
-            ))}
-          </ul>
-          {warnings.length > 10 && (
-            <p className="text-sm text-content-secondary">
-              The complete list is in <code>manifest.json</code> inside the archive.
-            </p>
-          )}
-        </SectionRow>
-      )}
+        {warnings.length > 0 && (
+          <SectionRow
+            label={
+              <StatusGlyph
+                kind="attention"
+                label={
+                  warnings.length === 1
+                    ? '1 item could not be included'
+                    : `${warnings.length} items could not be included`
+                }
+              />
+            }
+          >
+            <ul className="space-y-1 text-sm text-content-secondary">
+              {warnings.slice(0, 10).map((warning, index) => (
+                <li key={`${warning.code}-${warning.documentId ?? index}`}>{warning.detail}</li>
+              ))}
+            </ul>
+            {warnings.length > 10 && (
+              <p className="text-sm text-content-secondary">
+                The complete list is in <code>manifest.json</code> inside the archive.
+              </p>
+            )}
+          </SectionRow>
+        )}
 
-      {job?.status === 'ready' && parts.length > 0 && (
-        <PartDownloads communityId={communityId} jobId={job.id} parts={parts} />
-      )}
+        {job?.status === 'ready' && parts.length > 0 && (
+          <PartDownloads communityId={communityId} jobId={job.id} parts={parts} />
+        )}
+      </div>
 
       <SectionFooter>
         {inFlight && (
           <Button
             type="button"
+            size="sm"
             variant="outline"
             onClick={handleCancel}
             disabled={cancelJob.isPending}
@@ -181,6 +186,7 @@ export function ExportJobCard({ communityId }: ExportJobCardProps) {
         )}
         <Button
           type="button"
+          size="sm"
           variant={inFlight ? 'outline' : 'default'}
           onClick={handleRequest}
           disabled={requestJob.isPending || inFlight}
@@ -293,7 +299,7 @@ function PartDownloads({
         />
       ))}
       {error && (
-        <div className="border-b border-edge px-4 py-3">
+        <div className="border-b border-edge px-4 py-3 last:border-b-0">
           <AlertBanner status="danger" title={error} />
         </div>
       )}
