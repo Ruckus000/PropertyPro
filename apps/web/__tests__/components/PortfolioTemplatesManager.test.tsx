@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 
 const {
   usePortfolioTemplatesMock,
@@ -34,8 +34,8 @@ const TEMPLATE = {
   id: 11,
   name: 'Coastal',
   siteLogoPath: 'portfolio-templates/11/site-logo.webp',
-  createdAt: '2026-02-03T00:00:00.000Z',
-  updatedAt: '2026-02-03T00:00:00.000Z',
+  createdAt: '2026-02-03T12:00:00.000Z',
+  updatedAt: '2026-02-03T12:00:00.000Z',
   branding: { primaryColor: '#111' },
 };
 
@@ -53,10 +53,45 @@ beforeEach(() => {
 });
 
 describe('PortfolioTemplatesManager', () => {
-  it('renders the upsell when access is gated', () => {
+  it('plan-locked: says what the plan unlocks and links Upgrade now to change-plan for the first community', () => {
     render(<PortfolioTemplatesManager hasAccess={false} communities={COMMUNITIES} />);
-    expect(screen.getByTestId('portfolio-upsell')).toBeInTheDocument();
+    const upsell = screen.getByTestId('portfolio-upsell');
+    expect(within(upsell).getByText('Portfolio templates come with Operations Plus')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Upgrade now' })).toHaveAttribute(
+      'href',
+      '/settings/billing/change-plan?communityId=1',
+    );
     expect(screen.queryByTestId('templates-list')).not.toBeInTheDocument();
+  });
+
+  it('plan-locked with no managed community: no Upgrade now button', () => {
+    render(<PortfolioTemplatesManager hasAccess={false} communities={[]} />);
+    expect(screen.getByTestId('portfolio-upsell')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Upgrade now' })).not.toBeInTheDocument();
+  });
+
+  it('a failed load says so with Try again, and never claims there are no templates', () => {
+    const refetch = vi.fn();
+    usePortfolioTemplatesMock.mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch });
+    render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
+    expect(screen.getByRole('alert')).toHaveTextContent(/couldn.t load your templates/i);
+    expect(screen.queryByText(/no templates yet/i)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('templates-empty')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed load that also carries stale empty data still never says "No templates yet"', () => {
+    usePortfolioTemplatesMock.mockReturnValue({ data: [], isLoading: false, isError: true, refetch: vi.fn() });
+    render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
+    expect(screen.queryByText(/no templates yet/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('shows the created date in a fixed short format', () => {
+    render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
+    expect(screen.getByTestId('templates-list')).toHaveTextContent('Includes logo');
+    expect(screen.getByTestId('templates-list')).toHaveTextContent('Created Feb 3, 2026');
   });
 
   it('shows a loading skeleton', () => {
@@ -145,11 +180,21 @@ describe('PortfolioTemplatesManager', () => {
     );
   });
 
-  it('deletes a template', () => {
+  it('delete asks first; only the confirm calls mutate', () => {
     const del = mutation();
     useDeleteTemplateMock.mockReturnValue(del);
     render(<PortfolioTemplatesManager hasAccess communities={COMMUNITIES} />);
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    expect(del.mutate).toHaveBeenCalledWith(11);
+    expect(del.mutate).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Delete Coastal?');
+    expect(dialog).toHaveTextContent(/cannot be undone/i);
+    expect(dialog).toHaveTextContent(/keep their branding/i);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(del.mutate).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete template' }));
+    expect(del.mutate).toHaveBeenCalledWith(11, expect.anything());
   });
 });
