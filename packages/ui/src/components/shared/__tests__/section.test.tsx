@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { Section, SectionError, SectionFirstRun, SectionFooter, SectionHeader, SectionToolbar } from '../section';
+import { Section, SectionError, SectionFirstRun, SectionFooter, SectionGroup, SectionHeader, SectionLinkRow, SectionRow, SectionToolbar } from '../section';
 
 describe('Section kit', () => {
   it('titles a section with an h2', () => {
@@ -81,5 +81,62 @@ describe('Section kit', () => {
   it('drops Try again below a long error message on a narrow screen', () => {
     render(<SectionError message="We couldn't load packages." onRetry={() => {}} />);
     expect(screen.getByRole('alert')).toHaveClass('flex-wrap');
+  });
+});
+
+describe('Settings row parts', () => {
+  it('puts the id on the section heading', () => {
+    render(<Section><SectionHeader id="x" title="Billing" /></Section>);
+    const h = screen.getByRole('heading', { level: 2, name: 'Billing' });
+    expect(h).toHaveAttribute('id', 'x');
+    expect(h).toHaveClass('scroll-mt-6');
+  });
+  it('keeps an inline control on the label line', () => {
+    render(<SectionRow label="Quiet" control={<button>Go</button>} inlineControl />);
+    const line = screen.getByRole('button', { name: 'Go' }).parentElement!.parentElement!;
+    expect(line).toHaveClass('items-center', 'justify-between');
+    expect(line).not.toHaveClass('flex-col');
+    expect(screen.getByRole('button', { name: 'Go' })).toBeVisible();
+  });
+  it('stacks a non-inline control under its label on narrow boxes', () => {
+    render(<SectionRow label="Quiet" description="d" control={<button>Go</button>} />);
+    const line = screen.getByRole('button', { name: 'Go' }).parentElement!.parentElement!;
+    expect(line).toHaveClass('flex-col');
+    expect(line).not.toHaveClass('items-center');
+    expect(screen.getByText('d')).toBeVisible();
+  });
+  it('renders a group title as an h3 with its description id', () => {
+    render(<SectionGroup title="Email" titleId="t" description="Sent" descriptionId="d"><SectionRow label="A" /></SectionGroup>);
+    expect(screen.getByRole('heading', { level: 3, name: 'Email' })).toHaveAttribute('id', 't');
+    expect(screen.getByText('Sent')).toHaveAttribute('id', 'd');
+  });
+  it('renders a link row as a plain anchor by default', () => {
+    render(<SectionLinkRow href="/a" title="Roles" description="Who can do what" />);
+    const a = screen.getByRole('link', { name: /Roles/ });
+    expect(a).toHaveAttribute('href', '/a');
+    expect(a.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  });
+  it('renders a link row through the given link component', () => {
+    const Custom = ({ href, className, children }: { href: string; className?: string; children: React.ReactNode }) => (
+      <a data-custom="1" href={href} className={className}>{children}</a>
+    );
+    render(<SectionLinkRow href="/a" title="Roles" description="d" linkComponent={Custom} />);
+    expect(screen.getByRole('link', { name: /Roles/ })).toHaveAttribute('data-custom', '1');
+  });
+  it('lets footer buttons wrap', () => {
+    render(<SectionFooter note="n"><button>One</button><button>Two</button></SectionFooter>);
+    expect(screen.getByRole('button', { name: 'One' }).parentElement).toHaveClass('flex-wrap');
+  });
+  it('stacks the note above the buttons below sm', () => {
+    const { container } = render(<SectionFooter note="n"><button>One</button></SectionFooter>);
+    expect(container.firstChild).toHaveClass('flex-col', 'sm:flex-row');
+    expect(container.firstChild!.firstChild).toHaveTextContent('n');
+  });
+  it('keeps a noteless footer end-aligned with no empty note element', () => {
+    const { container } = render(<SectionFooter><button>One</button></SectionFooter>);
+    expect(container.firstChild).toHaveClass('justify-end');
+    expect(container.firstChild).not.toHaveClass('flex-col');
+    expect(container.firstChild!.childNodes).toHaveLength(1);
+    expect(container.querySelector('span')).toBeNull();
   });
 });

@@ -27,6 +27,8 @@ export interface PageLayoutProps {
   banner?: React.ReactNode;
   tabs?: React.ReactNode;
   panel?: SidePanelProps;
+  /** `template="settings"` only: the section menu, drawn beside the main column from `cq-lg`. */
+  menu?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -43,8 +45,12 @@ export function PageLayout({
   banner,
   tabs,
   panel,
+  menu,
   children,
 }: PageLayoutProps) {
+  if (menu !== undefined && template !== "settings" && process.env.NODE_ENV !== "production") {
+    console.warn(`PageLayout: \`menu\` is only drawn for template="settings"; ignored for "${template}".`);
+  }
   if (template === "focus") {
     return (
       <InPageLayout.Provider value={true}>
@@ -53,6 +59,31 @@ export function PageLayout({
           {header}
           {tabs}
           <div className="mx-auto w-full max-w-2xl">{children}</div>
+        </div>
+      </InPageLayout.Provider>
+    );
+  }
+
+  if (template === "settings") {
+    // No panel: a settings page's sections are the page. The menu column starts at
+    // `cq-lg` (960px of the page box), which leaves the main column at least 45rem
+    // beside the 13rem menu and 2rem gap at a 16px root.
+    return (
+      <InPageLayout.Provider value={true}>
+        <div data-page-template={template} className="cq flex flex-col gap-5">
+          {banner}
+          {header}
+          {tabs}
+          <div
+            data-page-grid=""
+            className={cn(
+              "grid grid-cols-1 gap-x-8 gap-y-5",
+              menu ? "cq-lg:grid-cols-[13rem_minmax(0,1fr)]" : null,
+            )}
+          >
+            {menu ? <div className="cq-lg:sticky cq-lg:top-6 cq-lg:self-start">{menu}</div> : null}
+            <div className="flex min-w-0 max-w-3xl flex-col gap-5">{children}</div>
+          </div>
         </div>
       </InPageLayout.Provider>
     );

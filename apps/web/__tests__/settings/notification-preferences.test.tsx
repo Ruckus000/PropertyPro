@@ -75,13 +75,31 @@ describe('NotificationPreferencesForm', () => {
     expect(screen.getByText('Loading preferences...')).toBeDefined();
   });
 
-  it('renders the form with the load-error banner on query error', () => {
-    setPrefs({ isError: true });
+  it('draws skeleton rows, marked busy, while prefs load', () => {
+    setPrefs({ isLoading: true });
+    const { container } = renderForm();
+    const busy = container.querySelector('[aria-busy="true"]');
+    expect(busy).not.toBeNull();
+    expect(busy!.querySelectorAll('.animate-pulse').length).toBeGreaterThan(3);
+    // Label-side bars shrink with their column (no fixed width wider than it at 320px).
+    const labelBars = busy!.querySelectorAll('.min-w-0 .animate-pulse');
+    expect(labelBars.length).toBe(8);
+    for (const bar of labelBars) {
+      expect(bar.className).toMatch(/\bw-full\b/);
+      expect(bar.className).toMatch(/\bmax-w-/);
+    }
+  });
+
+  it('shows the load error and no form on query error, and retries on request', () => {
+    const refetch = vi.fn();
+    usePrefsMock.mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch });
     renderForm();
-    expect(screen.getByText('Failed to load preferences')).toBeDefined();
-    expect(
-      screen.getByRole('button', { name: 'Save Preferences' }),
-    ).toBeDefined();
+    expect(screen.getByRole('alert').textContent).toContain("We couldn't load your notification preferences.");
+    // Nothing is drawn in a saved-looking state, and nothing can be saved over the unseen values.
+    expect(screen.queryByRole('button', { name: 'Save Preferences' })).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it('saves and shows the success banner', () => {

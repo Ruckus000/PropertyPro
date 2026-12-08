@@ -648,8 +648,14 @@ describe('CommunityProfileCard', () => {
 
       const banner = await screen.findByRole('alert');
       expect(banner).toHaveTextContent("We couldn't load your community profile.");
-      expect(banner).toHaveTextContent('Please refresh the page to try again.');
       expect(screen.queryByLabelText('Community name')).not.toBeInTheDocument();
+
+      // It offers a way to ask again, and asking again sends the read again.
+      const before = sent.filter((request) => request.method === 'GET').length;
+      await userEvent.click(within(banner).getByRole('button', { name: 'Try again' }));
+      await waitFor(() =>
+        expect(sent.filter((request) => request.method === 'GET').length).toBeGreaterThan(before),
+      );
     });
 
     it('keeps showing a profile it already has when a refresh of it fails', async () => {
@@ -680,6 +686,8 @@ describe('CommunityProfileCard', () => {
       expect(banner).toHaveTextContent("We couldn't load your community profile.");
       expect(banner).toHaveTextContent('This community’s subscription has lapsed. Reactivate to restore access.');
       expect(banner).not.toHaveTextContent('Please refresh the page');
+      // Asking again would only get the same answer.
+      expect(within(banner).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
       expect(sent.filter((request) => request.method === 'GET')).toHaveLength(1);
     });
 

@@ -19,10 +19,12 @@
  *
  * See docs/audits/2026-08-09-legal-risk-audit.md F-10.
  */
+import { SectionError } from '@propertypro/ui/components/shared/section';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useNotificationPreferences } from '@/hooks/use-notification-preferences';
 import { SmsConsentForm } from '@/components/settings/sms-consent-form';
 
-interface SmsConsentCardProps {
+export interface SmsConsentCardProps {
   communityId: number;
   /** From the `users` row — resolved server-side, since it is not tenant data. */
   currentPhone: string | null;
@@ -34,12 +36,29 @@ export function SmsConsentCard({
   currentPhone,
   phoneVerified,
 }: SmsConsentCardProps) {
-  const { data, isLoading, refetch } = useNotificationPreferences(communityId);
+  const { data, isLoading, isError, refetch } = useNotificationPreferences(communityId);
 
-  // Render nothing rather than a half-populated form. Showing "SMS: off" while
-  // the real value is still loading would invite a resident to toggle it and
-  // race the fetch.
-  if (isLoading || !data) return null;
+  // No half-populated form. Showing "SMS: off" while the real value is still
+  // loading, or after the read failed, would invite a resident to toggle it and
+  // race the fetch (or record a consent against a state never seen).
+  if (isError && !data) {
+    return (
+      <SectionError
+        message="We couldn't load your text alert settings."
+        onRetry={() => void refetch()}
+      />
+    );
+  }
+  // Neither loading nor failed, and nothing to show (a disabled query): draw nothing.
+  if (!isLoading && !data) return null;
+  if (isLoading || !data) {
+    return (
+      <div role="status" className="px-4 py-3">
+        <span className="sr-only">Loading text alert settings…</span>
+        <Skeleton className="h-16 w-full" />
+      </div>
+    );
+  }
 
   return (
     <SmsConsentForm

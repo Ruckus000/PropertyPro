@@ -6,7 +6,7 @@ import { Eye } from 'lucide-react';
 import { getSupportAccessEventLabel } from '@propertypro/shared';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
-import { SettingsCard, SettingsRow } from '@/components/settings/settings-layout';
+import { SectionError, SectionRow } from '@propertypro/ui/components/shared/section';
 import {
   useSupportAccess,
   useToggleSupportAccess,
@@ -75,33 +75,29 @@ export function SupportAccessSettings({ communityId }: { communityId: number }) 
 
   if (loading) {
     return (
-      <SettingsCard data-testid="support-access-settings-loading">
+      <div data-testid="support-access-settings-loading">
         {/* `min-w-0` + fluid bars: the row must stay inside the card at 375px,
             where the old fixed `w-64` bar pushed the switch placeholder out.
             Only visible while `loading`, which is why a sweep catches it or
             misses it depending on how fast the fetch resolves. */}
-        <div className="flex items-start justify-between gap-4 px-5 py-4">
+        <div className="flex items-start justify-between gap-4 px-4 py-3">
           <div className="min-w-0 flex-1 space-y-2">
             <Skeleton className="h-4 w-32 max-w-full" />
             <Skeleton className="h-3 w-64 max-w-full" />
           </div>
           <Skeleton className="h-5 w-9 shrink-0 rounded-full" />
         </div>
-      </SettingsCard>
-    );
-  }
-
-  if (error && !data) {
-    return (
-      <div className="rounded-md border border-status-danger-border bg-status-danger-bg px-5 py-4 text-sm text-status-danger" role="alert">
-        {error}
       </div>
     );
   }
 
+  if (error && !data) {
+    return <SectionError message={error} onRetry={() => void query.refetch()} />;
+  }
+
   return (
-    <SettingsCard>
-      <SettingsRow
+    <>
+      <SectionRow
         inlineControl
         label="Allow support access"
         description={
@@ -130,11 +126,11 @@ export function SupportAccessSettings({ communityId }: { communityId: number }) 
             {error}
           </div>
         )}
-      </SettingsRow>
+      </SectionRow>
 
       {/* Recent activity */}
       {data && data.recentAccess.length > 0 && (
-        <div className="px-5 py-4">
+        <div className="px-4 py-3">
           <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-content-tertiary">
             <Eye size={12} aria-hidden="true" />
             Recent Support Activity
@@ -155,8 +151,8 @@ export function SupportAccessSettings({ communityId }: { communityId: number }) 
       )}
 
       {data && data.recentAccess.length === 0 && data.consentActive && (
-        <p className="px-5 py-4 text-sm text-content-tertiary">No support activity yet.</p>
+        <p className="px-4 py-3 text-sm text-content-tertiary">No support activity yet.</p>
       )}
-    </SettingsCard>
+    </>
   );
 }

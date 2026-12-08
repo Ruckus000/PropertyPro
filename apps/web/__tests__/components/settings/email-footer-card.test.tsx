@@ -48,4 +48,14 @@ describe('EmailFooterCard', () => {
     await user.click(screen.getByRole('button', { name: 'Save footer' }));
     expect(mutateMock).toHaveBeenCalledWith({ customEmailFooter: '' }, expect.anything());
   });
+
+  it('keeps its own id off the section anchor so the label still names the textarea', () => {
+    render(
+      <section>
+        <h2 id="email-footer">Email footer</h2>
+        <EmailFooterCard communityId={42} communityName="Sunset Condos" />
+      </section>,
+    );
+    expect(screen.getByLabelText('Footer text').tagName).toBe('TEXTAREA');
+  });
 });

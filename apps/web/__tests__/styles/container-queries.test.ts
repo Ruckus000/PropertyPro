@@ -88,6 +88,10 @@ const NOT_ROOTS: Record<string, string> = {
     'WebsiteHome renders its grid inside its own PageLayout, whose root element carries `cq`',
   'apps/web/src/components/dashboard/overview/quick-actions.tsx':
     'QuickActions is only rendered inside the dashboard PageLayout, whose root element carries `cq`',
+  'apps/web/src/components/settings/settings-menu.tsx':
+    'SettingsMenu is only ever rendered in PageLayout\'s `menu` slot, whose root element carries `cq`',
+  'packages/ui/src/components/shared/section.tsx':
+    'SectionRow\'s `cq-md` switch applies only inside a PageLayout, whose root element carries `cq`; outside one the row stays stacked, a safe default',
 };
 
 describe('cq-* variants have a .cq container ancestor', () => {

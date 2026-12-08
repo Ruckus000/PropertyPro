@@ -6,13 +6,13 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { SettingsCard, SettingsCardFooter } from '@/components/settings/settings-layout';
+import { SectionError, SectionFooter } from '@propertypro/ui/components/shared/section';
 import { useLiveBranding, useSaveLiveBranding } from '@/hooks/use-live-branding';
 
 /** Mirrors `customEmailFooter`'s `.max(500)` in the branding route contract. */
 const MAX_LENGTH = 500;
 
-interface Props {
+export interface Props {
   communityId: number;
   communityName: string;
 }
@@ -23,7 +23,7 @@ interface Props {
  * through. Empty clears it.
  */
 export function EmailFooterCard({ communityId, communityName }: Props) {
-  const { data, isError } = useLiveBranding(communityId);
+  const { data, isError, refetch } = useLiveBranding(communityId);
   const save = useSaveLiveBranding(communityId);
   const [draft, setDraft] = React.useState<string | null>(null);
 
@@ -45,18 +45,18 @@ export function EmailFooterCard({ communityId, communityName }: Props) {
   }
 
   return (
-    <SettingsCard>
-      {isError ? (
-        <p className="px-5 py-4 text-sm text-status-danger">Couldn’t load the email footer. Refresh to try again.</p>
+    <>
+      {isError && !data ? (
+        <SectionError message="We couldn’t load the email footer." onRetry={() => void refetch()} />
       ) : !data ? (
-        <div className="px-5 py-4">
+        <div className="px-4 py-3">
           <Skeleton className="h-24 w-full" />
         </div>
       ) : (
         <form onSubmit={handleSubmit}>
-          <div className="space-y-2 px-5 py-4">
+          <div className="space-y-2 px-4 py-3">
             <div className="flex items-baseline justify-between gap-2">
-              <Label htmlFor="email-footer">Footer text</Label>
+              <Label htmlFor="email-footer-text">Footer text</Label>
               <span className="text-sm text-content-tertiary">
                 {value.length}/{MAX_LENGTH}
               </span>
@@ -66,7 +66,7 @@ export function EmailFooterCard({ communityId, communityName }: Props) {
               phone number.
             </p>
             <Textarea
-              id="email-footer"
+              id="email-footer-text"
               value={value}
               maxLength={MAX_LENGTH}
               rows={3}
@@ -75,7 +75,7 @@ export function EmailFooterCard({ communityId, communityName }: Props) {
               placeholder="Office hours: Monday to Friday, 9am to 5pm."
             />
           </div>
-          <SettingsCardFooter
+          <SectionFooter
             note={
               save.isError ? (
                 <span className="text-status-danger">That change didn’t save. Try again.</span>
@@ -87,9 +87,9 @@ export function EmailFooterCard({ communityId, communityName }: Props) {
             <Button type="submit" size="sm" disabled={!changed || save.isPending}>
               {save.isPending ? 'Saving…' : 'Save footer'}
             </Button>
-          </SettingsCardFooter>
+          </SectionFooter>
         </form>
       )}
-    </SettingsCard>
+    </>
   );
 }

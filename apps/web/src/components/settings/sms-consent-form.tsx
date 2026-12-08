@@ -7,10 +7,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
-  SettingsCard,
-  SettingsCardFooter,
-  SettingsCardHeader,
-} from '@/components/settings/settings-layout';
+  SectionFooter,
+  SectionGroup,
+} from '@propertypro/ui/components/shared/section';
 import {
   useSendPhoneVerification,
   useConfirmPhoneVerification,
@@ -103,14 +102,13 @@ export function SmsConsentForm({
   }
 
   return (
-    <SettingsCard>
-      <SettingsCardHeader
-        title="Emergency text alerts"
-        description="Life-safety alerts by text message, such as hurricanes, evacuations and gas leaks."
-      />
+    <SectionGroup
+      title="Emergency text alerts"
+      description="Life-safety alerts by text message, such as hurricanes, evacuations and gas leaks."
+    >
 
       {error && (
-        <div role="alert" className="bg-status-danger-bg px-5 py-3 text-sm text-status-danger">
+        <div role="alert" className="bg-status-danger-bg px-4 py-3 text-sm text-status-danger">
           {error}
         </div>
       )}
@@ -118,22 +116,22 @@ export function SmsConsentForm({
       {/* Step 1: Phone not verified yet */}
       {step === 'idle' && (
         <>
-          <p className="px-5 py-4 text-sm text-content-secondary">
+          <p className="px-4 py-3 text-sm text-content-secondary">
             Verify your phone number to receive emergency SMS alerts. This is required before
             you can opt in to SMS notifications.
           </p>
-          <SettingsCardFooter>
+          <SectionFooter>
             <Button type="button" size="sm" onClick={() => setStep('enter_phone')}>
               Verify Phone Number
             </Button>
-          </SettingsCardFooter>
+          </SectionFooter>
         </>
       )}
 
       {/* Step 2: Enter phone number */}
       {step === 'enter_phone' && (
         <form onSubmit={handleSendOtp}>
-          <div className="space-y-2 px-5 py-4">
+          <div className="space-y-2 px-4 py-3">
             <Label htmlFor="phone-input">Phone number (US)</Label>
             <Input
               id="phone-input"
@@ -144,21 +142,21 @@ export function SmsConsentForm({
               className="sm:max-w-xs"
             />
           </div>
-          <SettingsCardFooter note="We'll text you a code to confirm the number.">
+          <SectionFooter note="We'll text you a code to confirm the number.">
             <Button type="button" variant="outline" size="sm" onClick={() => setStep('idle')}>
               Cancel
             </Button>
             <Button type="submit" size="sm" disabled={loading || !phone.trim()}>
               {loading ? 'Sending...' : 'Send Verification Code'}
             </Button>
-          </SettingsCardFooter>
+          </SectionFooter>
         </form>
       )}
 
       {/* Step 3: Enter OTP */}
       {step === 'verify_otp' && (
         <form onSubmit={handleVerifyOtp}>
-          <div className="space-y-2 px-5 py-4">
+          <div className="space-y-2 px-4 py-3">
             <p className="text-sm text-content-secondary">
               We sent a verification code to <strong>{formatPhoneDisplay(phone)}</strong>.
             </p>
@@ -174,7 +172,7 @@ export function SmsConsentForm({
               className="sm:max-w-xs"
             />
           </div>
-          <SettingsCardFooter>
+          <SectionFooter>
             <Button
               type="button"
               variant="outline"
@@ -186,13 +184,13 @@ export function SmsConsentForm({
             <Button type="submit" size="sm" disabled={loading || !otpCode.trim()}>
               {loading ? 'Verifying...' : 'Verify'}
             </Button>
-          </SettingsCardFooter>
+          </SectionFooter>
         </form>
       )}
 
       {/* Step 4: Consent toggle */}
       {step === 'consent' && verified && (
-        <div className="space-y-4 px-5 py-4">
+        <div className="space-y-4 px-4 py-3">
           <p className="flex items-center gap-2 text-sm text-status-success">
             <CircleCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
             Phone verified: {formatPhoneDisplay(phone)}
@@ -238,6 +236,6 @@ export function SmsConsentForm({
           )}
         </div>
       )}
-    </SettingsCard>
+    </SectionGroup>
   );
 }

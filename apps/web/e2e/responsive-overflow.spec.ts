@@ -81,6 +81,31 @@ async function expectNoBleed(page: Page, where: string) {
   ).toEqual([]);
 }
 
+/**
+ * The Settings menu's place: beside the first section from `cq-lg` (960px of the
+ * page's own box, which 1440px clears), above it on a phone. A menu that
+ * silently collapsed to one column would pass every no-bleed check.
+ */
+async function expectSettingsMenuPlacement(page: Page, width: number) {
+  const menu = await page.locator('main nav[aria-label="Settings"]').boundingBox();
+  const section = await page.locator('main section').first().boundingBox();
+  expect(menu, `settings @ ${width}px: no Settings menu is drawn`).not.toBeNull();
+  expect(section, `settings @ ${width}px: no section is drawn`).not.toBeNull();
+  if (!menu || !section) return;
+  if (width === 1440) {
+    expect(menu.x, 'settings @ 1440px: the menu should sit left of the first section').toBeLessThan(
+      section.x,
+    );
+    const overlap = Math.min(menu.y + menu.height, section.y + section.height) - Math.max(menu.y, section.y);
+    expect(overlap, 'settings @ 1440px: the menu and first section should share vertical space').toBeGreaterThan(0);
+  } else {
+    expect(
+      menu.y + menu.height,
+      'settings @ 375px: the menu should sit above the first section',
+    ).toBeLessThanOrEqual(section.y + 1);
+  }
+}
+
 test.describe('responsive overflow', () => {
   // A dev server compiles these routes on demand and each block visits one route at
   // six viewports, so the default 30s is not enough on a cold `.next`.
@@ -158,6 +183,9 @@ test.describe('responsive overflow', () => {
           );
         }
         await expectNoBleed(page, `${label} @ ${width}px`);
+        if (label === 'settings' && (width === 1440 || width === 375)) {
+          await expectSettingsMenuPlacement(page, width);
+        }
         // WCAG 2.5.8 (AA) floor at phone width. The project's 44px rule is pinned
         // by class tests on the shared primitives (and, for the shell, by shell.spec.ts);
         // this catches anything under 24.

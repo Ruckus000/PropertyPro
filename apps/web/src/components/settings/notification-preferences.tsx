@@ -6,11 +6,12 @@ import {
 } from '@/lib/utils/email-preferences';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
-  SettingsCard,
-  SettingsCardFooter,
-  SettingsRow,
-} from '@/components/settings/settings-layout';
+  SectionError,
+  SectionFooter,
+  SectionRow,
+} from '@propertypro/ui/components/shared/section';
 import {
   useNotificationPreferences,
   useUpdateNotificationPreferences,
@@ -66,8 +67,7 @@ export function NotificationPreferencesForm({
 
   const loading = prefsQuery.isLoading;
   const saving = updateMutation.isPending;
-  const error =
-    saveError ?? (prefsQuery.isError ? 'Failed to load preferences' : null);
+  const error = saveError;
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -80,10 +80,31 @@ export function NotificationPreferencesForm({
   }
 
   if (loading) {
+    // Rows that mirror the form (label and help at the left, a control at the right), so the swap moves nothing.
     return (
-      <SettingsCard>
-        <p className="px-5 py-4 text-sm text-content-secondary">Loading preferences...</p>
-      </SettingsCard>
+      <div role="status" aria-busy="true" data-testid="preferences-loading">
+        <span className="sr-only">Loading preferences...</span>
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="flex items-center justify-between gap-4 border-b border-edge px-4 py-3 last:border-b-0">
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-4 w-full max-w-40" />
+              <Skeleton className="h-3 w-full max-w-sm" />
+            </div>
+            <Skeleton className="h-8 w-24 shrink-0" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  // A failed read is not "every box ticked": with nothing loaded there is no
+  // form to draw, only the failure and a way to try again.
+  if (prefsQuery.isError && !prefsQuery.data) {
+    return (
+      <SectionError
+        message="We couldn't load your notification preferences."
+        onRetry={() => void prefsQuery.refetch()}
+      />
     );
   }
 
@@ -94,25 +115,26 @@ export function NotificationPreferencesForm({
 
   return (
     <form onSubmit={handleSubmit}>
-      <SettingsCard>
-        {error && (
-          <div
-            role="alert"
-            className="bg-status-danger-bg px-5 py-3 text-sm text-status-danger"
-          >
-            {error}
-          </div>
-        )}
-        {success && (
-          <div
-            role="status"
-            className="bg-status-success-bg px-5 py-3 text-sm text-status-success"
-          >
-            Preferences saved.
-          </div>
-        )}
+      {error && (
+        <div
+          role="alert"
+          className="bg-status-danger-bg px-4 py-3 text-sm text-status-danger"
+        >
+          {error}
+        </div>
+      )}
+      {success && (
+        <div
+          role="status"
+          className="bg-status-success-bg px-4 py-3 text-sm text-status-success"
+        >
+          Preferences saved.
+        </div>
+      )}
+      {/* The rows in a box of their own, so the last one drops its rule above the footer's. */}
+      <div>
 
-        <SettingsRow
+        <SectionRow
           label={<Label htmlFor="emailFrequency" className="text-base">Email frequency</Label>}
           description="Get each email as it happens, or bundled into a digest."
           control={
@@ -135,7 +157,7 @@ export function NotificationPreferencesForm({
           }
         />
 
-        <SettingsRow
+        <SectionRow
           label="Email me about"
           description="Choose the kinds of email you receive from this community."
         >
@@ -162,9 +184,9 @@ export function NotificationPreferencesForm({
               />
             ) : null}
           </div>
-        </SettingsRow>
+        </SectionRow>
 
-        <SettingsRow
+        <SectionRow
           label="In the app"
           description="Show a notification in PropertyPro as well as by email."
         >
@@ -174,10 +196,10 @@ export function NotificationPreferencesForm({
             checked={values.inAppEnabled}
             onChange={(checked) => setValues((v) => ({ ...v, inAppEnabled: checked }))}
           />
-        </SettingsRow>
+        </SectionRow>
 
         {showReminders ? (
-          <SettingsRow
+          <SectionRow
             label={
               <Label htmlFor="calendarReminderPreset" className="text-base">
                 Calendar event reminder timing
@@ -241,22 +263,22 @@ export function NotificationPreferencesForm({
                 />
               ) : null}
             </div>
-          </SettingsRow>
+          </SectionRow>
         ) : null}
 
-        <SettingsCardFooter note="These choices apply to this community only.">
-          <Button type="submit" size="sm" disabled={saving}>
-            {saving ? 'Saving...' : 'Save Preferences'}
-          </Button>
-        </SettingsCardFooter>
-      </SettingsCard>
+      </div>
+      <SectionFooter note="These choices apply to this community only.">
+        <Button type="submit" size="sm" disabled={saving}>
+          {saving ? 'Saving...' : 'Save Preferences'}
+        </Button>
+      </SectionFooter>
     </form>
   );
 }
 
 /** Native select, sized and bordered like the shared Input. */
 const SELECT_CLASS =
-  'h-10 w-full rounded-sm border border-edge-strong bg-surface-card px-3 text-sm text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus sm:w-56';
+  'h-11 w-full rounded-sm border border-edge-control md:h-8 bg-surface-card px-3 text-sm text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus sm:w-56';
 
 function PreferenceCheckbox({
   id,

@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PageLayout, useInPageLayout } from '../page-layout';
 import type { AccessSentence } from '../side-panel';
 
@@ -67,5 +67,31 @@ describe('PageLayout', () => {
     expect(aside.className).toContain('cq-xl:flex-col');
     expect(aside.querySelector('section')!.className).toContain('cq-xl:max-w-none');
     expect(aside.outerHTML).not.toMatch(/cq-lg:/);
+  });
+});
+
+describe('PageLayout settings frame', () => {
+  afterEach(() => vi.restoreAllMocks());
+  it('puts the menu before the main column', () => {
+    const { container } = render(
+      <PageLayout template="settings" header={null} menu={<nav aria-label="Sections">m</nav>}><div data-testid="main">x</div></PageLayout>,
+    );
+    const order = [...container.querySelectorAll('nav, [data-testid="main"]')].map((e) => e.getAttribute('aria-label') ?? 'main');
+    expect(order).toEqual(['Sections', 'main']);
+    expect(container.querySelector('[data-page-grid]')!.className).toContain('cq-lg:grid-cols-[13rem_minmax(0,1fr)]');
+  });
+  it('draws one column without a menu and never a panel', () => {
+    const { container } = render(
+      <PageLayout template="settings" header={null} panel={{ template: 'list', shortcuts: 's' }}><div data-testid="main">x</div></PageLayout>,
+    );
+    expect(container.querySelector('aside')).toBeNull();
+    expect(container.querySelector('[data-page-grid]')!.className).not.toContain('cq-lg:grid-cols');
+    expect(screen.getByTestId('main').parentElement).toHaveClass('min-w-0', 'flex', 'flex-col', 'gap-5');
+  });
+  it('ignores a menu on another template and warns', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(<PageLayout template="list" header={null} menu={<nav aria-label="Sections">m</nav>}>x</PageLayout>);
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(warn).toHaveBeenCalled();
   });
 });

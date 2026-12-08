@@ -291,6 +291,20 @@ Full reference: `/DESIGN.md`. The two files must agree: a change to one updates 
   per page: rows for narrative records, the shared `DataTable` for tabular ones, cards
   (in a `bare` section) for records with their own controls. All of these except
   `PageHeader` and `DataTable` live in `packages/ui/src/components/shared/`.
+- The `settings` template is one column of sections. Give it a `menu` and, from `cq-lg`
+  (960px of the page's own box), the menu sits in a sticky 13rem column beside a `max-w-3xl`
+  main column; below that it is a row above the sections. A settings page has no side
+  panel. Every Settings page shares one menu (`SettingsMenu`, built by `settingsMenuFor` in
+  `lib/settings/settings-menu.ts`): each item shows under the same test the page it opens
+  uses to let people in. On `/settings` its items are in-page anchors (`inPage`); on the
+  other pages they link, and `current` marks where you are with the ink place mark, never
+  coral. Below `cq-lg` it is one row that scrolls sideways; it does not wrap, because it is
+  navigation, not a filter row.
+- Settings bodies use `SectionRow` (label, hint and control), `SectionGroup` (a titled block
+  inside a section) and `SectionLinkRow` (a row that opens another page; pass
+  `linkComponent`). `SectionHeader` takes an `id` for the menu's anchor. Each section has one
+  filled primary, in its `SectionFooter`, and every other action in it is `outline`. On a
+  phone the footer stacks its note above its buttons.
 - Status inside these pages is a `StatusGlyph` with its word. The optional side
   panel (`panel` prop) holds a glance figure and the "who can see this" sentences.
 - The route's `page.tsx` does auth and permission checks, then renders one client
@@ -320,9 +334,16 @@ Full reference: `/DESIGN.md`. The two files must agree: a change to one updates 
   `scripts/page-template-baseline.json`, which can only shrink.
 - Reference pages: Packages (`components/packages/packages-staff-page.tsx`,
   `packages-resident-page.tsx`), Visitors staff view
-  (`components/visitors/visitors-staff-page.tsx`) and Emergency Alerts
-  (`components/emergency/emergency-{list,detail,new}-page.tsx`). Copy their
+  (`components/visitors/visitors-staff-page.tsx`), Emergency Alerts
+  (`components/emergency/emergency-{list,detail,new}-page.tsx`) and Settings
+  (`components/settings/settings-page.tsx`, the first on the settings template). Copy their
   structure for the next page you move. Each has one view; there is no preview
-  switch.
+  switch. The other Settings pages (account, billing, change plan, payments, connected
+  accounts, roles, export, transparency) are not moved yet.
+- Settings sections only some viewers see (the snowbird digest, text alerts, email footer,
+  tenant access) load on first view through `next/dynamic`, from a client wrapper
+  (`settings-sections-lazy.tsx`). Notice consent and support access stay static on purpose:
+  lazy-loading them moved the shared zod chunk and grew other routes (measured 2026-12-08).
+  `/settings` sits close to its hard route budget, so check `perf:check` after adding to it.
 
 </important>
