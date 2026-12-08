@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { endOfMonth, format, isSameDay, startOfMonth } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import { PAGE_TAB, PAGE_TABS_LIST } from '@/components/shared/page-tabs';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
@@ -126,6 +126,7 @@ export function MeetingsPageShell({
   // Until the count is known, neither the guide nor the full page: no flash
   // of tabs and "Create Meeting" that then vanish.
   const meetingsPending = meetingsQuery.isLoading;
+  const showViews = !firstRun && !meetingsPending;
   // After the first meeting is created the guide gives way to the page:
   // start on the calendar, where the new meeting shows, whatever ?view= says.
   const wasFirstRun = useRef(firstRun);
@@ -160,6 +161,54 @@ export function MeetingsPageShell({
     // `replace`, not `push`: Back should leave the page, not walk every view.
     window.history.replaceState(null, '', `${pathname}?${params.toString()}`);
   }
+
+  const calendar = (
+    <Section bare className="flex flex-col gap-5">
+      <p className="text-sm text-content-secondary">Calendar timezone: {timezone}.</p>
+
+      {eventsQuery.isError ? (
+        <AlertBanner
+          status="danger"
+          variant="subtle"
+          title="Couldn't load calendar events"
+          description="Something went wrong while loading your meetings."
+          action={
+            <Button size="sm" onClick={() => eventsQuery.refetch()}>
+              Try again
+            </Button>
+          }
+        />
+      ) : (
+        <MonthGrid
+          events={events}
+          selectedDate={selectedDate}
+          onSelectDate={setSelectedDate}
+          currentMonth={currentMonth}
+          onMonthChange={handleMonthChange}
+          communityTimezone={timezone}
+          isLoading={eventsQuery.isLoading}
+        />
+      )}
+
+      {!eventsQuery.isError && !eventsQuery.isLoading && !eventsQuery.isPlaceholderData && events.length === 0 ? (
+        // Meetings exist, just not this month: say so plainly (audit F-11).
+        <p className="rounded-md border border-edge-subtle bg-surface-card p-4 text-sm text-content-secondary">
+          Nothing scheduled in {format(deferredMonth, 'MMMM yyyy')}.
+        </p>
+      ) : selectedDate ? (
+        <DayDetailPanel
+          date={selectedDate}
+          events={selectedDateEvents}
+          communityId={communityId}
+          communityTimezone={timezone}
+          canCreateMeeting={canWrite}
+          onCreateMeeting={() => setShowCreateForm(true)}
+          onViewMeetingDetail={setActiveMeetingId}
+          onClose={() => setSelectedDate(null)}
+        />
+      ) : null}
+    </Section>
+  );
 
   return (
     <Tabs value={view} onValueChange={handleViewChange}>
@@ -225,83 +274,46 @@ export function MeetingsPageShell({
 
           {meetingsPending ? <div className="min-h-96 animate-pulse rounded-md bg-surface-muted" aria-hidden="true" /> : null}
 
-          {/* During the first run the calendar still shows if this month has
-              other events (assessment due dates come through the same feed). */}
-          {view === 'calendar' && !meetingsPending && (!firstRun || events.length > 0) && (
-            <Section bare className="flex flex-col gap-5">
-              <p className="text-sm text-content-secondary">Calendar timezone: {timezone}.</p>
-
-              {eventsQuery.isError ? (
-                <AlertBanner
-                  status="danger"
-                  variant="subtle"
-                  title="Couldn't load calendar events"
-                  description="Something went wrong while loading your meetings."
-                  action={
-                    <Button size="sm" onClick={() => eventsQuery.refetch()}>
-                      Try again
-                    </Button>
-                  }
-                />
-              ) : (
-                <MonthGrid
-                  events={events}
-                  selectedDate={selectedDate}
-                  onSelectDate={setSelectedDate}
-                  currentMonth={currentMonth}
-                  onMonthChange={handleMonthChange}
-                  communityTimezone={timezone}
-                  isLoading={eventsQuery.isLoading}
-                />
-              )}
-
-              {!eventsQuery.isError && !eventsQuery.isLoading && !eventsQuery.isPlaceholderData && events.length === 0 ? (
-                // Meetings exist, just not this month: say so plainly (audit F-11).
-                <p className="rounded-md border border-edge-subtle bg-surface-card p-4 text-sm text-content-secondary">
-                  Nothing scheduled in {format(deferredMonth, 'MMMM yyyy')}.
-                </p>
-              ) : selectedDate ? (
-                <DayDetailPanel
-                  date={selectedDate}
-                  events={selectedDateEvents}
-                  communityId={communityId}
-                  communityTimezone={timezone}
-                  canCreateMeeting={canWrite}
+          {/* One panel per tab, so each trigger's aria-controls names a real
+              element. Radix renders the children of the selected one only. */}
+          {showViews ? (
+            <>
+              <TabsContent value="calendar" className="mt-0">
+                {calendar}
+              </TabsContent>
+              <TabsContent value="schedule" className="mt-0">
+                <MeetingSchedule
+                  meetings={meetings}
+                  now={now}
+                  timeZone={timezone}
+                  isLoading={meetingsQuery.isLoading}
+                  isError={meetingsQuery.isError}
+                  onRetry={() => meetingsQuery.refetch()}
+                  canWrite={canWrite}
+                  onOpenMeeting={setActiveMeetingId}
                   onCreateMeeting={() => setShowCreateForm(true)}
-                  onViewMeetingDetail={setActiveMeetingId}
-                  onClose={() => setSelectedDate(null)}
                 />
-              ) : null}
-            </Section>
-          )}
+              </TabsContent>
+              <TabsContent value="minutes" className="mt-0">
+                <MeetingMinutesList
+                  communityId={communityId}
+                  meetings={meetings}
+                  now={now}
+                  timeZone={timezone}
+                  isLoading={meetingsQuery.isLoading}
+                  isError={meetingsQuery.isError}
+                  onRetry={() => meetingsQuery.refetch()}
+                  canWrite={canWrite}
+                  onOpenMeeting={setActiveMeetingId}
+                />
+              </TabsContent>
+            </>
+          ) : null}
 
-          {view === 'schedule' && !firstRun && !meetingsPending && (
-            <MeetingSchedule
-              meetings={meetings}
-              now={now}
-              timeZone={timezone}
-              isLoading={meetingsQuery.isLoading}
-              isError={meetingsQuery.isError}
-              onRetry={() => meetingsQuery.refetch()}
-              canWrite={canWrite}
-              onOpenMeeting={setActiveMeetingId}
-              onCreateMeeting={() => setShowCreateForm(true)}
-            />
-          )}
-
-          {view === 'minutes' && !firstRun && !meetingsPending && (
-            <MeetingMinutesList
-              communityId={communityId}
-              meetings={meetings}
-              now={now}
-              timeZone={timezone}
-              isLoading={meetingsQuery.isLoading}
-              isError={meetingsQuery.isError}
-              onRetry={() => meetingsQuery.refetch()}
-              canWrite={canWrite}
-              onOpenMeeting={setActiveMeetingId}
-            />
-          )}
+          {/* During the first run there are no tabs, but the calendar still
+              shows if this month has other events (assessment due dates come
+              through the same feed). */}
+          {firstRun && view === 'calendar' && events.length > 0 ? calendar : null}
 
           {showCreateForm ? (
             <MeetingForm

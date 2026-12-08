@@ -312,3 +312,58 @@ describe('MeetingSchedule — one urgency signal per row', () => {
     expect(container.querySelectorAll('[data-pips] i.bg-status-danger')).toHaveLength(4);
   });
 });
+
+describe('MeetingSchedule — a held meeting’s late notice below lg', () => {
+  // jsdom applies no CSS, so width visibility is read off the table's own
+  // classes: below lg anything under a `hidden` ancestor is not drawn.
+  const shownBelowLg = (element: Element) => element.closest('.hidden') === null;
+
+  const LATE_STAMP = '2026-08-11T12:00:00.000Z'; // post-by was Aug 10, 6:30 PM
+  const LATE_MINUTES_OWED: MeetingListItem = { ...AUGUST_BOARD, noticePostedAt: LATE_STAMP };
+  const LATE_MINUTES_POSTED: MeetingListItem = {
+    ...LATE_MINUTES_OWED,
+    minutesApprovedAt: '2026-08-20T15:00:00.000Z',
+  };
+
+  async function pastRow(meeting: MeetingListItem, overrides: { canWrite?: boolean } = {}) {
+    const user = userEvent.setup();
+    renderSchedule({ meetings: [meeting], ...overrides });
+    await user.click(screen.getByRole('button', { name: /^Past/ }));
+    return screen.getAllByRole('row')[1]!;
+  }
+
+  it('with the minutes posted, says the notice was late, in the danger colour', async () => {
+    const row = await pastRow(LATE_MINUTES_POSTED);
+
+    const line = within(row).getByText(/^Notice posted .* late$/);
+    expect(shownBelowLg(line)).toBe(true);
+    // Gone once the Notice window column returns, so it is never drawn twice.
+    expect(line).toHaveClass('lg:hidden', 'text-status-danger');
+    // The same words as the wide column's chip, so the two cannot drift apart.
+    const chip = within(row).getByText(/^Posted .* late$/);
+    expect(line.textContent).toBe(`Notice p${chip.textContent!.slice(1)}`);
+  });
+
+  it('with minutes still owed, says it in plain words so the minutes badge is the one urgency signal', async () => {
+    const row = await pastRow(LATE_MINUTES_OWED);
+
+    const line = within(row).getByText(/^Notice posted .* late$/);
+    expect(shownBelowLg(line)).toBe(true);
+    expect(line).toHaveClass('lg:hidden', 'text-content-tertiary');
+    expect(line).not.toHaveClass('text-status-danger');
+    expect(within(row).getByText('Minutes due Sep 11')).toBeInTheDocument();
+  });
+
+  it('adds nothing for a notice posted in time', async () => {
+    // JULY_BOARD inherits August's stamp, which is late for July: restamp it.
+    const row = await pastRow({ ...JULY_BOARD, noticePostedAt: '2026-07-01T14:00:00.000Z' });
+
+    expect(within(row).queryByText(/^Notice/, { selector: 'div' })).not.toBeInTheDocument();
+  });
+
+  it('adds nothing for a reader (D4)', async () => {
+    const row = await pastRow(LATE_MINUTES_OWED, { canWrite: false });
+
+    expect(within(row).queryByText(/late/)).not.toBeInTheDocument();
+  });
+});

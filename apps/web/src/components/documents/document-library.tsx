@@ -42,6 +42,7 @@ import { checkPermissionV2 } from '@/lib/db/access-control';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageHeader } from '@/components/shared/page-header';
+import { PAGE_TAB, PAGE_TABS_LIST } from '@/components/shared/page-tabs';
 import { QuickFilterTabs } from '@/components/shared/quick-filter-tabs';
 import { Button } from '@/components/ui/button';
 import { useUrlView } from '@/hooks/use-url-view';
@@ -130,16 +131,6 @@ const DocumentsTimeline = dynamic(
     loading: () => <div className="min-h-96 animate-pulse rounded-md bg-surface-muted" aria-hidden="true" />,
   },
 );
-
-// The List / Board / Timeline switcher as underline tabs, the same look as the
-// Community Board's. They stay Radix tabs (role="tab", aria-selected, arrow
-// keys) rather than links: the view lives in the URL through `useUrlView`, not
-// in a route. TabsList and TabsTrigger carry a pill look by default; these
-// classes override it (tailwind-merge drops the defaults in the same variant).
-const VIEW_TABS_LIST =
-  'h-auto w-full justify-start gap-1 rounded-none border-b border-edge-strong bg-transparent p-0 text-content-tertiary';
-const VIEW_TAB =
-  'rounded-none border-b-2 border-transparent px-3 py-2 hover:text-content data-[state=active]:border-content data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-content data-[state=active]:shadow-none';
 
 interface DocumentLibraryProps {
   communityId: number;
@@ -515,15 +506,16 @@ export function DocumentLibrary({
         }
         tabs={
           !hideChrome ? (
-            <TabsList aria-label="View" className={VIEW_TABS_LIST}>
-              <TabsTrigger value="list" className={VIEW_TAB}>
+            // Tabs, not links: the view lives in the URL through `useUrlView`, not in a route.
+            <TabsList aria-label="View" className={PAGE_TABS_LIST}>
+              <TabsTrigger value="list" className={PAGE_TAB}>
                 List
               </TabsTrigger>
-              <TabsTrigger value="board" className={VIEW_TAB}>
+              <TabsTrigger value="board" className={PAGE_TAB}>
                 Board
               </TabsTrigger>
               {showStatutory && (
-                <TabsTrigger value="timeline" className={VIEW_TAB}>
+                <TabsTrigger value="timeline" className={PAGE_TAB}>
                   Timeline
                 </TabsTrigger>
               )}

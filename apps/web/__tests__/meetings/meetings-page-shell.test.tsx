@@ -28,9 +28,10 @@ let meetingsData: MeetingListItem[] = [];
 let meetingsLoading = false;
 let meetingsError = false;
 let staleOnError = false;
+let eventsData: unknown[] = [];
 
 vi.mock('@/hooks/use-meetings', () => ({
-  useCalendarEvents: () => ({ data: [], isLoading: false, isError: false, refetch: refetchEvents }),
+  useCalendarEvents: () => ({ data: eventsData, isLoading: false, isError: false, refetch: refetchEvents }),
   useMeetings: () => ({
     data: meetingsLoading || (meetingsError && !staleOnError) ? undefined : meetingsData,
     isLoading: meetingsLoading,
@@ -150,6 +151,7 @@ beforeEach(() => {
   meetingsLoading = false;
   meetingsError = false;
   staleOnError = false;
+  eventsData = [];
   routerReplace.mockReset();
   monthGridSpy.mockReset();
 });
@@ -411,5 +413,63 @@ describe('MeetingsPageShell — a failed meetings read', () => {
 
     expect(screen.queryByRole('region', { name: 'Next notice owed' })).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Minutes' })).toHaveTextContent(/^Minutes$/);
+  });
+});
+
+// ── Tabs: every trigger names a panel that exists ──
+
+describe('MeetingsPageShell — the view tabs have real panels', () => {
+  it.each(['calendar', 'schedule', 'minutes'])('on ?view=%s every tab controls a tabpanel it labels', (view) => {
+    search = new URLSearchParams(`view=${view}`);
+    renderShell();
+
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(3);
+    for (const tab of tabs) {
+      const panel = document.getElementById(tab.getAttribute('aria-controls') ?? '');
+      expect(panel, `no panel for the "${tab.textContent}" tab`).not.toBeNull();
+      expect(panel).toHaveAttribute('role', 'tabpanel');
+      expect(panel).toHaveAttribute('aria-labelledby', tab.id);
+    }
+  });
+
+  it.each([
+    ['calendar', /^Calendar/, () => screen.getByText('Month Grid')],
+    ['schedule', /^Schedule/, () => screen.getByRole('button', { name: /^Upcoming/ })],
+    // A regex: the tab's name carries the owed count.
+    ['minutes', /^Minutes/, () => screen.getByRole('heading', { name: 'Minutes' })],
+  ])('the %s view sits inside the selected tab’s panel', (view, name, content) => {
+    search = new URLSearchParams(`view=${view}`);
+    renderShell();
+
+    expect(screen.getByRole('tabpanel', { name })).toContainElement(content());
+  });
+
+  it('a first run still shows the calendar when the month has other events', () => {
+    meetingsData = [];
+    // An assessment due date arrives through the same feed as meetings.
+    eventsData = [
+      {
+        type: 'assessment_due',
+        dueDate: '2026-08-31',
+        assessmentTitle: 'Q3 assessment',
+        assessmentId: 1,
+        unitCount: 10,
+        pendingCount: 2,
+        totalAmountCents: 50_000,
+      },
+    ];
+    renderShell();
+
+    expect(screen.getByText('Month Grid')).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+  });
+
+  it('with no tab list (first run) there is no tabpanel either', async () => {
+    meetingsData = [];
+    renderShell();
+
+    await screen.findByRole('heading', { level: 2, name: 'Run meetings residents can follow' });
+    expect(screen.queryByRole('tabpanel')).not.toBeInTheDocument();
   });
 });

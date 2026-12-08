@@ -17,6 +17,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import type { MeetingListItem } from '@/hooks/use-meetings';
+import { noticeShortfall } from '@/lib/compliance/notice-window';
 import { MEETING_TYPE_TOKENS, resolveEndsAt } from '@/lib/calendar/event-types';
 import {
   deadlineLevel,
@@ -29,6 +30,7 @@ import {
 } from '@/lib/meetings/meeting-status';
 import type { MeetingType } from '@/lib/utils/meeting-calculator';
 import { formatShortDate as formatDateWithYear } from '@/lib/utils/format-date';
+import { cn } from '@/lib/utils';
 
 type ScheduleRange = 'upcoming' | 'past';
 
@@ -88,6 +90,7 @@ function RangeButton({
  * only the Meeting column carries a hint, and it is the one that absorbs
  * slack. Narrow screens fold When into the title cell and drop the notice
  * window; the status stays, because it is the column that says what is owed.
+ * A held meeting's late notice folds into the title cell too.
  *
  * The notice window and status columns are the manager's deadline tracking
  * ("post by…", "late", "Notice was due…"), so only a viewer who can write
@@ -176,6 +179,11 @@ export function MeetingSchedule({
               { noticePostBy, noticePostedAt: meeting.noticePostedAt },
               now,
             );
+            // How late a held meeting's notice went up; null when it was not.
+            const heldLate =
+              !isUpcoming && meeting.noticePostedAt
+                ? noticeShortfall(new Date(noticePostBy), new Date(meeting.noticePostedAt))
+                : null;
             return (
               <TableRow key={meeting.id}>
                 <TableCell>
@@ -192,6 +200,20 @@ export function MeetingSchedule({
                   <div className="text-xs text-content-tertiary md:hidden">
                     {formatDateWithYear(meeting.startsAt, timeZone)} · {formatTime(meeting.startsAt, timeZone)}
                   </div>
+                  {canWrite && heldLate ? (
+                    // One urgency signal per row: while minutes are still
+                    // owed the Status badge is it, so these words stay plain.
+                    <div
+                      className={cn(
+                        'lg:hidden',
+                        meeting.minutesApprovedAt
+                          ? 'text-sm font-semibold text-status-danger'
+                          : 'text-xs text-content-tertiary',
+                      )}
+                    >
+                      Notice posted {heldLate.shortfallLabel} late
+                    </div>
+                  ) : null}
                 </TableCell>
                 <TableCell className="hidden tabular-nums md:table-cell">
                   {formatDateWithYear(meeting.startsAt, timeZone)}
