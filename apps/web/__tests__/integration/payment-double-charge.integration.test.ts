@@ -888,6 +888,66 @@ describeDb('one charge is paid once (db-backed integration)', () => {
     });
   });
 
+  describe('a violation fine billed by the charge', () => {
+    async function finedCharge(fineStatus: 'pending' | 'waived' = 'pending') {
+      const id = await newCharge('assessment_line_item');
+      const [violation] = await scoped().insert(kit.dbModule.violations, {
+        unitId,
+        category: 'noise',
+        description: `Fine test ${runNumber}`,
+      });
+      const [fine] = await scoped().insert(kit.dbModule.violationFines, {
+        violationId: readNumberField(violation!, 'id'),
+        amountCents: AMOUNT,
+        lineItemId: id,
+        status: fineStatus,
+      });
+      return { id, fineId: readNumberField(fine!, 'id') };
+    }
+    async function fineRow(fineId: number) {
+      const table = kit.dbModule.violationFines;
+      const [row] = await scoped().selectFrom<{ status: string; paidAt: Date | null }>(table, {}, eq(table.id, fineId));
+      return { status: row!.status, paid: row!.paidAt !== null };
+    }
+    async function paid(id: number) {
+      const { paymentIntentId, clientSecret } = await openForm('assessment_line_item', id);
+      stripe.confirmCard(clientSecret);
+      await finance.processFinanceStripeEvent(stripe.succeededEvent(paymentIntentId));
+      return paymentIntentId;
+    }
+
+    it('is owed again when its payment is refunded in full, and paid again if that refund fails', async () => {
+      const { id, fineId } = await finedCharge();
+      const paymentIntentId = await paid(id);
+      expect(await fineRow(fineId)).toEqual({ status: 'paid', paid: true });
+
+      await finance.processFinanceStripeEvent(stripe.refundEvent(paymentIntentId));
+      expect((await chargeRow('assessment_line_item', id))['status']).toBe('pending');
+      expect(await fineRow(fineId)).toEqual({ status: 'pending', paid: false });
+
+      const refund = stripe.refunds[stripe.refunds.length - 1]!;
+      await finance.processFinanceStripeEvent(stripe.failRefund(refund.id));
+      expect((await chargeRow('assessment_line_item', id))['status']).toBe('paid');
+      expect(await fineRow(fineId)).toEqual({ status: 'paid', paid: true });
+    });
+
+    it('stays paid after a partial refund, which leaves the charge paid', async () => {
+      const { id, fineId } = await finedCharge();
+      const paymentIntentId = await paid(id);
+
+      await finance.processFinanceStripeEvent(stripe.refundEvent(paymentIntentId, 5_000));
+      expect(await fineRow(fineId)).toEqual({ status: 'paid', paid: true });
+    });
+
+    it('a waived fine stays waived when the payment is refunded', async () => {
+      const { id, fineId } = await finedCharge('waived');
+      const paymentIntentId = await paid(id);
+
+      await finance.processFinanceStripeEvent(stripe.refundEvent(paymentIntentId));
+      expect((await fineRow(fineId)).status).toBe('waived');
+    });
+  });
+
   it('a late fee added after the form was opened: the old, smaller form can no longer be paid', async () => {
     const id = await newCharge('assessment_line_item');
     const old = await openForm('assessment_line_item', id);

@@ -1286,7 +1286,8 @@ export async function withdrawArcSubmissionForCommunity(
 export async function markViolationFinePaidForLineItem(
   scoped: ScopedClient,
   lineItemId: number,
-  actorUserId: string,
+  /** Null for the system (a webhook with no payer on record), as the audit log records it. */
+  actorUserId: string | null,
   requestId?: string | null,
 ): Promise<number | null> {
   const [fine] = await scoped.selectFrom<ViolationFineRecord>(
@@ -1316,6 +1317,50 @@ export async function markViolationFinePaidForLineItem(
     },
     // violationId lets the audit trail list this payment under its violation.
     metadata: { requestId: requestId ?? null, violationId: fine.violationId },
+  });
+
+  return fine.id;
+}
+
+/**
+ * The payment of the fine billed by `lineItemId` was refunded in full and its
+ * line item is owed again, so the fine is owed again too: paid → pending.
+ * A waived fine is left alone. Runs inside the refund's transaction, like
+ * `markViolationFinePaidForLineItem`, which settles it again if the refund
+ * later fails.
+ */
+export async function reopenViolationFineForLineItem(
+  scoped: ScopedClient,
+  lineItemId: number,
+  /** Null for the system (a webhook with no payer on record), as the audit log records it. */
+  actorUserId: string | null,
+  requestId?: string | null,
+): Promise<number | null> {
+  const [fine] = await scoped.selectFrom<ViolationFineRecord>(
+    violationFines,
+    {},
+    and(eq(violationFines.lineItemId, lineItemId), eq(violationFines.status, 'paid')),
+  );
+  if (!fine) {
+    return null;
+  }
+
+  await scoped.update(violationFines, { status: 'pending', paidAt: null }, eq(violationFines.id, fine.id));
+
+  await scoped.logAudit({
+    userId: actorUserId,
+    action: 'update',
+    resourceType: 'violation_fine',
+    resourceId: String(fine.id),
+    oldValues: {
+      status: fine.status,
+      paidAt: fine.paidAt,
+    },
+    newValues: {
+      status: 'pending',
+      paidAt: null,
+    },
+    metadata: { requestId: requestId ?? null, violationId: fine.violationId, reason: 'payment_refunded' },
   });
 
   return fine.id;
