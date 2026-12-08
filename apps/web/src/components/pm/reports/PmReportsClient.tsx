@@ -95,8 +95,6 @@ export function PmReportsClient({ communities }: PmReportsClientProps) {
     [searchParams],
   );
 
-  const ActiveReport = REPORT_COMPONENTS[activeTab];
-
   const handleTabChange = useCallback((value: string) => {
     const nextTab = coerceReport(value);
     if (nextTab === activeTab) {
@@ -126,9 +124,16 @@ export function PmReportsClient({ communities }: PmReportsClientProps) {
       >
         <div className="flex flex-col gap-5">
           <ReportFilters communities={communities} />
-          <TabsContent value={activeTab} className="mt-0">
-            <ActiveReport filters={filters} enabled />
-          </TabsContent>
+          {/* One panel per tab, so each trigger's aria-controls names a real
+              element. Radix mounts, and so fetches, the selected report only. */}
+          {TABS.map((tab) => {
+            const Report = REPORT_COMPONENTS[tab.value];
+            return (
+              <TabsContent key={tab.value} value={tab.value} className="mt-0">
+                <Report filters={filters} enabled />
+              </TabsContent>
+            );
+          })}
         </div>
       </PageLayout>
     </Tabs>

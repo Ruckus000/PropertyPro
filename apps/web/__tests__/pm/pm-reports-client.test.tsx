@@ -223,6 +223,21 @@ describe('the open report is in the address', () => {
     renderClient();
     expect(screen.getByRole('tablist', { name: 'Report' })).toBeInTheDocument();
   });
+
+  it('every tab controls a tabpanel it labels, and the open report sits in its own', async () => {
+    h.params = new URLSearchParams('report=occupancy');
+    renderClient();
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(5);
+    for (const tab of tabs) {
+      const panel = document.getElementById(tab.getAttribute('aria-controls') ?? '');
+      expect(panel, `no panel for the "${tab.textContent}" tab`).not.toBeNull();
+      expect(panel).toHaveAttribute('role', 'tabpanel');
+      expect(panel).toHaveAttribute('aria-labelledby', tab.id);
+    }
+    const title = await screen.findByText('Occupancy Trends');
+    expect(screen.getByRole('tabpanel', { name: 'Occupancy' })).toContainElement(title);
+  });
 });
 
 describe('chart data shaped as the server sends it', () => {
