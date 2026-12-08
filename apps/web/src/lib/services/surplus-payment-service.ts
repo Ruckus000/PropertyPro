@@ -50,6 +50,7 @@ import { cancelOpenIntent } from '@/lib/finance/payment-intent-guard';
 import { readAutoRefundDuplicates, setAutoRefundDuplicates } from '@/lib/services/community-settings-service';
 import { createNotificationsForEvent } from '@/lib/services/notification-service';
 import { getStripeClient } from '@/lib/services/stripe-service';
+import { markViolationFinePaidForLineItem } from '@/lib/services/violations-service';
 import { withUnitLabel, withUnitLabels } from '@/lib/units/unit-labels';
 import { formatDateOnly } from '@/lib/utils/format-date';
 
@@ -319,6 +320,8 @@ async function settleCharge(tx: ScopedClient, payment: HeldPayment): Promise<voi
       { status: 'paid', paidAt: new Date(), paymentIntentId: payment.paymentIntentId },
       eq(assessmentLineItems.id, payment.payableId),
     );
+    // A fine billed by this line item, reopened by the refund, is paid again.
+    await markViolationFinePaidForLineItem(tx, payment.payableId, payment.payerUserId);
   } else {
     await tx.update(
       rentObligations,
