@@ -21,7 +21,10 @@ import {
   useRequestExportJob,
   type ExportJob,
 } from '@/hooks/use-export-job';
+import { ReauthModal } from '@/components/auth/reauth-modal';
 import { failureMessage } from '@/lib/api/failure-message';
+import { ApiRequestError } from '@/lib/api/request-json';
+import { useReauth } from '@/hooks/use-reauth';
 import { formatBytes } from '@/lib/utils/format-bytes';
 
 interface ExportJobCardProps {
@@ -48,6 +51,7 @@ export function ExportJobCard({ communityId }: ExportJobCardProps) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const { triggerReauth, isOpen, onCancel, verify } = useReauth();
   const jobsQuery = useExportJobs(communityId);
   const requestJob = useRequestExportJob(communityId);
   const cancelJob = useCancelExportJob(communityId);
@@ -99,6 +103,31 @@ export function ExportJobCard({ communityId }: ExportJobCardProps) {
   // job existed could start a second copy of the whole association. A failed
   // background refetch with the list in hand is not a failed read.
   if (jobsQuery.isError && !jobsQuery.data) {
+    // The archives are behind the same re-verification as the CSV export. Nothing
+    // is wrong; "Try again" could never succeed, so ask for the password instead.
+    if (jobsQuery.error instanceof ApiRequestError && jobsQuery.error.code === 'REAUTH_REQUIRED') {
+      return (
+        <Section aria-labelledby="full-archive">
+          {header}
+          <SectionRow
+            label="Verify it’s you"
+            description="Verify it’s you to see and prepare archives."
+          />
+          <SectionFooter>
+            <Button
+              type="button"
+              size="sm"
+              onClick={async () => {
+                if (await triggerReauth()) void jobsQuery.refetch();
+              }}
+            >
+              Verify
+            </Button>
+          </SectionFooter>
+          <ReauthModal isOpen={isOpen} onCancel={onCancel} verify={verify} />
+        </Section>
+      );
+    }
     return (
       <Section aria-labelledby="full-archive">
         {header}

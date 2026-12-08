@@ -93,7 +93,7 @@ const SUB_SEGMENT_LABELS: Record<string, string> = {
   report: 'Report',
   submit: 'Submit',
   inbox: 'Inbox',
-  export: 'Export',
+  export: 'Data export',
 
   // PM portal roots + intentional divergences from the sidebar label.
   // `/pm` and `/portfolio` are skipped structurally in build-auto-trail; `pm`

@@ -5,13 +5,14 @@
  */
 import React from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({
   membership: vi.fn(),
   context: vi.fn(),
   jobs: vi.fn(),
   detail: vi.fn(),
+  triggerReauth: vi.fn(),
   idle: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false, isError: false }),
 }));
 
@@ -34,6 +35,16 @@ vi.mock('@/lib/tenant/resolve-community-context', () => ({
 }));
 vi.mock('@/lib/tenant/community-resolution', () => ({ toUrlSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/settings/settings-menu', () => ({ settingsMenuFor: () => [{ label: 'Community', items: [] }] }));
+vi.mock('@/hooks/use-reauth', () => ({
+  useReauth: () => ({
+    triggerReauth: h.triggerReauth,
+    isOpen: false,
+    onSuccess: vi.fn(),
+    onCancel: vi.fn(),
+    verify: vi.fn(),
+  }),
+}));
+vi.mock('@/components/auth/reauth-modal', () => ({ ReauthModal: () => null }));
 vi.mock('@/hooks/use-export-data', () => ({ useExportData: () => h.idle() }));
 vi.mock('@/hooks/use-export-job', async () => {
   const actual = await vi.importActual<typeof import('@/hooks/use-export-job')>('@/hooks/use-export-job');
@@ -49,6 +60,8 @@ vi.mock('@/hooks/use-export-job', async () => {
 
 import ExportSettingsPage from '../../src/app/(authenticated)/settings/export/page';
 import { ExportPage } from '../../src/components/settings/export-page';
+import { ApiRequestError } from '../../src/lib/api/request-json';
+import { retryUnlessRefused } from '../../src/hooks/use-export-job';
 import { ExportJobCard } from '../../src/components/settings/export-job-card';
 
 const run = async () =>
@@ -118,6 +131,55 @@ describe('ExportPage menu current item', () => {
   it('marks no item current for a viewer who cannot export', () => {
     render(<ExportPage communityId={7} canExport={false} menu={menu} />);
     expect(document.querySelector('[aria-current="page"]')).toBeNull();
+  });
+});
+
+describe('ExportJobCard when re-verification is required', () => {
+  const reauthError = () =>
+    new ApiRequestError('Re-authentication required', { status: 403, code: 'REAUTH_REQUIRED' });
+
+  it('asks for verification instead of drawing a failed load or the Request button', () => {
+    h.jobs.mockReturnValue({ isError: true, isLoading: false, data: undefined, error: reauthError(), refetch: vi.fn() });
+    render(<ExportJobCard communityId={7} />);
+    expect(screen.getByText(/Verify it’s you to see and prepare archives/)).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Verify' })).toBeDefined();
+    expect(screen.queryByText(/couldn’t load your exports/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Prepare full archive' })).toBeNull();
+  });
+
+  it('refetches the list once the person has verified, and not when they cancel', async () => {
+    const refetch = vi.fn();
+    h.jobs.mockReturnValue({ isError: true, isLoading: false, data: undefined, error: reauthError(), refetch });
+    h.triggerReauth.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    render(<ExportJobCard communityId={7} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    await waitFor(() => expect(h.triggerReauth).toHaveBeenCalledTimes(1));
+    expect(refetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps SectionError with Try again for any other failure', () => {
+    h.jobs.mockReturnValue({
+      isError: true,
+      isLoading: false,
+      data: undefined,
+      error: new ApiRequestError('Server error', { status: 500, code: 'INTERNAL_ERROR' }),
+      refetch: vi.fn(),
+    });
+    render(<ExportJobCard communityId={7} />);
+    expect(screen.getByText(/couldn’t load your exports/)).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Verify' })).toBeNull();
+  });
+});
+
+describe('retryUnlessRefused', () => {
+  it('does not retry a 401 or 403, and retries anything else up to three times', () => {
+    expect(retryUnlessRefused(0, new ApiRequestError('x', { status: 403, code: 'REAUTH_REQUIRED' }))).toBe(false);
+    expect(retryUnlessRefused(0, new ApiRequestError('x', { status: 401 }))).toBe(false);
+    expect(retryUnlessRefused(0, new ApiRequestError('x', { status: 500 }))).toBe(true);
+    expect(retryUnlessRefused(2, new Error('network'))).toBe(true);
+    expect(retryUnlessRefused(3, new Error('network'))).toBe(false);
   });
 });
 
