@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { Section, SectionError, SectionFirstRun, SectionFooter, SectionHeader, SectionToolbar } from '../section';
+import { Section, SectionError, SectionFirstRun, SectionFooter, SectionGroup, SectionHeader, SectionLinkRow, SectionRow, SectionToolbar } from '../section';
 
 describe('Section kit', () => {
   it('titles a section with an h2', () => {
@@ -81,5 +81,46 @@ describe('Section kit', () => {
   it('drops Try again below a long error message on a narrow screen', () => {
     render(<SectionError message="We couldn't load packages." onRetry={() => {}} />);
     expect(screen.getByRole('alert')).toHaveClass('flex-wrap');
+  });
+});
+
+describe('Settings row parts', () => {
+  it('puts the id on the section heading', () => {
+    render(<Section><SectionHeader id="x" title="Billing" /></Section>);
+    const h = screen.getByRole('heading', { level: 2, name: 'Billing' });
+    expect(h).toHaveAttribute('id', 'x');
+    expect(h).toHaveClass('scroll-mt-6');
+  });
+  it('keeps an inline control on the label line', () => {
+    const { container } = render(<SectionRow label="Quiet" control={<button>Go</button>} inlineControl />);
+    expect(container.querySelector('.justify-between')).not.toHaveClass('flex-col');
+    expect(screen.getByRole('button', { name: 'Go' })).toBeVisible();
+  });
+  it('stacks a non-inline control under its label on narrow boxes', () => {
+    const { container } = render(<SectionRow label="Quiet" description="d" control={<button>Go</button>} />);
+    expect(container.querySelector('.flex-col')).not.toBeNull();
+    expect(screen.getByText('d')).toBeVisible();
+  });
+  it('renders a group title as an h3 with its description id', () => {
+    render(<SectionGroup title="Email" titleId="t" description="Sent" descriptionId="d"><SectionRow label="A" /></SectionGroup>);
+    expect(screen.getByRole('heading', { level: 3, name: 'Email' })).toHaveAttribute('id', 't');
+    expect(screen.getByText('Sent')).toHaveAttribute('id', 'd');
+  });
+  it('renders a link row as a plain anchor by default', () => {
+    render(<SectionLinkRow href="/a" title="Roles" description="Who can do what" />);
+    const a = screen.getByRole('link', { name: /Roles/ });
+    expect(a).toHaveAttribute('href', '/a');
+    expect(a.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  });
+  it('renders a link row through the given link component', () => {
+    const Custom = ({ href, className, children }: { href: string; className?: string; children: React.ReactNode }) => (
+      <a data-custom="1" href={href} className={className}>{children}</a>
+    );
+    render(<SectionLinkRow href="/a" title="Roles" description="d" linkComponent={Custom} />);
+    expect(screen.getByRole('link', { name: /Roles/ })).toHaveAttribute('data-custom', '1');
+  });
+  it('lets footer buttons wrap', () => {
+    render(<SectionFooter note="n"><button>One</button><button>Two</button></SectionFooter>);
+    expect(screen.getByRole('button', { name: 'One' }).parentElement).toHaveClass('flex-wrap');
   });
 });
