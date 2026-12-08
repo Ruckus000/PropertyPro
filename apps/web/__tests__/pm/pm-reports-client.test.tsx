@@ -269,6 +269,8 @@ describe('each report', () => {
     it(`${type}: a loaded report shows its three figures and at most five columns`, async () => {
       h.params = new URLSearchParams(`report=${type}`);
       renderClient();
+      // The loading skeleton wears the same figure names, so wait for the loaded table first.
+      await screen.findByRole('table');
       for (const label of LABELS[type]) {
         // A column can share a figure's name ("Avg Resolution"), so look in the band.
         const term = (await screen.findAllByText(label)).find((el) => el.tagName === 'DT');
