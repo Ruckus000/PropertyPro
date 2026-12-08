@@ -49,7 +49,7 @@ export function ReportFrame<T>({
 }: ReportFrameProps<T>) {
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-5" aria-busy="true">
+      <div className="flex flex-col gap-5" role="status" aria-busy="true">
         <KeyFigureBand figures={figureLabels.map((label) => ({ label, state: 'loading' as const }))} />
         <Section>
           <SectionHeader title={chartTitle} />
@@ -89,11 +89,21 @@ export function ReportFrame<T>({
 }
 
 /** A community's name over one line of the numbers that did not earn a column. */
-export function CommunityCell({ name, detail }: { name: string; detail?: string }) {
+export function CommunityCell({
+  name,
+  detail,
+  phoneDetail,
+}: {
+  name: string;
+  detail?: string;
+  /** Numbers whose column is hidden below `sm`; shown as one more line there only. */
+  phoneDetail?: string;
+}) {
   return (
     <div className="min-w-0">
       <div className="font-medium">{name}</div>
       {detail ? <div className="text-sm text-content-secondary">{detail}</div> : null}
+      {phoneDetail ? <div className="text-sm text-content-secondary sm:hidden">{phoneDetail}</div> : null}
     </div>
   );
 }

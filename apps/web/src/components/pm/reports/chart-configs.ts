@@ -130,19 +130,19 @@ export const violationChartConfig: ChartConfig = {
 // ---------------------------------------------------------------------------
 
 export const delinquencyChartConfig: ChartConfig = {
-  current0_30: {
+  bucket0to30: {
     label: '0-30 days',
     color: 'hsl(142, 71%, 45%)',     // green-500  // design-tokens:exempt — recharts fill/stroke requires a literal color string per series; not a themeable UI surface
   },
-  days31_60: {
+  bucket31to60: {
     label: '31-60 days',
     color: 'hsl(48, 96%, 53%)',      // yellow-400  // design-tokens:exempt — recharts fill/stroke requires a literal color string per series; not a themeable UI surface
   },
-  days61_90: {
+  bucket61to90: {
     label: '61-90 days',
     color: 'hsl(25, 95%, 53%)',      // orange-500  // design-tokens:exempt — recharts fill/stroke requires a literal color string per series; not a themeable UI surface
   },
-  days90Plus: {
+  bucket90plus: {
     label: '90+ days',
     color: 'hsl(0, 84%, 60%)',       // red-500  // design-tokens:exempt — recharts fill/stroke requires a literal color string per series; not a themeable UI surface
   },

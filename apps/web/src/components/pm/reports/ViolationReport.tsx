@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from '@/components/ui/chart';
 import {
@@ -32,6 +33,11 @@ export function ViolationReport({ filters, enabled }: ViolationReportProps) {
     { enabled },
   );
 
+  const chartRows = useMemo(
+    () => (data?.chartData ?? []).map((r) => ({ ...r, category: categoryLabel(r.category) })),
+    [data?.chartData],
+  );
+
   return (
     <ReportFrame
       isLoading={isLoading}
@@ -48,10 +54,7 @@ export function ViolationReport({ filters, enabled }: ViolationReportProps) {
       chart={({ chartData }) =>
         chartData.length > 0 ? (
           <ChartContainer config={violationChartConfig} aria-label="Horizontal stacked bar chart showing open and resolved violations per category">
-            <BarChart
-              data={chartData.map((r) => ({ ...r, category: categoryLabel(r.category) }))}
-              layout="vertical"
-            >
+            <BarChart data={chartRows} layout="vertical">
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis type="number" allowDecimals={false} />
               <YAxis dataKey="category" type="category" width={110} interval={0} />

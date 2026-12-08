@@ -49,8 +49,10 @@ import { PmReportsClient } from '@/components/pm/reports/PmReportsClient';
 
 const kpi = (label: string, value: number | string) => ({ label, value });
 
-// Shaped EXACTLY like the server's report types (packages/db pm-portfolio.ts):
-// no communityId on any row, money in cents, occupancy chart rows long, the
+// Rows and chart data are shaped EXACTLY like the server's report types
+// (packages/db pm-portfolio.ts); `kpis` here are the already-transformed
+// ReportKpi objects the hook hands the components (the raw server kpis are
+// covered in pm-reports-kpis.test.ts). No communityId on any row, money in cents, occupancy chart rows long, the
 // violations chart by category. Rows are the real sandbox rows.
 const REPORTS = {
   maintenance: {
@@ -78,7 +80,7 @@ const REPORTS = {
     ],
     tableData: [
       { communityName: 'Sunset Condos', communityType: 'condo_718', score: 51, satisfied: 8, overdue: 1, missing: 3 },
-      { communityName: 'Palm Shores', communityType: 'hoa_720', score: 85, satisfied: 17, overdue: 2, missing: 0 },
+      { communityName: 'Palm Shores', communityType: 'hoa_720', score: 85, satisfied: 17, overdue: 2, missing: 3 },
       { communityName: 'Bay Club', communityType: 'condo_718', score: 100, satisfied: 20, overdue: 0, missing: 0 },
     ],
   },
@@ -330,6 +332,31 @@ describe('each report', () => {
     expect(rowFor('Palm Shores').queryByText('Compliant')).toBeNull();
     expect(rowFor('Bay Club').getByText('Compliant')).toBeInTheDocument();
     expect(table.querySelectorAll('svg')).toHaveLength(3);
+  });
+
+  it('below sm the answer columns stay and the hidden numbers fold under the name', async () => {
+    const hidden: Record<string, { headers: string[]; phone: string[] }> = {
+      maintenance: { headers: ['Total', 'Avg Resolution'], phone: ['9 total', '5d avg resolution'] },
+      compliance: { headers: ['Overdue', 'Missing'], phone: ['1 overdue', '3 missing'] },
+      delinquency: { headers: ['31-60d', '61-90d', '90+d'], phone: ['31-60d $2,250', '61-90d $0', '90+d $0'] },
+    };
+    for (const [type, spec] of Object.entries(hidden)) {
+      cleanup();
+      h.params = new URLSearchParams(`report=${type}`);
+      renderClient();
+      const table = await screen.findByRole('table');
+      for (const name of spec.headers) {
+        const th = within(table).getByRole('columnheader', { name });
+        expect(th.className).toContain('hidden');
+        expect(th.className).toContain('sm:table-cell');
+      }
+      // The answer columns are never hidden.
+      const shown = within(table).getAllByRole('columnheader').filter((th) => !th.className.includes('hidden'));
+      expect(shown.length).toBeGreaterThanOrEqual(2);
+      const phoneLine = table.querySelector('tbody tr .sm\\:hidden')!;
+      expect(phoneLine).not.toBeNull();
+      for (const text of spec.phone) expect(phoneLine.textContent).toContain(text);
+    }
   });
 
   it('occupancy claims no expiring count the server cannot give, in the row or the CSV', async () => {

@@ -46,12 +46,12 @@ export function DelinquencyReport({ filters, enabled }: DelinquencyReportProps) 
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis type="number" tickFormatter={(v: number) => formatCents(v)} />
               <YAxis dataKey="communityName" type="category" width={150} />
-              <ChartTooltip content={<ChartTooltipContent />} />
+              <ChartTooltip content={<ChartTooltipContent valueFormatter={formatCents} />} />
               <ChartLegend content={<ChartLegendContent />} />
-              <Bar dataKey="current0_30" stackId="aging" fill="var(--color-current0_30)" />
-              <Bar dataKey="days31_60" stackId="aging" fill="var(--color-days31_60)" />
-              <Bar dataKey="days61_90" stackId="aging" fill="var(--color-days61_90)" />
-              <Bar dataKey="days90Plus" stackId="aging" fill="var(--color-days90Plus)" radius={[0, 4, 4, 0]} />
+              <Bar dataKey="current0_30" stackId="aging" fill="var(--color-bucket0to30)" />
+              <Bar dataKey="days31_60" stackId="aging" fill="var(--color-bucket31to60)" />
+              <Bar dataKey="days61_90" stackId="aging" fill="var(--color-bucket61to90)" />
+              <Bar dataKey="days90Plus" stackId="aging" fill="var(--color-bucket90plus)" radius={[0, 4, 4, 0]} />
             </BarChart>
           </ChartContainer>
         ) : null
@@ -75,9 +75,9 @@ export function DelinquencyReport({ filters, enabled }: DelinquencyReportProps) 
           <TableHeader>
             <TableRow>
               <TableHead>Community</TableHead>
-              <TableHead className="text-right">31-60d</TableHead>
-              <TableHead className="text-right">61-90d</TableHead>
-              <TableHead className="text-right">90+d</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">31-60d</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">61-90d</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">90+d</TableHead>
               <TableHead className="text-right">Total</TableHead>
             </TableRow>
           </TableHeader>
@@ -88,11 +88,12 @@ export function DelinquencyReport({ filters, enabled }: DelinquencyReportProps) 
                   <CommunityCell
                     name={row.communityName}
                     detail={`${formatCents(row.current0_30)} at 0-30d · ${row.unitsDelinquent} units`}
+                    phoneDetail={`31-60d ${formatCents(row.days31_60)} · 61-90d ${formatCents(row.days61_90)} · 90+d ${formatCents(row.days90Plus)}`}
                   />
                 </TableCell>
-                <TableCell className="text-right">{formatCents(row.days31_60)}</TableCell>
-                <TableCell className="text-right">{formatCents(row.days61_90)}</TableCell>
-                <TableCell className="text-right">{formatCents(row.days90Plus)}</TableCell>
+                <TableCell className="hidden text-right sm:table-cell">{formatCents(row.days31_60)}</TableCell>
+                <TableCell className="hidden text-right sm:table-cell">{formatCents(row.days61_90)}</TableCell>
+                <TableCell className="hidden text-right sm:table-cell">{formatCents(row.days90Plus)}</TableCell>
                 <TableCell className="text-right font-medium">{formatCents(row.total)}</TableCell>
               </TableRow>
             ))}

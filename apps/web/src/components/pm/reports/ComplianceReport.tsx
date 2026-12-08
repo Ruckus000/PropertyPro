@@ -90,8 +90,8 @@ export function ComplianceReport({ filters, enabled }: ComplianceReportProps) {
             <TableRow>
               <TableHead>Community</TableHead>
               <TableHead className="text-right">Score</TableHead>
-              <TableHead className="text-right">Overdue</TableHead>
-              <TableHead className="text-right">Missing</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Overdue</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Missing</TableHead>
               <TableHead>Status</TableHead>
             </TableRow>
           </TableHeader>
@@ -101,11 +101,13 @@ export function ComplianceReport({ filters, enabled }: ComplianceReportProps) {
               return (
                 <TableRow key={row.communityName}>
                   <TableCell>
-                    <CommunityCell name={row.communityName} detail={`${row.satisfied} satisfied`} />
+                    <CommunityCell name={row.communityName} detail={`${row.satisfied} satisfied`}
+                      phoneDetail={`${row.overdue} overdue · ${row.missing} missing`}
+                    />
                   </TableCell>
                   <TableCell className="text-right">{row.score}%</TableCell>
-                  <TableCell className="text-right">{row.overdue}</TableCell>
-                  <TableCell className="text-right">{row.missing}</TableCell>
+                  <TableCell className="hidden text-right sm:table-cell">{row.overdue}</TableCell>
+                  <TableCell className="hidden text-right sm:table-cell">{row.missing}</TableCell>
                   <TableCell>
                     <StatusGlyph kind={status.kind} label={status.label} />
                   </TableCell>

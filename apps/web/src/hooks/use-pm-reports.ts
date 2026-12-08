@@ -222,7 +222,7 @@ export function reportFigureLabels(reportType: ReportType): [string, string, str
   return Object.values(KPI_MAP_BY_TYPE[reportType] ?? {}) as [string, string, string];
 }
 
-function transformKpis(reportType: ReportType, rawKpis: Record<string, unknown>): Record<string, ReportKpi> {
+export function transformKpis(reportType: ReportType, rawKpis: Record<string, unknown>): Record<string, ReportKpi> {
   const labelMap = KPI_MAP_BY_TYPE[reportType] ?? {};
   const renameMap = KPI_RENAME[reportType] ?? {};
   const result: Record<string, ReportKpi> = {};

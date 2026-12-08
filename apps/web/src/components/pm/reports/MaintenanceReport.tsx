@@ -105,19 +105,24 @@ export function MaintenanceReport({ filters, enabled }: MaintenanceReportProps) 
           <TableHeader>
             <TableRow>
               <TableHead>Community</TableHead>
-              <TableHead className="text-right">Total</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Total</TableHead>
               <TableHead className="text-right">Open</TableHead>
-              <TableHead className="text-right">Avg Resolution</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Avg Resolution</TableHead>
               <TableHead className="text-right">Longest Open</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {tableData.map((row) => (
               <TableRow key={row.communityName}>
-                <TableCell><CommunityCell name={row.communityName} /></TableCell>
-                <TableCell className="text-right">{row.totalRequests}</TableCell>
+                <TableCell>
+                  <CommunityCell
+                    name={row.communityName}
+                    phoneDetail={`${row.totalRequests} total · ${row.avgResolutionDays}d avg resolution`}
+                  />
+                </TableCell>
+                <TableCell className="hidden text-right sm:table-cell">{row.totalRequests}</TableCell>
                 <TableCell className="text-right">{row.open}</TableCell>
-                <TableCell className="text-right">{row.avgResolutionDays}d</TableCell>
+                <TableCell className="hidden text-right sm:table-cell">{row.avgResolutionDays}d</TableCell>
                 <TableCell className="text-right">{row.longestOpenDays}d</TableCell>
               </TableRow>
             ))}
