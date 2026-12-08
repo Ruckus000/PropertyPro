@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/shared/empty-state';
 import { TimeLeft } from '@/components/shared/time-left';
 import { PropScene } from '@propertypro/ui';
 import { Button } from '@/components/ui/button';
-import { countOwedByTier, type AttentionItem } from '@/lib/dashboard/attention-queue';
+import { countByTier, type AttentionItem } from '@/lib/dashboard/attention-queue';
 import { deadlineLevel, timeLeftShows } from '@/lib/meetings/meeting-status';
 
 const MAX_ROWS = 6;
@@ -50,8 +50,8 @@ export function AttentionQueueList({
   if (items === null && !error) return null;
 
   const complianceHref = `/communities/${communityId}/compliance`;
-  // A record posted late is no longer overdue: its row says how late, so the header does not count it.
-  const counts = items ? countOwedByTier(items) : null;
+  // A record posted late is not in the queue (recorded, not owed), so every row here counts.
+  const counts = items ? countByTier(items) : null;
 
   return (
     <Section aria-label="Needs attention">

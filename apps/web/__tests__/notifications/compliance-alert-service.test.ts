@@ -141,6 +141,34 @@ describe('checkAndAlertOverdueItems', () => {
       expect(sendNotificationMock.mock.calls[0]![1].dueDate).toBe('February 24, 2026');
     });
 
+    it('sends nothing for a notice posted late: recorded, not owed', async () => {
+      setupChecklistMock([noticeRow], [{ id: 9, deletedAt: null, postedAt: new Date('2026-03-01') }]);
+      listMeetingsForComplianceScoringMock.mockResolvedValue([
+        { ...missedMeeting, noticePostedAt: new Date('2026-03-01T12:00:00.000Z') },
+      ]);
+
+      const result = await checkAndAlertOverdueItems(COMMUNITY_ID, 'system', NOW, 'condo_718');
+
+      expect(result.overdueCount).toBe(0);
+      expect(sendNotificationMock).not.toHaveBeenCalled();
+    });
+
+    it('still alerts on a missing notice when a later meeting\'s notice went up late', async () => {
+      setupChecklistMock([noticeRow], [{ id: 9, deletedAt: null, postedAt: new Date('2026-03-01') }]);
+      listMeetingsForComplianceScoringMock.mockResolvedValue([
+        // Earlier meeting: no notice on record at all.
+        { ...missedMeeting, id: 2, title: 'Board Meeting', meetingType: 'board', startsAt: new Date('2026-02-20T18:00:00.000Z') },
+        // Later meeting: notice posted late. It must not hide the missing one.
+        { ...missedMeeting, noticePostedAt: new Date('2026-03-01T12:00:00.000Z') },
+      ]);
+
+      const result = await checkAndAlertOverdueItems(COMMUNITY_ID, 'system', NOW, 'condo_718');
+
+      expect(result.overdueCount).toBe(1);
+      // The deadline of the notice that is missing (48 hours before Feb 20).
+      expect(sendNotificationMock.mock.calls[0]![1].dueDate).toBe('February 18, 2026');
+    });
+
     it('keeps the document rule, and reads no meetings, when the community type is not given', async () => {
       setupChecklistMock([noticeRow], [{ id: 9, deletedAt: null, postedAt: new Date('2026-03-01') }]);
 
@@ -192,9 +220,10 @@ describe('checkAndAlertOverdueItems', () => {
     expect(sendNotificationMock).not.toHaveBeenCalled();
   });
 
-  it('flags items whose document was posted after the deadline', async () => {
-    // A document posted late does not retroactively satisfy the item — the
-    // statutory deadline was still missed, so admins must still see the gap.
+  it('sends no email for a document posted after the deadline: recorded, not owed', async () => {
+    // A document posted late keeps `overdue` status (the score still leaves it
+    // out of satisfied), but nothing is owed on it any more, so there is nothing
+    // to email about every morning (owner decision 2026-12-08, option B).
     // "Late" is the record's own clock: posted more than 30 days after it was
     // received (H-2), here received Jan 1 and posted Feb 10.
     setupChecklistMock(
@@ -214,8 +243,9 @@ describe('checkAndAlertOverdueItems', () => {
     );
 
     const result = await checkAndAlertOverdueItems(COMMUNITY_ID, 'system', NOW);
-    expect(result.overdueCount).toBe(1);
-    expect(result.notifiedCount).toBe(1);
+    expect(result.overdueCount).toBe(0);
+    expect(result.notifiedCount).toBe(0);
+    expect(sendNotificationMock).not.toHaveBeenCalled();
   });
 
   it('flags items whose linked document has been soft-deleted', async () => {
@@ -243,7 +273,7 @@ describe('checkAndAlertOverdueItems', () => {
     expect(result.notifiedCount).toBe(1);
   });
 
-  it('hands the email a punch list: missing when nothing is posted, overdue when posted late', async () => {
+  it('hands the email a punch list of what is owed: a record posted late is not on it', async () => {
     setupChecklistMock(
       [
         { title: 'Annual Budget', description: '', deadline: pastDate, documentId: null, documentPostedAt: null, rollingWindow: null, isApplicable: true, statuteReference: '§718.112(2)(f)' },
@@ -258,8 +288,7 @@ describe('checkAndAlertOverdueItems', () => {
     const event = sendNotificationMock.mock.calls[0]![1] as { items: unknown };
     expect(event.items).toEqual([
       { label: 'Annual Budget', status: 'missing' },
-      // A late post is not "missing" — the calculator calls it overdue.
-      { label: 'Insurance Policy', status: 'overdue' },
+      // Insurance Policy was posted late: recorded, not owed, so not listed.
       // A soft-deleted document leaves the item with nothing posted.
       { label: 'Bylaws', status: 'missing' },
     ]);

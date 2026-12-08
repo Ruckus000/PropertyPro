@@ -12,6 +12,7 @@
  * from the meetings themselves).
  */
 import {
+  isPostedLateRecord,
   MEETING_NOTICE_TEMPLATE_KEYS,
   SEVEN_DAYS_MS,
   type CommunityType,
@@ -118,8 +119,8 @@ export function findNextStatutoryDeadline(args: {
   if (found) return found;
 
   // Silent unless nothing is owed. "Nothing due" is a claim about every row, so
-  // each one must be not applicable, satisfied, or a statute clock still open
-  // beyond 7 days. A missing record with no clock (SIRS, meeting notices, a
+  // each one must be not applicable, satisfied, posted late (recorded, not owed:
+  // owner decision 2026-12-08), or a statute clock still open beyond 7 days. A missing record with no clock (SIRS, meeting notices, a
   // fresh HOA checklist on product-default clocks) is owed with no date, and
   // needsAttention alone does not see it. Meeting-notice rows get no exemption:
   // a community that held no meeting in 12 months stays quiet, the safe side.
@@ -129,6 +130,7 @@ export function findNextStatutoryDeadline(args: {
       (row) =>
         row.status === 'not_applicable' ||
         row.status === 'satisfied' ||
+        isPostedLateRecord(row) ||
         (row.clock?.basis === 'statute' && row.clock.state === 'open'),
     ) &&
     !checklist.some((row) => needsAttention(row, now));

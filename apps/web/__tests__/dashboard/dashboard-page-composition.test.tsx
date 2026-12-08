@@ -196,7 +196,7 @@ describe('the condo dashboard composition', () => {
     expect(within(band).getByText(/^Next: Board meeting, /)).toBeInTheDocument();
   });
 
-  it('a compliance row posted late reads Posted … late, never overdue', async () => {
+  it('a compliance record posted late is recorded, not owed: not in the queue, not in the headline', async () => {
     const deadline = new Date(NOW.getTime() - 10 * 86_400_000).toISOString();
     const postedAt = new Date(NOW.getTime() - 7 * 86_400_000).toISOString();
     const base = (overviewWith().checklist as { value: Record<string, unknown>[] }).value[0]!;
@@ -208,14 +208,11 @@ describe('the condo dashboard composition', () => {
       },
     });
     await renderPage();
-    const row = screen.getByText('Post the budget').closest('li') as HTMLElement;
-    expect(within(row).getByText('Posted 3 days late')).toBeInTheDocument();
-    // The whole section, header counts included: a late-posted record is not overdue.
-    const section = screen.getByRole('region', { name: 'Needs attention' });
-    expect(section.textContent).not.toMatch(/overdue/i);
-    // It keeps its date, because the late chip prints none.
-    expect(within(row).getByText(/^Was due /)).toBeInTheDocument();
-    // The page header counts what the queue header counts: nothing is owed.
+    // Owner decision 2026-12-08 (option B): the record lives on Compliance as
+    // "Posted late"; the dashboard's to-do list does not carry it.
+    expect(screen.queryByText('Post the budget')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/overdue/i);
+    // The page header counts what the queue holds: nothing is owed.
     const header = document.querySelector('[data-page-header]') as HTMLElement;
     expect(header.textContent).not.toMatch(/required items? (is|are) late/);
     expect(within(header).queryByText('Late items')).toBeNull();

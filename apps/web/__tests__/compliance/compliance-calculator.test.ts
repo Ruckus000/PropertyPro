@@ -7,6 +7,8 @@ import {
   calculateComplianceStatus,
   calculatePostingDeadline,
   calculateRollingWindowStart,
+  isOwedOverdue,
+  isPostedLateRecord,
 } from '../../src/lib/utils/compliance-calculator';
 import type { ChecklistItemData } from '../../src/components/compliance/compliance-checklist-item';
 
@@ -260,5 +262,62 @@ describe('sortByPriority', () => {
     ];
     const sorted = sortByPriority(items, now);
     expect(sorted.map((i) => i.id)).toEqual([11, 22]);
+  });
+});
+
+/**
+ * Owner decision 2026-12-08 (option B): a record posted late is recorded, not
+ * owed. Its status stays `overdue` for 12 months, so the score still leaves it
+ * out of satisfied, but no count of what needs doing counts it.
+ */
+describe('a record posted late: recorded, not owed', () => {
+  const now = new Date('2026-06-01T12:00:00.000Z');
+  const lateClock = {
+    state: 'met_late' as const,
+    deadline: '2026-05-01T00:00:00.000Z',
+    postedAt: '2026-05-04T00:00:00.000Z',
+    basis: 'statute' as const,
+  };
+  const postedLate = makeItem({ id: 1, title: 'Budget', status: 'overdue', deadline: lateClock.deadline, clock: lateClock });
+  const missing = makeItem({ id: 2, title: 'Insurance', status: 'overdue', deadline: '2026-05-20T00:00:00.000Z', clock: { state: 'overdue', deadline: '2026-05-20T00:00:00.000Z', postedAt: null, basis: 'statute' } });
+
+  it('is posted late and not owed; an overdue record with nothing posted is owed', () => {
+    expect(isPostedLateRecord(postedLate)).toBe(true);
+    expect(isOwedOverdue(postedLate)).toBe(false);
+    expect(isPostedLateRecord(missing)).toBe(false);
+    expect(isOwedOverdue(missing)).toBe(true);
+  });
+
+  it('a late clock with no posted time stays owed: nothing says how late', () => {
+    const noPostedAt = makeItem({ status: 'overdue', clock: { ...lateClock, postedAt: null } });
+    expect(isPostedLateRecord(noPostedAt)).toBe(false);
+    expect(isOwedOverdue(noPostedAt)).toBe(true);
+  });
+
+  it('a late posting more than 12 months ago is satisfied, not "posted late"', () => {
+    expect(isPostedLateRecord(makeItem({ status: 'satisfied', clock: lateClock }))).toBe(false);
+  });
+
+  it('never needs attention, even on a board-action row', () => {
+    expect(needsAttention(postedLate, now)).toBe(false);
+    expect(needsAttention(makeItem({ templateKey: '718_minutes_rolling_12m', status: 'overdue', clock: lateClock }), now)).toBe(false);
+    expect(needsAttention(missing, now)).toBe(true);
+  });
+
+  it('leaves the Overdue figure and board action, is counted on its own, and stays out of satisfied', () => {
+    const minutesLate = makeItem({ id: 3, templateKey: '718_minutes_rolling_12m', status: 'overdue', clock: lateClock });
+    const summary = buildComplianceSummary([postedLate, missing, minutesLate], now);
+    expect(summary.overdueCount).toBe(1);
+    expect(summary.postedLateCount).toBe(2);
+    expect(summary.needsBoardActionCount).toBe(0);
+    expect(summary.attentionCount).toBe(1);
+    expect(summary.readiness).toEqual({ satisfied: 0, applicableTotal: 3, percentage: 0 });
+  });
+
+  it('sorts below every owed row and above satisfied', () => {
+    const owedNoDeadline = makeItem({ id: 4, title: 'Zoning', status: 'unsatisfied', deadline: null });
+    const satisfied = makeItem({ id: 5, title: 'Articles', status: 'satisfied' });
+    const order = sortByPriority([satisfied, postedLate, owedNoDeadline, missing]).map((i) => i.id);
+    expect(order).toEqual([2, 4, 1, 5]);
   });
 });

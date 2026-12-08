@@ -107,6 +107,36 @@ export interface ComplianceStatusResult {
   clock: ChecklistClock;
 }
 
+/** The two fields that say whether a row is owed or only recorded. */
+export interface OwedRowInput {
+  status?: unknown;
+  clock?: Pick<ChecklistClock, 'state' | 'deadline' | 'postedAt'> | null;
+}
+
+/**
+ * A record posted after its deadline, inside the 12 months its status stays
+ * `overdue`. Recorded, not owed (owner decision 2026-12-08): the record keeps
+ * how late it went up, and the score still leaves it out of `satisfied`, but
+ * nothing that counts what needs doing counts it — no attention count,
+ * headline, "past deadline" or Overdue figure, Overdue filter, critical sort
+ * or daily overdue email.
+ */
+export function isPostedLateRecord(row: OwedRowInput): boolean {
+  const clock = row.clock;
+  return (
+    row.status === 'overdue' &&
+    clock != null &&
+    clock.state === 'met_late' &&
+    clock.deadline !== null &&
+    clock.postedAt !== null
+  );
+}
+
+/** Past its deadline and still owed: what every "overdue" count counts. */
+export function isOwedOverdue(row: OwedRowInput): boolean {
+  return row.status === 'overdue' && !isPostedLateRecord(row);
+}
+
 /** How long a yearly record stays current. */
 export const YEARLY_RECORD_CYCLE_MONTHS = 12;
 

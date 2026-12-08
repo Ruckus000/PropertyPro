@@ -1,5 +1,5 @@
 import { isAfter } from 'date-fns';
-import { SEVEN_DAYS_MS } from '@propertypro/shared';
+import { isOwedOverdue, isPostedLateRecord, SEVEN_DAYS_MS } from '@propertypro/shared';
 import type { ChecklistItemData } from '@/components/compliance/compliance-checklist-item';
 
 /**
@@ -13,6 +13,8 @@ export {
   calculateComplianceStatus,
   calculatePostingDeadline,
   calculateRollingWindowStart,
+  isOwedOverdue,
+  isPostedLateRecord,
   LATE_POSTING_COUNTS_MONTHS,
   SEVEN_DAYS_MS,
   YEARLY_RECORD_CYCLE_MONTHS,
@@ -65,9 +67,11 @@ export const BOARD_ACTION_TEMPLATE_KEYS = new Set<string>([
 /**
  * True when the item should appear in the "Action needed" filter / attention banner.
  * Single predicate: overdue OR (unsatisfied and deadline within 7 days)
- * OR (board-action whitelist and not satisfied/not_applicable).
+ * OR (board-action whitelist and not satisfied/not_applicable). A record posted
+ * late is recorded, not owed (`isPostedLateRecord`), so it never needs attention.
  */
 export function needsAttention(item: ChecklistItemData, now: Date = new Date()): boolean {
+  if (isPostedLateRecord(item)) return false;
   if (item.status === 'overdue') return true;
 
   // A yearly record over a year old has no deadline to count toward, but a
@@ -93,7 +97,10 @@ export function needsAttention(item: ChecklistItemData, now: Date = new Date()):
 export interface ComplianceSummary {
   readiness: { satisfied: number; applicableTotal: number; percentage: number };
   postingWindowsDueSoonCount: number;
+  /** Past deadline and still owed: the Overdue figure and the Overdue filter. */
   overdueCount: number;
+  /** Posted after the deadline: recorded, not owed. */
+  postedLateCount: number;
   needsBoardActionCount: number;
   attentionCount: number;
 }
@@ -106,13 +113,15 @@ export function buildComplianceSummary(
   let applicableTotal = 0;
   let postingWindowsDueSoonCount = 0;
   let overdueCount = 0;
+  let postedLateCount = 0;
   let needsBoardActionCount = 0;
   let attentionCount = 0;
 
   for (const item of items) {
     if (item.status !== 'not_applicable') applicableTotal++;
     if (item.status === 'satisfied') satisfied++;
-    if (item.status === 'overdue') overdueCount++;
+    if (isOwedOverdue(item)) overdueCount++;
+    if (isPostedLateRecord(item)) postedLateCount++;
 
     if (item.status === 'unsatisfied' && item.deadline) {
       const ms = new Date(item.deadline).getTime() - now.getTime();
@@ -122,7 +131,8 @@ export function buildComplianceSummary(
     if (
       BOARD_ACTION_TEMPLATE_KEYS.has(item.templateKey) &&
       item.status !== 'satisfied' &&
-      item.status !== 'not_applicable'
+      item.status !== 'not_applicable' &&
+      !isPostedLateRecord(item)
     ) {
       needsBoardActionCount++;
     }
@@ -138,17 +148,20 @@ export function buildComplianceSummary(
     readiness: { satisfied, applicableTotal, percentage },
     postingWindowsDueSoonCount,
     overdueCount,
+    postedLateCount,
     needsBoardActionCount,
     attentionCount,
   };
 }
 
+/** Owed first, then what is only recorded: a record posted late sorts below every owed row. */
 function priorityBucket(item: ChecklistItemData): number {
-  if (item.status === 'overdue') return 0;
+  if (isOwedOverdue(item)) return 0;
   if (item.status === 'unsatisfied' && item.deadline) return 1;
   if (item.status === 'unsatisfied' && !item.deadline) return 2;
-  if (item.status === 'satisfied') return 3;
-  return 4; // not_applicable
+  if (isPostedLateRecord(item)) return 3;
+  if (item.status === 'satisfied') return 4;
+  return 5; // not_applicable
 }
 
 export function sortByPriority(

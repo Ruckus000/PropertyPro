@@ -14,7 +14,7 @@ import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { SectionError } from '@propertypro/ui/components/shared/section';
 import { useComplianceChecklist } from '@/hooks/use-compliance-checklist';
 import { useComplianceMutations } from '@/hooks/use-compliance-mutations';
-import { buildComplianceSummary, sortByPriority } from '@/lib/utils/compliance-calculator';
+import { buildComplianceSummary, isOwedOverdue, sortByPriority } from '@/lib/utils/compliance-calculator';
 import { ComplianceDetailPanel } from './compliance-detail-panel';
 import { ComplianceOnboarding } from './compliance-onboarding';
 import { ComplianceActivityFeed } from './compliance-activity-feed';
@@ -25,7 +25,6 @@ import { getTemplateDocumentCategory } from './compliance-visibility';
 import { hasBoardDesignation, type BoardDesignation, type CommunityType } from '@propertypro/shared';
 import type { ChecklistItemData } from './compliance-checklist-item';
 import { isComplianceFirstRun } from '@/lib/compliance/first-run';
-import { isPostedLate } from '@/lib/meetings/meeting-status';
 
 // Each renders only conditionally (a new community's first run; a dialog opened
 // on demand), so their code — the illustration kit among it — loads only then.
@@ -121,17 +120,11 @@ export function ComplianceCommandCenter({
   }
 
   const summary = useMemo(() => buildComplianceSummary(items, new Date()), [items]);
-  // What is owed now, by the record's clock (the same word the rows show): an
-  // `overdue` status posted late is not owed, and an aged-out record is, whatever
-  // its status says. Each row counts once. The Overdue figure's value stays the
-  // status count so it matches the Overdue filter.
+  // What is owed now: overdue and not posted late (recorded, not owed), plus an
+  // aged-out record, whatever its status says. Each row counts once. The Overdue
+  // figure and the Overdue filter use the same `isOwedOverdue`.
   const owedCount = useMemo(
-    () =>
-      items.filter((i) => {
-        const clock = i.clock;
-        if (clock?.state === 'out_of_window') return true;
-        return i.status === 'overdue' && !(clock && isPostedLate(clock));
-      }).length,
+    () => items.filter((i) => i.clock?.state === 'out_of_window' || isOwedOverdue(i)).length,
     [items],
   );
   // Day one: nothing posted, nothing overdue. A calm countdown, not the
@@ -242,7 +235,9 @@ export function ComplianceCommandCenter({
     {
       label: 'Readiness',
       value: `${summary.readiness.percentage}%`,
-      meta: `${summary.readiness.satisfied} of ${summary.readiness.applicableTotal} items satisfied`,
+      meta: `${summary.readiness.satisfied} of ${summary.readiness.applicableTotal} items satisfied${
+        summary.postedLateCount > 0 ? `, ${summary.postedLateCount} posted late` : ''
+      }`,
     },
     { label: 'Posting windows', value: summary.postingWindowsDueSoonCount, meta: 'Due inside 7 days' },
     {

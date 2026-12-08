@@ -135,6 +135,29 @@ describe('deriveCompliance', () => {
     expect(result.pastDeadline).toBe(1);
   });
 
+  // Owner decision 2026-12-08 (option B): recorded, not owed. The score still
+  // leaves a late posting out of satisfied for 12 months; "past deadline" (the
+  // portfolio's count of what is owed) does not count it.
+  it('does not count a record posted late as past deadline, and does not count it satisfied', () => {
+    const now = new Date('2026-06-01T12:00:00Z');
+    const states = new Map([
+      [1, {
+        deletedAt: null,
+        isDraft: false,
+        receivedAt: new Date('2026-03-01T00:00:00Z'),
+        postedAt: new Date('2026-04-15T00:00:00Z'),
+      }],
+    ]);
+    const result = deriveCompliance(
+      asRecords([item(10, { documentId: 1, documentPostedAt: new Date('2026-04-15T00:00:00Z') }), item(10, { deadline: PAST })]),
+      states,
+      true,
+      null,
+      now,
+    );
+    expect(result).toEqual({ score: 0, pastDeadline: 1, satisfied: 0, applicable: 2 });
+  });
+
   it('never counts anything past deadline when no posting clock runs', () => {
     const result = deriveCompliance(asRecords([item(10, { deadline: PAST })]), new Map(), false);
     expect(result.pastDeadline).toBe(0);

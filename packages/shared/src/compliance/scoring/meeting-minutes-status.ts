@@ -196,13 +196,14 @@ export function summarizeMeetingMinutes(
 /**
  * The row's status from its board meetings, in precedence order:
  *
- * 1. Minutes posted more than 30 days after approval → `overdue`, with the
- *    latest deadline that was missed (an overdue row carries the deadline it
- *    missed, #1506). It cannot be cured, so it counts until the meeting ages
- *    out of the window.
- * 2. Minutes missing after a later board meeting → `unsatisfied`, with no
+ * 1. Minutes missing after a later board meeting → `unsatisfied`, with no
  *    deadline: the statute sets no approval deadline, so no "N days overdue"
  *    is invented. The row is board action (`BOARD_ACTION_TEMPLATE_KEYS`).
+ *    First, because missing minutes are still owed.
+ * 2. Minutes posted more than 30 days after approval → `overdue`, with the
+ *    latest deadline that was missed (an overdue row carries the deadline it
+ *    missed, #1506). It cannot be cured, so it stays in the score until the
+ *    meeting ages out of the window, as a record posted late, not owed.
  * 3. At least one due meeting, all posted on time → `satisfied`.
  * 4. No due meeting → `null`: the meetings say nothing yet, and the caller
  *    keeps the row's document-based status. An association that does not
@@ -211,15 +212,17 @@ export function summarizeMeetingMinutes(
 export function meetingMinutesStatus(
   summary: MeetingMinutesSummary,
 ): { status: ComplianceStatus; deadline: string | null; postedAt: string | null } | null {
+  // Missing minutes first: they are still owed, while minutes posted late are
+  // recorded, not owed (`isPostedLateRecord`). Late first would hide them.
+  if (summary.missed.some((miss) => miss.reason === 'not_posted')) {
+    return { status: 'unsatisfied', deadline: null, postedAt: null };
+  }
   const late = summary.missed.filter((miss) => miss.reason === 'posted_late');
   if (late.length > 0) {
     const lastMissed = late.reduce((latest, miss) =>
       Date.parse(miss.postBy!) > Date.parse(latest.postBy!) ? miss : latest,
     );
     return { status: 'overdue', deadline: lastMissed.postBy, postedAt: lastMissed.minutesPostedAt };
-  }
-  if (summary.missed.length > 0) {
-    return { status: 'unsatisfied', deadline: null, postedAt: null };
   }
   if (summary.dueCount > 0) {
     return { status: 'satisfied', deadline: null, postedAt: null };
