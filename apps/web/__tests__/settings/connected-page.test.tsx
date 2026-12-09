@@ -194,7 +194,9 @@ describe('StripeConnectCallbackPage', () => {
 
     const link = await screen.findByRole('link', { name: 'Back to payments' });
     expect(link.getAttribute('href')).toBe('/settings/payments?communityId=42');
-    expect(backMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Connection Failed');
+    expect(screen.getByRole('status').textContent).toContain('nope');
+    expect(useRouterMock().back).not.toHaveBeenCalled();
   });
 
   it('on a missing community the failure still links back to payments', () => {
@@ -204,5 +206,22 @@ describe('StripeConnectCallbackPage', () => {
 
     const link = screen.getByRole('link', { name: 'Back to payments' });
     expect(link.getAttribute('href')).toBe('/settings/payments');
+  });
+
+  it('has a polite status region from first paint that holds each outcome and an h1 in every state', async () => {
+    vi.useFakeTimers();
+    mutateAsyncMock.mockResolvedValue(synced(true));
+    setSearchParams({ communityId: '42' });
+
+    render(<StripeConnectCallbackPage />);
+
+    const region = screen.getByRole('status');
+    expect(region.getAttribute('aria-busy')).toBe('true');
+    await vi.waitFor(() => expect(screen.getByText('Stripe Connected!')).toBeDefined());
+    // Same node, still mounted: the outcome lands inside it.
+    expect(screen.getByRole('status')).toBe(region);
+    expect(region.getAttribute('aria-busy')).toBe('false');
+    expect(region.textContent).toContain('Connected');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Stripe Connected!');
   });
 });

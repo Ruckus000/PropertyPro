@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Loader2, XCircle } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
 import { PageHeader } from '@/components/shared/page-header';
@@ -57,12 +57,14 @@ export default function StripeConnectCallbackPage() {
   // without an eslint suppression.
   const { mutateAsync: completeStripeConnect } = useCompleteStripeConnect();
 
+  const communityId = Number(searchParams.get('communityId'));
+  const validId = Number.isInteger(communityId) && communityId > 0;
+
   useEffect(() => {
     if (exchanged.current) return;
     exchanged.current = true;
 
-    const communityId = Number(searchParams.get('communityId'));
-    if (!Number.isInteger(communityId) || communityId <= 0) {
+    if (!validId) {
       setStatus('error');
       setErrorMsg('This link is missing its community. Please start again from payment settings.');
       return;
@@ -86,53 +88,51 @@ export default function StripeConnectCallbackPage() {
         setStatus('error');
         setErrorMsg(err instanceof Error ? err.message : 'Something went wrong');
       });
-  }, [searchParams, router, completeStripeConnect]);
+  }, [communityId, validId, router, completeStripeConnect]);
 
-  const communityId = Number(searchParams.get('communityId'));
-  const paymentsHref =
-    Number.isInteger(communityId) && communityId > 0
-      ? `/settings/payments?communityId=${communityId}`
-      : '/settings/payments';
+  const paymentsHref = validId
+    ? `/settings/payments?communityId=${communityId}`
+    : '/settings/payments';
+  const outcome = status === 'exchanging' || status === 'error' ? null : OUTCOMES[status];
+  const title =
+    status === 'exchanging'
+      ? 'Checking your Stripe account…'
+      : status === 'error'
+        ? 'Connection Failed'
+        : outcome!.title;
 
-  if (status === 'exchanging') {
-    return (
-      <PageLayout
-        template="focus"
-        header={<PageHeader title="Checking your Stripe account…" hideHelpButton />}
-      >
-        <div aria-busy="true" className="flex items-center gap-3">
-          <Loader2 aria-hidden className="size-5 animate-spin text-content-tertiary" />
-          <p className="text-sm text-content-secondary">
-            Please wait while we finalize your account setup.
-          </p>
-        </div>
-      </PageLayout>
-    );
-  }
-
-  if (status === 'error') {
-    return (
-      <PageLayout
-        template="focus"
-        header={<PageHeader title="Connection Failed" icon={<XCircle aria-hidden />} hideHelpButton />}
-      >
-        <div role="alert" className="flex flex-col items-start gap-4">
-          <p className="text-sm text-status-danger">{errorMsg}</p>
-          <Button variant="outline" asChild>
-            <Link href={paymentsHref}>Back to payments</Link>
-          </Button>
-        </div>
-      </PageLayout>
-    );
-  }
-
-  const outcome = OUTCOMES[status];
+  // Help stays on in every state, as on the other focus pages.
   return (
-    <PageLayout template="focus" header={<PageHeader title={outcome.title} hideHelpButton />}>
-      <div className="flex flex-col items-start gap-2">
-        <StatusGlyph kind={outcome.glyph} label={outcome.word} />
-        <p className="text-sm text-content-secondary">{outcome.body}</p>
+    <PageLayout template="focus" header={<PageHeader title={title} />}>
+      {/* One polite live region, mounted from first paint, so each outcome (and the
+          failure) is announced before the 2s redirect. */}
+      <div
+        role="status"
+        aria-live="polite"
+        aria-busy={status === 'exchanging'}
+        className="flex flex-col items-start gap-2"
+      >
+        {status === 'exchanging' && (
+          <div className="flex items-center gap-3">
+            <Loader2 aria-hidden className="size-5 animate-spin text-content-tertiary" />
+            <p className="text-sm text-content-secondary">
+              Please wait while we finalize your account setup.
+            </p>
+          </div>
+        )}
+        {outcome && (
+          <>
+            <StatusGlyph kind={outcome.glyph} label={outcome.word} />
+            <p className="text-sm text-content-secondary">{outcome.body}</p>
+          </>
+        )}
+        {status === 'error' && <p className="text-sm text-status-danger">{errorMsg}</p>}
       </div>
+      {status === 'error' && (
+        <Button variant="outline" className="mt-4" asChild>
+          <Link href={paymentsHref}>Back to payments</Link>
+        </Button>
+      )}
     </PageLayout>
   );
 }
