@@ -307,9 +307,15 @@ export function MeetingForm({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 px-4 py-6 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        {/*
+          Scrolls, and centres with `my-auto` on the card rather than
+          `items-center`. A flex-centred box taller than the window overflows
+          upward, past the top, where no scroll can reach it: on a 720px-high
+          screen the Title field was unreachable once the form grew.
+        */}
         <Dialog.Content
           className={cn(
-            'fixed inset-0 z-50 flex items-center justify-center px-4 py-6 outline-none focus:outline-none',
+            'fixed inset-0 z-50 flex justify-center overflow-y-auto px-4 py-6 outline-none focus:outline-none',
             'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
           )}
           onOpenAutoFocus={(event) => {
@@ -328,7 +334,7 @@ export function MeetingForm({
           }}
         >
       <Card
-        className="w-full max-w-2xl overflow-hidden bg-[var(--surface-card)] shadow-[var(--elevation-e3)]"
+        className="my-auto h-fit w-full max-w-2xl overflow-hidden bg-[var(--surface-card)] shadow-[var(--elevation-e3)]"
       >
         <CardHeader className="flex-row items-center justify-between space-y-0 border-b border-edge-subtle">
           <div className="flex items-center justify-between gap-4">
