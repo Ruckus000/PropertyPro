@@ -42,7 +42,7 @@ const CONNECT_STATUS: Record<
   // while it verifies the account, and it can also ask for more information.
   reviewing: {
     glyph: 'in-progress',
-    word: 'Stripe is reviewing your account',
+    word: 'In review',
     action: { label: 'Open Stripe Setup', pending: 'Redirecting...' },
   },
   'not-connected': {
@@ -67,7 +67,7 @@ function sentenceFor(state: ConnectState, data: ConnectStatusData): string {
       return 'Your Stripe account is linked but onboarding is not yet complete.';
     case 'reviewing':
       return (
-        'Your details are submitted. Payments turn on once Stripe finishes verifying '
+        'Stripe is reviewing your account. Your details are submitted. Payments turn on once Stripe finishes verifying '
         + 'the account. If Stripe asks for more information, open your Stripe setup to provide it.'
       );
     case 'not-connected':

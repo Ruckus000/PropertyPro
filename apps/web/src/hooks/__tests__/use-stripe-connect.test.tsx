@@ -2,6 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PropsWithChildren } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiRequestError } from '@/lib/api/request-json';
 import {
   stripeConnectStatusKey,
   useStripeConnectStatus,
@@ -88,7 +89,7 @@ describe('useStartStripeOnboarding', () => {
     });
   });
 
-  it('throws the exact preserved literal on a non-OK response', async () => {
+  it('throws the server message on a non-OK response', async () => {
     fetchMock.mockResolvedValueOnce(
       jsonResponse(400, { error: { message: 'server-specific message' } }),
     );
@@ -100,8 +101,20 @@ describe('useStartStripeOnboarding', () => {
     result.current.mutate();
 
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(result.current.error).toEqual(
-      new Error('Failed to initiate onboarding'),
-    );
+    expect(result.current.error).toBeInstanceOf(ApiRequestError);
+    expect(result.current.error?.message).toBe('server-specific message');
+  });
+
+  it('falls back to the preserved literal when the response has no message', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(500, {}));
+
+    const { result } = renderHook(() => useStartStripeOnboarding(7), {
+      wrapper: createWrapper(),
+    });
+
+    result.current.mutate();
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error?.message).toBe('Failed to initiate onboarding');
   });
 });

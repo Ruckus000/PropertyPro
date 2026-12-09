@@ -7,6 +7,7 @@ import {
   SectionRow,
 } from '@propertypro/ui/components/shared/section';
 import { AlertBanner } from '@/components/shared/alert-banner';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useFeePolicy } from '@/hooks/use-fee-policy';
 
@@ -70,6 +71,21 @@ export function FeePolicySettings({ communityId }: { communityId: number }) {
         title="Fee policy"
         description="How online payment processing fees are handled for this community."
       />
+
+      {isError && (
+        <div className="px-4 pb-3">
+          <AlertBanner
+            status="danger"
+            variant="subtle"
+            title="We couldn’t refresh the fee policy. What you see may be out of date."
+            action={
+              <Button type="button" variant="outline" size="sm" onClick={() => void policy.refetch()}>
+                Try again
+              </Button>
+            }
+          />
+        </div>
+      )}
 
       {/*
         A community that had `owner_pays` stored still reads it back — the value

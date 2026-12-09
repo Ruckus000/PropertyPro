@@ -67,16 +67,25 @@ describe('settings/payments page gate', () => {
   });
 
   it('offers the root manager Upgrade now when finance is not on the plan', async () => {
-    h.membership.mockResolvedValue(manager({ communityType: 'apartment', subscriptionPlan: 'essentials' }));
+    h.membership.mockResolvedValue(manager({ communityType: 'hoa_720', subscriptionPlan: 'essentials' }));
     await renderRoute();
     const link = screen.getByRole('link', { name: 'Upgrade now' });
     expect(link.getAttribute('href')).toBe('/settings/billing/change-plan?communityId=42');
     expect(screen.queryByText('connect-body')).toBeNull();
   });
 
+  it('tells a non-manager the managers-only sentence even when finance is off the plan (gate order)', async () => {
+    h.membership.mockResolvedValue(
+      manager({ isAdmin: false, role: 'resident', communityType: 'hoa_720', subscriptionPlan: 'essentials' }),
+    );
+    await renderRoute();
+    expect(screen.getByText("Payment settings are for this community's managers.")).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Upgrade now' })).toBeNull();
+  });
+
   it('tells a property manager the root manager can change the plan', async () => {
     h.membership.mockResolvedValue(
-      manager({ role: 'property_manager', communityType: 'apartment', subscriptionPlan: 'essentials' }),
+      manager({ role: 'property_manager', communityType: 'hoa_720', subscriptionPlan: 'essentials' }),
     );
     await renderRoute();
     expect(screen.queryByRole('link', { name: 'Upgrade now' })).toBeNull();
