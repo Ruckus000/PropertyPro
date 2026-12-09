@@ -164,3 +164,43 @@ describe('ChangePlanForm', () => {
     );
   });
 });
+
+describe('ChangePlanForm on the form template', () => {
+  it('marks the selected interval pressed in ink, never the coral default button', () => {
+    renderForm({ currentInterval: 'year' });
+    const annual = screen.getByRole('button', { name: /annual/i });
+    const monthly = screen.getByRole('button', { name: /monthly/i });
+    expect(annual).toHaveAttribute('aria-pressed', 'true');
+    expect(monthly).toHaveAttribute('aria-pressed', 'false');
+    expect(annual.className).not.toMatch(/bg-interactive/);
+  });
+
+  it('puts Cancel in the page header, and only there', () => {
+    renderForm({ communityName: 'Sunset Condos' });
+    const cancel = screen.getByRole('link', { name: 'Cancel' });
+    expect(cancel).toHaveAttribute('href', '/settings/billing');
+    expect(cancel.closest('[data-page-header]')).not.toBeNull();
+    expect(screen.getAllByRole('link', { name: 'Cancel' })).toHaveLength(1);
+    expect(
+      screen.getByText('Change the plan or billing interval for Sunset Condos.'),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the selected plan and shows the banner when a submit fails', async () => {
+    triggerReauthMock.mockResolvedValue(true);
+    mutateAsyncMock.mockRejectedValue(new Error('Card declined.'));
+
+    renderForm();
+    fireEvent.click(screen.getByText('Professional'));
+    fireEvent.click(screen.getByText('Review change'));
+    fireEvent.click(screen.getByText('Confirm change'));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Card declined.');
+    expect(screen.getByRole('button', { name: /professional/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Review change' })).toBeEnabled();
+  });
+});

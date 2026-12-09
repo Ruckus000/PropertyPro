@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/components/settings/change-plan-form.tsx
 import React from 'react';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -17,7 +18,6 @@ import { requirePageCommunityMembership as requireCommunityMembership } from '@/
 import { getActiveSubscriptionInterval } from '@/lib/services/stripe-service';
 import { getSignupPlansForCommunityType } from '@/lib/auth/signup-schema';
 import { canManageBilling } from '@propertypro/shared';
-import { PageHeader } from '@/components/shared/page-header';
 import { ChangePlanForm } from '@/components/settings/change-plan-form';
 
 /**
@@ -107,34 +107,24 @@ export default async function ChangePlanPage({
   const billingHref = `/settings/billing?communityId=${context.communityId}`;
 
   return (
-    <div>
-      <PageHeader
-        title={hasLiveSubscription ? 'Change plan' : 'Choose a plan'}
-        description={
-          hasLiveSubscription
-            ? `Update the plan or billing interval for ${membership.communityName}.`
-            : `Pick a plan to activate ${membership.communityName}.`
-        }
-      />
-
-      <ChangePlanForm
-        mode={hasLiveSubscription ? 'change' : 'new'}
-        // A re-subscribe (Stripe customer already on file) rebinds billing
-        // identity, so POST /api/v1/subscribe demands a fresh reauth for it.
-        // Prompt in the UI to match, or the request 401s after the user has
-        // already picked a plan.
-        requiresReauth={Boolean(stripeCustomerId)}
-        communityId={context.communityId}
-        currentPlan={hasLiveSubscription ? (currentPlan as PlanId | null) : null}
-        currentInterval={currentInterval}
-        plans={plans.map((p) => ({
-          id: p.id,
-          label: p.label,
-          monthlyPriceUsd: p.monthlyPriceUsd,
-          description: p.description,
-        }))}
-        cancelHref={billingHref}
-      />
-    </div>
+    <ChangePlanForm
+      mode={hasLiveSubscription ? 'change' : 'new'}
+      // A re-subscribe (Stripe customer already on file) rebinds billing
+      // identity, so POST /api/v1/subscribe demands a fresh reauth for it.
+      // Prompt in the UI to match, or the request 401s after the user has
+      // already picked a plan.
+      requiresReauth={Boolean(stripeCustomerId)}
+      communityId={context.communityId}
+      communityName={membership.communityName}
+      currentPlan={hasLiveSubscription ? (currentPlan as PlanId | null) : null}
+      currentInterval={currentInterval}
+      plans={plans.map((p) => ({
+        id: p.id,
+        label: p.label,
+        monthlyPriceUsd: p.monthlyPriceUsd,
+        description: p.description,
+      }))}
+      cancelHref={billingHref}
+    />
   );
 }

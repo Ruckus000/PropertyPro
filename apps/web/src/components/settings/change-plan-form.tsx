@@ -5,6 +5,10 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { Check } from 'lucide-react';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { Section, SectionFooter } from '@propertypro/ui/components/shared/section';
+import { AlertBanner } from '@propertypro/ui/components/shared/alert-banner';
+import { PageHeader } from '@/components/shared/page-header';
 import { comparePlanTiers, type PlanId } from '@propertypro/shared';
 import { useReauth } from '@/hooks/use-reauth';
 import { useChangePlan } from '@/hooks/use-change-plan';
@@ -43,6 +47,8 @@ interface ChangePlanFormProps {
    */
   requiresReauth?: boolean;
   communityId: number;
+  /** Named in the header description. */
+  communityName?: string;
   currentPlan: PlanId | null;
   currentInterval: BillingInterval | null;
   plans: PlanOption[];
@@ -62,6 +68,7 @@ export function ChangePlanForm({
   mode = 'change',
   requiresReauth = false,
   communityId,
+  communityName = 'your community',
   currentPlan,
   currentInterval,
   plans,
@@ -165,109 +172,114 @@ export function ChangePlanForm({
   }
 
   return (
-    <div className="space-y-6">
-      {/* Interval toggle */}
-      <div className="inline-flex rounded-[10px] border border-edge bg-surface-card p-1">
-        {(['month', 'year'] as const).map((opt) => (
-          <Button
-            key={opt}
-            type="button"
-            variant={interval === opt ? "default" : "ghost"}
-            className={interval === opt ? "" : "text-content-secondary"}
-            onClick={() => {
-              setInterval(opt);
-              setSelectedPlan(null);
-            }}
-            aria-pressed={interval === opt}
-          >
-            {opt === 'month' ? 'Monthly' : 'Annual'}
-            {opt === 'year' && (
-              <span className="ml-2 rounded-full bg-status-success-subtle px-1.5 py-0.5 text-xs text-status-success">
-                Save ~17%
-              </span>
-            )}
-          </Button>
-        ))}
-      </div>
+    <PageLayout
+      template="form"
+      header={
+        <PageHeader
+          title={isNewSubscription ? 'Choose a plan' : 'Change plan'}
+          description={
+            isNewSubscription
+              ? `Pick a plan to activate ${communityName}.`
+              : `Change the plan or billing interval for ${communityName}.`
+          }
+          actions={
+            <Button variant="outline" asChild>
+              <Link href={cancelHref}>Cancel</Link>
+            </Button>
+          }
+        />
+      }
+    >
+      {error && <AlertBanner status="danger" title={error} />}
 
-      {/* Plan cards */}
-      {offeredPlans.length === 0 ? (
-        <div className="rounded-[10px] border border-edge bg-surface-card p-8 text-center">
-          <p className="text-base font-medium text-content">
-            You&apos;re already on the highest plan available for your community.
-          </p>
-          <p className="mt-2 text-sm text-content-secondary">
-            To downgrade or cancel, use the Stripe billing portal from{' '}
-            <Link href={cancelHref} className="text-[var(--interactive-primary)] underline">
-              Settings → Billing
-            </Link>
-            .
-          </p>
+      <Section bare className="space-y-4">
+        {/* Interval choice: ink when selected, never the coral default. */}
+        <div className="inline-flex gap-1 rounded-md border border-edge bg-surface-card p-1">
+          {(['month', 'year'] as const).map((opt) => (
+            <Button
+              key={opt}
+              type="button"
+              variant="outline"
+              className={
+                interval === opt
+                  ? 'border-transparent bg-surface-inverse text-content-inverse hover:bg-surface-inverse hover:text-content-inverse'
+                  : 'border-transparent text-content-secondary'
+              }
+              onClick={() => {
+                setInterval(opt);
+                setSelectedPlan(null);
+              }}
+              aria-pressed={interval === opt}
+            >
+              {opt === 'month' ? 'Monthly' : 'Annual'}
+              {opt === 'year' && (
+                <span className="ml-2 rounded-full bg-status-success-subtle px-1.5 py-0.5 text-xs text-status-success">
+                  Save ~17%
+                </span>
+              )}
+            </Button>
+          ))}
         </div>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {offeredPlans.map((plan) => {
-            const isSelected = selectedPlan === plan.id;
-            const isCurrent = currentPlan === plan.id && currentInterval === interval;
-            return (
-              <button
-                key={plan.id}
-                type="button"
-                onClick={() => !isCurrent && setSelectedPlan(plan.id)}
-                disabled={isCurrent}
-                className={
-                  'relative rounded-[10px] border-2 p-5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-primary)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 ' +
-                  (isSelected
-                    ? 'border-[var(--interactive-primary)] bg-surface-card'
-                    : 'border-edge bg-surface-card hover:border-[var(--border-strong)]')
-                }
-                aria-pressed={isSelected}
-              >
-                {isCurrent && (
-                  <span className="absolute right-3 top-3 rounded-full bg-surface-muted px-2 py-0.5 text-xs font-medium text-content-secondary">
-                    Current
-                  </span>
-                )}
-                {isSelected && !isCurrent && (
-                  <div className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--interactive-primary)]">
-                    <Check size={12} className="text-white" aria-hidden="true" />
+
+        {offeredPlans.length === 0 ? (
+          <div className="py-4">
+            <p className="text-base font-medium text-content">
+              You&apos;re already on the highest plan available for your community.
+            </p>
+            <p className="mt-2 text-sm text-content-secondary">
+              To downgrade or cancel, use the Stripe billing portal from{' '}
+              <Link href={cancelHref} className="text-interactive underline">
+                Settings → Billing
+              </Link>
+              .
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {offeredPlans.map((plan) => {
+              const isSelected = selectedPlan === plan.id;
+              const isCurrent = currentPlan === plan.id && currentInterval === interval;
+              return (
+                <button
+                  key={plan.id}
+                  type="button"
+                  onClick={() => !isCurrent && setSelectedPlan(plan.id)}
+                  disabled={isCurrent}
+                  className={
+                    'relative rounded-md border-2 bg-surface-card p-5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 ' +
+                    (isSelected ? 'border-content' : 'border-edge hover:border-edge-strong')
+                  }
+                  aria-pressed={isSelected}
+                >
+                  {isCurrent && (
+                    <span className="absolute right-3 top-3 rounded-full bg-surface-muted px-2 py-0.5 text-xs font-medium text-content-secondary">
+                      Current
+                    </span>
+                  )}
+                  {isSelected && !isCurrent && (
+                    <div className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-surface-inverse">
+                      <Check size={12} className="text-content-inverse" aria-hidden="true" />
+                    </div>
+                  )}
+                  <div className="text-lg font-semibold text-content">{plan.label}</div>
+                  <div className="mt-1 text-2xl font-bold text-content">
+                    {formatPrice(plan.monthlyPriceUsd, interval)}
                   </div>
-                )}
-                <div className="text-lg font-semibold text-content">{plan.label}</div>
-                <div className="mt-1 text-2xl font-bold text-content">
-                  {formatPrice(plan.monthlyPriceUsd, interval)}
-                </div>
-                <p className="mt-2 text-sm text-content-secondary">{plan.description}</p>
-              </button>
-            );
-          })}
-        </div>
-      )}
+                  <p className="mt-2 text-sm text-content-secondary">{plan.description}</p>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-      {/* Action row */}
-      {offeredPlans.length > 0 && (
-        <div className="flex items-center justify-end gap-3">
-          <Button variant="outline" asChild>
-            <Link href={cancelHref}>Cancel</Link>
-          </Button>
-          <Button
-            type="button"
-            onClick={openConfirm}
-            disabled={!selectedPlan || isSubmitting}
-          >
-            {isNewSubscription ? 'Continue to payment' : 'Review change'}
-          </Button>
-        </div>
-      )}
-
-      {error && (
-        <div
-          role="alert"
-          className="rounded-[10px] border border-status-danger-border bg-status-danger-subtle p-4 text-sm text-status-danger"
-        >
-          {error}
-        </div>
-      )}
+        {offeredPlans.length > 0 && (
+          <SectionFooter>
+            <Button type="button" onClick={openConfirm} disabled={!selectedPlan || isSubmitting}>
+              {isNewSubscription ? 'Continue to payment' : 'Review change'}
+            </Button>
+          </SectionFooter>
+        )}
+      </Section>
 
       {/* Confirm dialog */}
       <Dialog open={showConfirm && selected !== null} onOpenChange={(open) => !isSubmitting && setShowConfirm(open)}>
@@ -324,6 +336,6 @@ export function ChangePlanForm({
       </Dialog>
 
       <ReauthModal isOpen={reauthOpen} onCancel={reauthCancel} verify={reauthVerify} />
-    </div>
+    </PageLayout>
   );
 }
