@@ -2,6 +2,11 @@ import * as React from 'react';
 import Link from 'next/link';
 import { CreditCard } from 'lucide-react';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import {
+  Section,
+  SectionFooter,
+  SectionHeader,
+} from '@propertypro/ui/components/shared/section';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { SettingsMenu } from '@/components/settings/settings-menu';
@@ -54,21 +59,24 @@ export function PaymentsPage({ access, communityId, menu, canChangePlan }: Payme
       )}
 
       {access === 'plan-locked' && (
-        <div className="space-y-3">
-          <p className={BODY}>
+        <Section aria-labelledby="payments-plan">
+          <SectionHeader id="payments-plan" title="Online payments" />
+          <p className={`${BODY} px-4 py-3`}>
             Online payments, the Stripe connection and the fee policy are part of the plans
             that include finance. This community&apos;s plan does not include them.
           </p>
           {canChangePlan ? (
-            <Button asChild>
-              <Link href={`/settings/billing/change-plan?communityId=${communityId}`}>
-                Upgrade now
-              </Link>
-            </Button>
+            <SectionFooter>
+              <Button asChild size="sm">
+                <Link href={`/settings/billing/change-plan?communityId=${communityId}`}>
+                  Upgrade now
+                </Link>
+              </Button>
+            </SectionFooter>
           ) : (
-            <p className={BODY}>The root manager can change the plan.</p>
+            <SectionFooter note="The root manager can change the plan." />
           )}
-        </div>
+        </Section>
       )}
 
       {access === 'ok' && communityId !== undefined && (

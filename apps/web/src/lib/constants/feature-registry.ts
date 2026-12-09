@@ -655,7 +655,7 @@ export const FEATURE_REGISTRY: FeatureRegistryItem[] = [
   // ========================================================================
   {
     id: 'setting-payments',
-    label: 'Payments',
+    label: 'Payment settings',
     keywords: ['stripe', 'payment settings', 'billing configuration', 'connect', 'payment processor', 'bank account', 'payout'],
     description: 'Configure payment processing and Stripe',
     icon: CreditCard,

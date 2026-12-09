@@ -6,7 +6,7 @@ import {
   SectionHeader,
   SectionRow,
 } from '@propertypro/ui/components/shared/section';
-import { AlertBanner } from '@/components/shared/alert-banner';
+import { AlertBanner } from '@propertypro/ui/components/shared/alert-banner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useFeePolicy } from '@/hooks/use-fee-policy';
@@ -43,8 +43,8 @@ export function FeePolicySettings({ communityId }: { communityId: number }) {
 
   if (isPending) {
     return (
-      <Section aria-busy="true">
-        <SectionHeader title="Fee policy" />
+      <Section aria-busy="true" aria-labelledby="fee-policy">
+        <SectionHeader id="fee-policy" title="Fee policy" />
         <div className="space-y-2 px-4 pb-4">
           <Skeleton className="h-4 w-48" />
           <Skeleton className="h-4 w-2/3" />
@@ -55,8 +55,8 @@ export function FeePolicySettings({ communityId }: { communityId: number }) {
 
   if (isError && !currentPolicy) {
     return (
-      <Section>
-        <SectionHeader title="Fee policy" />
+      <Section aria-labelledby="fee-policy">
+        <SectionHeader id="fee-policy" title="Fee policy" />
         <SectionError
           message="We couldn’t load the fee policy. Please try again."
           onRetry={() => void policy.refetch()}
@@ -66,8 +66,9 @@ export function FeePolicySettings({ communityId }: { communityId: number }) {
   }
 
   return (
-    <Section>
+    <Section aria-labelledby="fee-policy">
       <SectionHeader
+        id="fee-policy"
         title="Fee policy"
         description="How online payment processing fees are handled for this community."
       />

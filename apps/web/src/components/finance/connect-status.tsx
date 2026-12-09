@@ -10,7 +10,7 @@ import {
   SectionRow,
 } from '@propertypro/ui/components/shared/section';
 import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
-import { AlertBanner } from '@/components/shared/alert-banner';
+import { AlertBanner } from '@propertypro/ui/components/shared/alert-banner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { failureMessage } from '@/lib/api/failure-message';
@@ -107,8 +107,8 @@ export function ConnectStatus({ communityId }: { communityId: number }) {
 
   if (isPending) {
     return (
-      <Section aria-busy="true">
-        <SectionHeader title="Stripe connection" />
+      <Section aria-busy="true" aria-labelledby="connect-status">
+        <SectionHeader id="connect-status" title="Stripe connection" />
         <div className="space-y-2 px-4 pb-4">
           <Skeleton className="h-4 w-48" />
           <Skeleton className="h-4 w-2/3" />
@@ -120,8 +120,8 @@ export function ConnectStatus({ communityId }: { communityId: number }) {
   // Read the failure first: without the status, "Not connected" would be a guess.
   if (isError && !data) {
     return (
-      <Section>
-        <SectionHeader title="Stripe connection" />
+      <Section aria-labelledby="connect-status">
+        <SectionHeader id="connect-status" title="Stripe connection" />
         <SectionError
           message="We couldn’t load the payment connection status. Please try again."
           onRetry={() => void status.refetch()}
@@ -137,8 +137,8 @@ export function ConnectStatus({ communityId }: { communityId: number }) {
   const showSteps = state === 'connected' || state === 'reviewing';
 
   return (
-    <Section>
-      <SectionHeader title="Stripe connection" />
+    <Section aria-labelledby="connect-status">
+      <SectionHeader id="connect-status" title="Stripe connection" />
       {isError && (
         <div className="px-4 pb-3">
           <AlertBanner
@@ -153,17 +153,20 @@ export function ConnectStatus({ communityId }: { communityId: number }) {
           />
         </div>
       )}
-      <SectionRow
-        label={<StatusGlyph kind={glyph} label={word} />}
-        description={sentenceFor(state, data)}
-      />
-      {showSteps && (
-        <>
-          <SectionRow label="Onboarding" control={<StepWord ok={data.onboardingComplete} />} />
-          <SectionRow label="Charges" control={<StepWord ok={data.chargesEnabled} />} />
-          <SectionRow label="Payouts" control={<StepWord ok={data.payoutsEnabled} />} />
-        </>
-      )}
+      {/* One block, so the last row drops its rule and the footer's is the only line. */}
+      <div>
+        <SectionRow
+          label={<StatusGlyph kind={glyph} label={word} />}
+          description={sentenceFor(state, data)}
+        />
+        {showSteps && (
+          <>
+            <SectionRow label="Onboarding" control={<StepWord ok={data.onboardingComplete} />} />
+            <SectionRow label="Charges" control={<StepWord ok={data.chargesEnabled} />} />
+            <SectionRow label="Payouts" control={<StepWord ok={data.payoutsEnabled} />} />
+          </>
+        )}
+      </div>
       {error && (
         <div className="px-4 pb-3">
           <AlertBanner status="danger" variant="subtle" title={error} />
@@ -171,7 +174,7 @@ export function ConnectStatus({ communityId }: { communityId: number }) {
       )}
       {action && (
         <SectionFooter>
-          <Button type="button" onClick={handleConnect} disabled={onboardMutation.isPending}>
+          <Button type="button" size="sm" onClick={handleConnect} disabled={onboardMutation.isPending}>
             {onboardMutation.isPending ? action.pending : action.label}
           </Button>
         </SectionFooter>
