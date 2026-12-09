@@ -263,7 +263,7 @@ describe('p1-18 residents route', () => {
   });
 
   it('POST returns 403 when role is property_manager (manager-tier lockdown)', async () => {
-    // Manager roles must be assigned via the root-only Roles & Access endpoints.
+    // Manager roles must be assigned via the root-only Roles & access endpoints.
     // The residents POST path is locked to resident-tier roles only.
     const req = new NextRequest('http://localhost:3000/api/v1/residents', {
       method: 'POST',

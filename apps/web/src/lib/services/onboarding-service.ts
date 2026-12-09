@@ -121,7 +121,7 @@ export async function createOnboardingResident(params: {
   }
 
   // Onboarding mints resident-tier rows only (owner/tenant). Manager-tier rows
-  // are assigned from the root-only Roles & Access path.
+  // are assigned from the root-only Roles & access path.
   const isUnitOwner = role === 'resident' ? (params.isUnitOwner ?? false) : false;
   const displayTitle = resolveDisplayTitle(role, params.isUnitOwner);
 

@@ -46,7 +46,7 @@ import {
 } from './contract';
 
 const MANAGER_TIER_VIA_RESIDENTS_MSG =
-  'Manager roles are assigned from Roles & Access (root only).';
+  'Manager roles are assigned from Roles & access (root only).';
 
 async function getCommunityType(communityId: number): Promise<CommunityType> {
   const communityType = await getResidentCommunityTypeValue(communityId);
@@ -229,7 +229,7 @@ export const PATCH = withErrorHandler(
     const oldUnitId = (existingRole['unitId'] as number | null) ?? null;
 
     // A manager-tier member's role configuration (role / unit / owner flag) is
-    // managed exclusively from the root-only Roles & Access screen. The
+    // managed exclusively from the root-only Roles & access screen. The
     // residents path must not mutate it even when `role` is omitted. Only
     // contact fields (fullName / phone) remain editable here for these rows.
     if (
@@ -376,7 +376,7 @@ export const DELETE = withErrorHandler(
     }
 
     // Same rule as POST/PATCH: manager-tier rows are managed only from the
-    // root-only Roles & Access screen. Without this, any holder of
+    // root-only Roles & access screen. Without this, any holder of
     // residents:write (every property manager) could hard-delete the root
     // manager's role — a root-exclusive power under ADR-006.
     const existingRoleValue = requireCommunityRole(

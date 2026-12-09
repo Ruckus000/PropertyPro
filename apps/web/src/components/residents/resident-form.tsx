@@ -25,7 +25,7 @@ interface RoleOption {
 
 // Board designation (board_president / board_member — BOARD_DESIGNATIONS has
 // exactly those two members) and manager-role assignment both live exclusively
-// on the Roles & Access screen (root-only). This form only creates resident-tier
+// on the Roles & access screen (root-only). This form only creates resident-tier
 // users, which differ solely by `isUnitOwner` (owner / tenant).
 const ROLE_OPTIONS: readonly RoleOption[] = [
   {

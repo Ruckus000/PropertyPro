@@ -57,7 +57,7 @@ export const POST = withErrorHandler(
     // contract already narrows `role` to 'resident'; this guard keeps the
     // invariant even if the contract enum is ever widened again.
     if (!isResidentTierRole(role)) {
-      throw new ForbiddenError('Manager roles are assigned from Roles & Access (root only).');
+      throw new ForbiddenError('Manager roles are assigned from Roles & access (root only).');
     }
 
     const communityType = await getCommunityTypeForOnboarding(communityId);

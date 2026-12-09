@@ -376,7 +376,7 @@ function UploadStep({
             </p>
             <p className="text-sm text-content-secondary">
               Valid roles: owner, tenant. Every row needs a unit_number.
-              Board and manager access is assigned from Roles &amp; Access after import.
+              Board and manager access is assigned from Roles &amp; access after import.
             </p>
             <Button type="button" variant="link" onClick={downloadCsvTemplate} className="px-0">
               <Download aria-hidden="true" />

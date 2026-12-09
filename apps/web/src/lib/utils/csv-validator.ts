@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * Roles importable via CSV — resident tier ONLY (role-v3 invariant 3:
  * resident-minting paths can never write a manager-tier role). Board and
- * manager access is assigned from the root-only Roles & Access screen.
+ * manager access is assigned from the root-only Roles & access screen.
  */
 export const RESIDENT_IMPORT_ROLES = ['owner', 'tenant'] as const;
 
@@ -161,7 +161,7 @@ export function validateResidentCsv(input: string): CsvParseResult<ResidentCsvRo
     } else if (!RESIDENT_IMPORT_ROLES.includes(roleRaw as ResidentImportRole)) {
       rowErrors.push({
         column: 'role',
-        message: `Invalid role '${roleRaw}'. Importable roles: owner, tenant. Board and manager access is assigned from Roles & Access.`,
+        message: `Invalid role '${roleRaw}'. Importable roles: owner, tenant. Board and manager access is assigned from Roles & access.`,
       });
     } else {
       role = roleRaw as ResidentImportRole;

@@ -1,5 +1,5 @@
 /**
- * Settings → Roles & Access — server-page gate tests (role-v3 Phase 2c).
+ * Settings → Roles & access — server-page gate tests (role-v3 Phase 2c).
  *
  * Verifies that the page redirects non-root visitors and allows the root
  * manager through without redirecting. The interactive surface lives in the

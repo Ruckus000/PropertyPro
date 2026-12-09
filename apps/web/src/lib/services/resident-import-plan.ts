@@ -70,7 +70,7 @@ export interface ResidentImportPlan {
 /**
  * Role-v3 invariant 3: the import path may only mint resident-tier rows.
  * Manager/board CSV roles were removed from the import vocabulary — board and
- * manager access is assigned from the root-only Roles & Access screen.
+ * manager access is assigned from the root-only Roles & access screen.
  */
 function mapImportRole(csvRole: ResidentImportRole): MappedImportRole {
   if (csvRole === 'owner') {
@@ -125,7 +125,7 @@ export async function planResidentImport(params: {
     ) {
       refuse(
         'role',
-        `Role '${role}' cannot be imported. Manager roles are assigned from Roles & Access (root only).`,
+        `Role '${role}' cannot be imported. Manager roles are assigned from Roles & access (root only).`,
       );
       continue;
     }

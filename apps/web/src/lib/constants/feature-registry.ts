@@ -690,7 +690,7 @@ export const FEATURE_REGISTRY: FeatureRegistryItem[] = [
   },
   {
     id: 'setting-roles',
-    label: 'Roles & Permissions',
+    label: 'Roles & access',
     keywords: ['roles', 'permissions', 'access', 'who can', 'admin', 'board', 'manager', 'staff', 'user management'],
     description: 'Manage user roles and access permissions',
     icon: BookOpen,

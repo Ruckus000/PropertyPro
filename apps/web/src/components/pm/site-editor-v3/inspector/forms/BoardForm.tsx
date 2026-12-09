@@ -99,7 +99,7 @@ export function BoardForm({ communityId, blockOrder, content }: BlockFormProps) 
       </p>
       <p className="text-sm text-content-secondary">
         Board seats are given out in{' '}
-        <SourceLink href={rolesAccessHref(communityId)}>Roles &amp; Access</SourceLink>, which only
+        <SourceLink href={rolesAccessHref(communityId)}>Roles &amp; access</SourceLink>, which only
         your main manager can open.
       </p>
       <p className="text-sm text-content-secondary">
