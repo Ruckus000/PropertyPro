@@ -46,6 +46,28 @@ describe('renderMarkdown', () => {
     expect(html).toContain('</ul>');
   });
 
+  it('renders ordered lists as <ol>, one <li> per step', () => {
+    const html = renderMarkdown('Steps:\n\n1. **First.** Do this.\n2. Then that.\n3. Done.');
+    expect(html).toBe(
+      '<p>Steps:</p>\n<ol>\n<li><strong>First.</strong> Do this.</li>\n<li>Then that.</li>\n<li>Done.</li>\n</ol>',
+    );
+  });
+
+  it('keeps the first number of an ordered list that does not start at 1', () => {
+    expect(renderMarkdown('4. Fourth\n5. Fifth')).toContain('<ol start="4">');
+    expect(renderMarkdown('1. First')).toContain('<ol>');
+  });
+
+  it('ends a paragraph at a numbered line with no blank line before it', () => {
+    const html = renderMarkdown('You must:\n1. Verify.\n2. Consent.');
+    expect(html).toBe('<p>You must:</p>\n<ol>\n<li>Verify.</li>\n<li>Consent.</li>\n</ol>');
+  });
+
+  it('closes one list type before opening the other', () => {
+    const html = renderMarkdown('- bullet\n1. step');
+    expect(html).toBe('<ul>\n<li>bullet</li>\n</ul>\n<ol>\n<li>step</li>\n</ol>');
+  });
+
   it('renders horizontal rules', () => {
     const html = renderMarkdown('Above\n\n---\n\nBelow');
     expect(html).toContain('<hr');
@@ -286,6 +308,23 @@ describe('Privacy Policy content', () => {
   it('renders to HTML successfully', () => {
     expect(privacyHtml).toContain('<h1');
     expect(privacyHtml).toContain('Privacy Policy');
+  });
+});
+
+// Each numbered step in the published policies must be its own list item.
+// Before ordered lists were supported, the steps ran together into one
+// paragraph ("...Nothing is removed. 2. Deactivation. ...").
+describe('Numbered steps in the legal pages', () => {
+  it.each([
+    ['terms.md', ['Thirty (30) day cooling-off period.', 'Deactivation.', 'Purge.', 'Verify your phone number', 'Provide explicit consent']],
+    ['privacy.md', ['Cooling-off period — thirty (30) calendar days.', 'Deactivation.', 'Purge — approximately six (6) months after deactivation.']],
+  ])('%s renders each step as its own <li>', (file, steps) => {
+    const html = renderMarkdown(fs.readFileSync(path.join(contentDir, file), 'utf-8'));
+    expect(html).toContain('<ol>');
+    for (const step of steps) {
+      expect(html).toContain(`<li><strong>${step}`);
+    }
+    expect(html).not.toMatch(/ 2\. <strong>/);
   });
 });
 

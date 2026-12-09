@@ -1,9 +1,10 @@
 /**
  * Lightweight markdown-to-HTML renderer for static legal content.
  *
- * Supports: headings (h1-h6), paragraphs, bold, italic, links, unordered
- * lists, and horizontal rules. Intentionally minimal — it covers the subset
- * of markdown used in the legal content files.
+ * Supports: headings (h1-h6), paragraphs, bold, italic, links, flat unordered
+ * (`- `) and ordered (`1. `) lists, and horizontal rules. Intentionally
+ * minimal — it covers the subset of markdown used in the legal content files.
+ * Nested lists are NOT supported: an indented item renders as a paragraph.
  *
  * Emits class-less semantic HTML; styling is owned by the `.mk-prose` block in
  * the marketing theme. The legal pages and the footer modal both render the
@@ -66,8 +67,19 @@ function isHeading(line: string): boolean {
   return /^#{1,6}\s/.test(line);
 }
 
+type ListType = 'ul' | 'ol';
+
+/** A flat list item: `- text` (unordered) or `12. text` (ordered). */
+function matchListItem(line: string): { type: ListType; number: number; text: string } | null {
+  const bullet = line.match(/^- (.+)$/);
+  if (bullet) return { type: 'ul', number: 0, text: bullet[1] ?? '' };
+  const numbered = line.match(/^(\d{1,9})\. (.+)$/);
+  if (numbered) return { type: 'ol', number: Number(numbered[1]), text: numbered[2] ?? '' };
+  return null;
+}
+
 function isListItem(line: string): boolean {
-  return /^- /.test(line);
+  return matchListItem(line) !== null;
 }
 
 function isSpecialLine(line: string): boolean {
@@ -77,26 +89,27 @@ function isSpecialLine(line: string): boolean {
 export function renderMarkdown(markdown: string): string {
   const lines = markdown.split('\n');
   const htmlParts: string[] = [];
-  let inList = false;
+  let openList: ListType | null = null;
   let i = 0;
+
+  const closeList = () => {
+    if (openList) {
+      htmlParts.push(`</${openList}>`);
+      openList = null;
+    }
+  };
 
   while (i < lines.length) {
     const line = lines[i] ?? '';
 
     if (isBlankLine(line)) {
-      if (inList) {
-        htmlParts.push('</ul>');
-        inList = false;
-      }
+      closeList();
       i++;
       continue;
     }
 
     if (isHorizontalRule(line)) {
-      if (inList) {
-        htmlParts.push('</ul>');
-        inList = false;
-      }
+      closeList();
       htmlParts.push('<hr />');
       i++;
       continue;
@@ -104,10 +117,7 @@ export function renderMarkdown(markdown: string): string {
 
     const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
     if (headingMatch) {
-      if (inList) {
-        htmlParts.push('</ul>');
-        inList = false;
-      }
+      closeList();
       const level = (headingMatch[1] ?? '#').length;
       const text = processInline(headingMatch[2] ?? '');
       htmlParts.push(`<h${level}>${text}</h${level}>`);
@@ -115,21 +125,21 @@ export function renderMarkdown(markdown: string): string {
       continue;
     }
 
-    const listMatch = line.match(/^- (.+)$/);
-    if (listMatch) {
-      if (!inList) {
-        htmlParts.push('<ul>');
-        inList = true;
+    const item = matchListItem(line);
+    if (item) {
+      if (openList !== item.type) {
+        closeList();
+        // An ordered list keeps its first number, as markdown does.
+        const start = item.type === 'ol' && item.number !== 1 ? ` start="${item.number}"` : '';
+        htmlParts.push(`<${item.type}${start}>`);
+        openList = item.type;
       }
-      htmlParts.push(`<li>${processInline(listMatch[1] ?? '')}</li>`);
+      htmlParts.push(`<li>${processInline(item.text)}</li>`);
       i++;
       continue;
     }
 
-    if (inList) {
-      htmlParts.push('</ul>');
-      inList = false;
-    }
+    closeList();
 
     const paragraphLines: string[] = [line];
     i++;
@@ -146,9 +156,7 @@ export function renderMarkdown(markdown: string): string {
     htmlParts.push(`<p>${processInline(paragraphText)}</p>`);
   }
 
-  if (inList) {
-    htmlParts.push('</ul>');
-  }
+  closeList();
 
   return htmlParts.join('\n');
 }
