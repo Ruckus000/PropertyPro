@@ -1,6 +1,6 @@
 # Accessibility Statement
 
-**Version:** 2026-09-07.1 · **Effective Date:** September 7, 2026
+**Version:** 2026-12-08.1 · **Effective Date:** December 8, 2026
 
 ---
 
@@ -96,4 +96,4 @@ can look for an alternative or provide the information another way.
 
 ---
 
-*Version 2026-09-07.1 — last updated September 7, 2026.*
+*Version 2026-12-08.1 — last updated December 8, 2026.*

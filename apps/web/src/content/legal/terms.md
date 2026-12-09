@@ -1,6 +1,6 @@
 # Terms of Service
 
-**Version:** 2026-09-07.1 · **Effective Date:** September 7, 2026 · *Supersedes version 2026-08-10.1*
+**Version:** 2026-12-08.1 · **Effective Date:** December 8, 2026 · *Supersedes version 2026-09-07.1*
 
 ---
 
@@ -118,6 +118,16 @@ You may cancel your subscription at any time through your account settings or by
 
 **Backups.** We maintain encrypted database backups for disaster recovery. Data may persist in these backups after it has been removed from our active systems, and is deleted as those backups age out under our provider's retention schedule. We do not selectively purge individual records from historical backups.
 
+### 5.5 Security Incident Notification
+
+When we store and process personal information for your association, we do so on its behalf, and Florida's Information Protection Act (§501.171) treats us as the association's third-party agent. If we determine that a breach of security, as that statute defines it, has occurred in a system we maintain, or we have reason to believe one occurred, we will:
+
+- **Notify your association within ten (10) days.** We will notify your association as quickly as practicable, and no later than ten (10) days after that determination, by email to the association administrators on file.
+- **Give you what you need to send your own notices.** We will provide the information your association needs to meet its notice obligations under §501.171, including, as far as it is known: the date or estimated date range of the breach, a description of the personal information involved, the number of affected individuals in Florida, and the steps we have taken in response. We will add to this information as our investigation continues.
+- **Cooperate with your notices.** We will cooperate with your association's notices to affected owners and residents and, where a breach affects 500 or more individuals in Florida, to the Florida Department of Legal Affairs.
+
+Your association remains responsible for deciding on and sending those notices, unless we agree in writing to send them on its behalf.
+
 ---
 
 ## 6. SMS Notifications and TCPA Consent
@@ -216,6 +226,6 @@ If you have questions about these Terms of Service, please contact us at:
 
 ---
 
-*Version 2026-09-07.1 — last updated September 7, 2026.*
+*Version 2026-12-08.1 — last updated December 8, 2026.*
 
 *Version history is maintained in this document's revision record. When these terms are revised, the version identifier above changes and the prior version is noted as superseded.*

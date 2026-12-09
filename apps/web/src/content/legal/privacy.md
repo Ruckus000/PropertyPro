@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Version:** 2026-09-07.1 · **Effective Date:** September 7, 2026 · *Supersedes version 2026-08-09.1*
+**Version:** 2026-12-08.1 · **Effective Date:** December 8, 2026 · *Supersedes version 2026-09-07.1*
 
 ---
 
@@ -120,6 +120,15 @@ We implement industry-standard security measures to protect your personal inform
 
 While we strive to protect your information, no method of electronic transmission or storage is completely secure. We cannot guarantee absolute security.
 
+### 6.1 Breach Notification
+
+If a breach of security, as Florida Statute §501.171 defines it, affects your personal information, the notice you receive depends on who the information is held for:
+
+- **Information we hold for your community association** (for example, your membership, unit and community records): we will notify the association no later than ten (10) days after we determine that a breach occurred or have reason to believe one did, and give it the information it needs to notify you. Your association is responsible for notifying its owners and residents. See Section 5.5 of our Terms of Service.
+- **Information we hold on our own account** (for example, the account and billing details of the people who subscribe to PropertyPro): we will notify you no later than thirty (30) days after that determination, and will notify the Florida Department of Legal Affairs when a breach affects 500 or more individuals in Florida.
+
+Notice to individuals may be delayed if a law enforcement agency requests it in writing, as the statute permits.
+
 ---
 
 ## 7. Your Rights
@@ -155,7 +164,7 @@ Your phone number and consent records — including the date consent was given a
 
 PropertyPro complies with applicable Florida privacy laws, including:
 
-- **Florida Information Protection Act (FIPA):** We maintain reasonable security measures to protect personal information and will provide timely notification in the event of a data breach as required by Florida Statute §501.171.
+- **Florida Information Protection Act (FIPA):** We maintain reasonable security measures to protect personal information, as Florida Statute §501.171 requires, and notify breaches as described in Section 6.1.
 - **Florida Condominium Act (§718) and HOA Act (§720):** We support associations in meeting their statutory obligations for document accessibility and recordkeeping, while respecting the privacy rights of individual unit owners and residents.
 - **Florida Digital Bill of Rights (SB 262):** For qualifying users, we honor data access, deletion, and opt-out rights as required by applicable Florida law.
 
@@ -184,6 +193,6 @@ For data deletion or access requests, please include your full name, email addre
 
 ---
 
-*Version 2026-09-07.1 — last updated September 7, 2026.*
+*Version 2026-12-08.1 — last updated December 8, 2026.*
 
 *Version history is maintained in this document's revision record. When this policy is revised, the version identifier above changes and the prior version is noted as superseded.*
