@@ -15,7 +15,7 @@
           "selector": "role=heading[name=\"Current Plan\"]"
         }
       ],
-      "clipTo": "div:has(> div > h2:text-is(\"Current Plan\"))"
+      "clipTo": "section:has(> div > div > h2:text-is(\"Current Plan\"))"
     },
     {
       "name": "bl-plans",

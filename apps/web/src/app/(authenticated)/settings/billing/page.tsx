@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/components/settings/billing-page-client.tsx
 import React from 'react';
 import { headers } from 'next/headers';
 import { communities, createScopedClient } from '@propertypro/db';
@@ -8,8 +9,9 @@ import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/
 import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
 import { getActiveSubscriptionInterval } from '@/lib/services/stripe-service';
 import { canManageBilling, canViewBilling } from '@propertypro/shared';
-import { BillingPageClient } from '@/components/settings/billing-page-client';
-import { PageHeader } from '@/components/shared/page-header';
+import { BillingNoCommunityPage, BillingPageClient } from '@/components/settings/billing-page-client';
+import { SettingsMenu } from '@/components/settings/settings-menu';
+import { settingsMenuFor } from '@/lib/settings/settings-menu';
 
 /**
  * Settings → Billing page (B-02/B-03/B-04).
@@ -34,14 +36,7 @@ export default async function BillingPage({
   });
 
   if (!context.communityId) {
-    return (
-      <>
-        <PageHeader title="Billing" />
-        <p className="text-sm text-content-secondary">
-          Provide a communityId to view billing information.
-        </p>
-      </>
-    );
+    return <BillingNoCommunityPage />;
   }
 
   const userId = await requireAuthenticatedUserId();
@@ -91,5 +86,14 @@ export default async function BillingPage({
     bouncedFromRootGate: resolvedSearchParams['forbidden'] === 'root',
   };
 
-  return <BillingPageClient {...billingData} />;
+  // A viewer who cannot see Billing in the menu (a resident following a banner
+  // here) gets the menu with no current item.
+  const menu = (
+    <SettingsMenu
+      groups={settingsMenuFor(membership)}
+      current={canView ? 'billing' : undefined}
+    />
+  );
+
+  return <BillingPageClient {...billingData} menu={menu} />;
 }
