@@ -249,7 +249,7 @@ test.describe('responsive overflow', () => {
       await page.goto(`/settings/billing?communityId=${communityId}`, { waitUntil: 'domcontentloaded' });
       await page.locator('main').waitFor({ state: 'visible' });
       await page.evaluate(() => document.fonts.ready);
-      await page.getByRole('heading', { name: 'Current Plan' }).waitFor({ state: 'visible' });
+      await page.getByRole('heading', { name: 'Current plan' }).waitFor({ state: 'visible' });
       await expectNoBleed(page, `settings billing @ ${width}px`);
       if (width === 375) {
         const small = await findSmallTargets(page);
@@ -309,6 +309,34 @@ test.describe('responsive overflow', () => {
         expect(
           small,
           `settings change plan @ 375px: controls under the 24px AA target size, with no spacing to spare —\n` +
+            small.map((t) => `  ${t.selector}  ${t.width}x${t.height}`).join('\n'),
+        ).toEqual([]);
+      }
+    }
+  });
+
+  // The Stripe return page on the focus template. Persona `root_sunset`. Without Stripe keys
+  // the completion call fails, so it draws the failure state; that is the state photographed.
+  test('settings stripe return page does not bleed from 320px to 1920px', async ({ page }) => {
+    const { communityId } = await loginAs(page, 'root_sunset', {
+      communitySlug: 'sunset-condos',
+      skipPortalNav: true,
+    });
+
+    for (const width of VIEWPORTS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/settings/payments/connected?communityId=${communityId}`, {
+        waitUntil: 'domcontentloaded',
+      });
+      await page.locator('main').waitFor({ state: 'visible' });
+      await page.evaluate(() => document.fonts.ready);
+      await page.getByRole('heading', { name: 'Connection failed' }).waitFor({ state: 'visible' });
+      await expectNoBleed(page, `settings stripe return @ ${width}px`);
+      if (width === 375) {
+        const small = await findSmallTargets(page);
+        expect(
+          small,
+          `settings stripe return @ 375px: controls under the 24px AA target size, with no spacing to spare —\n` +
             small.map((t) => `  ${t.selector}  ${t.width}x${t.height}`).join('\n'),
         ).toEqual([]);
       }

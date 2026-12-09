@@ -18,10 +18,10 @@ const OUTCOMES: Record<
   { title: string; word: string; glyph: StatusGlyphKind; body: string }
 > = {
   success: {
-    title: 'Stripe Connected!',
+    title: 'Stripe connected',
     word: 'Connected',
     glyph: 'done',
-    body: 'Your account has been linked. Redirecting to payment settings\u2026',
+    body: 'Your account has been linked. Redirecting to Payments\u2026',
   },
   reviewing: {
     title: 'Stripe is reviewing your account',
@@ -66,7 +66,7 @@ export default function StripeConnectCallbackPage() {
 
     if (!validId) {
       setStatus('error');
-      setErrorMsg('This link is missing its community. Please start again from payment settings.');
+      setErrorMsg('This link is missing its community. Please start again from Payments.');
       return;
     }
 
@@ -86,7 +86,13 @@ export default function StripeConnectCallbackPage() {
       })
       .catch((err) => {
         setStatus('error');
-        setErrorMsg(err instanceof Error ? err.message : 'Something went wrong');
+        // A dropped connection rejects with the browser's own TypeError ("Failed to fetch"),
+        // a non-JSON reply with a SyntaxError: neither is words for a person.
+        setErrorMsg(
+          err instanceof Error && !(err instanceof TypeError) && !(err instanceof SyntaxError)
+            ? err.message
+            : 'Something went wrong',
+        );
       });
   }, [communityId, validId, router, completeStripeConnect]);
 
@@ -98,7 +104,7 @@ export default function StripeConnectCallbackPage() {
     status === 'exchanging'
       ? 'Checking your Stripe account…'
       : status === 'error'
-        ? 'Connection Failed'
+        ? 'Connection failed'
         : outcome!.title;
 
   // Help stays on in every state, as on the other focus pages.
