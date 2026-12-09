@@ -48,11 +48,20 @@ interface ChangePlanFormProps {
   requiresReauth?: boolean;
   communityId: number;
   /** Named in the header description. */
-  communityName?: string;
+  communityName: string;
   currentPlan: PlanId | null;
   currentInterval: BillingInterval | null;
   plans: PlanOption[];
   cancelHref: string;
+}
+
+const FALLBACK_ERROR = 'Something went wrong. Please try again.';
+
+// A dropped connection rejects with the browser's own TypeError ("Failed to fetch") and
+// a non-JSON reply with a SyntaxError; neither is words for a person.
+function errorWords(err: unknown): string {
+  if (err instanceof TypeError || err instanceof SyntaxError) return FALLBACK_ERROR;
+  return err instanceof Error ? err.message : FALLBACK_ERROR;
 }
 
 const ANNUAL_DISCOUNT_FACTOR = 10; // 12 months at monthly price = 12×; annual = 10× → 2 months free
@@ -68,7 +77,7 @@ export function ChangePlanForm({
   mode = 'change',
   requiresReauth = false,
   communityId,
-  communityName = 'your community',
+  communityName,
   currentPlan,
   currentInterval,
   plans,
@@ -141,7 +150,7 @@ export function ChangePlanForm({
         // the browser unloads, so the user can't fire a second checkout.
         window.location.href = checkoutUrl;
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+        setError(errorWords(err));
         setIsSubmitting(false);
         setShowConfirm(false);
       }
@@ -165,7 +174,7 @@ export function ChangePlanForm({
       router.push(cancelHref);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+      setError(errorWords(err));
       setIsSubmitting(false);
       setShowConfirm(false);
     }
@@ -192,9 +201,13 @@ export function ChangePlanForm({
     >
       {error && <AlertBanner status="danger" title={error} />}
 
-      <Section bare className="space-y-4">
+      <Section bare className="w-full max-w-4xl space-y-4">
         {/* Interval choice: ink when selected, never the coral default. */}
-        <div className="inline-flex gap-1 rounded-md border border-edge bg-surface-card p-1">
+        <div
+          role="group"
+          aria-label="Billing interval"
+          className="inline-flex gap-1 rounded-md border border-edge bg-surface-card p-1"
+        >
           {(['month', 'year'] as const).map((opt) => (
             <Button
               key={opt}
@@ -202,8 +215,8 @@ export function ChangePlanForm({
               variant="outline"
               className={
                 interval === opt
-                  ? 'border-transparent bg-surface-inverse text-content-inverse hover:bg-surface-inverse hover:text-content-inverse'
-                  : 'border-transparent text-content-secondary'
+                  ? 'border-transparent bg-surface-muted font-semibold text-content hover:bg-surface-muted'
+                  : 'border-transparent text-content-tertiary'
               }
               onClick={() => {
                 setInterval(opt);
@@ -235,7 +248,7 @@ export function ChangePlanForm({
             </p>
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 cq-sm:grid-cols-2">
             {offeredPlans.map((plan) => {
               const isSelected = selectedPlan === plan.id;
               const isCurrent = currentPlan === plan.id && currentInterval === interval;
@@ -274,7 +287,7 @@ export function ChangePlanForm({
 
         {offeredPlans.length > 0 && (
           <SectionFooter>
-            <Button type="button" onClick={openConfirm} disabled={!selectedPlan || isSubmitting}>
+            <Button type="button" size="sm" onClick={openConfirm} disabled={!selectedPlan || isSubmitting}>
               {isNewSubscription ? 'Continue to payment' : 'Review change'}
             </Button>
           </SectionFooter>

@@ -57,6 +57,7 @@ function renderForm(props: Record<string, unknown> = {}) {
   return render(
     <ChangePlanForm
       communityId={134}
+      communityName="Sunset Condos"
       currentPlan={null}
       currentInterval={null}
       plans={PLANS}
