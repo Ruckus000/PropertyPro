@@ -128,7 +128,7 @@ describe('BillingPageClient — R3-03 root gate', () => {
       <BillingPageClient {...baseProps} canView canManage={false} bouncedFromRootGate />,
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
+    expect(screen.getByRole('status')).toHaveTextContent(
       /only the root manager can change billing/i,
     );
   });
@@ -136,6 +136,6 @@ describe('BillingPageClient — R3-03 root gate', () => {
   it('stays quiet when not bounced', () => {
     render(<BillingPageClient {...baseProps} canView canManage={false} />);
 
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

@@ -57,11 +57,11 @@ describe('BillingPageClient on the settings template', () => {
       'href',
       '/settings/billing/change-plan?communityId=42',
     );
-    expect(screen.getByRole('button', { name: /view invoices/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /cancel subscription/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /open: view invoices/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /open: cancel subscription/i })).toBeInTheDocument();
   });
 
-  it('offers a resident (no Stripe ids in the payload) no billing actions', () => {
+  it('offers a resident, given a payload with no Stripe ids, no billing actions', () => {
     render(
       <BillingPageClient
         {...base}
@@ -81,7 +81,7 @@ describe('BillingPageClient on the settings template', () => {
   it('explains the bounce from the root gate in a banner', () => {
     render(<BillingPageClient {...base} canView canManage={false} bouncedFromRootGate />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent(/only the root manager can change billing/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/only the root manager can change billing/i);
   });
 
   it('shows the payment-failed banner with its action only to the root manager', () => {
@@ -102,5 +102,30 @@ describe('BillingPageClient on the settings template', () => {
   it('omits the interval when the Stripe read failed', () => {
     render(<BillingPageClient {...base} subscriptionInterval={null} canView canManage={false} />);
     expect(screen.queryByText(/billed (monthly|annually)/i)).not.toBeInTheDocument();
+  });
+
+  it('puts "Choose a plan" in the section footer when there is no plan', () => {
+    render(<BillingPageClient {...base} subscriptionPlan={null} canView canManage />);
+    const link = screen.getByRole('link', { name: /choose a plan/i });
+    expect(link.parentElement?.parentElement?.className).toMatch(/border-t/);
+  });
+
+  it('puts the claim action in a section footer for a PM in a rootless community', () => {
+    useMyRootlessMock.mockReturnValue({
+      data: [{ id: 42, name: 'Sunset Condos', slug: 'sunset-condos' }],
+    });
+    render(<BillingPageClient {...base} canView canManage={false} />);
+    const link = screen.getByRole('link', { name: /claim root manager/i });
+    expect(link.closest('section')).not.toBeNull();
+    expect(link.parentElement?.parentElement?.className).toMatch(/border-t/);
+  });
+
+  it('shows a canceled root manager with Stripe the old portal rows only', () => {
+    render(<BillingPageClient {...base} subscriptionPlan={null} canView canManage />);
+    expect(screen.getByRole('button', { name: /open: view invoices/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /open: update payment method/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /open: cancel subscription/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /manage subscription/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^change plan/i })).not.toBeInTheDocument();
   });
 });

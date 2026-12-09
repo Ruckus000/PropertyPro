@@ -10,6 +10,7 @@ import { useRouter } from 'next/navigation';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import {
   Section,
+  SectionFooter,
   SectionHeader,
   SectionRow,
   SectionLinkRow,
@@ -100,15 +101,18 @@ function BillingReadOnlyNotice({ communityId, canView }: { communityId: number; 
   const isRootlessHere = (rootless ?? []).some((c) => c.id === communityId);
 
   return isRootlessHere ? (
-    <div className="space-y-2">
-      <p className="text-sm text-content-secondary">
+    <Section aria-labelledby="billing-claim-root">
+      <SectionHeader id="billing-claim-root" title="No root manager yet" />
+      <p className="px-4 py-3 text-sm text-content-secondary">
         This community doesn&apos;t have a root manager yet, so nobody can change billing. As a
         property manager, you can claim it.
       </p>
-      <Button asChild variant="outline">
-        <Link href="/dashboard/claim-root">Claim root manager</Link>
-      </Button>
-    </div>
+      <SectionFooter>
+        <Button asChild>
+          <Link href="/dashboard/claim-root">Claim root manager</Link>
+        </Button>
+      </SectionFooter>
+    </Section>
   ) : (
     <p className="text-sm text-content-secondary">
       Contact your community&apos;s root manager to make changes to the billing plan.
@@ -212,6 +216,21 @@ export function BillingPageClient({
     { label: 'Cancel Subscription', description: 'Cancel with a 30-day grace period' },
   ];
 
+  // Short verb on the button; the row's label rides in the accessible name
+  // (visible text "Open" is contained in it), so the buttons stay distinguishable.
+  const portalButton = (label: string) => (
+    <Button
+      type="button"
+      variant="outline"
+      onClick={openPortal}
+      disabled={portalPending}
+      aria-label={`Open: ${label}`}
+    >
+      Open
+      <ExternalLink aria-hidden="true" />
+    </Button>
+  );
+
   const banner =
     paymentFailedAt || bouncedFromRootGate ? (
       <div className="space-y-3">
@@ -237,6 +256,7 @@ export function BillingPageClient({
         {bouncedFromRootGate && (
           <AlertBanner
             status="info"
+            role="status"
             title="Only the root manager can change billing for this community."
           />
         )}
@@ -281,16 +301,18 @@ export function BillingPageClient({
                 : 'No subscription plan found for this community.'}
             </p>
             {canManage && (
-              <>
-                <p className="text-sm text-content-secondary">
-                  Pick a plan to unlock the full platform for {communityName}.
-                </p>
-                <Button asChild>
-                  <Link href={changePlanUrl}>Choose a plan</Link>
-                </Button>
-              </>
+              <p className="text-sm text-content-secondary">
+                Pick a plan to unlock the full platform for {communityName}.
+              </p>
             )}
           </div>
+        )}
+        {!plan && canManage && (
+          <SectionFooter>
+            <Button asChild>
+              <Link href={changePlanUrl}>Choose a plan</Link>
+            </Button>
+          </SectionFooter>
         )}
       </Section>
 
@@ -308,26 +330,20 @@ export function BillingPageClient({
           )}
           {hasStripe && (
             <>
-              <SectionRow
-                label="Manage Subscription"
-                description="Open the Stripe billing portal"
-                control={
-                  <Button type="button" variant="outline" onClick={openPortal} disabled={portalPending}>
-                    Manage Subscription
-                    <ExternalLink aria-hidden="true" />
-                  </Button>
-                }
-              />
+              {/* As before: Manage Subscription only alongside a plan. */}
+              {plan && (
+                <SectionRow
+                  label="Manage Subscription"
+                  description="Open the Stripe billing portal"
+                  control={portalButton('Manage Subscription')}
+                />
+              )}
               {portalActions.map((action) => (
                 <SectionRow
                   key={action.label}
                   label={action.label}
                   description={action.description}
-                  control={
-                    <Button type="button" variant="outline" onClick={openPortal} disabled={portalPending}>
-                      {action.label}
-                    </Button>
-                  }
+                  control={portalButton(action.label)}
                 />
               ))}
             </>
