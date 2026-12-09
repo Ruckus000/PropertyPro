@@ -1,6 +1,13 @@
 'use client';
 
+import {
+  Section,
+  SectionError,
+  SectionHeader,
+  SectionRow,
+} from '@propertypro/ui/components/shared/section';
 import { AlertBanner } from '@/components/shared/alert-banner';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useFeePolicy } from '@/hooks/use-fee-policy';
 
 /**
@@ -30,22 +37,39 @@ import { useFeePolicy } from '@/hooks/use-fee-policy';
  * See docs/audits/2026-08-09-legal-risk-audit.md F-16.
  */
 export function FeePolicySettings({ communityId }: { communityId: number }) {
-  const { data: currentPolicy, isPending, isError } = useFeePolicy(communityId);
+  const policy = useFeePolicy(communityId);
+  const { data: currentPolicy, isPending, isError } = policy;
 
   if (isPending) {
-    return <div className="h-32 animate-pulse rounded-md bg-surface-muted" />;
+    return (
+      <Section aria-busy="true">
+        <SectionHeader title="Fee policy" />
+        <div className="space-y-2 px-4 pb-4">
+          <Skeleton className="h-4 w-48" />
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+      </Section>
+    );
   }
 
-  if (isError) {
-    return <AlertBanner status="danger" title="Failed to load fee policy settings." />;
+  if (isError && !currentPolicy) {
+    return (
+      <Section>
+        <SectionHeader title="Fee policy" />
+        <SectionError
+          message="We couldn’t load the fee policy. Please try again."
+          onRetry={() => void policy.refetch()}
+        />
+      </Section>
+    );
   }
 
   return (
-    <div className="rounded-md border border-edge bg-surface-card p-6">
-      <h3 className="text-base font-semibold text-content">Payment Fee Policy</h3>
-      <p className="mt-1 text-sm text-content-secondary">
-        How online payment processing fees are handled for this community.
-      </p>
+    <Section>
+      <SectionHeader
+        title="Fee policy"
+        description="How online payment processing fees are handled for this community."
+      />
 
       {/*
         A community that had `owner_pays` stored still reads it back — the value
@@ -53,7 +77,7 @@ export function FeePolicySettings({ communityId }: { communityId: number }) {
         different setting than the one they saved.
       */}
       {currentPolicy === 'owner_pays' && (
-        <div className="mt-4">
+        <div className="px-4 pb-3">
           <AlertBanner
             status="warning"
             title="Your previous fee setting is no longer used"
@@ -67,17 +91,16 @@ export function FeePolicySettings({ communityId }: { communityId: number }) {
         </div>
       )}
 
-      <div className="mt-4 rounded-md border border-edge p-4">
-        <p className="text-sm font-medium text-content">Association absorbs fees</p>
-        <p className="mt-1 text-xs text-content-secondary">
-          No fee is shown to owners. The association&apos;s net collection is reduced by
-          ~3% for card payments and ~0.8% for ACH.
-        </p>
-        <p className="mt-1 text-xs text-content-tertiary">
-          For a $500/month assessment across 25 units paying by card, this costs the
-          association ~$375/month.
-        </p>
-      </div>
-    </div>
+      <SectionRow
+        label="Association absorbs fees"
+        description={
+          <>
+            No fee is shown to owners. The association&apos;s net collection is reduced by
+            ~3% for card payments and ~0.8% for ACH. For a $500/month assessment across 25
+            units paying by card, this costs the association ~$375/month.
+          </>
+        }
+      />
+    </Section>
   );
 }

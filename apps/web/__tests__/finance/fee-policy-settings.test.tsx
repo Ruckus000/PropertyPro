@@ -45,16 +45,15 @@ describe('FeePolicySettings', () => {
     expect(container.querySelector('.animate-pulse')).toBeInTheDocument();
   });
 
-  it('renders the fixed AlertBanner copy on query error', () => {
+  it('says the policy could not be loaded on query error', () => {
     useFeePolicyMock.mockReturnValue({
       data: undefined,
       isPending: false,
       isError: true,
+      refetch: vi.fn(),
     });
     render(<FeePolicySettings communityId={1} />);
-    expect(
-      screen.getByText('Failed to load fee policy settings.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/couldn’t load the fee policy/)).toBeInTheDocument();
   });
 
   // ── The choice is gone (F-16) ────────────────────────────────────────────

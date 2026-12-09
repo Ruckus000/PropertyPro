@@ -262,6 +262,32 @@ test.describe('responsive overflow', () => {
     }
   });
 
+  // Payments on the settings template. Persona `root_sunset` (root manager, Sunset Condos,
+  // a plan with finance), so the page body draws rather than the plan-locked state.
+  test('settings payments does not bleed from 320px to 1920px', async ({ page }) => {
+    const { communityId } = await loginAs(page, 'root_sunset', {
+      communitySlug: 'sunset-condos',
+      skipPortalNav: true,
+    });
+
+    for (const width of VIEWPORTS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/settings/payments?communityId=${communityId}`, { waitUntil: 'domcontentloaded' });
+      await page.locator('main').waitFor({ state: 'visible' });
+      await page.evaluate(() => document.fonts.ready);
+      await page.getByRole('heading', { name: 'Stripe connection' }).waitFor({ state: 'visible' });
+      await expectNoBleed(page, `settings payments @ ${width}px`);
+      if (width === 375) {
+        const small = await findSmallTargets(page);
+        expect(
+          small,
+          `settings payments @ 375px: controls under the 24px AA target size, with no spacing to spare —\n` +
+            small.map((t) => `  ${t.selector}  ${t.width}x${t.height}`).join('\n'),
+        ).toEqual([]);
+      }
+    }
+  });
+
   // Change plan on the form template. Persona `root_sunset` (root manager, Sunset Condos).
   test('settings change plan does not bleed from 320px to 1920px', async ({ page }) => {
     const { communityId } = await loginAs(page, 'root_sunset', {

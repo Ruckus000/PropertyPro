@@ -2,18 +2,88 @@
 
 import { useState, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import {
+  Section,
+  SectionError,
+  SectionFooter,
+  SectionHeader,
+  SectionRow,
+} from '@propertypro/ui/components/shared/section';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
 import { AlertBanner } from '@/components/shared/alert-banner';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { failureMessage } from '@/lib/api/failure-message';
 import {
   useStripeConnectStatus,
   useStartStripeOnboarding,
   stripeConnectStatusKey,
+  type ConnectStatusData,
 } from '@/hooks/use-stripe-connect';
+
+type ConnectState = 'connected' | 'incomplete' | 'reviewing' | 'not-connected';
+
+/**
+ * The four states of the Stripe connection: the mark, the word, the sentence and
+ * the one action. `action` is the section's filled primary; a connected account
+ * has none.
+ */
+const CONNECT_STATUS: Record<
+  ConnectState,
+  { glyph: StatusGlyphKind; word: string; action: { label: string; pending: string } | null }
+> = {
+  connected: { glyph: 'done', word: 'Connected', action: null },
+  incomplete: {
+    glyph: 'attention',
+    word: 'Setup incomplete',
+    action: { label: 'Resume Setup', pending: 'Redirecting...' },
+  },
+  // Details submitted, but Stripe has not enabled charges yet. Stripe does this
+  // while it verifies the account, and it can also ask for more information.
+  reviewing: {
+    glyph: 'in-progress',
+    word: 'Stripe is reviewing your account',
+    action: { label: 'Open Stripe Setup', pending: 'Redirecting...' },
+  },
+  'not-connected': {
+    glyph: 'not-started',
+    word: 'Not connected',
+    action: { label: 'Connect with Stripe', pending: 'Redirecting to Stripe...' },
+  },
+};
+
+function connectState(data: ConnectStatusData): ConnectState {
+  if (data.connected && data.onboardingComplete && data.chargesEnabled) return 'connected';
+  if (data.connected && !data.onboardingComplete) return 'incomplete';
+  if (data.connected) return 'reviewing';
+  return 'not-connected';
+}
+
+function sentenceFor(state: ConnectState, data: ConnectStatusData): string {
+  switch (state) {
+    case 'connected':
+      return `Account ${data.stripeAccountId} is active. Payments and payouts are enabled.`;
+    case 'incomplete':
+      return 'Your Stripe account is linked but onboarding is not yet complete.';
+    case 'reviewing':
+      return (
+        'Your details are submitted. Payments turn on once Stripe finishes verifying '
+        + 'the account. If Stripe asks for more information, open your Stripe setup to provide it.'
+      );
+    case 'not-connected':
+      return (
+        'Set up Stripe to collect assessment payments from unit owners. '
+        + "You'll be redirected to Stripe to complete account verification."
+      );
+  }
+}
 
 export function ConnectStatus({ communityId }: { communityId: number }) {
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
 
-  const { data, isPending, isError } = useStripeConnectStatus(communityId);
+  const status = useStripeConnectStatus(communityId);
+  const { data, isPending, isError } = status;
 
   const onboardMutation = useStartStripeOnboarding(communityId);
 
@@ -30,166 +100,88 @@ export function ConnectStatus({ communityId }: { communityId: number }) {
         }
       },
       onError: (err) => {
-        setError(err instanceof Error ? err.message : 'Failed to start onboarding');
+        setError(failureMessage(err, 'Failed to start onboarding'));
       },
     });
   }, [onboardMutation, queryClient, communityId]);
 
   if (isPending) {
     return (
-      <div className="rounded-md border border-edge bg-surface-card p-6">
-        <div className="animate-pulse space-y-3">
-          <div className="h-4 w-48 rounded bg-surface-muted" />
-          <div className="h-3 w-64 rounded bg-surface-muted" />
+      <Section aria-busy="true">
+        <SectionHeader title="Stripe connection" />
+        <div className="space-y-2 px-4 pb-4">
+          <Skeleton className="h-4 w-48" />
+          <Skeleton className="h-4 w-2/3" />
         </div>
-      </div>
+      </Section>
     );
   }
 
-  if (isError) {
+  // Read the failure first: without the status, "Not connected" would be a guess.
+  if (isError && !data) {
     return (
-      <AlertBanner status="danger" title="Failed to load payment connection status." />
+      <Section>
+        <SectionHeader title="Stripe connection" />
+        <SectionError
+          message="We couldn’t load the payment connection status. Please try again."
+          onRetry={() => void status.refetch()}
+        />
+      </Section>
     );
   }
 
   if (!data) return null;
 
-  // Fully connected and operational
-  if (data.connected && data.onboardingComplete && data.chargesEnabled) {
-    return (
-      <div className="rounded-md border border-status-success-border bg-surface-card p-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-status-success-bg">
-            <svg className="h-5 w-5 text-status-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
-          </div>
-          <div>
-            <h3 className="text-sm font-semibold text-content">Stripe Connected</h3>
-            <p className="text-sm text-content-secondary">
-              Account {data.stripeAccountId} is active. Payments and payouts are enabled.
-            </p>
-          </div>
-        </div>
+  const state = connectState(data);
+  const { glyph, word, action } = CONNECT_STATUS[state];
+  const showSteps = state === 'connected' || state === 'reviewing';
 
-        <div className="mt-4 grid grid-cols-3 gap-4">
-          <StatusBadge label="Onboarding" ok={data.onboardingComplete} />
-          <StatusBadge label="Charges" ok={data.chargesEnabled} />
-          <StatusBadge label="Payouts" ok={data.payoutsEnabled} />
-        </div>
-      </div>
-    );
-  }
-
-  // Partially connected (onboarding incomplete)
-  if (data.connected && !data.onboardingComplete) {
-    return (
-      <div className="rounded-md border border-status-warning-border bg-surface-card p-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-status-warning-bg">
-            <svg className="h-5 w-5 text-status-warning" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </div>
-          <div>
-            <h3 className="text-sm font-semibold text-content">Setup Incomplete</h3>
-            <p className="text-sm text-content-secondary">
-              Your Stripe account is linked but onboarding is not yet complete.
-            </p>
-          </div>
-        </div>
-
-        <button
-          onClick={handleConnect}
-          disabled={onboardMutation.isPending}
-          className="mt-4 rounded-md bg-status-warning px-4 py-2 text-sm font-medium text-content-inverse hover:opacity-90 disabled:opacity-50"
-        >
-          {onboardMutation.isPending ? 'Redirecting...' : 'Resume Setup'}
-        </button>
-
-        {error && <p className="mt-2 text-sm text-status-danger">{error}</p>}
-      </div>
-    );
-  }
-
-  // Details submitted, but Stripe has not enabled charges yet. Stripe does this
-  // while it verifies the account, and it can also ask for more information.
-  // Without this branch the card fell through to "Connect with Stripe", as if
-  // nothing were linked.
-  if (data.connected) {
-    return (
-      <div className="rounded-md border border-status-warning-border bg-surface-card p-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-status-warning-bg">
-            <svg className="h-5 w-5 text-status-warning" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </div>
-          <div>
-            <h3 className="text-sm font-semibold text-content">Stripe Is Reviewing Your Account</h3>
-            <p className="text-sm text-content-secondary">
-              Your details are submitted. Payments turn on once Stripe finishes verifying
-              the account. If Stripe asks for more information, open your Stripe setup to
-              provide it.
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-4 grid grid-cols-3 gap-4">
-          <StatusBadge label="Onboarding" ok={data.onboardingComplete} />
-          <StatusBadge label="Charges" ok={data.chargesEnabled} />
-          <StatusBadge label="Payouts" ok={data.payoutsEnabled} />
-        </div>
-
-        <button
-          onClick={handleConnect}
-          disabled={onboardMutation.isPending}
-          className="mt-4 rounded-md border border-edge-strong px-4 py-2 text-sm font-medium text-content hover:bg-surface-muted disabled:opacity-50"
-        >
-          {onboardMutation.isPending ? 'Redirecting...' : 'Open Stripe Setup'}
-        </button>
-
-        {error && <p className="mt-2 text-sm text-status-danger">{error}</p>}
-      </div>
-    );
-  }
-
-  // Not connected at all
   return (
-    <div className="rounded-md border border-edge bg-surface-card p-6">
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-muted">
-          <svg className="h-5 w-5 text-content-tertiary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-          </svg>
+    <Section>
+      <SectionHeader title="Stripe connection" />
+      {isError && (
+        <div className="px-4 pb-3">
+          <AlertBanner
+            status="danger"
+            variant="subtle"
+            title="We couldn’t refresh the connection status. What you see may be out of date."
+            action={
+              <Button type="button" variant="outline" size="sm" onClick={() => void status.refetch()}>
+                Try again
+              </Button>
+            }
+          />
         </div>
-        <div>
-          <h3 className="text-sm font-semibold text-content">Connect Bank Account</h3>
-          <p className="text-sm text-content-secondary">
-            Set up Stripe to collect assessment payments from unit owners.
-            You&apos;ll be redirected to Stripe to complete account verification.
-          </p>
+      )}
+      <SectionRow
+        label={<StatusGlyph kind={glyph} label={word} />}
+        description={sentenceFor(state, data)}
+      />
+      {showSteps && (
+        <>
+          <SectionRow label="Onboarding" control={<StepWord ok={data.onboardingComplete} />} />
+          <SectionRow label="Charges" control={<StepWord ok={data.chargesEnabled} />} />
+          <SectionRow label="Payouts" control={<StepWord ok={data.payoutsEnabled} />} />
+        </>
+      )}
+      {error && (
+        <div className="px-4 pb-3">
+          <AlertBanner status="danger" variant="subtle" title={error} />
         </div>
-      </div>
-
-      <button
-        onClick={handleConnect}
-        disabled={onboardMutation.isPending}
-        className="mt-4 rounded-md bg-interactive px-4 py-2 text-sm font-medium text-content-inverse hover:bg-interactive-hover disabled:opacity-50"
-      >
-        {onboardMutation.isPending ? 'Redirecting to Stripe...' : 'Connect with Stripe'}
-      </button>
-
-      {error && <p className="mt-2 text-sm text-status-danger">{error}</p>}
-    </div>
+      )}
+      {action && (
+        <SectionFooter>
+          <Button type="button" onClick={handleConnect} disabled={onboardMutation.isPending}>
+            {onboardMutation.isPending ? action.pending : action.label}
+          </Button>
+        </SectionFooter>
+      )}
+    </Section>
   );
 }
 
-function StatusBadge({ label, ok }: { label: string; ok: boolean }) {
+function StepWord({ ok }: { ok: boolean }) {
   return (
-    <div className="flex items-center gap-2">
-      <div className={`h-2 w-2 rounded-full ${ok ? 'bg-status-success' : 'bg-status-warning'}`} />
-      <span className="text-xs text-content-secondary">{label}: {ok ? 'Active' : 'Pending'}</span>
-    </div>
+    <StatusGlyph kind={ok ? 'done' : 'attention'} label={ok ? 'Active' : 'Pending'} />
   );
 }

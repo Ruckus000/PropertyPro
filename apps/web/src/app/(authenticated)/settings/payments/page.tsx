@@ -1,47 +1,58 @@
-'use client';
-
-import { useSearchParams } from 'next/navigation';
-import { ConnectStatus } from '@/components/finance/connect-status';
-import { FeePolicySettings } from '@/components/finance/fee-policy-settings';
-import { PageHeader } from '@/components/shared/page-header';
+// page-template: delegated to apps/web/src/components/settings/payments-page.tsx
+import React from 'react';
+import { headers } from 'next/headers';
+import { resolvePageCommunityContext } from '@/lib/tenant/resolve-community-context';
+import { toUrlSearchParams } from '@/lib/tenant/community-resolution';
+import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/lib/request/page-auth-context';
+import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
+import { canManageBilling, getEffectiveFeatures, resolvePlanId } from '@propertypro/shared';
+import { PaymentsPage } from '@/components/settings/payments-page';
+import { settingsMenuFor } from '@/lib/settings/settings-menu';
 
 /**
- * Settings → Payments page.
- *
- * Admin-only. Allows board treasurer or CAM to connect their
- * association's Stripe Standard account for payment collection.
+ * Settings → Payments. Managers only, and only where finance is on the plan:
+ * the Connect and fee-policy routes refuse everyone else (`requireFinanceEnabled`,
+ * `requireFinanceAdminWrite`), so the page says why instead of drawing a
+ * "Failed to load". The routes stay the enforcement point; this decides what to draw.
  */
-export default function PaymentSettingsPage() {
-  const searchParams = useSearchParams();
-  const communityId = Number(searchParams.get('communityId'));
+export default async function PaymentSettingsRoute({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [resolvedSearchParams, requestHeaders] = await Promise.all([searchParams, headers()]);
 
-  if (!communityId || !Number.isInteger(communityId) || communityId <= 0) {
+  const context = resolvePageCommunityContext({
+    searchParams: toUrlSearchParams(resolvedSearchParams),
+    headers: requestHeaders,
+  });
+
+  if (!context.communityId) {
+    return <PaymentsPage access="no-community" />;
+  }
+
+  const userId = await requireAuthenticatedUserId();
+  const membership = await requireCommunityMembership(context.communityId, userId);
+  const menu = settingsMenuFor(membership);
+
+  if (!membership.isAdmin) {
+    return <PaymentsPage access="not-manager" communityId={context.communityId} menu={menu} />;
+  }
+
+  const features = getEffectiveFeatures(
+    membership.communityType,
+    resolvePlanId(membership.subscriptionPlan),
+  );
+  if (!features.hasFinance) {
     return (
-      <div className="space-y-4">
-        <PageHeader title="Payment Settings" />
-        <p className="text-sm text-content-secondary">
-          Provide a communityId to manage payment settings.
-        </p>
-      </div>
+      <PaymentsPage
+        access="plan-locked"
+        communityId={context.communityId}
+        menu={menu}
+        canChangePlan={canManageBilling(membership.role)}
+      />
     );
   }
 
-  return (
-    <div className="space-y-8">
-      <PageHeader title="Payment Settings" />
-
-      <ConnectStatus communityId={communityId} />
-
-      <FeePolicySettings communityId={communityId} />
-
-      <div className="rounded-md border border-edge bg-interactive-subtle p-4">
-        <h3 className="text-sm font-medium text-interactive">Florida Trust Fund Compliance</h3>
-        <p className="mt-1 text-sm text-interactive">
-          Per &sect;718.111(14), each association&apos;s funds must be segregated.
-          Your Stripe account is unique to this association &mdash; funds are never commingled
-          with other communities or with PropertyPro.
-        </p>
-      </div>
-    </div>
-  );
+  return <PaymentsPage access="ok" communityId={context.communityId} menu={menu} />;
 }

@@ -31,6 +31,7 @@ function setStatus(state: {
     data: state.data,
     isPending: state.isPending ?? false,
     isError: state.isError ?? false,
+    refetch: vi.fn(),
   });
 }
 
@@ -59,18 +60,18 @@ describe('ConnectStatus', () => {
     useOnboardMock.mockReturnValue({ mutate: onboardMutateMock, isPending: false });
   });
 
-  it('shows the error banner literal on status error', () => {
+  it('says the status could not be loaded on status error', () => {
     setStatus({ isError: true });
     renderConnect();
     expect(
-      screen.getByText('Failed to load payment connection status.'),
+      screen.getByText(/couldn’t load the payment connection status/),
     ).toBeDefined();
   });
 
   it('renders the fully-connected state', () => {
     setStatus({ data: fullyConnected });
     renderConnect();
-    expect(screen.getByText('Stripe Connected')).toBeDefined();
+    expect(screen.getByText('Connected')).toBeDefined();
     expect(
       screen.getByText('Account acct_9 is active. Payments and payouts are enabled.'),
     ).toBeDefined();
@@ -87,7 +88,7 @@ describe('ConnectStatus', () => {
       },
     });
     renderConnect();
-    expect(screen.getByText('Connect Bank Account')).toBeDefined();
+    expect(screen.getByText('Not connected')).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Connect with Stripe' }));
     expect(onboardMutateMock).toHaveBeenCalledWith(
@@ -110,7 +111,7 @@ describe('ConnectStatus', () => {
       },
     });
     renderConnect();
-    expect(screen.getByText('Setup Incomplete')).toBeDefined();
+    expect(screen.getByText('Setup incomplete')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Resume Setup' })).toBeDefined();
   });
 
@@ -125,8 +126,8 @@ describe('ConnectStatus', () => {
       },
     });
     renderConnect();
-    expect(screen.getByText('Stripe Is Reviewing Your Account')).toBeDefined();
-    expect(screen.queryByText('Connect Bank Account')).toBeNull();
+    expect(screen.getByText('Stripe is reviewing your account')).toBeDefined();
+    expect(screen.queryByText('Not connected')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Connect with Stripe' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Open Stripe Setup' }));

@@ -1,0 +1,93 @@
+/**
+ * Settings → Payments: the server gate (who sees what) and the frame it renders.
+ * Connection and fee-policy bodies are mocked; they have their own tests.
+ */
+import React from 'react';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { render, screen } from '@testing-library/react';
+
+const h = vi.hoisted(() => ({ membership: vi.fn(), context: vi.fn() }));
+
+vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
+vi.mock('next/link', () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+vi.mock('@/lib/request/page-auth-context', () => ({
+  requirePageAuthenticatedUserId: async () => 'u1',
+}));
+vi.mock('@/lib/request/page-community-context', () => ({
+  requirePageCommunityMembership: h.membership,
+}));
+vi.mock('@/lib/tenant/resolve-community-context', () => ({
+  resolvePageCommunityContext: h.context,
+}));
+vi.mock('@/lib/tenant/community-resolution', () => ({ toUrlSearchParams: () => new URLSearchParams() }));
+vi.mock('@/lib/settings/settings-menu', () => ({ settingsMenuFor: () => [{ label: 'Community', items: [] }] }));
+vi.mock('@/components/finance/connect-status', () => ({ ConnectStatus: () => <div>connect-body</div> }));
+vi.mock('@/components/finance/fee-policy-settings', () => ({ FeePolicySettings: () => <div>fee-body</div> }));
+
+import PaymentSettingsRoute from '../../src/app/(authenticated)/settings/payments/page';
+
+async function renderRoute() {
+  const ui = await PaymentSettingsRoute({ searchParams: Promise.resolve({}) });
+  return render(ui as React.ReactElement);
+}
+
+const manager = (over: Record<string, unknown> = {}) => ({
+  isAdmin: true,
+  role: 'root_manager',
+  communityType: 'condo_718',
+  subscriptionPlan: 'professional',
+  ...over,
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  h.context.mockReturnValue({ communityId: 42 });
+});
+
+describe('settings/payments page gate', () => {
+  it('names the missing communityId without a community, and checks no membership', async () => {
+    h.context.mockReturnValue({ communityId: null });
+    await renderRoute();
+    expect(h.membership).not.toHaveBeenCalled();
+    expect(screen.getByText(/Provide a communityId/)).toBeDefined();
+  });
+
+  it('tells a non-manager the page is for managers, with no sections', async () => {
+    h.membership.mockResolvedValue(manager({ isAdmin: false, role: 'resident' }));
+    await renderRoute();
+    expect(screen.getByText("Payment settings are for this community's managers.")).toBeDefined();
+    expect(screen.queryByText('connect-body')).toBeNull();
+    expect(screen.queryByText('fee-body')).toBeNull();
+  });
+
+  it('offers the root manager Upgrade now when finance is not on the plan', async () => {
+    h.membership.mockResolvedValue(manager({ communityType: 'apartment', subscriptionPlan: 'essentials' }));
+    await renderRoute();
+    const link = screen.getByRole('link', { name: 'Upgrade now' });
+    expect(link.getAttribute('href')).toBe('/settings/billing/change-plan?communityId=42');
+    expect(screen.queryByText('connect-body')).toBeNull();
+  });
+
+  it('tells a property manager the root manager can change the plan', async () => {
+    h.membership.mockResolvedValue(
+      manager({ role: 'property_manager', communityType: 'apartment', subscriptionPlan: 'essentials' }),
+    );
+    await renderRoute();
+    expect(screen.queryByRole('link', { name: 'Upgrade now' })).toBeNull();
+    expect(screen.getByText(/root manager can change the plan/)).toBeDefined();
+  });
+
+  it('draws both sections for a manager on a plan with finance', async () => {
+    h.membership.mockResolvedValue(manager());
+    await renderRoute();
+    expect(screen.getByText('connect-body')).toBeDefined();
+    expect(screen.getByText('fee-body')).toBeDefined();
+    expect(screen.getByText(/§718\.111\(14\)/)).toBeDefined();
+  });
+});
