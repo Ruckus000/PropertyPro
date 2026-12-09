@@ -40,6 +40,8 @@ function meeting(over: Partial<CalendarMeetingRecord> & { id: number }): Calenda
     endsAt: null,
     location: 'Clubhouse',
     noticePostedAt: null,
+    considersSpecialAssessment: false,
+    considersUseRuleChange: false,
     ...over,
   };
 }

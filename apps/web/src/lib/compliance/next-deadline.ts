@@ -38,7 +38,13 @@ export type NextDeadline =
 
 type MeetingInput = Pick<
   CalendarMeetingRecord,
-  'id' | 'title' | 'meetingType' | 'startsAt' | 'noticePostedAt'
+  | 'id'
+  | 'title'
+  | 'meetingType'
+  | 'startsAt'
+  | 'noticePostedAt'
+  | 'considersSpecialAssessment'
+  | 'considersUseRuleChange'
 >;
 
 const QUIET: NextDeadline = { state: 'quiet', more: 0, item: null };
@@ -97,6 +103,7 @@ export function findNextStatutoryDeadline(args: {
       meeting.startsAt,
       meeting.meetingType as MeetingType,
       communityType,
+      meeting,
     );
     const postByMs = new Date(noticePostBy).getTime();
     const item = {

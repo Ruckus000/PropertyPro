@@ -31,6 +31,8 @@ const {
     location: Symbol('meetings.location'),
     agenda: Symbol('meetings.agenda'),
     agendaPublished: Symbol('meetings.agendaPublished'),
+    considersSpecialAssessment: Symbol('meetings.considersSpecialAssessment'),
+    considersUseRuleChange: Symbol('meetings.considersUseRuleChange'),
     noticePostedAt: Symbol('meetings.noticePostedAt'),
     minutesApprovedAt: Symbol('meetings.minutesApprovedAt'),
   },
@@ -522,6 +524,141 @@ describe('meetings route', () => {
       const { updateMock } = mockClient('Old agenda');
       await post({ action: 'update', id: 99, location: 'Clubhouse' });
       expect(updateMock).toHaveBeenCalledWith(meetingsTableMock, { location: 'Clubhouse' }, expect.anything());
+    });
+  });
+
+  // A special assessment or a use-rule change makes even a board meeting owe
+  // 14 days' notice (§718.112(2)(c)1, §720.303(2)(c)2), and an assessment's
+  // notice must describe it (§718.112(2)(c)3).
+  describe('special assessment and use-rule flags', () => {
+    // A board meeting five days after the pinned clock: outside 48 hours,
+    // inside 14 days.
+    const NOW = new Date('2027-04-13T14:00:00.000Z');
+    const STARTS = '2027-04-18T14:00:00.000Z';
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(NOW);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function mockClient(stored: { considersSpecialAssessment: boolean; considersUseRuleChange: boolean; agenda: string | null }) {
+      const insertMock = vi.fn().mockResolvedValue([{ id: 99 }]);
+      const updateMock = vi.fn().mockResolvedValue(undefined);
+      createScopedClientMock.mockReturnValue({
+        selectFrom: vi.fn((table: unknown) => {
+          if (table === meetingsTableMock) {
+            return makeSelectResult([
+              {
+                id: 99,
+                title: 'Board meeting',
+                meetingType: 'board',
+                startsAt: new Date(STARTS),
+                endsAt: null,
+                location: 'Main Hall',
+                agenda: stored.agenda,
+                agendaPublished: true,
+                considersSpecialAssessment: stored.considersSpecialAssessment,
+                considersUseRuleChange: stored.considersUseRuleChange,
+                noticePostedAt: null,
+                minutesApprovedAt: null,
+              },
+            ]);
+          }
+          if (table === communitiesTableMock) return makeSelectResult([{ timezone: 'America/New_York' }]);
+          return makeSelectResult([]);
+        }),
+        insert: insertMock,
+        update: updateMock,
+        softDelete: vi.fn(),
+        hardDelete: vi.fn(),
+      });
+      return { insertMock, updateMock };
+    }
+
+    function post(body: Record<string, unknown>) {
+      return POST(
+        new NextRequest('http://localhost:3000/api/v1/meetings', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ communityId: 42, ...body }),
+        }),
+      );
+    }
+
+    const createBody = { title: 'Board meeting', meetingType: 'board', startsAt: STARTS, location: 'Main Hall' };
+    type Json = {
+      data: { considersSpecialAssessment: boolean; deadlines: { noticePostBy: string } };
+      warnings?: { code: string }[];
+    };
+
+    it('defaults both flags off and gives a board meeting its 48 hours', async () => {
+      const { insertMock } = mockClient({ considersSpecialAssessment: false, considersUseRuleChange: false, agenda: null });
+      const response = await post(createBody);
+      const json = (await response.json()) as Json;
+
+      expect(insertMock).toHaveBeenCalledWith(
+        meetingsTableMock,
+        expect.objectContaining({ considersSpecialAssessment: false, considersUseRuleChange: false }),
+      );
+      expect(json.data.deadlines.noticePostBy).toBe('2027-04-16T14:00:00.000Z');
+      expect(json.warnings).toBeUndefined();
+    });
+
+    it('stores a special assessment, moves the deadline to 14 days, and warns about notice and statement', async () => {
+      const { insertMock } = mockClient({ considersSpecialAssessment: true, considersUseRuleChange: false, agenda: null });
+      const response = await post({ ...createBody, considersSpecialAssessment: true });
+      const json = (await response.json()) as Json;
+
+      expect(response.status).toBe(200);
+      expect(insertMock).toHaveBeenCalledWith(meetingsTableMock, expect.objectContaining({ considersSpecialAssessment: true }));
+      expect(logAuditEventMock).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'create', newValues: expect.objectContaining({ considersSpecialAssessment: true }) }),
+      );
+      expect(json.data.considersSpecialAssessment).toBe(true);
+      expect(json.data.deadlines.noticePostBy).toBe('2027-04-04T14:00:00.000Z');
+      expect(json.warnings?.map((w) => w.code)).toEqual(['notice_window_missed', 'assessment_statement_missing']);
+    });
+
+    it('drops the statement warning once the agenda carries it', async () => {
+      mockClient({ considersSpecialAssessment: true, considersUseRuleChange: false, agenda: 'Roof assessment, $1,200 per unit' });
+      const response = await post({ ...createBody, considersSpecialAssessment: true, agenda: 'Roof assessment, $1,200 per unit' });
+      const json = (await response.json()) as Json;
+      expect(json.warnings?.map((w) => w.code)).toEqual(['notice_window_missed']);
+    });
+
+    it('update sets the use-rule flag and audits the real old value', async () => {
+      const { updateMock } = mockClient({ considersSpecialAssessment: false, considersUseRuleChange: false, agenda: null });
+      await post({ action: 'update', id: 99, considersUseRuleChange: true });
+
+      expect(updateMock).toHaveBeenCalledWith(meetingsTableMock, { considersUseRuleChange: true }, expect.anything());
+      expect(logAuditEventMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'update',
+          oldValues: { considersUseRuleChange: false },
+          newValues: { considersUseRuleChange: true },
+        }),
+      );
+    });
+
+    it('reads both flags from the database', async () => {
+      mockClient({ considersSpecialAssessment: false, considersUseRuleChange: false, agenda: null });
+      await post({ action: 'update', id: 99, location: 'Clubhouse' });
+      const selectFrom = createScopedClientMock.mock.results[0]!.value.selectFrom as ReturnType<typeof vi.fn>;
+      const projection = selectFrom.mock.calls.find(([table]) => table === meetingsTableMock)?.[1];
+      expect(projection).toMatchObject({
+        considersSpecialAssessment: meetingsTableMock.considersSpecialAssessment,
+        considersUseRuleChange: meetingsTableMock.considersUseRuleChange,
+      });
+    });
+
+    it('refuses a flag that is not a boolean with a 422', async () => {
+      const { insertMock } = mockClient({ considersSpecialAssessment: false, considersUseRuleChange: false, agenda: null });
+      const response = await post({ ...createBody, considersUseRuleChange: 'yes' });
+      expect(response.status).toBe(422);
+      expect(insertMock).not.toHaveBeenCalled();
     });
   });
 

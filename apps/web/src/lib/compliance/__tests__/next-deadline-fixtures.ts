@@ -69,7 +69,13 @@ export function rowAtMs(templateKey: string, id: number, offsetMs: number): Chec
 
 export type MeetingFixture = Pick<
   CalendarMeetingRecord,
-  'id' | 'title' | 'meetingType' | 'startsAt' | 'noticePostedAt'
+  | 'id'
+  | 'title'
+  | 'meetingType'
+  | 'startsAt'
+  | 'noticePostedAt'
+  | 'considersSpecialAssessment'
+  | 'considersUseRuleChange'
 >;
 
 export function meeting(over: Partial<MeetingFixture> & { id: number }): MeetingFixture {
@@ -78,6 +84,8 @@ export function meeting(over: Partial<MeetingFixture> & { id: number }): Meeting
     meetingType: 'board',
     startsAt: inDays(10),
     noticePostedAt: null,
+    considersSpecialAssessment: false,
+    considersUseRuleChange: false,
     ...over,
   };
 }
@@ -103,7 +111,7 @@ export function missedNoticeRow(
   communityType: CommunityType = 'condo_718',
 ): ChecklistItemData {
   const past: MeetingFixture = meeting({ id: 900 + id, meetingType: 'board', startsAt: inDays(-40) });
-  const notices = summarizeMeetingNotices([past], communityType, NOW);
+  const notices = summarizeMeetingNotices([{ ...past, documentsAttachedAt: [] }], communityType, NOW);
   const stored = {
     id,
     templateKey,

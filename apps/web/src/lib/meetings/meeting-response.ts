@@ -1,4 +1,4 @@
-import type { CommunityType } from '@propertypro/shared';
+import type { CommunityType, MeetingNoticeFlags } from '@propertypro/shared';
 import {
   calculateMinutesPostingDeadline,
   calculateNoticePostBy,
@@ -34,6 +34,12 @@ export interface MeetingResponseRecord {
    * re-publish a withheld agenda.
    */
   agendaPublished: boolean;
+  /**
+   * Notice-rule flags. REQUIRED for the same reason: a projection that forgot
+   * them would compute a 48-hour deadline for a meeting that owes 14 days.
+   */
+  considersSpecialAssessment: boolean;
+  considersUseRuleChange: boolean;
   noticePostedAt: Date | null;
   minutesApprovedAt: Date | null;
 }
@@ -42,9 +48,10 @@ export function buildMeetingDeadlines(
   startsAt: Date,
   meetingType: MeetingType,
   communityType: CommunityType,
+  flags: MeetingNoticeFlags,
 ): MeetingDeadlines {
   return {
-    noticePostBy: calculateNoticePostBy(startsAt, meetingType, communityType).toISOString(),
+    noticePostBy: calculateNoticePostBy(startsAt, meetingType, communityType, flags).toISOString(),
     ownerVoteDocsBy: calculateOwnerVoteDocsDeadline(startsAt).toISOString(),
     minutesPostBy: calculateMinutesPostingDeadline(startsAt).toISOString(),
   };
@@ -63,12 +70,15 @@ export function serializeMeetingResponse(
     location: meeting.location,
     agenda: meeting.agenda ?? null,
     agendaPublished: meeting.agendaPublished,
+    considersSpecialAssessment: meeting.considersSpecialAssessment,
+    considersUseRuleChange: meeting.considersUseRuleChange,
     noticePostedAt: meeting.noticePostedAt?.toISOString() ?? null,
     minutesApprovedAt: meeting.minutesApprovedAt?.toISOString() ?? null,
     deadlines: buildMeetingDeadlines(
       meeting.startsAt,
       meeting.meetingType as MeetingType,
       communityType,
+      meeting,
     ),
   };
 }

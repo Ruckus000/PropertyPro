@@ -18,7 +18,16 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
 function meeting(over: Partial<MeetingNoticeInput> & { startsAt: Date }): MeetingNoticeInput {
-  return { id: 1, title: 'Annual Meeting', meetingType: 'annual', noticePostedAt: null, ...over };
+  return {
+    id: 1,
+    title: 'Annual Meeting',
+    meetingType: 'annual',
+    noticePostedAt: null,
+    considersSpecialAssessment: false,
+    considersUseRuleChange: false,
+    documentsAttachedAt: [],
+    ...over,
+  };
 }
 
 const daysFromNow = (d: number) => new Date(NOW.getTime() + d * DAY);
@@ -46,6 +55,9 @@ describe('summarizeMeetingNotices', () => {
         startsAt: startsAt.toISOString(),
         postBy: new Date(startsAt.getTime() - 14 * DAY).toISOString(),
         noticePostedAt: postedAt.toISOString(),
+        noticeMissed: true,
+        lateDocumentCount: 0,
+        lastLateDocumentAt: null,
       },
     ]);
   });
@@ -239,5 +251,130 @@ describe('a missing notice is never hidden behind one posted late', () => {
     const derived = withDerivedStatus(row, docs, true, { notices: summary, minutes: null }, NOW);
     expect(derived['status']).toBe('overdue');
     expect(derived['clock']).toMatchObject({ state: 'met_late', deadline: daysFromNow(-5).toISOString() });
+  });
+});
+
+// Audit 2026-11-05, H-4 remainder: the 14-day flags and the 7-day documents rule.
+describe('summarizeMeetingNotices — special assessments, use rules and owner-vote documents', () => {
+  const at = (meetingStart: Date, daysBefore: number) => new Date(meetingStart.getTime() - daysBefore * DAY);
+
+  it('misses a board meeting that considers a special assessment, noticed only 48 hours ahead', () => {
+    const startsAt = daysFromNow(-10);
+    const summary = summarizeMeetingNotices(
+      [meeting({ meetingType: 'board', startsAt, considersSpecialAssessment: true, noticePostedAt: new Date(startsAt.getTime() - 48 * HOUR) })],
+      'condo_718',
+      NOW,
+    );
+    expect(summary.missed).toHaveLength(1);
+    expect(summary.missed[0]).toMatchObject({ noticeMissed: true, postBy: at(startsAt, 14).toISOString() });
+  });
+
+  it('misses an HOA board meeting that considers a use-rule change, noticed 48 hours ahead', () => {
+    const startsAt = daysFromNow(-10);
+    const summary = summarizeMeetingNotices(
+      [meeting({ meetingType: 'board', startsAt, considersUseRuleChange: true, noticePostedAt: new Date(startsAt.getTime() - 48 * HOUR) })],
+      'hoa_720',
+      NOW,
+    );
+    expect(summary.onTimeCount).toBe(0);
+    expect(summary.missed[0]?.noticeMissed).toBe(true);
+  });
+
+  it('counts a flagged board meeting noticed 14 days ahead as on time', () => {
+    const startsAt = daysFromNow(-10);
+    const summary = summarizeMeetingNotices(
+      [meeting({ meetingType: 'board', startsAt, considersSpecialAssessment: true, noticePostedAt: at(startsAt, 14) })],
+      'condo_718',
+      NOW,
+    );
+    expect(summary).toMatchObject({ dueCount: 1, onTimeCount: 1, missed: [] });
+  });
+
+  it('misses an owner meeting with a document attached less than 7 days before it', () => {
+    const startsAt = daysFromNow(-2);
+    const summary = summarizeMeetingNotices(
+      [meeting({ startsAt, noticePostedAt: at(startsAt, 15), documentsAttachedAt: [at(startsAt, 10), at(startsAt, 3)] })],
+      'condo_718',
+      NOW,
+    );
+    expect(summary.onTimeCount).toBe(0);
+    expect(summary.missed).toEqual([
+      {
+        meetingId: 1,
+        title: 'Annual Meeting',
+        startsAt: startsAt.toISOString(),
+        postBy: at(startsAt, 7).toISOString(),
+        noticePostedAt: at(startsAt, 15).toISOString(),
+        noticeMissed: false,
+        lateDocumentCount: 1,
+        lastLateDocumentAt: at(startsAt, 3).toISOString(),
+      },
+    ]);
+    // The row is overdue from the documents deadline that was missed.
+    expect(meetingNoticeStatus(summary, NOW)).toEqual({ status: 'overdue', deadline: at(startsAt, 7).toISOString() });
+  });
+
+  // Late documents are posted late: recorded, not owed. The clock must read
+  // from the last late attachment, not from the notice (on time, so before the
+  // deadline it would be explaining).
+  it('clocks a documents-only miss as posted late at the last late attachment', () => {
+    const startsAt = daysFromNow(-2);
+    const summary = summarizeMeetingNotices(
+      [meeting({ startsAt, noticePostedAt: at(startsAt, 20), documentsAttachedAt: [at(startsAt, 5), at(startsAt, 4)] })],
+      'condo_718',
+      NOW,
+    );
+    const row = {
+      templateKey: '718_meeting_notices',
+      isApplicable: true,
+      documentId: null,
+      documentPostedAt: null,
+      deadline: null,
+      rollingWindow: { months: 12 },
+    };
+    const derived = withDerivedStatus(row, new Map(), true, { notices: summary, minutes: null }, NOW);
+    expect(derived['status']).toBe('overdue');
+    expect(derived['clock']).toMatchObject({
+      state: 'met_late',
+      deadline: at(startsAt, 7).toISOString(),
+      postedAt: at(startsAt, 4).toISOString(),
+    });
+  });
+
+  it('accepts documents attached exactly 7 days before, and ignores those attached after the meeting began', () => {
+    const startsAt = daysFromNow(-2);
+    const summary = summarizeMeetingNotices(
+      [meeting({ startsAt, noticePostedAt: at(startsAt, 15), documentsAttachedAt: [at(startsAt, 7), new Date(startsAt.getTime() + HOUR)] })],
+      'condo_718',
+      NOW,
+    );
+    expect(summary).toMatchObject({ dueCount: 1, onTimeCount: 1, missed: [] });
+  });
+
+  it('does not apply the 7-day rule to board or budget meetings', () => {
+    const startsAt = daysFromNow(-2);
+    const summary = summarizeMeetingNotices(
+      [
+        meeting({ id: 1, meetingType: 'board', startsAt, noticePostedAt: at(startsAt, 3), documentsAttachedAt: [at(startsAt, 1)] }),
+        meeting({ id: 2, meetingType: 'budget', startsAt, noticePostedAt: at(startsAt, 15), documentsAttachedAt: [at(startsAt, 1)] }),
+      ],
+      'condo_718',
+      NOW,
+    );
+    expect(summary).toMatchObject({ dueCount: 2, onTimeCount: 2, missed: [] });
+  });
+
+  it('reports the notice deadline, and the late documents, when both were missed', () => {
+    const startsAt = daysFromNow(-2);
+    const summary = summarizeMeetingNotices(
+      [meeting({ startsAt, noticePostedAt: null, documentsAttachedAt: [at(startsAt, 2), at(startsAt, 1)] })],
+      'hoa_720',
+      NOW,
+    );
+    expect(summary.missed[0]).toMatchObject({
+      postBy: at(startsAt, 14).toISOString(),
+      noticeMissed: true,
+      lateDocumentCount: 2,
+    });
   });
 });

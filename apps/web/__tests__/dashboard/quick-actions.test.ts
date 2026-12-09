@@ -88,6 +88,8 @@ const meetings = (n: number): CalendarMeetingRecord[] =>
     endsAt: null,
     location: 'x',
     noticePostedAt: null,
+    considersSpecialAssessment: false,
+    considersUseRuleChange: false,
   }));
 
 const tiles = (over: Partial<Parameters<typeof buildMetricTiles>[0]> = {}) =>

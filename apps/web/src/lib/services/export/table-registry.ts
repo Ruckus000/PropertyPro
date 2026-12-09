@@ -215,6 +215,8 @@ export const EXPORT_TABLES: ExportTableSpec[] = [
       col('endsAt', 'Ends At', meetings.endsAt),
       col('agenda', 'Agenda', meetings.agenda),
       col('agendaPublished', 'Agenda On Website', meetings.agendaPublished),
+      col('considersSpecialAssessment', 'Considers Special Assessment', meetings.considersSpecialAssessment),
+      col('considersUseRuleChange', 'Considers Use Rule Change', meetings.considersUseRuleChange),
       col('noticePostedAt', 'Notice Posted At', meetings.noticePostedAt),
       col('minutesApprovedAt', 'Minutes Approved At', meetings.minutesApprovedAt),
       ...auditColumns(meetings as unknown as Record<string, unknown>),

@@ -121,6 +121,7 @@ function meetingNoticeRows(
       meeting.startsAt,
       meeting.meetingType as MeetingType,
       communityType,
+      meeting,
     );
     // A post-by in the past is critical (D8): deadlineEscalation already says so.
     const tier = tierOf(deadlines.noticePostBy, now);

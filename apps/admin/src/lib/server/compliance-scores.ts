@@ -68,6 +68,10 @@ interface MeetingDbRow {
   notice_posted_at: string | null;
   minutes_approved_at: string | null;
   minutes_document_id: number | null;
+  considers_special_assessment: boolean;
+  considers_use_rule_change: boolean;
+  /** Embedded through the meeting_documents.meeting_id FK. */
+  meeting_documents: { attached_at: string }[] | null;
 }
 
 interface DocumentDbRow {
@@ -153,7 +157,7 @@ export async function loadComplianceScores(
         db
           .from('meetings')
           .select(
-            'id, community_id, title, meeting_type, starts_at, notice_posted_at, minutes_approved_at, minutes_document_id',
+            'id, community_id, title, meeting_type, starts_at, notice_posted_at, minutes_approved_at, minutes_document_id, considers_special_assessment, considers_use_rule_change, meeting_documents(attached_at)',
           )
           .in('community_id', ids)
           .is('deleted_at', null)
@@ -199,6 +203,9 @@ export async function loadComplianceScores(
         noticePostedAt: toDate(m.notice_posted_at),
         minutesApprovedAt: toDate(m.minutes_approved_at),
         minutesDocumentId: m.minutes_document_id,
+        considersSpecialAssessment: m.considers_special_assessment,
+        considersUseRuleChange: m.considers_use_rule_change,
+        documentsAttachedAt: (m.meeting_documents ?? []).map((d) => new Date(d.attached_at)),
       }))
       .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.id - b.id);
     const checklist = (checklistByCommunity.get(community.id) ?? []).map((r) => ({

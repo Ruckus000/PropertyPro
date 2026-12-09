@@ -19,6 +19,8 @@ function meeting(id: number, startsAtIso: string): CalendarMeetingRecord {
     endsAt: null,
     location: 'Clubhouse',
     noticePostedAt: null,
+    considersSpecialAssessment: false,
+    considersUseRuleChange: false,
   };
 }
 

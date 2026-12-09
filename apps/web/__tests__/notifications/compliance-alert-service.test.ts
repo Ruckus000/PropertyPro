@@ -123,6 +123,9 @@ describe('checkAndAlertOverdueItems', () => {
       meetingType: 'annual',
       startsAt: new Date('2026-03-10T18:00:00.000Z'),
       noticePostedAt: null,
+      considersSpecialAssessment: false,
+      considersUseRuleChange: false,
+      documentsAttachedAt: [],
     };
 
     it('alerts on a missed notice even though a document is linked', async () => {

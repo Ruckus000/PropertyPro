@@ -12,11 +12,20 @@
  * §720.303(4)(b)1.l–m). So the row now reads the meetings themselves, from
  * `meetings.notice_posted_at` — the same column the transparency page reports.
  *
+ * The same paragraphs require every document to be voted on, or listed on the
+ * agenda, of an owner/member meeting on the website 7 days before it. A
+ * document attached to such a meeting inside those 7 days (and before it
+ * starts) is a miss on this row too. Attachments made after the meeting began
+ * are its records, typically the minutes, and are not judged.
+ *
  * Pure: meetings in, a summary and a status out. The loaders read the rows.
  */
 import type { CommunityType } from '../../index';
 import {
   calculateNoticePostBy,
+  calculateOwnerVoteDocsDeadline,
+  ownerMeetingDocumentsRuleApplies,
+  type MeetingNoticeFlags,
   type MeetingType,
 } from './meeting-deadlines';
 import {
@@ -35,22 +44,41 @@ export const MEETING_NOTICE_TEMPLATE_KEYS: ReadonlySet<string> = new Set([
 export const MEETING_NOTICE_WINDOW_MONTHS = 12;
 
 /** The fields one meeting contributes. */
-export interface MeetingNoticeInput {
+export interface MeetingNoticeInput extends MeetingNoticeFlags {
   id: number;
   title: string;
   meetingType: string;
   startsAt: Date;
   noticePostedAt: Date | null;
+  /** When each document was attached to the meeting (`meeting_documents.attached_at`). */
+  documentsAttachedAt: readonly Date[];
 }
 
 export interface MeetingNoticeMiss {
   meetingId: number;
   title: string;
   startsAt: string;
-  /** The latest moment the notice could be posted and still be on time. */
+  /**
+   * The deadline that was missed: the notice's when the notice was late or
+   * missing, else the 7-day documents deadline.
+   */
   postBy: string;
   /** When the notice was recorded as posted; null when it never was. */
   noticePostedAt: string | null;
+  /** The notice itself was missing or late (else only documents were late). */
+  noticeMissed: boolean;
+  /**
+   * Documents attached after the 7-day documents deadline and before the
+   * meeting. 0 when only the notice was missed, or the rule does not apply.
+   */
+  lateDocumentCount: number;
+  /**
+   * When the last late document was attached; null when none was. For a miss
+   * on documents alone, this is when the meeting's postings were complete: it
+   * is the "posted" time a late record reads from, as `noticePostedAt` is for
+   * a late notice.
+   */
+  lastLateDocumentAt: string | null;
 }
 
 export interface MeetingNoticeUpcoming {
@@ -65,7 +93,7 @@ export interface MeetingNoticeSummary {
   windowMonths: number;
   /** Meetings in the window whose notice deadline has passed. */
   dueCount: number;
-  /** Of those, notices recorded on or before the deadline. */
+  /** Of those, notice recorded by its deadline and no document posted late. */
   onTimeCount: number;
   /** The rest, most recent meeting first. */
   missed: MeetingNoticeMiss[];
@@ -98,11 +126,8 @@ export function summarizeMeetingNotices(
     const startsAtMs = meeting.startsAt.getTime();
     if (!Number.isFinite(startsAtMs) || startsAtMs < windowStart) continue;
 
-    const postBy = calculateNoticePostBy(
-      meeting.startsAt,
-      meeting.meetingType as MeetingType,
-      communityType,
-    );
+    const meetingType = meeting.meetingType as MeetingType;
+    const postBy = calculateNoticePostBy(meeting.startsAt, meetingType, communityType, meeting);
 
     if (postBy.getTime() > nowMs) {
       // Not due yet. Already recorded is simply done early; otherwise it is a
@@ -119,15 +144,32 @@ export function summarizeMeetingNotices(
     }
 
     dueCount += 1;
-    if (meeting.noticePostedAt !== null && meeting.noticePostedAt.getTime() <= postBy.getTime()) {
+    const noticeOnTime =
+      meeting.noticePostedAt !== null && meeting.noticePostedAt.getTime() <= postBy.getTime();
+    // The 7-day deadline always falls after the 14-day notice deadline, so a
+    // document can only be late once the meeting is already due.
+    const docsPostBy = calculateOwnerVoteDocsDeadline(meeting.startsAt);
+    const lateDocuments = ownerMeetingDocumentsRuleApplies(meetingType)
+      ? meeting.documentsAttachedAt.filter(
+          (at) => at.getTime() > docsPostBy.getTime() && at.getTime() <= startsAtMs,
+        )
+      : [];
+    const lateDocumentCount = lateDocuments.length;
+    if (noticeOnTime && lateDocumentCount === 0) {
       onTimeCount += 1;
     } else {
       missed.push({
         meetingId: meeting.id,
         title: meeting.title,
         startsAt: meeting.startsAt.toISOString(),
-        postBy: postBy.toISOString(),
+        postBy: (noticeOnTime ? docsPostBy : postBy).toISOString(),
         noticePostedAt: meeting.noticePostedAt?.toISOString() ?? null,
+        noticeMissed: !noticeOnTime,
+        lateDocumentCount,
+        lastLateDocumentAt:
+          lateDocumentCount > 0
+            ? new Date(Math.max(...lateDocuments.map((at) => at.getTime()))).toISOString()
+            : null,
       });
     }
   }

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { NO_MEETING_NOTICE_FLAGS } from '@propertypro/shared';
 import {
+  ASSESSMENT_STATEMENT_WARNING_CODE,
+  buildAssessmentStatementWarning,
   buildMeetingNoticeWarning,
   MEETING_NOTICE_WARNING_CODE,
 } from '../notice-warning';
@@ -14,6 +17,7 @@ function warn(startsAt: Date, meetingType: Parameters<typeof buildMeetingNoticeW
     startsAt,
     meetingType,
     communityType: 'condo_718',
+    flags: NO_MEETING_NOTICE_FLAGS,
     now: NOW,
   });
 }
@@ -67,10 +71,10 @@ describe('buildMeetingNoticeWarning', () => {
     // rather than silently quoting a window that no longer applies.
     const startsAt = new Date(NOW.getTime() + 24 * HOUR);
     const condo = buildMeetingNoticeWarning({
-      startsAt, meetingType: 'annual', communityType: 'condo_718', now: NOW,
+      startsAt, meetingType: 'annual', communityType: 'condo_718', flags: NO_MEETING_NOTICE_FLAGS, now: NOW,
     });
     const hoa = buildMeetingNoticeWarning({
-      startsAt, meetingType: 'annual', communityType: 'hoa_720', now: NOW,
+      startsAt, meetingType: 'annual', communityType: 'hoa_720', flags: NO_MEETING_NOTICE_FLAGS, now: NOW,
     });
     expect(hoa).toEqual(condo);
   });
@@ -78,5 +82,38 @@ describe('buildMeetingNoticeWarning', () => {
   it('never blocks — it returns advice, and no code path throws', () => {
     expect(() => warn(new Date('nonsense'), 'board')).not.toThrow();
     expect(warn(new Date('nonsense'), 'board')).toBeNull();
+  });
+});
+
+describe('buildMeetingNoticeWarning — flagged meetings', () => {
+  it('warns about a 14-day window for a board meeting five days out that considers a special assessment', () => {
+    const warning = buildMeetingNoticeWarning({
+      startsAt: new Date(NOW.getTime() + 5 * DAY),
+      meetingType: 'board',
+      communityType: 'condo_718',
+      flags: { considersSpecialAssessment: true, considersUseRuleChange: false },
+      now: NOW,
+    });
+    expect(warning?.code).toBe(MEETING_NOTICE_WARNING_CODE);
+    expect(warning?.message).toContain('14-day notice window');
+    // The same meeting without the flag is comfortably outside its 48 hours.
+    expect(warn(new Date(NOW.getTime() + 5 * DAY), 'board')).toBeNull();
+  });
+});
+
+describe('buildAssessmentStatementWarning (§718.112(2)(c)3, §720.303(2)(c)2)', () => {
+  it('warns when a special-assessment meeting has no agenda to carry the statement', () => {
+    for (const agenda of [null, undefined, '', '   \n ']) {
+      expect(buildAssessmentStatementWarning({ considersSpecialAssessment: true, agenda })?.code).toBe(
+        ASSESSMENT_STATEMENT_WARNING_CODE,
+      );
+    }
+  });
+
+  it('is silent with an agenda, or when no assessment is considered', () => {
+    expect(
+      buildAssessmentStatementWarning({ considersSpecialAssessment: true, agenda: 'Roof assessment: $1,200 per unit' }),
+    ).toBeNull();
+    expect(buildAssessmentStatementWarning({ considersSpecialAssessment: false, agenda: null })).toBeNull();
   });
 });

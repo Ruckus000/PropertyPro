@@ -29,6 +29,8 @@ const meetingColumns = {
   location: meetings.location,
   agenda: meetings.agenda,
   agendaPublished: meetings.agendaPublished,
+  considersSpecialAssessment: meetings.considersSpecialAssessment,
+  considersUseRuleChange: meetings.considersUseRuleChange,
   noticePostedAt: meetings.noticePostedAt,
   minutesApprovedAt: meetings.minutesApprovedAt,
 } as const;
@@ -49,6 +51,9 @@ export interface CreateMeetingInput {
   agenda: string | null;
   /** Show the agenda on the public website. Omitted: the column default (true). */
   agendaPublished?: boolean;
+  /** Omitted: the column default (false). */
+  considersSpecialAssessment?: boolean;
+  considersUseRuleChange?: boolean;
 }
 
 /**
@@ -89,8 +94,8 @@ export async function listMeetingsForComplianceScoring(
   since: Date,
 ): Promise<ComplianceScoringMeeting[]> {
   const scoped = createScopedClient(communityId);
-  return scoped
-    .selectFrom<ComplianceScoringMeeting & { [key: string]: unknown }>(
+  const rows = await scoped
+    .selectFrom<Omit<ComplianceScoringMeeting, 'documentsAttachedAt'> & { [key: string]: unknown }>(
       meetings,
       {
         id: meetings.id,
@@ -100,10 +105,28 @@ export async function listMeetingsForComplianceScoring(
         noticePostedAt: meetings.noticePostedAt,
         minutesApprovedAt: meetings.minutesApprovedAt,
         minutesDocumentId: meetings.minutesDocumentId,
+        considersSpecialAssessment: meetings.considersSpecialAssessment,
+        considersUseRuleChange: meetings.considersUseRuleChange,
       },
       gte(meetings.startsAt, since),
     )
     .orderBy(asc(meetings.startsAt), asc(meetings.id));
+
+  // When each document was attached: the 7-day documents rule reads these.
+  const attachedAt = new Map<number, Date[]>();
+  if (rows.length > 0) {
+    const links = await scoped.selectFrom<{ meetingId: number; attachedAt: Date; [key: string]: unknown }>(
+      meetingDocuments,
+      { meetingId: meetingDocuments.meetingId, attachedAt: meetingDocuments.attachedAt },
+      inArray(meetingDocuments.meetingId, rows.map((row) => row.id)),
+    );
+    for (const link of links) {
+      const list = attachedAt.get(link.meetingId) ?? [];
+      list.push(link.attachedAt);
+      attachedAt.set(link.meetingId, list);
+    }
+  }
+  return rows.map((row) => ({ ...row, documentsAttachedAt: attachedAt.get(row.id) ?? [] }));
 }
 
 /**

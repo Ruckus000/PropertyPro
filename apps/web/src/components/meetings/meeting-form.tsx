@@ -29,6 +29,9 @@ interface FormState {
   agenda: string;
   /** Show the agenda on the public website (the portal always shows it). */
   agendaPublished: boolean;
+  /** Either one makes the notice 14 days, even for a board meeting. */
+  considersSpecialAssessment: boolean;
+  considersUseRuleChange: boolean;
 }
 
 interface MeetingFormProps {
@@ -51,6 +54,8 @@ const EMPTY_FORM: FormState = {
   location: '',
   agenda: '',
   agendaPublished: true,
+  considersSpecialAssessment: false,
+  considersUseRuleChange: false,
 };
 
 function buildDefaultStart(): string {
@@ -133,6 +138,7 @@ function buildLiveNoticeWarning(
       startsAt,
       meetingType: state.meetingType,
       communityType,
+      flags: state,
       now: new Date(),
     });
   } catch {
@@ -190,6 +196,8 @@ export function MeetingForm({
       location: detailQuery.data.location,
       agenda: detailQuery.data.agenda ?? '',
       agendaPublished: detailQuery.data.agendaPublished,
+      considersSpecialAssessment: detailQuery.data.considersSpecialAssessment,
+      considersUseRuleChange: detailQuery.data.considersUseRuleChange,
     });
     setLoadedMeetingId(detailQuery.data.id);
   }, [communityTimezone, detailQuery.data, isEditing, loadedMeetingId]);
@@ -233,6 +241,8 @@ export function MeetingForm({
       // Blank sends null, which clears a saved agenda on edit.
       agenda: formState.agenda.trim() || null,
       agendaPublished: formState.agendaPublished,
+      considersSpecialAssessment: formState.considersSpecialAssessment,
+      considersUseRuleChange: formState.considersUseRuleChange,
     };
 
     try {
@@ -432,6 +442,50 @@ export function MeetingForm({
                 is still typing a date. An assertive live region would interrupt
                 a screen-reader user mid-field on every keystroke.
               */}
+              {/*
+                Before the notice warning on purpose: ticking either box turns
+                a 48-hour board meeting into a 14-day one, and the warning just
+                below updates with it. Apartments have no statutory notice.
+              */}
+              {communityType === 'apartment' ? null : (
+                <fieldset className="flex flex-col gap-1">
+                  <legend className="mb-1 text-sm font-medium text-content">This meeting will consider</legend>
+                  <label
+                    htmlFor="meeting-considers-special-assessment"
+                    className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-content md:min-h-0"
+                  >
+                    <Checkbox
+                      id="meeting-considers-special-assessment"
+                      aria-describedby="meeting-flags-hint"
+                      checked={formState.considersSpecialAssessment}
+                      onCheckedChange={(checked) => updateField('considersSpecialAssessment', checked === true)}
+                    />
+                    A special assessment
+                  </label>
+                  <label
+                    htmlFor="meeting-considers-use-rule-change"
+                    className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-content md:min-h-0"
+                  >
+                    <Checkbox
+                      id="meeting-considers-use-rule-change"
+                      aria-describedby="meeting-flags-hint"
+                      checked={formState.considersUseRuleChange}
+                      onCheckedChange={(checked) => updateField('considersUseRuleChange', checked === true)}
+                    />
+                    {communityType === 'hoa_720'
+                      ? 'A change to the rules on how lots are used'
+                      : 'A change to the rules on how units are used'}
+                  </label>
+                  <span id="meeting-flags-hint" className="text-xs text-content-tertiary">
+                    Either one needs 14 days&apos; notice, even at a board meeting, sent to every owner as well as
+                    posted.
+                    {formState.considersSpecialAssessment
+                      ? ' The notice must also say that assessments will be considered, what they are for, and their estimated cost. Put that in the agenda.'
+                      : null}
+                  </span>
+                </fieldset>
+              )}
+
               {noticeWarning ? (
                 <div
                   role="status"

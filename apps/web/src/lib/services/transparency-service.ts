@@ -12,6 +12,7 @@ import {
 } from '@propertypro/shared';
 import { z } from 'zod';
 import { calculatePostingDeadline } from '@/lib/utils/compliance-calculator';
+import { NO_MEETING_NOTICE_FLAGS } from '@propertypro/shared';
 import { getNoticeLeadDays, type MeetingType } from '@/lib/utils/meeting-calculator';
 import type { ResolvedCommunityRecord } from '@/lib/tenant/community-resolution';
 import { dateOnlyInTimeZone } from '@/lib/utils/zoned-datetime';
@@ -240,7 +241,13 @@ function toMeetingNotice(
 
   const meetingType = coerceMeetingType(row['meetingType']);
   const noticePostedAt = asDate(row['noticePostedAt']);
-  const requiredLeadTimeHours = getNoticeLeadDays(meetingType, communityType) * 24;
+  // The flags raise a board meeting to 14 days. Read them, or this PUBLIC page
+  // would call a 48-hour notice compliant for a special-assessment meeting.
+  const requiredLeadTimeHours =
+    getNoticeLeadDays(meetingType, communityType, {
+      considersSpecialAssessment: asBoolean(row['considersSpecialAssessment']),
+      considersUseRuleChange: asBoolean(row['considersUseRuleChange']),
+    }) * 24;
 
   // Math.floor, never Math.round: this number decides whether the association's
   // PUBLIC transparency page claims statutory compliance. Rounding 47h31m up to
@@ -497,8 +504,8 @@ export async function getTransparencyPageData(
     documents: documentsByCategory,
     meetingNotices: {
       meetings: meetingNotices,
-      ownerNoticeDays: getNoticeLeadDays('annual', community.communityType),
-      boardNoticeHours: getNoticeLeadDays('board', community.communityType) * 24,
+      ownerNoticeDays: getNoticeLeadDays('annual', community.communityType, NO_MEETING_NOTICE_FLAGS),
+      boardNoticeHours: getNoticeLeadDays('board', community.communityType, NO_MEETING_NOTICE_FLAGS) * 24,
     },
     minutesAvailability: {
       months: minuteMonths,

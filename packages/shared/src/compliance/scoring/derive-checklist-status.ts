@@ -100,9 +100,17 @@ export function withDerivedStatus(
     const result = meetingNoticeStatus(notices, now);
     if (result) {
       const lateMiss = notices.missed.find((miss) => miss.postBy === result.deadline);
+      // What went up late: the notice, or (notice on time) the documents. A
+      // miss on documents alone reads from the last late attachment, never from
+      // the on-time notice, whose time is before the deadline it would explain.
+      const latePostedAt = lateMiss
+        ? lateMiss.noticeMissed
+          ? lateMiss.noticePostedAt
+          : lateMiss.lastLateDocumentAt
+        : null;
       const state: ChecklistClockState =
         result.status === 'overdue'
-          ? lateMiss?.noticePostedAt
+          ? latePostedAt
             ? 'met_late'
             : 'overdue'
           : result.status === 'unsatisfied'
@@ -114,7 +122,7 @@ export function withDerivedStatus(
         clock: {
           state,
           deadline: result.deadline,
-          postedAt: state === 'met_late' ? (lateMiss?.noticePostedAt ?? null) : null,
+          postedAt: state === 'met_late' ? latePostedAt : null,
           basis,
         },
       };

@@ -143,6 +143,8 @@ const COMPLIANT = {
   endsAt: new Date('2026-12-02T01:00:00.000Z'),
   location: 'Clubhouse',
   agendaPublished: true,
+  considersSpecialAssessment: false,
+  considersUseRuleChange: false,
   noticePostedAt: null,
   minutesApprovedAt: null,
 };
@@ -155,6 +157,8 @@ const COMPLIANT_JSON = {
   location: 'Clubhouse',
   agenda: null,
   agendaPublished: true,
+  considersSpecialAssessment: false,
+  considersUseRuleChange: false,
   noticePostedAt: null,
   minutesApprovedAt: null,
   deadlines: {
@@ -173,6 +177,8 @@ const LATE = {
   endsAt: null,
   location: 'Pool deck',
   agendaPublished: true,
+  considersSpecialAssessment: false,
+  considersUseRuleChange: false,
   noticePostedAt: null,
   minutesApprovedAt: null,
 };
@@ -185,6 +191,8 @@ const LATE_JSON = {
   location: 'Pool deck',
   agenda: null,
   agendaPublished: true,
+  considersSpecialAssessment: false,
+  considersUseRuleChange: false,
   noticePostedAt: null,
   minutesApprovedAt: null,
   deadlines: {
@@ -425,13 +433,15 @@ describe('POST /api/v1/meetings — create', () => {
       location: 'Clubhouse',
       agenda: null,
       agendaPublished: true,
+      considersSpecialAssessment: false,
+      considersUseRuleChange: false,
     });
     expect(getMeetingDetailMock).toHaveBeenCalledWith(42, 7);
     expect(logAuditEventMock).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(logAuditEventMock.mock.calls[0]![0])).toBe(
       '{"userId":"user-actor-1","action":"create","resourceType":"meeting","resourceId":"7",' +
         '"communityId":42,"newValues":{"title":"sunset-condos Annual Owners Meeting","meetingType":"annual",' +
-        '"startsAt":"2026-12-01T23:00:00.000Z","endsAt":"2026-12-02T01:00:00.000Z","location":"Clubhouse","agenda":null,"agendaPublished":true}}',
+        '"startsAt":"2026-12-01T23:00:00.000Z","endsAt":"2026-12-02T01:00:00.000Z","location":"Clubhouse","agenda":null,"agendaPublished":true,"considersSpecialAssessment":false,"considersUseRuleChange":false}}',
     );
     expect(queueNotificationMock).toHaveBeenCalledWith(
       42,
@@ -484,7 +494,7 @@ describe('POST /api/v1/meetings — create', () => {
     expect(JSON.stringify(logAuditEventMock.mock.calls[0]![0])).toBe(
       '{"userId":"user-actor-1","action":"create","resourceType":"meeting","resourceId":"8",' +
         '"communityId":42,"newValues":{"title":"Budget Meeting","meetingType":"budget",' +
-        '"startsAt":"2026-09-05T22:00:00.000Z","endsAt":null,"location":"Pool deck","agenda":null,"agendaPublished":true}}',
+        '"startsAt":"2026-09-05T22:00:00.000Z","endsAt":null,"location":"Pool deck","agenda":null,"agendaPublished":true,"considersSpecialAssessment":false,"considersUseRuleChange":false}}',
     );
   });
 

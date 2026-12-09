@@ -248,7 +248,7 @@ describe('withDerivedStatus: the record clock in context', () => {
       true,
       {
         notices: summarizeMeetingNotices(
-          [{ id: 1, title: 'Annual', meetingType: 'annual', startsAt: daysFromNow(-3), noticePostedAt: null }],
+          [{ id: 1, title: 'Annual', meetingType: 'annual', startsAt: daysFromNow(-3), noticePostedAt: null, considersSpecialAssessment: false, considersUseRuleChange: false, documentsAttachedAt: [] }],
           'hoa_720',
           NOW,
         ),
@@ -269,7 +269,7 @@ describe('withDerivedStatus: the record clock in context', () => {
         true,
         {
           notices: summarizeMeetingNotices(
-            [{ id: 1, title: 'Annual', meetingType: 'annual', startsAt, noticePostedAt }],
+            [{ id: 1, title: 'Annual', meetingType: 'annual', startsAt, noticePostedAt, considersSpecialAssessment: false, considersUseRuleChange: false, documentsAttachedAt: [] }],
             'condo_718',
             NOW,
           ),

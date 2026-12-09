@@ -220,6 +220,9 @@ describe('enrichRows', () => {
       noticePostedAt: null,
       minutesApprovedAt: null,
       minutesDocumentId: null,
+      considersSpecialAssessment: false,
+      considersUseRuleChange: false,
+      documentsAttachedAt: [],
     };
 
     const [withoutMeetings] = enrichRows([row({ communityId: 5 })], inputs({ facts, checklistRows: [noticeRow], documentStates }));

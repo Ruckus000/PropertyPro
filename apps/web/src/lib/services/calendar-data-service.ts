@@ -20,6 +20,9 @@ export interface CalendarMeetingRecord {
   location: string;
   /** When the meeting notice was posted; null until it is (D16). */
   noticePostedAt: Date | null;
+  /** Either one makes the notice 14 days, even for a board meeting. */
+  considersSpecialAssessment: boolean;
+  considersUseRuleChange: boolean;
 }
 
 export interface AggregateAssessmentDueRecord {
@@ -141,6 +144,8 @@ export async function listCommunityCalendarMeetings(
         endsAt: meetings.endsAt,
         location: meetings.location,
         noticePostedAt: meetings.noticePostedAt,
+        considersSpecialAssessment: meetings.considersSpecialAssessment,
+        considersUseRuleChange: meetings.considersUseRuleChange,
       },
       whereClause,
     )

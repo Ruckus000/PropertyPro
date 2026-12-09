@@ -17,7 +17,7 @@
  * the same function that produces the deadline the detail modal renders, so a
  * warning can never disagree with the deadline shown next to it.
  */
-import type { CommunityType } from '@propertypro/shared';
+import type { CommunityType, MeetingNoticeFlags } from '@propertypro/shared';
 import { noticeShortfall, type NoticeWarning } from '@/lib/compliance/notice-window';
 import {
   calculateNoticePostBy,
@@ -26,6 +26,33 @@ import {
 } from '@/lib/utils/meeting-calculator';
 
 export const MEETING_NOTICE_WARNING_CODE = 'notice_window_missed';
+export const ASSESSMENT_STATEMENT_WARNING_CODE = 'assessment_statement_missing';
+
+/**
+ * A meeting that will consider a special assessment, saved with no agenda.
+ *
+ * The notice must say that assessments will be considered and give their
+ * estimated cost and purposes (§718.112(2)(c)3); an HOA's must give their
+ * nature (§720.303(2)(c)2: "An assessment may not be levied at a board
+ * meeting unless the notice ... includes a statement"). The agenda is what the
+ * notice carries, so an empty one cannot contain that statement. A filled one
+ * is not read: whether it says enough is the board's call.
+ */
+export function buildAssessmentStatementWarning(params: {
+  considersSpecialAssessment: boolean;
+  agenda?: string | null;
+}): NoticeWarning | null {
+  if (!params.considersSpecialAssessment) return null;
+  if ((params.agenda ?? '').trim().length > 0) return null;
+  return {
+    code: ASSESSMENT_STATEMENT_WARNING_CODE,
+    message:
+      'This meeting will consider a special assessment, but it has no agenda. Florida law ' +
+      'requires the notice to say that assessments will be considered and to describe them ' +
+      '(their purpose and estimated cost). Add that to the agenda, or the assessment can be ' +
+      'challenged.',
+  };
+}
 
 /**
  * `null` when the notice deadline is still reachable.
@@ -37,16 +64,17 @@ export function buildMeetingNoticeWarning(params: {
   startsAt: Date;
   meetingType: MeetingType;
   communityType: CommunityType;
+  flags: MeetingNoticeFlags;
   now: Date;
 }): NoticeWarning | null {
-  const { startsAt, meetingType, communityType, now } = params;
-  const deadline = calculateNoticePostBy(startsAt, meetingType, communityType);
+  const { startsAt, meetingType, communityType, flags, now } = params;
+  const deadline = calculateNoticePostBy(startsAt, meetingType, communityType, flags);
   const shortfall = noticeShortfall(deadline, now);
   if (!shortfall) {
     return null;
   }
 
-  const leadDays = getNoticeLeadDays(meetingType, communityType);
+  const leadDays = getNoticeLeadDays(meetingType, communityType, flags);
   const window = leadDays === 2 ? '48-hour' : `${leadDays}-day`;
 
   return {

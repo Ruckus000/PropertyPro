@@ -80,6 +80,8 @@ const UPCOMING_BOARD: MeetingListItem = {
   location: 'Clubhouse',
   agenda: null,
   agendaPublished: true,
+  considersSpecialAssessment: false,
+  considersUseRuleChange: false,
   noticePostedAt: null,
   minutesApprovedAt: null,
   deadlines: {
@@ -98,6 +100,8 @@ const UPCOMING_ANNUAL: MeetingListItem = {
   location: 'Ballroom',
   agenda: null,
   agendaPublished: true,
+  considersSpecialAssessment: false,
+  considersUseRuleChange: false,
   noticePostedAt: null,
   minutesApprovedAt: null,
   deadlines: {
@@ -116,6 +120,8 @@ const PAST_OWED: MeetingListItem = {
   location: 'Clubhouse',
   agenda: null,
   agendaPublished: true,
+  considersSpecialAssessment: false,
+  considersUseRuleChange: false,
   noticePostedAt: '2026-08-10T14:00:00.000Z',
   minutesApprovedAt: null,
   deadlines: {
