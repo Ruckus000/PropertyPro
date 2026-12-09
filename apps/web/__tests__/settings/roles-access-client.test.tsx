@@ -4,7 +4,7 @@
  * warning never prints a code name.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 
 const { rosterMock, assignMock, revokeMock, transferMock, designationMock } = vi.hoisted(() => ({
   rosterMock: vi.fn(),
@@ -61,11 +61,107 @@ beforeEach(() => {
 });
 
 describe('RolesAccessClient on the settings template', () => {
-  it('draws three section skeletons while the roster loads', () => {
+  it('draws four section skeletons for a condo while the roster loads, and announces it', () => {
     rosterMock.mockReturnValue({ data: undefined, isLoading: true, isError: false, refetch: vi.fn() });
     renderClient();
     const loading = screen.getByTestId('roles-access-loading');
+    expect(within(loading).getAllByTestId('roles-access-skeleton')).toHaveLength(4);
+    expect(within(loading).getByRole('status')).toHaveTextContent('Loading roles…');
+  });
+
+  it('draws three section skeletons for an apartment (no Board section)', () => {
+    rosterMock.mockReturnValue({ data: undefined, isLoading: true, isError: false, refetch: vi.fn() });
+    render(
+      <RolesAccessClient communityId={42} communityType="apartment" currentRootUserId="root1" />,
+    );
+    const loading = screen.getByTestId('roles-access-loading');
     expect(within(loading).getAllByTestId('roles-access-skeleton')).toHaveLength(3);
+  });
+
+  it('keeps the roster and offers Try again when a refresh fails but data exists', () => {
+    const refetch = vi.fn();
+    rosterMock.mockReturnValue({
+      data: [ROOT, PM, RES],
+      isLoading: false,
+      isError: true,
+      error: new Error('boom'),
+      refetch,
+    });
+    renderClient();
+    expect(screen.getByTestId('member-promote-res1')).toBeInTheDocument();
+    const alert = screen.getByText(/couldn’t refresh the roster/i).closest('[role="alert"]') as HTMLElement;
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the error-state section "Community roster", not the page title', () => {
+    rosterMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new Error('boom'),
+      refetch: vi.fn(),
+    });
+    renderClient();
+    expect(screen.getByRole('heading', { name: 'Community roster' })).toBeInTheDocument();
+  });
+
+  it('moves focus to the transfer select on open and back to the trigger on Cancel', () => {
+    renderClient();
+    fireEvent.click(screen.getByTestId('transfer-root-open'));
+    expect(screen.getByTestId('transfer-root-select')).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByTestId('transfer-root-open')).toHaveFocus();
+  });
+
+  it('focuses Confirm when a revoke confirm opens and returns to Revoke on Cancel', () => {
+    renderClient();
+    fireEvent.click(screen.getByTestId('pm-revoke-pm1'));
+    expect(screen.getByTestId('pm-revoke-confirm-pm1')).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByTestId('pm-revoke-pm1')).toHaveFocus();
+  });
+
+  it('keeps the president prompt out of the control box, so the name keeps its width', () => {
+    renderClient();
+    fireEvent.click(screen.getByTestId('board-president-res1'));
+    const prompt = screen.getByText('Assign as president? This replaces any current president.');
+    const confirm = screen.getByTestId('board-president-confirm-res1');
+    expect(confirm).toHaveFocus();
+    expect(confirm.parentElement).not.toContainElement(prompt);
+    fireEvent.click(within(confirm.parentElement as HTMLElement).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByTestId('board-president-res1')).toHaveFocus();
+  });
+
+  it('points each row action at that row\'s name', () => {
+    renderClient();
+    const button = screen.getByTestId('member-promote-res1');
+    const target = document.getElementById(button.getAttribute('aria-describedby') ?? '');
+    expect(target).toHaveTextContent('Resident Rey');
+  });
+
+  it('disables the board buttons while a designation is being sent', () => {
+    designationMock.mockReturnValue(stub({ isPending: true }));
+    renderClient();
+    expect(screen.getByTestId('board-member-res1')).toBeDisabled();
+    expect(screen.getByTestId('board-clear-res1')).toBeDisabled();
+  });
+
+  it('swallows a rejected designation send instead of leaving an unhandled rejection', async () => {
+    let reject!: (e: Error) => void;
+    const mutateAsync = vi.fn().mockReturnValue(new Promise((_, r) => (reject = r)));
+    designationMock.mockReturnValue(stub({ mutateAsync }));
+    renderClient();
+    // A rejected send must not escape as an unhandled rejection.
+    designationMock.mockReturnValue(stub({ mutateAsync, isPending: false }));
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    fireEvent.click(screen.getByTestId('board-member-res1'));
+    reject(new Error('nope'));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 10));
+    process.off('unhandledRejection', unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
   });
 
   it('says the roster did not load, and Try again refetches it', () => {

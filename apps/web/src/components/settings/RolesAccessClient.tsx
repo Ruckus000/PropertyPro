@@ -14,7 +14,7 @@
  * in this component) — `guard:component-api-calls`.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { CommunityType } from '@propertypro/shared';
@@ -60,6 +60,33 @@ function SectionBanner({ children }: { children: React.ReactNode }) {
   return <div className="border-t border-edge px-4 py-3">{children}</div>;
 }
 
+/**
+ * Focus for an inline confirm. While `activeId` is set, focus sits on the
+ * confirm button; when it clears (Cancel, or the action was sent), focus goes
+ * back to the trigger of the row that was open, so keyboard users are not
+ * dropped on the page body.
+ */
+function useInlineConfirmFocus(activeId: string | null) {
+  const triggers = useRef(new Map<string, HTMLElement>());
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const previous = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (activeId) {
+      confirmRef.current?.focus();
+    } else if (previous.current) {
+      triggers.current.get(previous.current)?.focus();
+    }
+    previous.current = activeId;
+  }, [activeId]);
+
+  const triggerRef = (id: string) => (el: HTMLElement | null) => {
+    if (el) triggers.current.set(id, el);
+    else triggers.current.delete(id);
+  };
+  return { confirmRef, triggerRef };
+}
+
 // ── Component ─────────────────────────────────────────────────────────────
 
 export function RolesAccessClient({
@@ -82,10 +109,17 @@ export function RolesAccessClient({
     };
   }, [data, currentRootUserId]);
 
+  const showBoard = communityType !== 'apartment';
+
   if (isLoading) {
+    // Mirror the final layout: four sections with a Board, three without.
+    const skeletons = showBoard ? [0, 1, 2, 3] : [0, 1, 2];
     return (
       <div className="flex flex-col gap-5" data-testid="roles-access-loading">
-        {[0, 1, 2].map((n) => (
+        <span role="status" className="sr-only">
+          Loading roles…
+        </span>
+        {skeletons.map((n) => (
           <Section key={n} data-testid="roles-access-skeleton" aria-hidden="true">
             <div className="space-y-2 px-4 py-3">
               <Skeleton className="h-5 w-40" />
@@ -102,10 +136,10 @@ export function RolesAccessClient({
 
   // Read the failure first: without the roster, no list below is true, and an
   // empty "No property managers yet" would tell a manager the wrong thing.
-  if (isError) {
+  if (isError && !data) {
     return (
       <Section>
-        <SectionHeader title="Roles & access" />
+        <SectionHeader title="Community roster" />
         <SectionError
           message={failureMessage(error, 'We couldn’t load the community roster. Please try again.')}
           onRetry={() => void refetch()}
@@ -114,10 +148,24 @@ export function RolesAccessClient({
     );
   }
 
-  const showBoard = communityType !== 'apartment';
-
   return (
     <div className="flex flex-col gap-5">
+      {isError && (
+        // A background refresh failed but we still hold a roster: keep it on
+        // screen and say it may be out of date, rather than blanking the page.
+        <AlertBanner
+          status="danger"
+          variant="subtle"
+          title="We couldn’t refresh the roster. What you see may be out of date."
+          description={failureMessage(error, 'Please try again.')}
+          action={
+            <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
+              Try again
+            </Button>
+          }
+        />
+      )}
+
       <RootSection
         communityId={communityId}
         currentRoot={currentRoot}
@@ -152,6 +200,17 @@ function RootSection({
   const [open, setOpen] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState('');
   const [confirmText, setConfirmText] = useState('');
+  const selectRef = useRef<HTMLSelectElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+
+  // Opening the form puts focus on its first field; closing it (Cancel, or a
+  // completed transfer) puts focus back on the button that opened it.
+  useEffect(() => {
+    if (open) selectRef.current?.focus();
+    else if (wasOpen.current) triggerRef.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
 
   // If we have the community name, require typing it; otherwise require TRANSFER.
   const confirmTarget = communityName?.trim() ? communityName.trim() : 'TRANSFER';
@@ -177,6 +236,7 @@ function RootSection({
         control={
           !open ? (
             <Button
+              ref={triggerRef}
               type="button"
               variant="outline"
               onClick={() => setOpen(true)}
@@ -228,6 +288,7 @@ function RootSection({
           <div className="space-y-2">
             <Label htmlFor="transfer-root-target">New root manager</Label>
             <select
+              ref={selectRef}
               id="transfer-root-target"
               value={selectedUserId}
               onChange={(e) => setSelectedUserId(e.target.value)}
@@ -315,6 +376,8 @@ function PropertyManagersSection({
   // Track which row's revoke is in flight so only that row shows a spinner /
   // disables, instead of every row reacting to the shared mutation state.
   const [pendingRevokeId, setPendingRevokeId] = useState<string | null>(null);
+  const { confirmRef, triggerRef } = useInlineConfirmFocus(confirmingId);
+  const nameBase = useId();
 
   return (
     <Section aria-labelledby="roles-managers">
@@ -328,19 +391,22 @@ function PropertyManagersSection({
       ) : (
         propertyManagers.map((pm) => {
           const confirming = confirmingId === pm.userId;
+          const nameId = `${nameBase}-${pm.userId}`;
           return (
             <SectionRow
               key={pm.userId}
-              label={pm.fullName}
+              label={<span id={nameId}>{pm.fullName}</span>}
+              description={confirming ? 'Revoke property manager?' : undefined}
               control={
                 confirming ? (
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm text-content-secondary">Revoke property manager?</span>
                     <Button
+                      ref={confirmRef}
                       type="button"
                       variant="outline"
                       size="sm"
                       disabled={revoke.isPending}
+                      aria-describedby={nameId}
                       onClick={() => {
                         setPendingRevokeId(pm.userId);
                         revoke.mutate(
@@ -357,6 +423,7 @@ function PropertyManagersSection({
                       type="button"
                       variant="ghost"
                       size="sm"
+                      aria-describedby={nameId}
                       onClick={() => setConfirmingId(null)}
                     >
                       Cancel
@@ -364,10 +431,12 @@ function PropertyManagersSection({
                   </div>
                 ) : (
                   <Button
+                    ref={triggerRef(pm.userId)}
                     type="button"
                     variant="outline"
                     size="sm"
                     loading={revoke.isPending && pendingRevokeId === pm.userId}
+                    aria-describedby={nameId}
                     onClick={() => setConfirmingId(pm.userId)}
                     data-testid={`pm-revoke-${pm.userId}`}
                   >
@@ -385,7 +454,7 @@ function PropertyManagersSection({
           <AlertBanner
             status="danger"
             variant="subtle"
-            title="We couldn’t update that property manager. Please try again."
+            title="We couldn’t update that property manager"
             description={failureMessage(revoke.error, 'Please try again.')}
           />
         </SectionBanner>
@@ -405,6 +474,7 @@ function MembersSection({
 }) {
   const assign = useAssignPropertyManager(communityId);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const nameBase = useId();
 
   return (
     <Section aria-labelledby="roles-members">
@@ -416,16 +486,19 @@ function MembersSection({
       {members.length === 0 ? (
         <SectionNote>No members to promote yet. Residents appear here once they join this community.</SectionNote>
       ) : (
-        members.map((member) => (
+        members.map((member) => {
+          const nameId = `${nameBase}-${member.userId}`;
+          return (
           <SectionRow
             key={member.userId}
-            label={member.fullName}
+            label={<span id={nameId}>{member.fullName}</span>}
             control={
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 loading={assign.isPending && pendingId === member.userId}
+                aria-describedby={nameId}
                 onClick={() => {
                   setPendingId(member.userId);
                   assign.mutate({ userId: member.userId });
@@ -436,7 +509,8 @@ function MembersSection({
               </Button>
             }
           />
-        ))
+          );
+        })
       )}
 
       {assign.isError && (
@@ -468,7 +542,7 @@ function MembersSection({
             <AlertBanner
               status="danger"
               variant="subtle"
-              title="We couldn’t promote that member. Please try again."
+              title="We couldn’t promote that member"
               description={failureMessage(assign.error, 'Please try again.')}
             />
           )}
@@ -505,25 +579,39 @@ function BoardSection({
   // already exists; we conservatively require a confirm step for EVERY
   // president assignment (the safe default for a possibly-reassigning action).
   const [reassignConfirmFor, setReassignConfirmFor] = useState<string | null>(null);
+  // Which row's designation is being sent, so only that row shows a spinner.
+  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const { confirmRef, triggerRef } = useInlineConfirmFocus(reassignConfirmFor);
+  const nameBase = useId();
+  const busy = setDesignation.isPending;
 
   async function submit(
     userId: string,
     designation: BoardDesignation,
     acknowledgeNonOwner = false,
   ) {
-    const result = await setDesignation.mutateAsync({
-      userId,
-      designation,
-      acknowledgeNonOwner,
-    });
-    if (!result.ok && result.reason === 'non_owner_requires_ack') {
-      setAckNeededFor(userId);
-      setAckDesignation(designation);
-      setAckChecked(false);
-    } else {
-      setAckNeededFor(null);
-      setAckChecked(false);
-      setReassignConfirmFor(null);
+    setPendingKey(`${userId}:${designation ?? 'clear'}`);
+    try {
+      const result = await setDesignation.mutateAsync({
+        userId,
+        designation,
+        acknowledgeNonOwner,
+      });
+      if (!result.ok && result.reason === 'non_owner_requires_ack') {
+        setAckNeededFor(userId);
+        setAckDesignation(designation);
+        setAckChecked(false);
+      } else {
+        setAckNeededFor(null);
+        setAckChecked(false);
+        setReassignConfirmFor(null);
+      }
+    } catch {
+      // The failure banner below reads `setDesignation.error`; swallowing the
+      // rejection here keeps it from also surfacing as an unhandled rejection.
+      // Leave any open confirm where it is so the person can retry.
+    } finally {
+      setPendingKey(null);
     }
   }
 
@@ -548,21 +636,30 @@ function BoardSection({
         members.map((member) => {
           const needsAck = ackNeededFor === member.userId;
           const confirmingReassign = reassignConfirmFor === member.userId;
+          const nameId = `${nameBase}-${member.userId}`;
+          const sending = (d: BoardDesignation) =>
+            busy && pendingKey === `${member.userId}:${d ?? 'clear'}`;
           return (
             <SectionRow
               key={member.userId}
-              label={member.fullName}
+              label={<span id={nameId}>{member.fullName}</span>}
+              description={
+                confirmingReassign
+                  ? 'Assign as president? This replaces any current president.'
+                  : undefined
+              }
               control={
                 <div className="flex flex-wrap items-center gap-2">
                   {confirmingReassign ? (
                     <>
-                      <span className="text-sm text-content-secondary">
-                        Assign as president? This replaces any current president.
-                      </span>
                       <Button
+                        ref={confirmRef}
                         type="button"
                         variant="outline"
                         size="sm"
+                        disabled={busy}
+                        loading={sending(PRESIDENT)}
+                        aria-describedby={nameId}
                         onClick={() => submit(member.userId, PRESIDENT)}
                         data-testid={`board-president-confirm-${member.userId}`}
                       >
@@ -572,6 +669,8 @@ function BoardSection({
                         type="button"
                         variant="ghost"
                         size="sm"
+                        disabled={busy}
+                        aria-describedby={nameId}
                         onClick={() => setReassignConfirmFor(null)}
                       >
                         Cancel
@@ -580,9 +679,11 @@ function BoardSection({
                   ) : (
                     <>
                       <Button
+                        ref={triggerRef(member.userId)}
                         type="button"
                         variant="outline"
                         size="sm"
+                        aria-describedby={nameId}
                         onClick={() => setReassignConfirmFor(member.userId)}
                         data-testid={`board-president-${member.userId}`}
                       >
@@ -592,6 +693,9 @@ function BoardSection({
                         type="button"
                         variant="outline"
                         size="sm"
+                        disabled={busy}
+                        loading={sending(MEMBER)}
+                        aria-describedby={nameId}
                         onClick={() => submit(member.userId, MEMBER)}
                         data-testid={`board-member-${member.userId}`}
                       >
@@ -601,6 +705,9 @@ function BoardSection({
                         type="button"
                         variant="ghost"
                         size="sm"
+                        disabled={busy}
+                        loading={sending(null)}
+                        aria-describedby={nameId}
                         onClick={() => submit(member.userId, null)}
                         data-testid={`board-clear-${member.userId}`}
                       >
