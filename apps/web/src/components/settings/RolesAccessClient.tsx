@@ -1,33 +1,37 @@
 'use client';
 
 /**
- * Roles & Access screen body (role-v3 Phase 2c). Root-only surface with four
+ * Roles & access screen body (role-v3 Phase 2c). Root-only surface with four
  * sections, all driven by `useCommunityRoster`:
  *
- *  1. Current root + Transfer (typed-confirm modal)
+ *  1. Current root + Transfer (typed-confirm, inline)
  *  2. Property managers (per-row revoke with inline confirm)
  *  3. Members (promote to property manager)
  *  4. Board designations (condo/HOA only — hidden for apartments)
  *
- * All `/api/v1` access goes through the hooks (never raw fetch in this
- * component) — `guard:component-api-calls`.
+ * Each is a kit `Section` on the settings template (`roles-page.tsx` owns the
+ * `PageLayout`). All `/api/v1` access goes through the hooks (never raw fetch
+ * in this component) — `guard:component-api-calls`.
  */
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  ShieldCheck,
-  UserCog,
-  Users,
-  Crown,
-  Gavel,
-} from 'lucide-react';
 import type { CommunityType } from '@propertypro/shared';
+import {
+  Section,
+  SectionError,
+  SectionFooter,
+  SectionHeader,
+  SectionRow,
+} from '@propertypro/ui/components/shared/section';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AlertBanner } from '@/components/shared/alert-banner';
-import { EmptyState } from '@/components/shared/empty-state';
+import { failureMessage } from '@/lib/api/failure-message';
 import {
   useCommunityRoster,
   useAssignPropertyManager,
@@ -46,33 +50,14 @@ interface RolesAccessClientProps {
   communityName?: string;
 }
 
-// ── Shared section shell ──────────────────────────────────────────────────
+/** A line of text inside a section: an empty list, or a hint under a row. */
+function SectionNote({ children }: { children: React.ReactNode }) {
+  return <p className="px-4 py-3 text-sm text-content-secondary">{children}</p>;
+}
 
-function Section({
-  icon: Icon,
-  title,
-  description,
-  children,
-}: {
-  icon: React.ComponentType<{ className?: string; 'aria-hidden'?: true }>;
-  title: string;
-  description?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="rounded-md border border-edge bg-surface-card p-5">
-      <div className="flex items-start gap-3">
-        <Icon className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden />
-        <div className="min-w-0 flex-1">
-          <h2 className="text-base font-semibold text-content">{title}</h2>
-          {description && (
-            <p className="mt-1 text-sm text-content-secondary">{description}</p>
-          )}
-          <div className="mt-4">{children}</div>
-        </div>
-      </div>
-    </section>
-  );
+/** A mutation's failure or notice, drawn inside the section it belongs to. */
+function SectionBanner({ children }: { children: React.ReactNode }) {
+  return <div className="border-t border-edge px-4 py-3">{children}</div>;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────
@@ -83,15 +68,11 @@ export function RolesAccessClient({
   currentRootUserId,
   communityName,
 }: RolesAccessClientProps) {
-  const {
-    data: roster,
-    isLoading,
-    isError,
-    error,
-  } = useCommunityRoster(communityId);
+  const roster = useCommunityRoster(communityId);
+  const { data, isLoading, isError, error, refetch } = roster;
 
   const { currentRoot, propertyManagers, members } = useMemo(() => {
-    const all = roster ?? [];
+    const all = data ?? [];
     return {
       currentRoot:
         all.find((m) => m.role === 'root_manager') ??
@@ -99,33 +80,44 @@ export function RolesAccessClient({
       propertyManagers: all.filter((m) => m.role === 'property_manager'),
       members: all.filter((m) => m.role === 'resident'),
     };
-  }, [roster, currentRootUserId]);
+  }, [data, currentRootUserId]);
 
   if (isLoading) {
     return (
-      <div className="space-y-6" data-testid="roles-access-loading">
-        <Skeleton className="h-32 w-full rounded-md" />
-        <Skeleton className="h-32 w-full rounded-md" />
-        <Skeleton className="h-32 w-full rounded-md" />
+      <div className="flex flex-col gap-5" data-testid="roles-access-loading">
+        {[0, 1, 2].map((n) => (
+          <Section key={n} data-testid="roles-access-skeleton" aria-hidden="true">
+            <div className="space-y-2 px-4 py-3">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-4 w-2/3" />
+            </div>
+            <div className="px-4 pb-3">
+              <Skeleton className="h-8 w-full" />
+            </div>
+          </Section>
+        ))}
       </div>
     );
   }
 
+  // Read the failure first: without the roster, no list below is true, and an
+  // empty "No property managers yet" would tell a manager the wrong thing.
   if (isError) {
     return (
-      <AlertBanner
-        status="danger"
-        variant="subtle"
-        title="We couldn’t load the community roster"
-        description={error?.message ?? 'Please refresh and try again.'}
-      />
+      <Section>
+        <SectionHeader title="Roles & access" />
+        <SectionError
+          message={failureMessage(error, 'We couldn’t load the community roster. Please try again.')}
+          onRetry={() => void refetch()}
+        />
+      </Section>
     );
   }
 
   const showBoard = communityType !== 'apartment';
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-5">
       <RootSection
         communityId={communityId}
         currentRoot={currentRoot}
@@ -133,16 +125,11 @@ export function RolesAccessClient({
         communityName={communityName}
       />
 
-      <PropertyManagersSection
-        communityId={communityId}
-        propertyManagers={propertyManagers}
-      />
+      <PropertyManagersSection communityId={communityId} propertyManagers={propertyManagers} />
 
       <MembersSection communityId={communityId} members={members} />
 
-      {showBoard && (
-        <BoardSection communityId={communityId} members={members} />
-      )}
+      {showBoard && <BoardSection communityId={communityId} members={members} />}
     </div>
   );
 }
@@ -179,80 +166,72 @@ function RootSection({
   }
 
   return (
-    <Section
-      icon={Crown}
-      title="Root manager"
-      description="The root manager controls role assignments for this community."
-    >
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-content">
-          <span className="font-medium">{currentRoot.fullName}</span>{' '}
-          <span className="text-content-secondary">(root manager)</span>
-        </p>
-        {!open && (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setOpen(true)}
-            disabled={propertyManagers.length === 0}
-            data-testid="transfer-root-open"
-          >
-            Transfer root
-          </Button>
-        )}
-      </div>
+    <Section aria-labelledby="roles-root">
+      <SectionHeader
+        id="roles-root"
+        title="Root manager"
+        description="The root manager controls role assignments for this community."
+      />
+      <SectionRow
+        label={currentRoot.fullName}
+        control={
+          !open ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setOpen(true)}
+              disabled={propertyManagers.length === 0}
+              data-testid="transfer-root-open"
+            >
+              Transfer root
+            </Button>
+          ) : undefined
+        }
+      />
 
       {propertyManagers.length === 0 && (
-        <p className="mt-3 text-xs text-content-secondary">
+        <SectionNote>
           Promote a member to property manager before you can transfer the root role.
-        </p>
+        </SectionNote>
       )}
 
       {transfer.isSuccess && (
-        <div className="mt-3">
+        <SectionBanner>
           <AlertBanner
             status="success"
             variant="subtle"
             title="Root manager transferred. You are now a property manager."
           />
-        </div>
+        </SectionBanner>
       )}
 
       {transfer.isError && (
-        <div className="mt-3">
+        <SectionBanner>
           <AlertBanner
             status="danger"
             variant="subtle"
             title="We couldn’t transfer the root role"
-            description={transfer.error?.message ?? 'Please try again.'}
+            description={failureMessage(transfer.error, 'Please try again.')}
           />
-        </div>
+        </SectionBanner>
       )}
 
       {open && (
-        <div
-          className="mt-4 space-y-4 rounded-md border border-edge p-4"
-          data-testid="transfer-root-modal"
-        >
+        <div className="space-y-4 border-t border-edge px-4 py-3" data-testid="transfer-root-modal">
           <AlertBanner
             status="warning"
             variant="subtle"
-            title="You will become a property_manager."
+            title="You will become a property manager."
             description="The selected property manager will become the new root manager. If you pay for this community's portfolio and are not root manager of another community in it, paying for the portfolio passes to them too. This cannot be undone by you afterward."
           />
 
           <div className="space-y-2">
-            <label
-              htmlFor="transfer-root-target"
-              className="block text-sm font-medium text-content"
-            >
-              New root manager
-            </label>
+            <Label htmlFor="transfer-root-target">New root manager</Label>
             <select
               id="transfer-root-target"
               value={selectedUserId}
               onChange={(e) => setSelectedUserId(e.target.value)}
-              className="w-full rounded-sm border border-edge bg-surface-card px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="min-h-11 w-full rounded-sm border border-edge-control bg-surface-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:min-h-8"
               data-testid="transfer-root-select"
             >
               <option value="">Select a property manager…</option>
@@ -265,60 +244,58 @@ function RootSection({
           </div>
 
           <div className="space-y-2">
-            <label
-              htmlFor="transfer-root-confirm"
-              className="block text-sm font-medium text-content"
-            >
+            <Label htmlFor="transfer-root-confirm">
               {usingName ? (
                 <>
-                  Type the community name{' '}
-                  <span className="font-semibold">{confirmTarget}</span> to confirm
+                  Type the community name <span className="font-semibold">{confirmTarget}</span> to
+                  confirm
                 </>
               ) : (
                 <>
                   Type <span className="font-semibold">TRANSFER</span> to confirm
                 </>
               )}
-            </label>
-            <input
+            </Label>
+            <Input
               id="transfer-root-confirm"
               type="text"
               value={confirmText}
               onChange={(e) => setConfirmText(e.target.value)}
-              className="w-full rounded-sm border border-edge bg-surface-card px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               data-testid="transfer-root-confirm-input"
             />
           </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={!canConfirm}
-              loading={transfer.isPending}
-              onClick={() =>
-                transfer.mutate(
-                  { toUserId: selectedUserId },
-                  {
-                    onSuccess: () => {
-                      // The caller is now a plain property_manager — close the
-                      // modal and send them to the dashboard (the server page
-                      // would redirect them there on reload anyway).
-                      reset();
-                      router.push(`/dashboard?communityId=${communityId}`);
-                    },
-                  },
-                )
-              }
-              data-testid="transfer-root-confirm"
-            >
-              Transfer root
-            </Button>
-            <Button type="button" variant="ghost" onClick={reset}>
-              Cancel
-            </Button>
-          </div>
         </div>
+      )}
+
+      {open && (
+        <SectionFooter>
+          <Button type="button" variant="ghost" onClick={reset}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={!canConfirm}
+            loading={transfer.isPending}
+            onClick={() =>
+              transfer.mutate(
+                { toUserId: selectedUserId },
+                {
+                  onSuccess: () => {
+                    // The caller is now a plain property manager: close the
+                    // form and send them to the dashboard (the server page
+                    // would redirect them there on reload anyway).
+                    reset();
+                    router.push(`/dashboard?communityId=${communityId}`);
+                  },
+                },
+              )
+            }
+            data-testid="transfer-root-confirm"
+          >
+            Transfer root
+          </Button>
+        </SectionFooter>
       )}
     </Section>
   );
@@ -340,39 +317,28 @@ function PropertyManagersSection({
   const [pendingRevokeId, setPendingRevokeId] = useState<string | null>(null);
 
   return (
-    <Section
-      icon={UserCog}
-      title="Property managers"
-      description="Property managers help administer this community."
-    >
+    <Section aria-labelledby="roles-managers">
+      <SectionHeader
+        id="roles-managers"
+        title="Property managers"
+        description="Property managers help administer this community."
+      />
       {propertyManagers.length === 0 ? (
-        <EmptyState
-          size="sm"
-          icon={UserCog}
-          title="No property managers yet"
-          description="Promote a member below to add your first property manager."
-        />
+        <SectionNote>No property managers yet.</SectionNote>
       ) : (
-        <ul className="space-y-3">
-          {propertyManagers.map((pm) => {
-            const confirming = confirmingId === pm.userId;
-            return (
-              <li
-                key={pm.userId}
-                data-testid={`pm-row-${pm.userId}`}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-edge p-3"
-              >
-                <p className="min-w-0 truncate text-sm font-medium text-content">
-                  {pm.fullName}
-                </p>
-                {confirming ? (
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-content-secondary">
-                      Revoke property manager?
-                    </span>
+        propertyManagers.map((pm) => {
+          const confirming = confirmingId === pm.userId;
+          return (
+            <SectionRow
+              key={pm.userId}
+              label={pm.fullName}
+              control={
+                confirming ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm text-content-secondary">Revoke property manager?</span>
                     <Button
                       type="button"
-                      variant="destructive"
+                      variant="outline"
                       size="sm"
                       disabled={revoke.isPending}
                       onClick={() => {
@@ -407,22 +373,22 @@ function PropertyManagersSection({
                   >
                     Revoke
                   </Button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                )
+              }
+            />
+          );
+        })
       )}
 
       {revoke.isError && (
-        <div className="mt-3">
+        <SectionBanner>
           <AlertBanner
             status="danger"
             variant="subtle"
             title="We couldn’t update that property manager. Please try again."
-            description={revoke.error?.message ?? undefined}
+            description={failureMessage(revoke.error, 'Please try again.')}
           />
-        </div>
+        </SectionBanner>
       )}
     </Section>
   );
@@ -441,29 +407,20 @@ function MembersSection({
   const [pendingId, setPendingId] = useState<string | null>(null);
 
   return (
-    <Section
-      icon={Users}
-      title="Members"
-      description="Promote a member to property manager to give them admin access."
-    >
+    <Section aria-labelledby="roles-members">
+      <SectionHeader
+        id="roles-members"
+        title="Members"
+        description="Promote a member to property manager to give them admin access."
+      />
       {members.length === 0 ? (
-        <EmptyState
-          size="sm"
-          icon={Users}
-          title="No members to promote"
-          description="Members appear here once residents join this community."
-        />
+        <SectionNote>No members to promote yet. Residents appear here once they join this community.</SectionNote>
       ) : (
-        <ul className="space-y-3">
-          {members.map((member) => (
-            <li
-              key={member.userId}
-              data-testid={`member-row-${member.userId}`}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-edge p-3"
-            >
-              <p className="min-w-0 truncate text-sm font-medium text-content">
-                {member.fullName}
-              </p>
+        members.map((member) => (
+          <SectionRow
+            key={member.userId}
+            label={member.fullName}
+            control={
               <Button
                 type="button"
                 variant="outline"
@@ -477,13 +434,13 @@ function MembersSection({
               >
                 Promote to property manager
               </Button>
-            </li>
-          ))}
-        </ul>
+            }
+          />
+        ))
       )}
 
       {assign.isError && (
-        <div className="mt-4">
+        <SectionBanner>
           {assign.error?.code === ADMIN_LIMIT_REACHED ? (
             // Plan admin cap hit — this is a billing decision, not a failure.
             // Offer the upgrade path (or remove-an-admin) rather than a red error.
@@ -512,10 +469,10 @@ function MembersSection({
               status="danger"
               variant="subtle"
               title="We couldn’t promote that member. Please try again."
-              description={assign.error?.message ?? undefined}
+              description={failureMessage(assign.error, 'Please try again.')}
             />
           )}
-        </div>
+        </SectionBanner>
       )}
     </Section>
   );
@@ -571,141 +528,130 @@ function BoardSection({
   }
 
   return (
-    <Section
-      icon={Gavel}
-      title="Board"
-      description="Set board designations for members of this community."
-    >
-      <AlertBanner
-        status="info"
-        variant="subtle"
-        title="Board eligibility is governed by your bylaws and Florida statute; PropertyPro records the designation you set and does not determine eligibility."
+    <Section aria-labelledby="roles-board">
+      <SectionHeader
+        id="roles-board"
+        title="Board"
+        description="Set board designations for members of this community."
       />
+      <SectionBanner>
+        <AlertBanner
+          status="info"
+          variant="subtle"
+          title="Board eligibility is governed by your bylaws and Florida statute; PropertyPro records the designation you set and does not determine eligibility."
+        />
+      </SectionBanner>
 
       {members.length === 0 ? (
-        <div className="mt-4">
-          <EmptyState
-            size="sm"
-            icon={Gavel}
-            title="No members to designate"
-            description="Board designations can be set once members join."
-          />
-        </div>
+        <SectionNote>No members to designate yet. Board designations can be set once members join.</SectionNote>
       ) : (
-        <ul className="mt-4 space-y-3">
-          {members.map((member) => {
-            const needsAck = ackNeededFor === member.userId;
-            const confirmingReassign = reassignConfirmFor === member.userId;
-            return (
-              <li
-                key={member.userId}
-                data-testid={`board-row-${member.userId}`}
-                className="rounded-md border border-edge p-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="min-w-0 truncate text-sm font-medium text-content">
-                    {member.fullName}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {confirmingReassign ? (
-                      <>
-                        <span className="text-xs text-content-secondary">
-                          Assign as president? This replaces any current president.
-                        </span>
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="sm"
-                          onClick={() => submit(member.userId, PRESIDENT)}
-                          data-testid={`board-president-confirm-${member.userId}`}
-                        >
-                          Confirm
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setReassignConfirmFor(null)}
-                        >
-                          Cancel
-                        </Button>
-                      </>
-                    ) : (
-                      <>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setReassignConfirmFor(member.userId)}
-                          data-testid={`board-president-${member.userId}`}
-                        >
-                          President
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => submit(member.userId, MEMBER)}
-                          data-testid={`board-member-${member.userId}`}
-                        >
-                          Member
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => submit(member.userId, null)}
-                          data-testid={`board-clear-${member.userId}`}
-                        >
-                          Clear
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {needsAck && (
-                  <div className="mt-3 space-y-2 rounded-md border border-status-warning-border bg-status-warning-subtle p-3">
-                    <label className="flex items-start gap-2 text-sm text-content">
-                      <input
-                        type="checkbox"
-                        checked={ackChecked}
-                        onChange={(e) => setAckChecked(e.target.checked)}
-                        className="h-4 w-4 shrink-0 mt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                        data-testid={`board-ack-${member.userId}`}
-                      />
-                      <span>
-                        I confirm this person is eligible per our bylaws.
+        members.map((member) => {
+          const needsAck = ackNeededFor === member.userId;
+          const confirmingReassign = reassignConfirmFor === member.userId;
+          return (
+            <SectionRow
+              key={member.userId}
+              label={member.fullName}
+              control={
+                <div className="flex flex-wrap items-center gap-2">
+                  {confirmingReassign ? (
+                    <>
+                      <span className="text-sm text-content-secondary">
+                        Assign as president? This replaces any current president.
                       </span>
-                    </label>
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      size="sm"
-                      disabled={!ackChecked}
-                      loading={setDesignation.isPending}
-                      onClick={() => submit(member.userId, ackDesignation, true)}
-                      data-testid={`board-ack-submit-${member.userId}`}
-                    >
-                      Confirm designation
-                    </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => submit(member.userId, PRESIDENT)}
+                        data-testid={`board-president-confirm-${member.userId}`}
+                      >
+                        Confirm
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setReassignConfirmFor(null)}
+                      >
+                        Cancel
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setReassignConfirmFor(member.userId)}
+                        data-testid={`board-president-${member.userId}`}
+                      >
+                        President
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => submit(member.userId, MEMBER)}
+                        data-testid={`board-member-${member.userId}`}
+                      >
+                        Member
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => submit(member.userId, null)}
+                        data-testid={`board-clear-${member.userId}`}
+                      >
+                        Clear
+                      </Button>
+                    </>
+                  )}
+                </div>
+              }
+            >
+              {needsAck && (
+                <div className="space-y-2 rounded-md border border-status-warning-border bg-status-warning-subtle p-3">
+                  <div className="flex items-start gap-2">
+                    <Checkbox
+                      id={`board-ack-${member.userId}`}
+                      checked={ackChecked}
+                      onCheckedChange={(v) => setAckChecked(v === true)}
+                      className="mt-0.5"
+                      data-testid={`board-ack-${member.userId}`}
+                    />
+                    <Label htmlFor={`board-ack-${member.userId}`}>
+                      I confirm this person is eligible per our bylaws.
+                    </Label>
                   </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!ackChecked}
+                    loading={setDesignation.isPending}
+                    onClick={() => submit(member.userId, ackDesignation, true)}
+                    data-testid={`board-ack-submit-${member.userId}`}
+                  >
+                    Confirm designation
+                  </Button>
+                </div>
+              )}
+            </SectionRow>
+          );
+        })
       )}
 
       {setDesignation.isError && (
-        <div className="mt-3">
+        <SectionBanner>
           <AlertBanner
             status="danger"
             variant="subtle"
             title="We couldn’t update the designation"
-            description={setDesignation.error?.message ?? 'Please try again.'}
+            description={failureMessage(setDesignation.error, 'Please try again.')}
           />
-        </div>
+        </SectionBanner>
       )}
     </Section>
   );
