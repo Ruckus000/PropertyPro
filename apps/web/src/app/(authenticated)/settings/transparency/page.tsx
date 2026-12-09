@@ -1,9 +1,10 @@
+// page-template: delegated to apps/web/src/components/settings/transparency-page.tsx
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { communities, createScopedClient } from '@propertypro/db';
 import { getFeaturesForCommunity } from '@propertypro/shared';
-import { PageHeader } from '@/components/shared/page-header';
-import { TransparencyToggle } from '@/components/transparency/transparency-toggle';
+import { TransparencyPage } from '@/components/settings/transparency-page';
+import { settingsMenuFor } from '@/lib/settings/settings-menu';
 import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/lib/request/page-auth-context';
 import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
 import { requirePermission } from '@/lib/db/access-control';
@@ -26,12 +27,7 @@ export default async function TransparencySettingsPage({ searchParams }: Props) 
   });
 
   if (!context.communityId) {
-    return (
-      <>
-        <PageHeader title="Transparency Settings" />
-        <p className="text-sm text-content-secondary">Provide a communityId to edit transparency settings.</p>
-      </>
-    );
+    return <TransparencyPage />;
   }
 
   const userId = await requireAuthenticatedUserId();
@@ -53,9 +49,10 @@ export default async function TransparencySettingsPage({ searchParams }: Props) 
   }
 
   return (
-    <div className="space-y-2">
-      <PageHeader title="Transparency Settings" />
-      <TransparencyToggle communityId={context.communityId} subdomain={slug} />
-    </div>
+    <TransparencyPage
+      menu={settingsMenuFor(membership)}
+      communityId={context.communityId}
+      subdomain={slug}
+    />
   );
 }

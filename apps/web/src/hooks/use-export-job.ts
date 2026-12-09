@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { requestJson } from '@/lib/api/request-json';
+import { ApiRequestError, requestJson } from '@/lib/api/request-json';
 
 /**
  * Async full-archive export: request, poll, cancel, download.
@@ -63,6 +63,18 @@ export function isExportJobInFlight(status: ExportJobStatus): boolean {
   return IN_FLIGHT.includes(status);
 }
 
+/**
+ * Retry like the default (3 tries) except when the server has said no. A 401/403
+ * (REAUTH_REQUIRED included) cannot succeed on a retry, and retrying only keeps
+ * the section on its skeleton for seconds before the answer is drawn.
+ */
+export function retryUnlessRefused(failureCount: number, error: unknown): boolean {
+  if (error instanceof ApiRequestError && (error.status === 401 || error.status === 403)) {
+    return false;
+  }
+  return failureCount < 3;
+}
+
 const KEYS = {
   list: (communityId: number) => ['export-jobs', communityId] as const,
   detail: (communityId: number, jobId: number) =>
@@ -84,6 +96,7 @@ export function useExportJobs(communityId: number) {
         `/api/v1/export/jobs?communityId=${communityId}`,
       ).then((r) => r.jobs),
     enabled: communityId > 0,
+    retry: retryUnlessRefused,
     refetchInterval: (query) => {
       const jobs = query.state.data;
       if (!jobs) return false;
@@ -101,6 +114,7 @@ export function useExportJob(communityId: number, jobId: number | null) {
         `/api/v1/export/jobs/${jobId}?communityId=${communityId}`,
       ),
     enabled: communityId > 0 && !!jobId,
+    retry: retryUnlessRefused,
     refetchInterval: (query) =>
       query.state.data && isExportJobInFlight(query.state.data.job.status) ? 10_000 : false,
   });

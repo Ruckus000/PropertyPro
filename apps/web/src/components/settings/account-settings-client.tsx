@@ -1,9 +1,16 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { AlertCircle, Check, User, Lock, Shield, Trash2, Clock } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 // The zod-free SUBPATH: the barrel would pull zod into this route.
 import { PASSWORD_POLICY, validatePassword } from '@propertypro/shared/password-policy';
+import {
+  Section,
+  SectionError,
+  SectionFooter,
+  SectionHeader,
+} from '@propertypro/ui/components/shared/section';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { createBrowserClient } from '@/lib/supabase/client';
 import {
@@ -22,21 +29,20 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { AlertBanner } from '@/components/shared/alert-banner';
+import { failureMessage } from '@/lib/api/failure-message';
 import { useReauth } from '@/hooks/use-reauth';
 import { ReauthModal } from '@/components/auth/reauth-modal';
-import { PageHeader } from '@/components/shared/page-header';
 
-// ── Shared styles ──────────────────────────────────────
-
-const inputClassName =
-  'w-full rounded-[var(--radius-sm,6px)] border border-[var(--border-default)] bg-[var(--surface-card)] px-3 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--border-focus)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring-color)] disabled:cursor-not-allowed disabled:opacity-50';
-
-const labelClassName = 'mb-1.5 block text-sm font-medium text-[var(--text-secondary)]';
-
-const cardClassName =
-  'rounded-[var(--radius-md,10px)] border border-[var(--border-default)] bg-[var(--surface-card)] p-5';
-
-// ── Props ──────────────────────────────────────────────
+/**
+ * The three sections of the Account page: Profile, Password, Delete account.
+ * The page (`account-page.tsx`) owns the layout and the header; this file owns
+ * the forms. Each section saves on its own, with its one primary action in its
+ * own footer.
+ */
 
 interface AccountSettingsClientProps {
   userId: string;
@@ -188,126 +194,75 @@ export function AccountSettingsClient({
     confirmPassword.length > 0 &&
     !passwordLoading;
 
-  // ── Render ─────────────────────────────────────
 
   return (
-    <div className="mx-auto max-w-2xl space-y-8">
-      <PageHeader title="Account Settings" />
-
-      {/* ── Profile Section ──────────────────────────── */}
-      <section aria-labelledby="profile-heading">
-        <div className={cardClassName}>
-          <div className="mb-4 flex items-center gap-2">
-            <User size={18} className="text-[var(--text-secondary)]" aria-hidden="true" />
-            <h2 id="profile-heading" className="text-base font-semibold text-[var(--text-primary)]">
-              Profile
-            </h2>
-          </div>
-
-          <form onSubmit={handleProfileSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="account-fullName" className={labelClassName}>
-                Full Name
-              </label>
-              <input
+    <>
+      <Section aria-labelledby="profile-heading">
+        <SectionHeader id="profile-heading" title="Profile" />
+        <form onSubmit={handleProfileSubmit}>
+          <div className="space-y-4 px-4 py-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="account-fullName">Full Name</Label>
+              <Input
                 id="account-fullName"
                 type="text"
                 autoComplete="name"
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className={inputClassName}
                 disabled={profileLoading}
               />
             </div>
 
-            <div>
-              <label htmlFor="account-email" className={labelClassName}>
-                Email
-              </label>
-              <input
+            <div className="space-y-1.5">
+              <Label htmlFor="account-email">Email</Label>
+              <Input
                 id="account-email"
                 type="email"
                 value={email}
                 readOnly
-                className={cn(inputClassName, 'cursor-not-allowed bg-[var(--surface-subtle)] opacity-70')}
+                className="cursor-not-allowed bg-surface-muted"
                 aria-describedby="email-note"
               />
-              <p id="email-note" className="mt-1.5 text-xs text-[var(--text-tertiary)]">
+              <p id="email-note" className="text-sm text-content-secondary">
                 Contact support to change your email address.
               </p>
             </div>
 
-            <div>
-              <label htmlFor="account-phone" className={labelClassName}>
-                Phone <span className="font-normal text-[var(--text-tertiary)]">(optional)</span>
-              </label>
-              <input
+            <div className="space-y-1.5">
+              <Label htmlFor="account-phone">
+                Phone <span className="font-normal text-content-secondary">(optional)</span>
+              </Label>
+              <Input
                 id="account-phone"
                 type="tel"
                 autoComplete="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="(555) 123-4567"
-                className={inputClassName}
                 disabled={profileLoading}
               />
             </div>
 
-            {profileError && (
-              <div
-                role="alert"
-                className="flex items-center gap-2 rounded-[var(--radius-sm,6px)] border border-[var(--border-error)] bg-[var(--status-danger-bg)] px-3 py-2.5 text-sm text-[var(--status-danger)]"
-              >
-                <AlertCircle size={16} aria-hidden="true" />
-                {profileError}
-              </div>
-            )}
-
-            {profileSuccess && (
-              <div
-                role="status"
-                className="flex items-center gap-2 rounded-[var(--radius-sm,6px)] border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-3 py-2.5 text-sm text-[var(--status-success)]"
-              >
-                <Check size={16} aria-hidden="true" />
-                Profile updated successfully.
-              </div>
-            )}
-
-            <div className="flex justify-end pt-1">
-              <button
-                type="submit"
-                disabled={profileLoading || !profileDirty}
-                className={cn(
-                  'inline-flex items-center justify-center gap-2 rounded-[var(--radius-md,10px)] px-4 py-2.5 text-sm font-medium transition-colors',
-                  'bg-[var(--interactive-primary)] text-[var(--text-inverse)] hover:bg-[var(--interactive-primary-hover)]',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring-color)] focus-visible:ring-offset-2',
-                  'disabled:cursor-not-allowed disabled:opacity-50',
-                )}
-              >
-                {profileLoading ? 'Saving...' : 'Save Changes'}
-              </button>
-            </div>
-          </form>
-        </div>
-      </section>
-
-      {/* ── Password Section ─────────────────────────── */}
-      <section aria-labelledby="password-heading">
-        <div className={cardClassName}>
-          <div className="mb-4 flex items-center gap-2">
-            <Lock size={18} className="text-[var(--text-secondary)]" aria-hidden="true" />
-            <h2 id="password-heading" className="text-base font-semibold text-[var(--text-primary)]">
-              Password
-            </h2>
+            {profileError && <AlertBanner status="danger" title={profileError} />}
+            {profileSuccess && <AlertBanner status="success" title="Profile updated successfully." />}
           </div>
 
-          <form onSubmit={handlePasswordSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="account-currentPassword" className={labelClassName}>
-                Current Password
-              </label>
-              <input
+          <SectionFooter>
+            <Button size="sm" type="submit" disabled={profileLoading || !profileDirty}>
+              {profileLoading ? 'Saving...' : 'Save Changes'}
+            </Button>
+          </SectionFooter>
+        </form>
+      </Section>
+
+      <Section aria-labelledby="password-heading">
+        <SectionHeader id="password-heading" title="Password" />
+        <form onSubmit={handlePasswordSubmit}>
+          <div className="space-y-4 px-4 py-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="account-currentPassword">Current Password</Label>
+              <Input
                 id="account-currentPassword"
                 type="password"
                 autoComplete="current-password"
@@ -315,16 +270,13 @@ export function AccountSettingsClient({
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 placeholder="Enter your current password"
-                className={inputClassName}
                 disabled={passwordLoading}
               />
             </div>
 
-            <div>
-              <label htmlFor="account-newPassword" className={labelClassName}>
-                New Password
-              </label>
-              <input
+            <div className="space-y-1.5">
+              <Label htmlFor="account-newPassword">New Password</Label>
+              <Input
                 id="account-newPassword"
                 type="password"
                 autoComplete="new-password"
@@ -338,7 +290,6 @@ export function AccountSettingsClient({
                 }}
                 onFocus={() => setShowRequirements(true)}
                 placeholder="Min. 8 characters with mixed case, number & symbol"
-                className={inputClassName}
                 disabled={passwordLoading}
               />
               {showRequirements && newPassword.length > 0 && (
@@ -349,8 +300,8 @@ export function AccountSettingsClient({
                       <li
                         key={req.label}
                         className={cn(
-                          'flex items-center gap-1.5 text-xs',
-                          met ? 'text-[var(--status-success)]' : 'text-[var(--text-tertiary)]',
+                          'flex items-center gap-1.5 text-sm',
+                          met ? 'text-status-success' : 'text-content-secondary',
                         )}
                       >
                         <span aria-hidden="true">{met ? '\u2713' : '\u25CB'}</span>
@@ -362,11 +313,9 @@ export function AccountSettingsClient({
               )}
             </div>
 
-            <div>
-              <label htmlFor="account-confirmPassword" className={labelClassName}>
-                Confirm New Password
-              </label>
-              <input
+            <div className="space-y-1.5">
+              <Label htmlFor="account-confirmPassword">Confirm New Password</Label>
+              <Input
                 id="account-confirmPassword"
                 type="password"
                 autoComplete="new-password"
@@ -374,56 +323,28 @@ export function AccountSettingsClient({
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Re-enter your new password"
-                className={inputClassName}
                 disabled={passwordLoading}
               />
             </div>
 
-            {passwordError && (
-              <div
-                role="alert"
-                className="flex items-center gap-2 rounded-[var(--radius-sm,6px)] border border-[var(--border-error)] bg-[var(--status-danger-bg)] px-3 py-2.5 text-sm text-[var(--status-danger)]"
-              >
-                <AlertCircle size={16} aria-hidden="true" />
-                {passwordError}
-              </div>
-            )}
+            {passwordError && <AlertBanner status="danger" title={passwordError} />}
+            {passwordSuccess && <AlertBanner status="success" title="Password updated successfully." />}
+          </div>
 
-            {passwordSuccess && (
-              <div
-                role="status"
-                className="flex items-center gap-2 rounded-[var(--radius-sm,6px)] border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-3 py-2.5 text-sm text-[var(--status-success)]"
-              >
-                <Check size={16} aria-hidden="true" />
-                Password updated successfully.
-              </div>
-            )}
+          <SectionFooter>
+            <Button size="sm" type="submit" disabled={!canSubmitPassword}>
+              {passwordLoading ? 'Updating...' : 'Update Password'}
+            </Button>
+          </SectionFooter>
+        </form>
+      </Section>
 
-            <div className="flex justify-end pt-1">
-              <button
-                type="submit"
-                disabled={!canSubmitPassword}
-                className={cn(
-                  'inline-flex items-center justify-center gap-2 rounded-[var(--radius-md,10px)] px-4 py-2.5 text-sm font-medium transition-colors',
-                  'bg-[var(--interactive-primary)] text-[var(--text-inverse)] hover:bg-[var(--interactive-primary-hover)]',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring-color)] focus-visible:ring-offset-2',
-                  'disabled:cursor-not-allowed disabled:opacity-50',
-                )}
-              >
-                {passwordLoading ? 'Updating...' : 'Update Password'}
-              </button>
-            </div>
-          </form>
-        </div>
-      </section>
-
-      {/* ── Danger Zone ──────────────────────────────── */}
-      <DangerZoneSection />
-    </div>
+      <DeleteAccountSection />
+    </>
   );
 }
 
-// ── Danger Zone / Account Deletion ─────────────────────────
+// ── Delete account ─────────────────────────────────────────
 
 function getDaysUntil(dateStr: string): number {
   const target = new Date(dateStr);
@@ -432,7 +353,17 @@ function getDaysUntil(dateStr: string): number {
   return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
 }
 
-function DangerZoneSection() {
+/**
+ * The words for a failed deletion request. The hook throws a plain Error carrying
+ * the server's message; the browser's own network text (a TypeError) says nothing
+ * a person can act on, so that case falls back to `failureMessage`.
+ */
+function deletionFailureMessage(error: unknown): string {
+  if (error instanceof Error && !(error instanceof TypeError) && error.message) return error.message;
+  return failureMessage(error, 'Failed to request deletion. Please try again.');
+}
+
+function DeleteAccountSection() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [confirmText, setConfirmText] = useState('');
   // R3-03b: populated from the server's 409 when the user is root somewhere.
@@ -441,7 +372,8 @@ function DangerZoneSection() {
   const { triggerReauth, isOpen: reauthOpen, onCancel: reauthCancel, verify: reauthVerify } = useReauth();
 
   // Fetch active deletion request
-  const { data: deletionRequest, isLoading } = useDeletionStatus();
+  const deletionStatus = useDeletionStatus();
+  const { data: deletionRequest, isLoading } = deletionStatus;
 
   // Request deletion
   const requestDeletion = useRequestAccountDeletion();
@@ -452,80 +384,74 @@ function DangerZoneSection() {
   const hasCoolingRequest = deletionRequest?.status === 'cooling';
 
   return (
-    <section aria-labelledby="danger-heading">
-      <div className={cn(cardClassName, 'border-[var(--border-error)]')}>
-        <div className="mb-3 flex items-center gap-2">
-          <Shield size={18} className="text-[var(--status-danger)]" aria-hidden="true" />
-          <h2 id="danger-heading" className="text-base font-semibold text-[var(--status-danger)]">
-            Danger Zone
-          </h2>
+    <Section aria-labelledby="delete-account-heading">
+      <SectionHeader
+        id="delete-account-heading"
+        title="Delete account"
+        description="Request permanent deletion of your account. You'll have 30 days to change your mind, and your data is recoverable for 6 months after that."
+      />
+
+      {isLoading ? (
+        <div className="px-4 py-4">
+          <Skeleton className="h-8 w-48" />
         </div>
-
-        <div className="space-y-4">
-          <div>
-            <h3 className="text-sm font-medium text-[var(--text-primary)]">Delete Account</h3>
-            <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
-              Request permanent deletion of your account. You&apos;ll have 30 days to change your
-              mind, and your data is recoverable for 6 months after that.
-            </p>
-          </div>
-
-          {isLoading ? (
-            <div className="h-10 w-48 animate-pulse rounded-[var(--radius-md,10px)] bg-[var(--surface-subtle)]" />
-          ) : hasCoolingRequest ? (
-            <div className="space-y-3">
-              <div
-                role="status"
-                className="flex items-center gap-2 rounded-[var(--radius-sm,6px)] border border-[var(--border-error)] bg-[var(--status-danger-bg)] px-3 py-2.5 text-sm text-[var(--status-danger)]"
-              >
-                <Clock size={16} aria-hidden="true" />
-                <span>
-                  Deletion scheduled &mdash; {getDaysUntil(deletionRequest.coolingEndsAt)} days
-                  remaining in cooling period.
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => cancelDeletion.mutate()}
-                disabled={cancelDeletion.isPending}
-                className={cn(
-                  'inline-flex items-center justify-center gap-2 rounded-[var(--radius-md,10px)] px-4 py-2.5 text-sm font-medium transition-colors',
-                  'border border-[var(--border-default)] bg-[var(--surface-card)] text-[var(--text-primary)]',
-                  'hover:bg-[var(--surface-subtle)]',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring-color)] focus-visible:ring-offset-2',
-                  'disabled:cursor-not-allowed disabled:opacity-50',
-                )}
-              >
-                {cancelDeletion.isPending ? 'Canceling...' : 'Cancel Deletion'}
-              </button>
-              {cancelDeletion.isError && (
-                <div
-                  role="alert"
-                  className="flex items-center gap-2 rounded-[var(--radius-sm,6px)] border border-[var(--border-error)] bg-[var(--status-danger-bg)] px-3 py-2.5 text-sm text-[var(--status-danger)]"
-                >
-                  <AlertCircle size={16} aria-hidden="true" />
-                  {cancelDeletion.error instanceof Error
+      ) : deletionStatus.isError && deletionStatus.data === undefined ? (
+        // A failed read must not draw the Delete button: it would claim there is
+        // no request when we do not know. A failed background refetch with the
+        // answer already in hand is not a failed read.
+        <SectionError
+          message="We couldn't check whether a deletion is scheduled."
+          onRetry={() => deletionStatus.refetch()}
+        />
+      ) : hasCoolingRequest ? (
+        <>
+          <div className="space-y-3 px-4 py-4">
+            <AlertBanner
+              status="danger"
+              title={`Deletion scheduled \u2014 ${getDaysUntil(deletionRequest.coolingEndsAt)} days remaining in cooling period.`}
+            />
+            {cancelDeletion.isError && (
+              <AlertBanner
+                status="danger"
+                title={
+                  cancelDeletion.error instanceof Error
                     ? cancelDeletion.error.message
-                    : 'Failed to cancel deletion. Please try again.'}
-                </div>
-              )}
-            </div>
-          ) : (
-            <button
+                    : 'Failed to cancel deletion. Please try again.'
+                }
+              />
+            )}
+          </div>
+          <SectionFooter>
+            <Button
               type="button"
-              onClick={() => setDialogOpen(true)}
-              className={cn(
-                'inline-flex items-center justify-center gap-2 rounded-[var(--radius-md,10px)] px-4 py-2.5 text-sm font-medium transition-colors',
-                'bg-[var(--status-danger)] text-white hover:bg-[var(--red-900,var(--status-danger))]',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring-color)] focus-visible:ring-offset-2',
-              )}
+              size="sm"
+              variant="outline"
+              onClick={() => cancelDeletion.mutate()}
+              disabled={cancelDeletion.isPending}
             >
-              <Trash2 size={16} aria-hidden="true" />
+              {cancelDeletion.isPending ? 'Canceling...' : 'Cancel Deletion'}
+            </Button>
+          </SectionFooter>
+        </>
+      ) : (
+        <>
+          {/* The dialog closes before the request is sent, so a failure has to be
+              said here, in the section. The root-offboarding acknowledgement is a
+              question, not a failure: its own dialog asks it. */}
+          {requestDeletion.isError && !(requestDeletion.error instanceof RootOffboardingAckRequired) ? (
+            <div className="px-4 py-4">
+              <AlertBanner status="danger" title={deletionFailureMessage(requestDeletion.error)} />
+            </div>
+          ) : null}
+          <SectionFooter>
+            {/* The section's only action, so it carries the destructive fill. */}
+            <Button type="button" size="sm" variant="destructive" onClick={() => setDialogOpen(true)}>
+              <Trash2 aria-hidden="true" />
               Delete My Account
-            </button>
-          )}
-        </div>
-      </div>
+            </Button>
+          </SectionFooter>
+        </>
+      )}
 
       {/* ── Confirmation Dialog ─────────────── */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -535,72 +461,52 @@ function DangerZoneSection() {
             <DialogDescription asChild>
               <div className="space-y-3 pt-2">
                 <p>Account deletion happens in three phases:</p>
-                <ol className="list-inside list-decimal space-y-1.5 text-sm text-[var(--text-secondary)]">
+                <ol className="list-inside list-decimal space-y-1.5 text-sm text-content-secondary">
                   <li>
-                    <strong className="text-[var(--text-primary)]">30-day cooling period</strong>{' '}
+                    <strong className="text-content">30-day cooling period</strong>{' '}
                     &mdash; You can cancel anytime and restore full access.
                   </li>
                   <li>
-                    <strong className="text-[var(--text-primary)]">6-month recovery window</strong>{' '}
+                    <strong className="text-content">6-month recovery window</strong>{' '}
                     &mdash; Your data is retained but your account is deactivated. Contact support to
                     recover.
                   </li>
                   <li>
-                    <strong className="text-[var(--text-primary)]">Permanent purge</strong> &mdash;
+                    <strong className="text-content">Permanent purge</strong> &mdash;
                     All personal data is permanently deleted.
                   </li>
                 </ol>
-                <div className="pt-2">
-                  <label
-                    htmlFor="delete-confirm-input"
-                    className="mb-1.5 block text-sm font-medium text-[var(--text-secondary)]"
-                  >
-                    Type <strong className="text-[var(--status-danger)]">DELETE</strong> to confirm
-                  </label>
-                  <input
+                <div className="space-y-1.5 pt-2">
+                  <Label htmlFor="delete-confirm-input">
+                    Type <strong className="text-status-danger">DELETE</strong> to confirm
+                  </Label>
+                  <Input
                     id="delete-confirm-input"
                     type="text"
                     autoComplete="off"
                     value={confirmText}
                     onChange={(e) => setConfirmText(e.target.value)}
                     placeholder="DELETE"
-                    className={inputClassName}
                   />
                 </div>
               </div>
             </DialogDescription>
           </DialogHeader>
 
-          {requestDeletion.isError && (
-            <div
-              role="alert"
-              className="flex items-center gap-2 rounded-[var(--radius-sm,6px)] border border-[var(--border-error)] bg-[var(--status-danger-bg)] px-3 py-2.5 text-sm text-[var(--status-danger)]"
-            >
-              <AlertCircle size={16} aria-hidden="true" />
-              {requestDeletion.error instanceof Error
-                ? requestDeletion.error.message
-                : 'Failed to request deletion. Please try again.'}
-            </div>
-          )}
-
           <DialogFooter>
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={() => {
                 setDialogOpen(false);
                 setConfirmText('');
               }}
-              className={cn(
-                'inline-flex items-center justify-center rounded-[var(--radius-md,10px)] px-4 py-2.5 text-sm font-medium transition-colors',
-                'border border-[var(--border-default)] bg-[var(--surface-card)] text-[var(--text-primary)]',
-                'hover:bg-[var(--surface-subtle)]',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring-color)] focus-visible:ring-offset-2',
-              )}
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="destructive"
               disabled={confirmText !== 'DELETE' || requestDeletion.isPending}
               onClick={async () => {
                 // Reset stale error state, then close the dialog before triggering
@@ -624,15 +530,9 @@ function DangerZoneSection() {
                     },
                   });
               }}
-              className={cn(
-                'inline-flex items-center justify-center gap-2 rounded-[var(--radius-md,10px)] px-4 py-2.5 text-sm font-medium transition-colors',
-                'bg-[var(--status-danger)] text-white hover:bg-[var(--red-900,var(--status-danger))]',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring-color)] focus-visible:ring-offset-2',
-                'disabled:cursor-not-allowed disabled:opacity-50',
-              )}
             >
               {requestDeletion.isPending ? 'Requesting...' : 'Confirm Deletion'}
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -663,18 +563,18 @@ function DangerZoneSection() {
                   {(rootOffboarding ?? []).map((c) => (
                     <li
                       key={c.communityId}
-                      className="rounded-[var(--radius-sm,6px)] border border-[var(--border-default)] px-3 py-2 text-sm"
+                      className="rounded-sm border border-edge px-3 py-2 text-sm"
                     >
-                      <span className="font-medium text-[var(--text-primary)]">{c.name}</span>
+                      <span className="font-medium text-content">{c.name}</span>
                       {c.hasSuccessor ? (
-                        <span className="mt-0.5 block text-[var(--text-secondary)]">
+                        <span className="mt-0.5 block text-content-secondary">
                           A property manager here can claim the root role afterwards.
                         </span>
                       ) : (
                         /* No self-service recovery: reassignRootOp requires the
-                           target to already be a property_manager, so this one
+                           target to already be a property manager, so this one
                            needs a platform admin. Say so plainly. */
-                        <span className="mt-0.5 block font-medium text-[var(--status-danger)]">
+                        <span className="mt-0.5 block font-medium text-status-danger">
                           No property manager remains here — recovering this community
                           will require contacting support.
                         </span>
@@ -682,7 +582,7 @@ function DangerZoneSection() {
                     </li>
                   ))}
                 </ul>
-                <p className="text-[var(--text-secondary)]">
+                <p className="text-content-secondary">
                   You can transfer the root role to another property manager first if you
                   would rather not leave these communities unmanaged.
                 </p>
@@ -691,41 +591,29 @@ function DangerZoneSection() {
           </DialogHeader>
 
           <DialogFooter>
-            <button
-              type="button"
-              onClick={() => setRootOffboarding(null)}
-              className={cn(
-                'inline-flex items-center justify-center rounded-[var(--radius-md,10px)] px-4 py-2.5 text-sm font-medium transition-colors',
-                'border border-[var(--border-default)] bg-[var(--surface-card)] text-[var(--text-primary)]',
-                'hover:bg-[var(--surface-subtle)]',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring-color)] focus-visible:ring-offset-2',
-              )}
-            >
+            <Button type="button" variant="outline" onClick={() => setRootOffboarding(null)}>
               Go back
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="destructive"
               disabled={requestDeletion.isPending}
               onClick={() => {
                 // Re-submit with the acknowledgement. Reauth already happened on
                 // the first attempt, so it is not repeated here.
                 requestDeletion.mutate(true, {
                   onSuccess: () => setRootOffboarding(null),
+                  // Close this dialog so the failure shows in the section.
+                  onError: () => setRootOffboarding(null),
                 });
               }}
-              className={cn(
-                'inline-flex items-center justify-center gap-2 rounded-[var(--radius-md,10px)] px-4 py-2.5 text-sm font-medium transition-colors',
-                'bg-[var(--status-danger)] text-white hover:bg-[var(--red-900,var(--status-danger))]',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring-color)] focus-visible:ring-offset-2',
-                'disabled:cursor-not-allowed disabled:opacity-50',
-              )}
             >
               {requestDeletion.isPending ? 'Requesting...' : 'Delete anyway'}
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
       <ReauthModal isOpen={reauthOpen} onCancel={reauthCancel} verify={reauthVerify} />
-    </section>
+    </Section>
   );
 }

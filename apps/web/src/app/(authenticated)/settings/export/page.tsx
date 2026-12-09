@@ -1,23 +1,23 @@
+// page-template: delegated to apps/web/src/components/settings/export-page.tsx
 import { headers } from 'next/headers';
-import { ExportButton } from '@/components/settings/export-button';
-import { ExportJobCard } from '@/components/settings/export-job-card';
-import { PageHeader } from '@/components/shared/page-header';
+import { ExportPage } from '@/components/settings/export-page';
 import { resolvePageCommunityContext } from '@/lib/tenant/resolve-community-context';
 import { toUrlSearchParams } from '@/lib/tenant/community-resolution';
 import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/lib/request/page-auth-context';
 import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
+import { settingsMenuFor } from '@/lib/settings/settings-menu';
 import { hasBoardDesignation } from '@propertypro/shared';
 
 /**
  * P4-64: Community data export page.
  *
- * Renders a download button that triggers a ZIP export of community data
- * (residents, documents, maintenance requests, announcements).
+ * Quick CSV export (residents, documents, maintenance requests, announcements)
+ * and the full archive job, on the settings template.
  *
  * Uses resolveCommunityContext for consistent tenant resolution
  * across all authenticated pages.
  */
-export default async function ExportPage({
+export default async function ExportSettingsPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -33,14 +33,7 @@ export default async function ExportPage({
   });
 
   if (!context.communityId) {
-    return (
-      <>
-        <PageHeader title="Data Export" />
-        <p className="text-sm text-content-secondary">
-          Provide a <code>communityId</code> to export community data.
-        </p>
-      </>
-    );
+    return <ExportPage />;
   }
 
   const userId = await requireAuthenticatedUserId();
@@ -53,54 +46,11 @@ export default async function ExportPage({
   const canExport =
     membership.isAdmin || hasBoardDesignation(membership.designation);
 
-  if (!canExport) {
-    return (
-      <>
-        <PageHeader title="Data Export" />
-        <p className="text-sm text-content-secondary">
-          Exporting the community record set is available to property managers and
-          board members. If you need a copy of your own records, ask your
-          association&apos;s manager or a board member.
-        </p>
-      </>
-    );
-  }
-
   return (
-    <>
-      <PageHeader title="Data Export" />
-      <p className="mb-6 text-sm text-content-secondary">
-        You can export your community&apos;s records at any time, including after a
-        subscription has lapsed. Two options: a quick spreadsheet-style export, or
-        the complete archive with every uploaded file.
-      </p>
-
-      <div className="space-y-6">
-        {/*
-          Both are kept deliberately. The synchronous CSV export is the right tool
-          for a small association that wants a spreadsheet now; the async job is
-          the one that satisfies the Terms' full-records promise, because it
-          includes the document FILES and does not truncate.
-        */}
-        <div className="rounded-md border border-edge bg-surface-card p-5">
-          <h2 className="text-base font-semibold text-content">
-            Quick CSV export
-          </h2>
-          <p className="mb-4 mt-1 text-sm text-content-secondary">
-            A ZIP of spreadsheet files covering residents, documents, maintenance
-            requests, and announcements. Downloads immediately. Record details
-            only — it does not include the uploaded document files.
-          </p>
-          <ExportButton communityId={context.communityId} />
-        </div>
-
-        {/*
-          The full archive. Its worker resumes across invocations — see
-          export-worker.ts for how the volume cursor and the within-table cursor
-          each avoid re-writing work already done.
-        */}
-        <ExportJobCard communityId={context.communityId} />
-      </div>
-    </>
+    <ExportPage
+      menu={settingsMenuFor(membership)}
+      communityId={context.communityId}
+      canExport={canExport}
+    />
   );
 }

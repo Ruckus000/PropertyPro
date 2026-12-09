@@ -188,6 +188,12 @@
     "`board_member` on Sunset Condos, is asked once and the bar matches the answer), so",
     "expectedTestCount goes 97 -> 98 (`--list` on playwright.ci.config.ts: 98 chromium).",
     "",
+    "2026-12-08, batch 8 PR 2: `responsive-overflow` gains 3 blocks (`settings account`,",
+    "`settings export`, `settings transparency`: the three pages moved onto the settings",
+    "template), so expectedTestCount goes 98 -> 101. UNMEASURED here: counted from the spec,",
+    "not from `--list`, because Playwright is not run in this change; the floor workflow",
+    "asserts it against the JSON report, which is where a miscount shows.",
+    "",
     "Deliberately absent:",
     "  - signup-trialing / signup-failure-paths / signup-trial-end — self-skip without",
     "    Stripe secrets and are owned by stripe-e2e.yml. A skip here would be a green",
@@ -214,5 +220,5 @@
     "design-direction-pilot.spec.ts",
     "shell.spec.ts"
   ],
-  "expectedTestCount": 98
+  "expectedTestCount": 101
 }

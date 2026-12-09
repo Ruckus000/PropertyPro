@@ -142,6 +142,13 @@ test.describe('responsive overflow', () => {
     ['meetings', (id: number) => `/communities/${id}/meetings`],
     ['announcements composer', (id: number) => `/announcements/new?communityId=${id}`],
     ['settings', (id: number) => `/settings?communityId=${id}`],
+    // Added 2026-12-08 (batch 8, PR 2). Account, Data export and Transparency moved onto
+    // the settings template (a menu column from `cq-lg`, a `max-w-3xl` main column), the
+    // same frame as `settings` above; each has its own forms and rows, so each can bleed
+    // where `settings` does not. Same persona and pin as `settings`: `cam` on Sunset Condos.
+    ['settings account', (id: number) => `/settings/account?communityId=${id}`],
+    ['settings export', (id: number) => `/settings/export?communityId=${id}`],
+    ['settings transparency', (id: number) => `/settings/transparency?communityId=${id}`],
     // Added 2026-11-11. The first community route here that is not a section
     // page, and the only one whose bleed lived in the SHELL rather than the
     // page: the phone tab row (deleted 2026-12-01; the drawer is the only phone
