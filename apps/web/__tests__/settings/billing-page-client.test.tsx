@@ -41,7 +41,7 @@ describe('BillingPageClient on the settings template', () => {
   it('shows a property manager the plan, status and interval, and no actions', () => {
     render(<BillingPageClient {...base} canView canManage={false} />);
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Current Plan' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Current plan' })).toBeInTheDocument();
     expect(screen.getByText('Active')).toBeInTheDocument();
     expect(screen.getByText(/billed monthly/i)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /billing actions/i })).not.toBeInTheDocument();
@@ -89,7 +89,7 @@ describe('BillingPageClient on the settings template', () => {
       <BillingPageClient {...base} paymentFailedAt="2026-09-20T12:00:00.000Z" canView canManage />,
     );
     expect(screen.getByRole('alert')).toHaveTextContent(/payment failed on/i);
-    // Banner action plus the Billing Actions row.
+    // Banner action plus the Billing actions row.
     expect(screen.getAllByRole('button', { name: /update payment method/i }).length).toBeGreaterThan(1);
 
     rerender(
@@ -107,7 +107,11 @@ describe('BillingPageClient on the settings template', () => {
   it('puts "Choose a plan" in the section footer when there is no plan', () => {
     render(<BillingPageClient {...base} subscriptionPlan={null} canView canManage />);
     const link = screen.getByRole('link', { name: /choose a plan/i });
-    expect(link.parentElement?.parentElement?.className).toMatch(/border-t/);
+    // In the section's footer, as the filled (default) primary, small on desktop.
+    expect(link.closest('section')).not.toBeNull();
+    expect(link.closest('div[class*="border-t"]')).not.toBeNull();
+    expect(link.className).toMatch(/bg-interactive/);
+    expect(link.className).toMatch(/md:h-7/);
   });
 
   it('puts the claim action in a section footer for a PM in a rootless community', () => {
@@ -117,7 +121,9 @@ describe('BillingPageClient on the settings template', () => {
     render(<BillingPageClient {...base} canView canManage={false} />);
     const link = screen.getByRole('link', { name: /claim root manager/i });
     expect(link.closest('section')).not.toBeNull();
-    expect(link.parentElement?.parentElement?.className).toMatch(/border-t/);
+    expect(link.closest('div[class*="border-t"]')).not.toBeNull();
+    expect(link.className).toMatch(/bg-interactive/);
+    expect(link.className).toMatch(/md:h-7/);
   });
 
   it('shows a canceled root manager with Stripe the old portal rows only', () => {

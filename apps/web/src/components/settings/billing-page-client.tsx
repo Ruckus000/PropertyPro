@@ -108,7 +108,7 @@ function BillingReadOnlyNotice({ communityId, canView }: { communityId: number; 
         property manager, you can claim it.
       </p>
       <SectionFooter>
-        <Button asChild>
+        <Button asChild size="sm">
           <Link href="/dashboard/claim-root">Claim root manager</Link>
         </Button>
       </SectionFooter>
@@ -211,9 +211,9 @@ export function BillingPageClient({
   }
 
   const portalActions = [
-    { label: 'View Invoices', description: 'See past invoices and receipts' },
-    { label: 'Update Payment Method', description: 'Change your card or bank account' },
-    { label: 'Cancel Subscription', description: 'Cancel with a 30-day grace period' },
+    { label: 'View invoices', description: 'See past invoices and receipts' },
+    { label: 'Update payment method', description: 'Change your card or bank account' },
+    { label: 'Cancel subscription', description: 'Cancel with a 30-day grace period' },
   ];
 
   // Short verb on the button; the row's label rides in the accessible name
@@ -246,7 +246,7 @@ export function BillingPageClient({
             action={
               hasStripe && canManage ? (
                 <Button type="button" onClick={openPortal} disabled={portalPending}>
-                  Update Payment Method
+                  Update payment method
                   <ExternalLink aria-hidden="true" />
                 </Button>
               ) : undefined
@@ -277,7 +277,7 @@ export function BillingPageClient({
       menu={menu}
     >
       <Section aria-labelledby="billing-current-plan">
-        <SectionHeader id="billing-current-plan" title="Current Plan" />
+        <SectionHeader id="billing-current-plan" title="Current plan" />
         {plan ? (
           <>
             <SectionRow label="Plan" description={plan.price} control={<span className="text-base font-medium text-content">{plan.name}</span>} />
@@ -309,7 +309,7 @@ export function BillingPageClient({
         )}
         {!plan && canManage && (
           <SectionFooter>
-            <Button asChild>
+            <Button asChild size="sm">
               <Link href={changePlanUrl}>Choose a plan</Link>
             </Button>
           </SectionFooter>
@@ -319,7 +319,7 @@ export function BillingPageClient({
       {/* Billing actions: the root manager only, and the portal ones only with Stripe. */}
       {canManage && (plan || hasStripe) && (
         <Section aria-labelledby="billing-actions">
-          <SectionHeader id="billing-actions" title="Billing Actions" />
+          <SectionHeader id="billing-actions" title="Billing actions" />
           {plan && (
             <SectionLinkRow
               href={changePlanUrl}
@@ -330,12 +330,12 @@ export function BillingPageClient({
           )}
           {hasStripe && (
             <>
-              {/* As before: Manage Subscription only alongside a plan. */}
+              {/* As before: Manage subscription only alongside a plan. */}
               {plan && (
                 <SectionRow
-                  label="Manage Subscription"
+                  label="Manage subscription"
                   description="Open the Stripe billing portal"
-                  control={portalButton('Manage Subscription')}
+                  control={portalButton('Manage subscription')}
                 />
               )}
               {portalActions.map((action) => (

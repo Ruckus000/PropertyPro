@@ -127,6 +127,14 @@ describe('/settings/billing', () => {
     expect(element.props.canView).toBe(false);
   });
 
+  it('marks Billing current in the menu for a property manager, not for a resident', async () => {
+    type MenuEl = { props: { menu: { props: { current?: string } } } };
+    membershipMock.mockResolvedValue(MANAGER);
+    expect(((await BillingPage(props)) as unknown as MenuEl).props.menu.props.current).toBe('billing');
+    membershipMock.mockResolvedValue(TENANT);
+    expect(((await BillingPage(props)) as unknown as MenuEl).props.menu.props.current).toBeUndefined();
+  });
+
   it('gives a manager the full billing state (control)', async () => {
     membershipMock.mockResolvedValue(MANAGER);
     const element = (await BillingPage(props)) as { props: Record<string, unknown> };
