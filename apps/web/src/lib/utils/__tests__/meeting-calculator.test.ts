@@ -31,6 +31,10 @@ import {
   calculateOwnerVoteDocsDeadline,
   getNoticeLeadDays,
 } from '@/lib/utils/meeting-calculator';
+import {
+  NO_MEETING_NOTICE_FLAGS as NO_FLAGS,
+  ownerMeetingDocumentsRuleApplies,
+} from '@propertypro/shared';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -41,16 +45,53 @@ function leadHours(meetingStartsAt: Date, postBy: Date): number {
 
 describe('getNoticeLeadDays', () => {
   it('requires 2 days (48 hours) for board and committee meetings', () => {
-    expect(getNoticeLeadDays('board', 'condo_718')).toBe(2);
-    expect(getNoticeLeadDays('committee', 'condo_718')).toBe(2);
-    expect(getNoticeLeadDays('board', 'hoa_720')).toBe(2);
+    expect(getNoticeLeadDays('board', 'condo_718', NO_FLAGS)).toBe(2);
+    expect(getNoticeLeadDays('committee', 'condo_718', NO_FLAGS)).toBe(2);
+    expect(getNoticeLeadDays('board', 'hoa_720', NO_FLAGS)).toBe(2);
   });
 
   it('requires 14 days for owner meetings (annual, special, budget)', () => {
     for (const type of ['annual', 'special', 'budget'] as const) {
-      expect(getNoticeLeadDays(type, 'condo_718')).toBe(14);
-      expect(getNoticeLeadDays(type, 'hoa_720')).toBe(14);
+      expect(getNoticeLeadDays(type, 'condo_718', NO_FLAGS)).toBe(14);
+      expect(getNoticeLeadDays(type, 'hoa_720', NO_FLAGS)).toBe(14);
     }
+  });
+});
+
+describe('getNoticeLeadDays — what the meeting will consider (§718.112(2)(c)1, §720.303(2)(c)2)', () => {
+  const assessment = { considersSpecialAssessment: true, considersUseRuleChange: false };
+  const useRule = { considersSpecialAssessment: false, considersUseRuleChange: true };
+
+  it('gives a board or committee meeting 14 days when it considers a special assessment', () => {
+    for (const community of ['condo_718', 'hoa_720'] as const) {
+      expect(getNoticeLeadDays('board', community, assessment)).toBe(14);
+      expect(getNoticeLeadDays('committee', community, assessment)).toBe(14);
+    }
+  });
+
+  it('gives a board meeting 14 days when it considers a change to use rules', () => {
+    expect(getNoticeLeadDays('board', 'condo_718', useRule)).toBe(14);
+    expect(getNoticeLeadDays('board', 'hoa_720', useRule)).toBe(14);
+  });
+
+  it('never shortens an owner meeting', () => {
+    expect(getNoticeLeadDays('annual', 'condo_718', assessment)).toBe(14);
+  });
+
+  it('moves the post-by deadline to exactly 14 days before a flagged board meeting', () => {
+    const startsAt = new Date('2026-08-12T18:00:00.000Z');
+    expect(leadHours(startsAt, calculateNoticePostBy(startsAt, 'board', 'condo_718', assessment))).toBe(14 * 24);
+    expect(leadHours(startsAt, calculateNoticePostBy(startsAt, 'board', 'condo_718', NO_FLAGS))).toBe(48);
+  });
+});
+
+describe('ownerMeetingDocumentsRuleApplies (§718.111(12)(g)2.m, §720.303(4)(b)1.l)', () => {
+  it('applies to owner meetings, not to board, committee or budget meetings', () => {
+    expect(ownerMeetingDocumentsRuleApplies('annual')).toBe(true);
+    expect(ownerMeetingDocumentsRuleApplies('special')).toBe(true);
+    expect(ownerMeetingDocumentsRuleApplies('board')).toBe(false);
+    expect(ownerMeetingDocumentsRuleApplies('committee')).toBe(false);
+    expect(ownerMeetingDocumentsRuleApplies('budget')).toBe(false);
   });
 });
 
@@ -58,13 +99,13 @@ describe('calculateNoticePostBy — statutory minimum is a floor, never a ceilin
   it('gives exactly 48 hours for a mid-week board meeting', () => {
     // Wednesday 2026-08-12 18:00Z → deadline Monday 2026-08-10 18:00Z.
     const startsAt = new Date('2026-08-12T18:00:00.000Z');
-    const postBy = calculateNoticePostBy(startsAt, 'board', 'condo_718');
+    const postBy = calculateNoticePostBy(startsAt, 'board', 'condo_718', NO_FLAGS);
     expect(leadHours(startsAt, postBy)).toBe(48);
   });
 
   it('gives exactly 14 days for a mid-week annual meeting', () => {
     const startsAt = new Date('2026-08-19T18:00:00.000Z');
-    const postBy = calculateNoticePostBy(startsAt, 'annual', 'condo_718');
+    const postBy = calculateNoticePostBy(startsAt, 'annual', 'condo_718', NO_FLAGS);
     expect(leadHours(startsAt, postBy)).toBe(14 * 24);
   });
 
@@ -84,7 +125,7 @@ describe('calculateNoticePostBy — statutory minimum is a floor, never a ceilin
       for (let day = 0; day < 365; day += 1) {
         for (const hour of [0, 5, 9, 13, 18, 23]) {
           const startsAt = new Date(base + day * DAY_MS + hour * HOUR_MS);
-          const postBy = calculateNoticePostBy(startsAt, meetingType, communityType);
+          const postBy = calculateNoticePostBy(startsAt, meetingType, communityType, NO_FLAGS);
           const actual = leadHours(startsAt, postBy);
           expect(
             actual,
@@ -100,7 +141,7 @@ describe('calculateNoticePostBy — statutory minimum is a floor, never a ceilin
     // old rule rolled that off the weekend; the statute grants no exception, so
     // it stays exactly where the arithmetic puts it.
     const startsAt = new Date('2026-08-10T18:00:00.000Z');
-    const postBy = calculateNoticePostBy(startsAt, 'board', 'condo_718');
+    const postBy = calculateNoticePostBy(startsAt, 'board', 'condo_718', NO_FLAGS);
 
     expect(postBy.toISOString()).toBe('2026-08-08T18:00:00.000Z');
     expect(postBy.getUTCDay()).toBe(6); // Saturday
@@ -112,7 +153,7 @@ describe('calculateNoticePostBy — statutory minimum is a floor, never a ceilin
     // it FORWARD to Monday, and the post-by became the meeting's own start
     // instant — zero hours of notice, reported as on track.
     const startsAt = new Date('2026-01-05T00:00:00.000Z'); // Monday 00:00
-    const postBy = calculateNoticePostBy(startsAt, 'board', 'condo_718');
+    const postBy = calculateNoticePostBy(startsAt, 'board', 'condo_718', NO_FLAGS);
 
     expect(leadHours(startsAt, postBy)).toBe(48);
     expect(postBy.getTime()).toBeLessThan(startsAt.getTime());
@@ -122,7 +163,7 @@ describe('calculateNoticePostBy — statutory minimum is a floor, never a ceilin
     // The old roll returned `previousFriday(startOfDay(...))` — local midnight —
     // so a rolled deadline silently lost its clock time.
     const startsAt = new Date('2026-02-14T09:37:11.000Z');
-    const postBy = calculateNoticePostBy(startsAt, 'annual', 'condo_718');
+    const postBy = calculateNoticePostBy(startsAt, 'annual', 'condo_718', NO_FLAGS);
 
     expect(postBy.toISOString()).toBe('2026-01-31T09:37:11.000Z');
   });

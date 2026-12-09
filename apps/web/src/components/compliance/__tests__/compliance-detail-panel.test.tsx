@@ -216,6 +216,9 @@ describe('ComplianceDetailPanel', () => {
                 startsAt: '2026-12-01T23:00:00.000Z',
                 postBy: '2026-11-17T23:00:00.000Z',
                 noticePostedAt: null,
+                noticeMissed: true,
+                lateDocumentCount: 0,
+                lastLateDocumentAt: null,
               },
             ],
             nextDue: null,
@@ -238,6 +241,49 @@ describe('ComplianceDetailPanel', () => {
       '/communities/7/meetings',
     );
     expect(screen.queryByText('Document on file')).toBeNull();
+  });
+
+  // A meeting whose notice was on time but whose documents went up inside the
+  // 7 days before it names the documents, not the notice.
+  it('names late documents as the miss when the notice itself was on time', () => {
+    withQuery(
+      <ComplianceDetailPanel
+        timeZone="America/New_York"
+        item={{
+          ...ITEM,
+          templateKey: '718_meeting_notices',
+          title: 'Meeting Notices and Agendas',
+          status: 'overdue' as const,
+          meetingNotices: {
+            windowMonths: 12,
+            dueCount: 1,
+            onTimeCount: 0,
+            missed: [
+              {
+                meetingId: 8,
+                title: 'sunset-condos Annual Owners Meeting',
+                startsAt: '2026-12-01T23:00:00.000Z',
+                postBy: '2026-11-24T23:00:00.000Z',
+                noticePostedAt: '2026-11-10T15:00:00.000Z',
+                noticeMissed: false,
+                lateDocumentCount: 2,
+                lastLateDocumentAt: '2026-11-27T15:00:00.000Z',
+              },
+            ],
+            nextDue: null,
+          },
+        }}
+        communityId={7}
+        canWrite
+        designation={null}
+        onUpload={vi.fn()}
+        onLink={vi.fn()}
+        onView={vi.fn()}
+        onMarkApplicable={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/documents due .*, 2 documents attached later/)).toBeInTheDocument();
+    expect(screen.queryByText(/notice due/)).toBeNull();
   });
 });
 

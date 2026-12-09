@@ -23,7 +23,10 @@ import { requirePermission, requireBoardDesignation } from '@/lib/db/access-cont
 import { requireActiveSubscriptionForMutation } from '@/lib/middleware/subscription-guard';
 import { requireEntitledForAdminRead } from '@/lib/middleware/read-entitlement-guard';
 import { serializeMeetingResponse } from '@/lib/meetings/meeting-response';
-import { buildMeetingNoticeWarning } from '@/lib/meetings/notice-warning';
+import {
+  buildAssessmentStatementWarning,
+  buildMeetingNoticeWarning,
+} from '@/lib/meetings/notice-warning';
 import { MEETING_AGENDA_MAX_LENGTH } from '@/lib/meetings/agenda';
 import type { NoticeWarning } from '@/lib/compliance/notice-window';
 import { createNotificationsForEvent, queueNotification } from '@/lib/services/notification-service';
@@ -85,6 +88,8 @@ const createMeetingSchema = z
     location: z.string().trim().min(1).max(200),
     agenda: agendaSchema,
     agendaPublished: z.boolean().optional(),
+    considersSpecialAssessment: z.boolean().optional(),
+    considersUseRuleChange: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
     if (value.endsAt && new Date(value.endsAt).getTime() <= new Date(value.startsAt).getTime()) {
@@ -107,6 +112,8 @@ const updateMeetingSchema = z.object({
   location: z.string().trim().min(1).max(200).optional(),
   agenda: agendaSchema,
   agendaPublished: z.boolean().optional(),
+  considersSpecialAssessment: z.boolean().optional(),
+  considersUseRuleChange: z.boolean().optional(),
 });
 
 const deleteMeetingSchema = z.object({
@@ -293,14 +300,16 @@ function meetingResponse(
   communityType: Awaited<ReturnType<typeof requireCommunityMembership>>['communityType'],
 ) {
   const data = serializeMeetingResponse(meeting, communityType);
-  const warning = buildMeetingNoticeWarning({
-    startsAt: meeting.startsAt,
-    meetingType: meeting.meetingType as Parameters<typeof buildMeetingNoticeWarning>[0]['meetingType'],
-    communityType,
-    now: new Date(),
-  });
-
-  const warnings: NoticeWarning[] = warning ? [warning] : [];
+  const warnings: NoticeWarning[] = [
+    buildMeetingNoticeWarning({
+      startsAt: meeting.startsAt,
+      meetingType: meeting.meetingType as Parameters<typeof buildMeetingNoticeWarning>[0]['meetingType'],
+      communityType,
+      flags: meeting,
+      now: new Date(),
+    }),
+    buildAssessmentStatementWarning(meeting),
+  ].filter((warning): warning is NoticeWarning => warning !== null);
   return withEnvelope(data, { warnings: warnings.length > 0 ? warnings : undefined });
 }
 
@@ -320,6 +329,8 @@ async function handleCreate(
   const agenda = parsed.data.agenda ?? null;
   // Default on: the statute posts the agenda with the notice.
   const agendaPublished = parsed.data.agendaPublished ?? true;
+  const considersSpecialAssessment = parsed.data.considersSpecialAssessment ?? false;
+  const considersUseRuleChange = parsed.data.considersUseRuleChange ?? false;
   const createdMeetingId = await createMeetingForCommunity(communityId, {
     title,
     meetingType,
@@ -328,6 +339,8 @@ async function handleCreate(
     location,
     agenda,
     agendaPublished,
+    considersSpecialAssessment,
+    considersUseRuleChange,
   });
 
   const [createdMeeting, rawCommunityTimezone] = await Promise.all([
@@ -353,6 +366,8 @@ async function handleCreate(
       location,
       agenda,
       agendaPublished,
+      considersSpecialAssessment,
+      considersUseRuleChange,
     },
   });
 
@@ -429,7 +444,19 @@ async function handleUpdate(
     });
   }
 
-  const { id, communityId, title, meetingType, startsAt, endsAt, location, agenda, agendaPublished } = parsed.data;
+  const {
+    id,
+    communityId,
+    title,
+    meetingType,
+    startsAt,
+    endsAt,
+    location,
+    agenda,
+    agendaPublished,
+    considersSpecialAssessment,
+    considersUseRuleChange,
+  } = parsed.data;
   const existing = await getMeetingDetail(communityId, id);
   if (!existing) {
     throw new NotFoundError('Meeting not found');
@@ -479,6 +506,16 @@ async function handleUpdate(
     updateData.agendaPublished = agendaPublished;
     oldValues.agendaPublished = existing.agendaPublished;
     newValues.agendaPublished = agendaPublished;
+  }
+  if (considersSpecialAssessment !== undefined) {
+    updateData.considersSpecialAssessment = considersSpecialAssessment;
+    oldValues.considersSpecialAssessment = existing.considersSpecialAssessment;
+    newValues.considersSpecialAssessment = considersSpecialAssessment;
+  }
+  if (considersUseRuleChange !== undefined) {
+    updateData.considersUseRuleChange = considersUseRuleChange;
+    oldValues.considersUseRuleChange = existing.considersUseRuleChange;
+    newValues.considersUseRuleChange = considersUseRuleChange;
   }
 
   if (Object.keys(updateData).length > 0) {

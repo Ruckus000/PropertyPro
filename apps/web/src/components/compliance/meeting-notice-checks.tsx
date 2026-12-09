@@ -44,7 +44,8 @@ export function MeetingNoticeChecks({
           </div>
           <div className="text-xs text-content-secondary">
             Scored from your meetings over the past {summary.windowMonths} months. A notice counts as
-            on time when it was recorded as posted by its deadline.
+            on time when it was recorded as posted by its deadline and, for an annual or special owner
+            meeting, no document was attached in the 7 days before it.
           </div>
         </div>
       </div>
@@ -56,8 +57,19 @@ export function MeetingNoticeChecks({
             {shown.map((miss) => (
               <li key={miss.meetingId}>
                 <span className="font-medium text-content">{formatMeetingTitle(miss.title)}</span>
-                {` (${formatDeadlineStamp(miss.startsAt, timeZone)}): due ${formatDeadlineStamp(miss.postBy, timeZone)}, `}
-                {miss.noticePostedAt ? `recorded ${formatDeadlineStamp(miss.noticePostedAt, timeZone)}` : 'not recorded'}
+                {` (${formatDeadlineStamp(miss.startsAt, timeZone)}): `}
+                {miss.noticeMissed
+                  ? `notice due ${formatDeadlineStamp(miss.postBy, timeZone)}, ${
+                      miss.noticePostedAt
+                        ? `recorded ${formatDeadlineStamp(miss.noticePostedAt, timeZone)}`
+                        : 'not recorded'
+                    }`
+                  : `documents due ${formatDeadlineStamp(miss.postBy, timeZone)}`}
+                {miss.lateDocumentCount > 0
+                  ? `${miss.noticeMissed ? '; ' : ', '}${miss.lateDocumentCount} ${
+                      miss.lateDocumentCount === 1 ? 'document' : 'documents'
+                    } attached later`
+                  : null}
               </li>
             ))}
             {more > 0 ? <li>and {more} more</li> : null}

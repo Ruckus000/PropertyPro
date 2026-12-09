@@ -43,6 +43,8 @@ const MEETING: MeetingListItem = {
   location: 'Clubhouse',
   agenda: null,
   agendaPublished: true,
+  considersSpecialAssessment: false,
+  considersUseRuleChange: false,
   noticePostedAt: null,
   minutesApprovedAt: null,
   deadlines: {

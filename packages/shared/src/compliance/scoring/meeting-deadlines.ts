@@ -45,14 +45,44 @@ function shiftDays(date: Date, days: number): Date {
 }
 
 /**
- * Lead days required for meeting notice by meeting type and community type.
+ * What a meeting will consider that changes its notice rule. Both are set by
+ * the manager on the meeting; neither can be read off the meeting type, because
+ * an ordinary board meeting can take up either one.
+ */
+export interface MeetingNoticeFlags {
+  /**
+   * A special assessment will be considered (§718.112(2)(c)1 "nonemergency
+   * special assessment"; §720.303(2)(c)2 "special assessments").
+   */
+  considersSpecialAssessment: boolean;
+  /** An amendment to rules about unit (condo) or parcel (HOA) use will be considered. */
+  considersUseRuleChange: boolean;
+}
+
+/** A meeting that considers neither. */
+export const NO_MEETING_NOTICE_FLAGS: MeetingNoticeFlags = Object.freeze({
+  considersSpecialAssessment: false,
+  considersUseRuleChange: false,
+});
+
+/**
+ * Lead days required for meeting notice.
  * - Board/committee: 48 hours (2 days)
  * - Annual/special/budget: 14 days (owner meetings)
+ * - Any meeting that considers a special assessment or a change to unit/parcel
+ *   use rules: 14 days, even a board meeting (§718.112(2)(c)1,
+ *   §720.303(2)(c)2).
+ *
+ * `flags` is required, not optional: a caller that forgot it would quietly
+ * apply the 48-hour rule to a meeting that needs 14 days, and the public
+ * transparency page would then claim the shorter notice was compliant.
  */
 export function getNoticeLeadDays(
   meetingType: MeetingType,
   _communityType: CommunityType,
+  flags: MeetingNoticeFlags,
 ): number {
+  if (flags.considersSpecialAssessment || flags.considersUseRuleChange) return 14;
   if (meetingType === 'board' || meetingType === 'committee') return 2;
   return 14; // annual, special, budget
 }
@@ -68,9 +98,24 @@ export function calculateNoticePostBy(
   meetingStartsAt: Date,
   meetingType: MeetingType,
   communityType: CommunityType,
+  flags: MeetingNoticeFlags,
 ): Date {
-  const leadDays = getNoticeLeadDays(meetingType, communityType);
+  const leadDays = getNoticeLeadDays(meetingType, communityType, flags);
   return shiftDays(meetingStartsAt, -leadDays);
+}
+
+/**
+ * Whether the 7-day documents rule applies: owner/member meetings only
+ * (§718.111(12)(g)2.m, §720.303(4)(b)1.l). Every document to be voted on, or
+ * listed on the agenda, must be on the website 7 days before.
+ *
+ * `budget` is left out on purpose. The budget is adopted at a BOARD meeting
+ * (§718.112(2)(e), §720.303(6)), whose documents fall under the board-meeting
+ * rule (posted by the notice deadline, 14 days for a budget). Scoring it on 7
+ * days would call a proposed budget posted on day 8 compliant.
+ */
+export function ownerMeetingDocumentsRuleApplies(meetingType: MeetingType): boolean {
+  return meetingType === 'annual' || meetingType === 'special';
 }
 
 /**

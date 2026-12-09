@@ -239,6 +239,11 @@ export interface ComplianceScoringMeeting {
   noticePostedAt: Date | null;
   minutesApprovedAt: Date | null;
   minutesDocumentId: number | null;
+  /** Notice-rule flags (see `MeetingNoticeFlags`). */
+  considersSpecialAssessment: boolean;
+  considersUseRuleChange: boolean;
+  /** When each document was attached; the 7-day documents rule reads these. */
+  documentsAttachedAt: readonly Date[];
 }
 
 /** The facts about a minutes document that decide whether it still counts. */

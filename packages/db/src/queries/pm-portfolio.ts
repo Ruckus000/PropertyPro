@@ -16,6 +16,7 @@ import { documents } from '../schema/documents';
 import { leases } from '../schema/leases';
 import { leaseCurrentOnSql, leaseExpiringBetweenSql } from './lease-current';
 import { maintenanceRequests } from '../schema/maintenance-requests';
+import { meetingDocuments } from '../schema/meeting-documents';
 import { meetings } from '../schema/meetings';
 import { pendingSignups } from '../schema/pending-signups';
 import { siteBlocks } from '../schema/site-blocks';
@@ -654,14 +655,20 @@ export interface PortfolioNoticeMeeting {
   minutesApprovedAt: Date | null;
   /** The document that is the meeting's minutes, when one is named. */
   minutesDocumentId: number | null;
+  /** Either one makes the notice 14 days, even for a board meeting. */
+  considersSpecialAssessment: boolean;
+  considersUseRuleChange: boolean;
+  /** When each document was attached; the 7-day documents rule reads these. */
+  documentsAttachedAt: Date[];
 }
 
 /**
  * Everything the Communities page needs to derive each community's status,
  * read in a fixed number of queries however many communities there are:
  * one for the community facts, one for the checklist rows, one for the
- * meetings that score the meeting-notice and minutes rows, and one for the
- * documents those rows and meetings name.
+ * meetings that score the meeting-notice and minutes rows, one for those
+ * meetings' document attachment times, and one for the documents those rows
+ * and meetings name.
  *
  * The rows are returned raw on purpose. The status rule (`withDerivedStatus`
  * in apps/web) is the one the Compliance page uses; deriving it here in SQL
@@ -711,7 +718,9 @@ export async function findPortfolioStatusInputsUnscoped(
             ),
           ),
     checklistCommunityIds.length === 0 || noticeMeetingsSince === undefined
-      ? Promise.resolve([] as Array<PortfolioNoticeMeeting & { communityId: number }>)
+      ? Promise.resolve(
+          [] as Array<Omit<PortfolioNoticeMeeting, 'documentsAttachedAt'> & { communityId: number }>,
+        )
       : db
           .select({
             communityId: meetings.communityId,
@@ -722,6 +731,8 @@ export async function findPortfolioStatusInputsUnscoped(
             noticePostedAt: meetings.noticePostedAt,
             minutesApprovedAt: meetings.minutesApprovedAt,
             minutesDocumentId: meetings.minutesDocumentId,
+            considersSpecialAssessment: meetings.considersSpecialAssessment,
+            considersUseRuleChange: meetings.considersUseRuleChange,
           })
           .from(meetings)
           .where(
@@ -734,9 +745,27 @@ export async function findPortfolioStatusInputsUnscoped(
           .orderBy(asc(meetings.startsAt), asc(meetings.id)),
   ]);
 
+  const attachedAt = new Map<number, Date[]>();
+  if (meetingRows.length > 0) {
+    const links = await db
+      .select({ meetingId: meetingDocuments.meetingId, attachedAt: meetingDocuments.attachedAt })
+      .from(meetingDocuments)
+      .where(
+        and(
+          inArray(meetingDocuments.meetingId, meetingRows.map((row) => row.id)),
+          inArray(meetingDocuments.communityId, [...checklistCommunityIds]),
+        ),
+      );
+    for (const link of links) {
+      const list = attachedAt.get(link.meetingId) ?? [];
+      list.push(link.attachedAt);
+      attachedAt.set(link.meetingId, list);
+    }
+  }
+
   for (const { communityId, ...meeting } of meetingRows) {
     const list = noticeMeetings.get(communityId) ?? [];
-    list.push(meeting);
+    list.push({ ...meeting, documentsAttachedAt: attachedAt.get(meeting.id) ?? [] });
     noticeMeetings.set(communityId, list);
   }
 

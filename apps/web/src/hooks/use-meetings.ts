@@ -18,6 +18,9 @@ export interface MeetingListItem {
   agenda: string | null;
   /** Whether the agenda shows on the public website. */
   agendaPublished: boolean;
+  /** Either one makes the notice 14 days, even for a board meeting. */
+  considersSpecialAssessment: boolean;
+  considersUseRuleChange: boolean;
   noticePostedAt: string | null;
   minutesApprovedAt: string | null;
   deadlines: MeetingDeadlines;
@@ -128,6 +131,8 @@ export function useCreateMeeting(communityId: number) {
       location: string;
       agenda?: string | null;
       agendaPublished?: boolean;
+      considersSpecialAssessment?: boolean;
+      considersUseRuleChange?: boolean;
     }): Promise<MeetingMutationResult> =>
       requestJsonEnvelope<MeetingListItem>('/api/v1/meetings', {
         method: 'POST',
@@ -156,6 +161,8 @@ export function useUpdateMeeting(communityId: number) {
       location?: string;
       agenda?: string | null;
       agendaPublished?: boolean;
+      considersSpecialAssessment?: boolean;
+      considersUseRuleChange?: boolean;
     }): Promise<MeetingMutationResult> =>
       requestJsonEnvelope<MeetingListItem>('/api/v1/meetings', {
         method: 'POST',

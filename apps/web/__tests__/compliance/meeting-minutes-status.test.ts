@@ -180,6 +180,9 @@ describe('toMinutesInputs', () => {
     noticePostedAt: null,
     minutesApprovedAt: daysFromNow(-1),
     minutesDocumentId: null,
+    considersSpecialAssessment: false,
+    considersUseRuleChange: false,
+    documentsAttachedAt: [],
     ...over,
   });
 

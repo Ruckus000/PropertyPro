@@ -9,6 +9,7 @@ import { documents } from '../src/schema/documents';
 import { complianceChecklistItems } from '../src/schema/compliance-checklist-items';
 import { leases } from '../src/schema/leases';
 import { maintenanceRequests } from '../src/schema/maintenance-requests';
+import { meetingDocuments } from '../src/schema/meeting-documents';
 import { meetings } from '../src/schema/meetings';
 import { siteBlocks } from '../src/schema/site-blocks';
 import { sitePages } from '../src/schema/site-pages';
@@ -914,6 +915,66 @@ describeDb('pm portfolio unsafe query helper (integration)', () => {
     const { documentStatesFor } = await import('../src/unsafe');
     expect([...documentStatesFor(result, communityAId).keys()]).toEqual([minutesDoc!.id]);
     expect(documentStatesFor(result, communityBId).size).toBe(0);
+  });
+
+  it('findPortfolioStatusInputsUnscoped returns the notice-rule flags and each meeting\'s own attachment times (H-4)', async () => {
+    const [doc] = await db
+      .insert(documents)
+      .values({
+        communityId: communityAId,
+        title: 'Proposed amendment',
+        filePath: `communities/${communityAId}/documents/amendment.pdf`,
+        fileName: 'amendment.pdf',
+        fileSize: 1024,
+        mimeType: 'application/pdf',
+      })
+      .returning({ id: documents.id });
+    const inserted = await db
+      .insert(meetings)
+      .values([
+        {
+          communityId: communityAId,
+          title: 'Assessment board',
+          meetingType: 'board',
+          startsAt: new Date('2026-09-15T22:00:00.000Z'),
+          location: 'Clubhouse',
+          considersSpecialAssessment: true,
+        },
+        {
+          communityId: communityAId,
+          title: 'Annual',
+          meetingType: 'annual',
+          startsAt: new Date('2026-10-15T22:00:00.000Z'),
+          location: 'Clubhouse',
+          considersUseRuleChange: true,
+        },
+      ])
+      .returning({ id: meetings.id, title: meetings.title });
+    const annualId = inserted.find((m) => m.title === 'Annual')!.id;
+    const attachedAt = new Date('2026-10-12T15:00:00.000Z');
+    await db.insert(meetingDocuments).values({ communityId: communityAId, meetingId: annualId, documentId: doc!.id, attachedAt });
+
+    const { findPortfolioStatusInputsUnscoped } = await import('../src/unsafe');
+    const result = await findPortfolioStatusInputsUnscoped(
+      [communityAId, communityBId],
+      [communityAId],
+      new Date('2026-01-01T00:00:00.000Z'),
+    );
+
+    expect(result.noticeMeetings.get(communityAId)).toEqual([
+      expect.objectContaining({
+        title: 'Assessment board',
+        considersSpecialAssessment: true,
+        considersUseRuleChange: false,
+        documentsAttachedAt: [],
+      }),
+      expect.objectContaining({
+        title: 'Annual',
+        considersSpecialAssessment: false,
+        considersUseRuleChange: true,
+        documentsAttachedAt: [attachedAt],
+      }),
+    ]);
   });
 
   it('findPortfolioStatusInputsUnscoped reads nothing for an empty set', async () => {

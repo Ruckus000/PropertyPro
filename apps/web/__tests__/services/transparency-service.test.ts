@@ -280,6 +280,48 @@ describe('transparency service', () => {
     expect(notice?.metRequirement).toBe(false);
   });
 
+  it('does not publish a 48-hour notice as compliant for a special-assessment board meeting', async () => {
+    // §718.112(2)(c)1: a meeting considering a nonemergency special assessment
+    // owes 14 days' notice, board meeting or not. This page is public, so a
+    // 48-hour notice must read as short, not as met.
+    queryMock.mockImplementation(async (table: unknown) => {
+      if (table === communitiesTable) {
+        return [{ id: 1, timezone: 'America/New_York', city: 'Miami', state: 'FL', logoPath: null }];
+      }
+      if (table === checklistTable) return checklistRows;
+      if (table === meetingsTable) {
+        return [{
+          id: 46,
+          title: 'Board Meeting',
+          meetingType: 'board',
+          startsAt: new Date('2026-02-20T18:00:00.000Z'),
+          noticePostedAt: new Date('2026-02-18T18:00:00.000Z'),
+          considersSpecialAssessment: true,
+          considersUseRuleChange: false,
+        }];
+      }
+      return [];
+    });
+
+    const result = await getTransparencyPageData({
+      id: 1,
+      slug: 'sunset-condos',
+      name: 'Sunset Condos',
+      communityType: 'condo_718',
+      timezone: 'America/New_York',
+      addressLine1: null,
+      addressLine2: null,
+      city: 'Miami',
+      state: 'FL',
+      zipCode: null,
+    });
+
+    const notice = result.meetingNotices.meetings[0];
+    expect(notice?.requiredLeadTimeHours).toBe(14 * 24);
+    expect(notice?.leadTimeHours).toBe(48);
+    expect(notice?.metRequirement).toBe(false);
+  });
+
   it('initializes checklist rows when none exist yet', async () => {
     checklistRows = [];
     getComplianceTemplateMock.mockReturnValueOnce([

@@ -253,6 +253,25 @@ describe('MeetingForm modal', () => {
       expect(warning).toHaveTextContent('14-day notice window');
     });
 
+    it('moves a board meeting to the 14-day window when it will consider a special assessment', async () => {
+      renderForm();
+      // 5 days out: fine for a plain board meeting (48h).
+      fireEvent.change(screen.getByLabelText('Start'), { target: { value: '2026-04-06T10:00' } });
+      expect(screen.queryByTestId('meeting-notice-window-warning')).toBeNull();
+
+      fireEvent.click(screen.getByRole('checkbox', { name: 'A special assessment' }));
+
+      const warning = await screen.findByTestId('meeting-notice-window-warning');
+      expect(warning).toHaveTextContent('14-day notice window');
+    });
+
+    it('does the same for a change to the use rules', async () => {
+      renderForm();
+      fireEvent.change(screen.getByLabelText('Start'), { target: { value: '2026-04-06T10:00' } });
+      fireEvent.click(screen.getByRole('checkbox', { name: 'A change to the rules on how units are used' }));
+      expect(await screen.findByTestId('meeting-notice-window-warning')).toHaveTextContent('14-day notice window');
+    });
+
     it('does not block submission — the meeting is still created', async () => {
       renderForm();
       fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Emergency Board' } });
@@ -279,6 +298,77 @@ describe('MeetingForm modal', () => {
       await waitFor(() => expect(mutateAsyncMock).toHaveBeenCalled());
       // The warning is advice, not a validation error — no field error is set.
       expect(screen.queryByText('New meetings must start in the future.')).toBeNull();
+    });
+  });
+
+  // §718.112(2)(c)1-3, §720.303(2)(c)2.
+  describe('what the meeting will consider', () => {
+    function renderNew(communityType: 'condo_718' | 'hoa_720' | 'apartment' = 'condo_718') {
+      return renderWithClient(
+        <MeetingForm communityId={1} communityTimezone="America/New_York" communityType={communityType} onClose={vi.fn()} />,
+      );
+    }
+
+    it('sends both flags off by default', async () => {
+      renderNew();
+      fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Board meeting' } });
+      fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Clubhouse' } });
+      fireEvent.submit(screen.getByLabelText('Title').closest('form')!);
+      await waitFor(() =>
+        expect(mutateAsyncMock).toHaveBeenCalledWith(
+          expect.objectContaining({ considersSpecialAssessment: false, considersUseRuleChange: false }),
+        ),
+      );
+    });
+
+    it('ticked, says what the notice must state, and sends the flag', async () => {
+      renderNew();
+      const box = screen.getByRole('checkbox', { name: 'A special assessment' });
+      fireEvent.click(box);
+      expect(box).toHaveAccessibleDescription(/what they are for, and their estimated cost/);
+
+      fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Board meeting' } });
+      fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Clubhouse' } });
+      fireEvent.submit(box.closest('form')!);
+      await waitFor(() =>
+        expect(mutateAsyncMock).toHaveBeenCalledWith(expect.objectContaining({ considersSpecialAssessment: true })),
+      );
+    });
+
+    it('calls them lots for an HOA', () => {
+      renderNew('hoa_720');
+      expect(screen.getByRole('checkbox', { name: 'A change to the rules on how lots are used' })).toBeInTheDocument();
+    });
+
+    it('is not offered to an apartment community, which has no statutory notice', () => {
+      renderNew('apartment');
+      expect(screen.queryByRole('checkbox', { name: 'A special assessment' })).toBeNull();
+    });
+
+    it('editing loads the saved flags', async () => {
+      meetingDetail.current = {
+        id: 9,
+        title: 'Board meeting',
+        meetingType: 'board',
+        startsAt: '2026-05-20T14:00:00.000Z',
+        endsAt: null,
+        location: 'Clubhouse',
+        agenda: 'Roof assessment',
+        agendaPublished: true,
+        considersSpecialAssessment: false,
+        considersUseRuleChange: true,
+      };
+      renderWithClient(
+        <MeetingForm
+          communityId={1}
+          communityTimezone="America/New_York"
+          communityType="condo_718"
+          meetingId={9}
+          onClose={vi.fn()}
+        />,
+      );
+      expect(await screen.findByRole('checkbox', { name: 'A change to the rules on how units are used' })).toBeChecked();
+      expect(screen.getByRole('checkbox', { name: 'A special assessment' })).not.toBeChecked();
     });
   });
 });

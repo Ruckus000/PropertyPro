@@ -62,6 +62,9 @@ describe('loadChecklistWithStatus', () => {
         meetingType: 'annual',
         startsAt: new Date(Date.now() - 2 * DAY),
         noticePostedAt: null,
+        considersSpecialAssessment: false,
+        considersUseRuleChange: false,
+        documentsAttachedAt: [],
       },
     ]);
 

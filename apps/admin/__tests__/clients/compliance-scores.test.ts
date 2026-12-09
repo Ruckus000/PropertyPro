@@ -130,6 +130,47 @@ describe('loadComplianceScores', () => {
     );
   });
 
+  // The admin console scores with the same rule as the Compliance page, so it
+  // must read the notice flags and attachment times the rule now uses.
+  describe('meeting-notice row', () => {
+    const noticeRow = checklistRow(1, 1, null, { template_key: '718_meeting_notices' });
+    const startsAt = new Date(NOW.getTime() - 10 * 24 * 60 * 60 * 1000);
+    const daysBefore = (d: number) => new Date(startsAt.getTime() - d * 24 * 60 * 60 * 1000).toISOString();
+    function meeting(extra: Row): Row {
+      return {
+        id: 5,
+        community_id: 1,
+        title: 'Board Meeting',
+        meeting_type: 'board',
+        starts_at: startsAt.toISOString(),
+        notice_posted_at: daysBefore(2),
+        minutes_approved_at: null,
+        minutes_document_id: null,
+        considers_special_assessment: false,
+        considers_use_rule_change: false,
+        meeting_documents: [],
+        deleted_at: null,
+        ...extra,
+      };
+    }
+    const score = async (m: Row) =>
+      (await loadComplianceScores(fakeDb({ compliance_checklist_items: [noticeRow], meetings: [m] }).db, [condo(1)], NOW)).get(1);
+
+    it('meets a plain board meeting noticed 48 hours ahead', async () => {
+      expect(await score(meeting({}))).toMatchObject({ score: 100 });
+    });
+
+    it('misses the same notice when the meeting considered a special assessment', async () => {
+      expect(await score(meeting({ considers_special_assessment: true }))).toMatchObject({ score: 0 });
+    });
+
+    it('misses an annual meeting with a document attached 3 days before it', async () => {
+      const annual = { meeting_type: 'annual', notice_posted_at: daysBefore(15) };
+      expect(await score(meeting({ ...annual, meeting_documents: [{ attached_at: daysBefore(8) }] }))).toMatchObject({ score: 100 });
+      expect(await score(meeting({ ...annual, meeting_documents: [{ attached_at: daysBefore(3) }] }))).toMatchObject({ score: 0 });
+    });
+  });
+
   it('looks up more than one chunk of documents and uses every one', async () => {
     // Every file is a draft, so each row is met only if its document state
     // was NOT read (an id missing from the map reads as posted).

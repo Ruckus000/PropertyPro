@@ -6,12 +6,12 @@ category: meetings
 slug: schedule-meeting
 order: 1
 featured: true
-keywords: ["create","meeting","notice","schedule","48","hour","14","day","agenda","board","annual","special","budget","committee","re-notice","post","posted"]
+keywords: ["create","meeting","notice","schedule","48","hour","14","day","agenda","board","annual","special","budget","committee","re-notice","post","posted","special assessment","use rules","documents"]
 relatedArticles: ["post-minutes","meeting-notices","compliance-dashboard"]
 statutes: ["§718.112","§720.303"]
 featureGates: [hasMeetings]
 contextPaths: ["/communities/*/meetings"]
-updatedAt: "2026-11-21"
+updatedAt: "2026-12-09"
 ---
 
 <StepByStep>
@@ -50,6 +50,16 @@ Open the meeting to see its **Compliance deadlines**: **Notice post by**, **Vote
 
 </Figure>
 
+<OnlyFor types="condo_718 hoa_720">
+
+## Special assessments and changes to use rules
+
+Under **This meeting will consider**, tick **A special assessment** or **A change to the rules on how units are used** (lots, for an HOA) when the meeting will take one up. Either one makes the notice deadline 14 days, even for a board meeting, and the deadline, the warning and the **Compliance** score all change with it. The notice must also be sent to every owner, not only posted.
+
+For a special assessment, the notice must say that assessments will be considered, what they are for and their estimated cost. Put that in the agenda. If the box is ticked and the agenda is empty, you get a warning when you save.
+
+</OnlyFor>
+
 ## Where the agenda appears
 
 The agenda shows with the meeting in the portal and in the **Upcoming Meetings** section of your website’s home page. That section always lists every meeting in the next 14 days, whatever its settings, so a notice inside its window is never left off. Visitors who go to `/notices` on your website are sent to that section.
@@ -63,6 +73,8 @@ When an upcoming meeting’s notice is not yet recorded, a strip at the top of *
 <OnlyFor types="condo_718 hoa_720">
 
 The **Meeting Notices and Agendas** item on **Compliance** is scored from these dates. A meeting counts as on time when its notice was recorded by the post-by time. A notice recorded late, or never recorded, counts as missed for 12 months after the meeting.
+
+For an **Annual** or **Special** meeting, every document to be voted on or listed on the agenda must be on the website 7 days before it (**Vote docs by**). A document attached to the meeting after that time, and before the meeting starts, also counts as a miss. Documents attached after the meeting, such as minutes, do not count.
 
 </OnlyFor>
 
@@ -87,7 +99,9 @@ If the start time leaves less than the required notice, a warning appears under 
 ## What PropertyPro does not cover
 
 - Posting the notice on the property, or a **mailing**, if your bylaws require one. **Post notice** only records that you did it.
-- Longer notice for **assessment votes** (14 days for board meetings) and **condo elections** (60 days and 14 days). Check these yourself; the meeting type does not change for them.
+- Longer notice for **condo elections** (60 days and 14 days). Check these yourself; the meeting type does not change for them.
+- Whether the agenda says enough about an assessment. PropertyPro only checks that there is an agenda.
+- The document deadline for **board** and **budget** meetings (documents posted by the notice deadline). Only the 7-day rule for owner meetings is scored.
 - Weekends and holidays. The post-by date is counted back exactly and keeps the meeting’s time of day, so a 2:00 PM meeting has a 2:00 PM deadline.
 
 <OnlyFor types="condo_718 hoa_720">

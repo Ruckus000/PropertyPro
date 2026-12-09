@@ -363,6 +363,31 @@ purpose/cost prompt, the 7-day check for documents to be voted on, and a
 special *board* meeting still gets 14 days. Rescheduling a meeting keeps its
 notice stamp, which then reads against the new date.
 
+**Status (2026-12-09):** the flags and the 7-day check are done. Migration
+`0110_meetings_notice_flags` is an expand migration applied ahead of the code.
+
+- A meeting carries `considers_special_assessment` and
+  `considers_use_rule_change`. Either one makes the notice 14 days, even for a
+  board meeting (`getNoticeLeadDays`, whose flags argument is required). Every
+  deadline path reads them: the form and save warnings, the detail modal, the
+  dashboard queue and next-deadline card, the checklist score (web, PM
+  portfolio, admin console, daily alert) and the public transparency page.
+- With the assessment flag on, the form says the notice must state that
+  assessments will be considered, their purpose and estimated cost, and to put
+  it in the agenda. Saving with an empty agenda returns
+  `assessment_statement_missing`. The agenda text itself is not checked.
+- Annual and special meetings: a document attached after the 7-day deadline
+  and before the meeting starts makes the meeting a miss on the meeting-notice
+  row (`lateDocumentCount`). Attachments after the start (minutes) are not
+  judged. In production on 2026-12-09 no condo or HOA meeting had such an
+  attachment, so no score changed on deploy.
+
+Still not done: agenda files on the public site; the board/budget document
+rule (§718.111(12)(g)2.n, documents by the notice deadline); a special *board*
+meeting still gets 14 days (no way to tell it from an owner special meeting);
+the reschedule stamp; and regular-assessment statements at budget meetings
+(§718.112(2)(c)3 covers those too).
+
 ---
 
 ### H-5 · Minutes: one document satisfies a year

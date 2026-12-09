@@ -38,6 +38,18 @@ export const meetings = pgTable('meetings', {
    * it in the portal; the meeting itself stays listed either way.
    */
   agendaPublished: boolean('agenda_published').notNull().default(true),
+  /**
+   * The meeting will consider a special assessment. Its notice is then due 14
+   * days ahead even for a board meeting (§718.112(2)(c)1, §720.303(2)(c)2), and
+   * must say assessments will be considered, with their purpose and estimated
+   * cost (§718.112(2)(c)3) or their nature (§720.303(2)(c)2).
+   */
+  considersSpecialAssessment: boolean('considers_special_assessment').notNull().default(false),
+  /**
+   * The meeting will consider an amendment to rules about unit (condo) or
+   * parcel (HOA) use: notice due 14 days ahead, same citations.
+   */
+  considersUseRuleChange: boolean('considers_use_rule_change').notNull().default(false),
 
   /** Optional metadata for operational workflows */
   noticePostedAt: timestamp('notice_posted_at', { withTimezone: true }),
