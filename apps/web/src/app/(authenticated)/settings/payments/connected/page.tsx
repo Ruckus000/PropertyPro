@@ -2,9 +2,40 @@
 
 import { useEffect, useState, useRef } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { Loader2, XCircle } from 'lucide-react';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
+import { PageHeader } from '@/components/shared/page-header';
+import { Button } from '@/components/ui/button';
 import { useCompleteStripeConnect } from '@/hooks/use-stripe-connect-complete';
 
 type Status = 'exchanging' | 'success' | 'reviewing' | 'incomplete' | 'error';
+
+// Outcome words match the payments page's CONNECT_STATUS (connect-status.tsx).
+const OUTCOMES: Record<
+  'success' | 'reviewing' | 'incomplete',
+  { title: string; word: string; glyph: StatusGlyphKind; body: string }
+> = {
+  success: {
+    title: 'Stripe Connected!',
+    word: 'Connected',
+    glyph: 'done',
+    body: 'Your account has been linked. Redirecting to payment settings\u2026',
+  },
+  reviewing: {
+    title: 'Stripe is reviewing your account',
+    word: 'In review',
+    glyph: 'in-progress',
+    body: 'Your details are submitted. Payments turn on once Stripe finishes verifying the account. Redirecting\u2026',
+  },
+  incomplete: {
+    title: "Stripe setup isn't finished",
+    word: 'Setup incomplete',
+    glyph: 'attention',
+    body: "Your account is saved. Choose Resume Setup on the payments page whenever you're ready to finish. Redirecting\u2026",
+  },
+};
 
 /**
  * Return page for Stripe's hosted Connect onboarding.
@@ -57,85 +88,51 @@ export default function StripeConnectCallbackPage() {
       });
   }, [searchParams, router, completeStripeConnect]);
 
+  const communityId = Number(searchParams.get('communityId'));
+  const paymentsHref =
+    Number.isInteger(communityId) && communityId > 0
+      ? `/settings/payments?communityId=${communityId}`
+      : '/settings/payments';
+
   if (status === 'exchanging') {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <div className="text-center">
-          <div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-4 border-edge border-t-interactive" />
-          <h2 className="text-lg font-semibold text-content">
-            Checking your Stripe account&hellip;
-          </h2>
-          <p className="mt-1 text-sm text-content-secondary">
+      <PageLayout
+        template="focus"
+        header={<PageHeader title="Checking your Stripe account…" hideHelpButton />}
+      >
+        <div aria-busy="true" className="flex items-center gap-3">
+          <Loader2 aria-hidden className="size-5 animate-spin text-content-tertiary" />
+          <p className="text-sm text-content-secondary">
             Please wait while we finalize your account setup.
           </p>
         </div>
-      </div>
+      </PageLayout>
     );
   }
 
-  if (status === 'success') {
+  if (status === 'error') {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <div className="text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-status-success-bg">
-            <svg className="h-6 w-6 text-status-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
-          </div>
-          <h2 className="text-lg font-semibold text-content">Stripe Connected!</h2>
-          <p className="mt-1 text-sm text-content-secondary">
-            Your account has been linked. Redirecting to payment settings&hellip;
-          </p>
+      <PageLayout
+        template="focus"
+        header={<PageHeader title="Connection Failed" icon={<XCircle aria-hidden />} hideHelpButton />}
+      >
+        <div role="alert" className="flex flex-col items-start gap-4">
+          <p className="text-sm text-status-danger">{errorMsg}</p>
+          <Button variant="outline" asChild>
+            <Link href={paymentsHref}>Back to payments</Link>
+          </Button>
         </div>
-      </div>
+      </PageLayout>
     );
   }
 
-  if (status === 'reviewing') {
-    return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <div className="max-w-md text-center">
-          <h2 className="text-lg font-semibold text-content">Stripe is reviewing your account</h2>
-          <p className="mt-1 text-sm text-content-secondary">
-            Your details are submitted. Payments turn on once Stripe finishes verifying the
-            account. Redirecting&hellip;
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (status === 'incomplete') {
-    return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <div className="max-w-md text-center">
-          <h2 className="text-lg font-semibold text-content">Stripe setup isn&apos;t finished</h2>
-          <p className="mt-1 text-sm text-content-secondary">
-            Your account is saved. Choose Resume Setup on the payments page whenever you&apos;re
-            ready to finish. Redirecting&hellip;
-          </p>
-        </div>
-      </div>
-    );
-  }
-
+  const outcome = OUTCOMES[status];
   return (
-    <div className="flex min-h-[40vh] items-center justify-center">
-      <div className="max-w-md text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-status-danger-bg">
-          <svg className="h-6 w-6 text-status-danger" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </div>
-        <h2 className="text-lg font-semibold text-content">Connection Failed</h2>
-        <p className="mt-1 text-sm text-status-danger">{errorMsg}</p>
-        <button
-          onClick={() => router.back()}
-          className="mt-4 rounded-md bg-interactive px-4 py-2 text-sm font-medium text-content-inverse hover:bg-interactive-hover"
-        >
-          Go Back
-        </button>
+    <PageLayout template="focus" header={<PageHeader title={outcome.title} hideHelpButton />}>
+      <div className="flex flex-col items-start gap-2">
+        <StatusGlyph kind={outcome.glyph} label={outcome.word} />
+        <p className="text-sm text-content-secondary">{outcome.body}</p>
       </div>
-    </div>
+    </PageLayout>
   );
 }

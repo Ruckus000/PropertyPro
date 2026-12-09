@@ -174,4 +174,35 @@ describe('StripeConnectCallbackPage', () => {
       expect(screen.getByText('Something went wrong')).toBeDefined(),
     );
   });
+  it('while checking, the region is aria-busy and the page has an h1 on first paint', () => {
+    mutateAsyncMock.mockReturnValue(new Promise(() => {}));
+    setSearchParams({ communityId: '42' });
+
+    const { container } = render(<StripeConnectCallbackPage />);
+
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(
+      'Checking your Stripe account',
+    );
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+  });
+
+  it('on failure links back to payments for that community instead of router.back()', async () => {
+    mutateAsyncMock.mockRejectedValue(new Error('nope'));
+    setSearchParams({ communityId: '42' });
+
+    render(<StripeConnectCallbackPage />);
+
+    const link = await screen.findByRole('link', { name: 'Back to payments' });
+    expect(link.getAttribute('href')).toBe('/settings/payments?communityId=42');
+    expect(backMock).not.toHaveBeenCalled();
+  });
+
+  it('on a missing community the failure still links back to payments', () => {
+    setSearchParams({});
+
+    render(<StripeConnectCallbackPage />);
+
+    const link = screen.getByRole('link', { name: 'Back to payments' });
+    expect(link.getAttribute('href')).toBe('/settings/payments');
+  });
 });
