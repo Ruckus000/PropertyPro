@@ -1,5 +1,5 @@
 /**
- * Settings → Roles & Access — server-page gate tests (role-v3 Phase 2c).
+ * Settings → Roles & access — server-page gate tests (role-v3 Phase 2c).
  *
  * Verifies that the page redirects non-root visitors and allows the root
  * manager through without redirecting. The interactive surface lives in the
@@ -57,12 +57,12 @@ vi.mock('@/lib/tenant/community-resolution', () => ({
 
 // Stub rendered components so JSX evaluation under node doesn't pull in
 // client-only modules.
-vi.mock('@/components/settings/RolesAccessClient', () => ({
-  RolesAccessClient: () => null,
+vi.mock('@/components/settings/roles-page', () => ({
+  RolesPage: () => null,
 }));
 
-vi.mock('@/components/shared/page-header', () => ({
-  PageHeader: () => null,
+vi.mock('@/lib/settings/settings-menu', () => ({
+  settingsMenuFor: () => [{ label: 'menu', items: [] }],
 }));
 
 vi.mock('@/components/shared/breadcrumbs', () => ({
@@ -129,8 +129,15 @@ describe('RolesAccessPage gate', () => {
 
   it('does not redirect the root_manager', async () => {
     // role is 'root_manager' from beforeEach — no redirect should fire.
-    await RolesAccessPage({ searchParams: Promise.resolve({}) });
+    const el = (await RolesAccessPage({ searchParams: Promise.resolve({}) })) as {
+      props: Record<string, unknown>;
+    };
 
     expect(redirectMock).not.toHaveBeenCalled();
+    expect(el.props).toMatchObject({
+      communityId: COMMUNITY_ID,
+      currentRootUserId: 'user-1',
+      menu: [{ label: 'menu', items: [] }],
+    });
   });
 });

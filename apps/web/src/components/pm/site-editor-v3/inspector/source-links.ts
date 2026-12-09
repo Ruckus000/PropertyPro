@@ -34,6 +34,6 @@ export const websiteRecordsHref = (communityId: number): string =>
 export const communityProfileHref = (communityId: number): string =>
   `/settings?communityId=${communityId}#community-profile`;
 
-/** Roles & Access, where board seats are given out. */
+/** Roles & access, where board seats are given out. */
 export const rolesAccessHref = (communityId: number): string =>
   `/settings/roles?communityId=${communityId}`;

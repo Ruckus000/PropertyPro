@@ -12,7 +12,7 @@
  * 'resident' (owner vs tenant is expressed via `isUnitOwner`), and `presetKey`
  * is gone: presets only apply to manager-tier rows, which this path may not
  * create. Manager access is assigned exclusively from the root-only
- * Roles & Access screen.
+ * Roles & access screen.
  */
 import { defineRoute, z } from '@propertypro/api-contract';
 

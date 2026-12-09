@@ -80,7 +80,7 @@ const SUB_SEGMENT_LABELS: Record<string, string> = {
   'wind-mitigation': 'Wind Mitigation',
 
   // Settings sub-sections
-  roles: 'Roles',
+  roles: 'Roles & access',
   transparency: 'Transparency',
 
   // Help sub-sections

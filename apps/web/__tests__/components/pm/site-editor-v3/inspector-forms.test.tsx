@@ -1053,9 +1053,9 @@ describe('Quick links and Board members — source links', () => {
     });
   });
 
-  it('Board members links to Roles & Access, where board seats are given out', () => {
+  it('Board members links to Roles & access, where board seats are given out', () => {
     render(<BoardForm communityId={7} blockType="board" blockOrder={5} content={{}} />);
-    expect(screen.getByRole('link', { name: 'Roles & Access' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Roles & access' })).toHaveAttribute(
       'href',
       '/settings/roles?communityId=7',
     );

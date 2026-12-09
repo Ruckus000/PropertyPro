@@ -207,6 +207,34 @@ test.describe('responsive overflow', () => {
       }
     });
   }
+
+  // Added 2026-12-08 (batch 8, PR 3). Roles & access is root-only, so it cannot ride the
+  // `cam` loop above (a non-root visit is redirected to the dashboard). Same frame as
+  // `settings account` / `settings export`; persona `root_sunset`, pinned to Sunset Condos.
+  test('settings roles does not bleed from 320px to 1920px', async ({ page }) => {
+    const { communityId } = await loginAs(page, 'root_sunset', {
+      communitySlug: 'sunset-condos',
+      skipPortalNav: true,
+    });
+
+    for (const width of VIEWPORTS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/settings/roles?communityId=${communityId}`, { waitUntil: 'domcontentloaded' });
+      await page.locator('main').waitFor({ state: 'visible' });
+      await page.evaluate(() => document.fonts.ready);
+      // The roster loads on the client; the rows are what can bleed.
+      await page.getByRole('heading', { name: 'Members' }).waitFor({ state: 'visible' });
+      await expectNoBleed(page, `settings roles @ ${width}px`);
+      if (width === 375) {
+        const small = await findSmallTargets(page);
+        expect(
+          small,
+          `settings roles @ 375px: controls under the 24px AA target size, with no spacing to spare —\n` +
+            small.map((t) => `  ${t.selector}  ${t.width}x${t.height}`).join('\n'),
+        ).toEqual([]);
+      }
+    }
+  });
 });
 
 /**

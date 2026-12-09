@@ -17,7 +17,7 @@ import {
 } from '@propertypro/shared';
 
 /**
- * Manager-tier roles — assignable ONLY via the root-only Roles & Access
+ * Manager-tier roles — assignable ONLY via the root-only Roles & access
  * endpoints, never the residents path. Reuses the canonical
  * `ADMIN_TIER_DB_ROLES` set so this list never drifts from the rest of the
  * role-v3 vocabulary.

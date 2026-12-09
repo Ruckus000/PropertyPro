@@ -338,8 +338,9 @@ Full reference: `/DESIGN.md`. The two files must agree: a change to one updates 
   (`components/emergency/emergency-{list,detail,new}-page.tsx`) and Settings
   (`components/settings/settings-page.tsx`, the first on the settings template). Copy their
   structure for the next page you move. Each has one view; there is no preview
-  switch. The other Settings pages (account, billing, change plan, payments, connected
-  accounts, roles, export, transparency) are not moved yet.
+  switch. Account, Data export, Transparency and Roles & access (the model for a root-only
+  page with row actions, `components/settings/roles-page.tsx`) have moved too. The other
+  Settings pages (billing, change plan, payments, connected accounts) are not moved yet.
 - Settings sections only some viewers see (the snowbird digest, text alerts, email footer,
   tenant access) load on first view through `next/dynamic`, from a client wrapper
   (`settings-sections-lazy.tsx`). Notice consent and support access stay static on purpose:

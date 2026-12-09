@@ -13,7 +13,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { requestJson } from '@/lib/api/request-json';
+import { ApiRequestError, requestJson } from '@/lib/api/request-json';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -98,13 +98,11 @@ export function useCommunityRoster(communityId: number, enabled = true) {
  * `maxAdmins`) so the UI can render an upgrade affordance for the plan-cap case
  * without string-matching the human message.
  */
-export class AssignPropertyManagerError extends Error {
-  readonly code?: string;
+export class AssignPropertyManagerError extends ApiRequestError {
   readonly maxAdmins?: number;
-  constructor(message: string, code?: string, maxAdmins?: number) {
-    super(message);
+  constructor(message: string, status: number, code?: string, maxAdmins?: number) {
+    super(message, { status, ...(code === undefined ? {} : { code }) });
     this.name = 'AssignPropertyManagerError';
-    this.code = code;
     this.maxAdmins = maxAdmins;
   }
 }
@@ -146,12 +144,13 @@ export function useAssignPropertyManager(communityId: number) {
       if (!res.ok) {
         throw new AssignPropertyManagerError(
           body?.error?.message ?? 'Request failed',
+          res.status,
           body?.error?.code,
           body?.error?.details?.maxAdmins,
         );
       }
       if (!body?.data) {
-        throw new AssignPropertyManagerError('Missing response payload');
+        throw new AssignPropertyManagerError('Missing response payload', res.status);
       }
       return body.data;
     },
@@ -243,9 +242,14 @@ export function useSetDesignation(communityId: number) {
       }
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as
-          | { error?: { message?: string } }
+          | { error?: { message?: string; code?: string } }
           | null;
-        throw new Error(body?.error?.message ?? 'Request failed');
+        // ApiRequestError, like requestJson throws, so `failureMessage` shows
+        // the server's own words instead of a generic fallback.
+        throw new ApiRequestError(body?.error?.message ?? 'Request failed', {
+          status: res.status,
+          ...(body?.error?.code === undefined ? {} : { code: body.error.code }),
+        });
       }
       return { ok: true };
     },

@@ -8,7 +8,8 @@ const { requestJsonMock } = vi.hoisted(() => ({
   requestJsonMock: vi.fn(),
 }));
 
-vi.mock('@/lib/api/request-json', () => ({
+vi.mock('@/lib/api/request-json', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api/request-json')>()),
   requestJson: requestJsonMock,
 }));
 

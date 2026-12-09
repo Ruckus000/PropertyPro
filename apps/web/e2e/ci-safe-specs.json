@@ -194,6 +194,10 @@
     "not from `--list`, because Playwright is not run in this change; the floor workflow",
     "asserts it against the JSON report, which is where a miscount shows.",
     "",
+    "2026-12-08, batch 8 PR 3: `responsive-overflow` gains 1 block (`settings roles`, root_sunset:",
+    "the page moved onto the settings template), so expectedTestCount goes 101 -> 102. UNMEASURED",
+    "here, counted from the spec like the PR 2 bump above.",
+    "",
     "Deliberately absent:",
     "  - signup-trialing / signup-failure-paths / signup-trial-end — self-skip without",
     "    Stripe secrets and are owned by stripe-e2e.yml. A skip here would be a green",
@@ -220,5 +224,5 @@
     "design-direction-pilot.spec.ts",
     "shell.spec.ts"
   ],
-  "expectedTestCount": 101
+  "expectedTestCount": 102
 }

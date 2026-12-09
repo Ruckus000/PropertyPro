@@ -1,20 +1,21 @@
+// page-template: delegated to apps/web/src/components/settings/roles-page.tsx
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { resolvePageCommunityContext } from '@/lib/tenant/resolve-community-context';
 import { toUrlSearchParams } from '@/lib/tenant/community-resolution';
 import { requirePageAuthenticatedUserId } from '@/lib/request/page-auth-context';
 import { requirePageCommunityMembership } from '@/lib/request/page-community-context';
-import { PageHeader } from '@/components/shared/page-header';
-import { RolesAccessClient } from '@/components/settings/RolesAccessClient';
+import { settingsMenuFor } from '@/lib/settings/settings-menu';
+import { RolesPage } from '@/components/settings/roles-page';
 
 /**
- * Settings → Roles & Access (role-v3 Phase 2c).
+ * Settings → Roles & access (role-v3 Phase 2c).
  *
  * Root-only screen where the community's root manager promotes/removes
  * property managers, sets board designations, and transfers the root role.
  * Gated on `membership.role === 'root_manager'`; everyone else is bounced to
  * the dashboard. The interactive surface lives in `<RolesAccessClient>`; this
- * server page owns auth + chrome.
+ * server page owns auth, and `<RolesPage>` the page frame.
  */
 export default async function RolesAccessPage({
   searchParams,
@@ -47,18 +48,12 @@ export default async function RolesAccessPage({
   }
 
   return (
-    <div>
-      <PageHeader
-        title="Roles & Access"
-        description="Promote or remove property managers, set board designations, and transfer the root manager role."
-      />
-
-      <RolesAccessClient
-        communityId={context.communityId}
-        communityType={membership.communityType}
-        currentRootUserId={userId}
-        communityName={membership.communityName}
-      />
-    </div>
+    <RolesPage
+      menu={settingsMenuFor(membership)}
+      communityId={context.communityId}
+      communityType={membership.communityType}
+      currentRootUserId={userId}
+      communityName={membership.communityName}
+    />
   );
 }
