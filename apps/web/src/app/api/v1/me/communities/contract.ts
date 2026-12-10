@@ -30,7 +30,7 @@ import { defineRoute, z } from '@propertypro/api-contract';
  * dropped because the in-app consumers (the sidebar switcher and the
  * community picker dialog) render a name, a link and an avatar only.
  * (Server-side consumers — `select-community/page.tsx`,
- * `community-picker-grid.tsx`, `page-context.ts` — use
+ * `community-picker-list.tsx`, `page-context.ts` — use
  * `listCommunitiesForUser` directly and have access to the full row.)
  */
 export const userCommunityItemSchema = z.object({

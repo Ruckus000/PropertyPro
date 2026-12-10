@@ -15,7 +15,7 @@
  *
  *   • Rows are plain `<a>`, not `router.push`. A full document load lets
  *     middleware re-resolve tenancy and forward `x-community-id`, which is the
- *     same reason `CommunityPickerGrid` uses anchors.
+ *     same reason `CommunityPickerList` uses anchors.
  *   • Every href is normalised through `applyCommunityIdToReturnTo`. Path-scoped
  *     items build `/communities/5/documents` with no query param, and tenant
  *     resolution has no path-based branch — without the injected `?communityId=`

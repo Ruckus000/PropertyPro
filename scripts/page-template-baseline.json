@@ -1,12 +1,10 @@
 [
   "apps/web/src/app/(auth)/signup/page.tsx",
-  "apps/web/src/app/(authenticated)/account/join-community/page.tsx",
   "apps/web/src/app/(authenticated)/dashboard/claim-root/page.tsx",
   "apps/web/src/app/(authenticated)/help/contact/page.tsx",
   "apps/web/src/app/(authenticated)/help/manage/page.tsx",
   "apps/web/src/app/(authenticated)/help/statutes/[ref]/page.tsx",
   "apps/web/src/app/(authenticated)/help/statutes/page.tsx",
-  "apps/web/src/app/(authenticated)/select-community/page.tsx",
   "apps/web/src/app/(authenticated)/welcome/page.tsx",
   "apps/web/src/app/(help)/help/[category]/[slug]/page.tsx",
   "apps/web/src/app/(help)/help/[category]/page.tsx",

@@ -210,6 +210,12 @@
     "2026-12-09, batch 8 PR 4: `responsive-overflow` gains 1 block (`settings stripe return page`,",
     "root_sunset, failure state), so expectedTestCount goes 105 -> 106. UNMEASURED here, counted from the spec.",
     "",
+    "2026-12-10, batch 9 PR 1: `responsive-overflow` gains 1 block (`select community`, owner),",
+    "so expectedTestCount goes 106 -> 107. UNMEASURED here, counted from the spec.",
+    "",
+    "2026-12-10, batch 9 PR 1: `responsive-overflow` gains 1 more block (`join community`, owner),",
+    "so expectedTestCount goes 107 -> 108. Counted with `playwright test --list`, not run.",
+    "",
     "Deliberately absent:",
     "  - signup-trialing / signup-failure-paths / signup-trial-end — self-skip without",
     "    Stripe secrets and are owned by stripe-e2e.yml. A skip here would be a green",
@@ -236,5 +242,5 @@
     "design-direction-pilot.spec.ts",
     "shell.spec.ts"
   ],
-  "expectedTestCount": 106
+  "expectedTestCount": 108
 }

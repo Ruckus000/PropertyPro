@@ -50,7 +50,7 @@
         },
         {
           "type": "click",
-          "selector": "role=button[name=\"Request to Join\"] >> nth=0"
+          "selector": "role=button[name=\"Request to join\"] >> nth=0"
         },
         {
           "type": "waitFor",
@@ -83,7 +83,7 @@
         },
         {
           "type": "click",
-          "selector": "role=button[name=\"Request to Join\"] >> nth=0"
+          "selector": "role=button[name=\"Request to join\"] >> nth=0"
         },
         {
           "type": "waitFor",
@@ -96,7 +96,7 @@
         }
       ],
       "clipTo": "main",
-      "highlight": "role=button[name=\"Submit Request\"]",
+      "highlight": "role=button[name=\"Send request\"]",
       "step": 4
     },
     {

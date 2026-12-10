@@ -95,3 +95,10 @@ describe('PageLayout settings frame', () => {
     expect(warn).toHaveBeenCalled();
   });
 });
+
+describe('PageLayout focus template', () => {
+  it('stacks its sections in a centred column with the page rhythm', () => {
+    render(<PageLayout template="focus" header={null}><div data-testid="a">a</div><div>b</div></PageLayout>);
+    expect(screen.getByTestId('a').parentElement).toHaveClass('mx-auto', 'max-w-2xl', 'flex', 'flex-col', 'gap-5');
+  });
+});

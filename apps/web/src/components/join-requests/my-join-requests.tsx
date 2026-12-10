@@ -1,44 +1,41 @@
 'use client';
 
-import { Card } from '@/components/ui/card';
+import { Section, SectionError, SectionHeader } from '@propertypro/ui/components/shared/section';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AlertBanner } from '@/components/shared/alert-banner';
-import { StatusBadge } from '@/components/shared/status-badge';
 import { useMyJoinRequests, type MyJoinRequest } from '@/hooks/use-join-requests';
 import { formatShortDate } from '@/lib/utils/format-date';
 
-/** Join-request status → the shared status vocabulary (icon + text + colour). */
-const STATUS_DISPLAY: Record<string, { status: string; label: string }> = {
-  pending: { status: 'review', label: 'Waiting for review' },
-  approved: { status: 'completed', label: 'Approved' },
-  denied: { status: 'rejected', label: 'Not approved' },
+/** Join-request status → glyph and word. An unknown status shows its raw word. */
+const STATUS_DISPLAY: Record<string, { kind: StatusGlyphKind; label: string }> = {
+  pending: { kind: 'in-progress', label: 'Waiting for review' },
+  approved: { kind: 'done', label: 'Approved' },
+  denied: { kind: 'attention', label: 'Not approved' },
 };
 
-function statusDisplay(status: string): { status: string; label: string } {
-  return STATUS_DISPLAY[status] ?? { status: 'neutral', label: status };
+function statusDisplay(status: string): { kind: StatusGlyphKind; label: string } {
+  return STATUS_DISPLAY[status] ?? { kind: 'not-started', label: status };
 }
 
 function RequestRow({ request }: { request: MyJoinRequest }) {
   const display = statusDisplay(request.status);
   const role = request.residentType === 'owner' ? 'Owner' : 'Tenant';
   return (
-    <li>
-      <Card className="p-4">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="font-medium">{request.communityName ?? 'A community'}</p>
-            <p className="text-sm text-content-secondary mt-1">
-              {request.unitIdentifier} · {role} · Sent {formatShortDate(request.createdAt)}
-            </p>
-          </div>
-          <StatusBadge status={display.status} label={display.label} subtle />
-        </div>
-        {request.reviewNotes ? (
-          <p className="text-sm mt-3">
-            <span className="font-medium">Note from the manager:</span> {request.reviewNotes}
+    <li className="border-b border-edge px-4 py-3 last:border-b-0">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 space-y-1">
+          <p className="text-base font-medium text-content">{request.communityName ?? 'A community'}</p>
+          <p className="text-sm text-content-secondary">
+            {request.unitIdentifier} · {role} · Sent {formatShortDate(request.createdAt)}
           </p>
-        ) : null}
-      </Card>
+        </div>
+        <StatusGlyph kind={display.kind} label={display.label} />
+      </div>
+      {request.reviewNotes ? (
+        <p className="mt-2 text-sm text-content">
+          <span className="font-medium">Note from the manager:</span> {request.reviewNotes}
+        </p>
+      ) : null}
     </li>
   );
 }
@@ -46,43 +43,42 @@ function RequestRow({ request }: { request: MyJoinRequest }) {
 /**
  * The signed-in user's own join requests, with status and the reviewer's note,
  * so a requester can see where a request stands without waiting for a
- * notification. Renders nothing when they have sent none: the page's primary
+ * notification. Draws nothing when they have sent none: the page's primary
  * content is the community search above it.
  */
 export function MyJoinRequests() {
-  const { data, isLoading, isError } = useMyJoinRequests();
+  const { data, isLoading, isError, refetch } = useMyJoinRequests();
 
   if (isLoading) {
     return (
-      <section aria-label="Your requests" className="space-y-2">
-        <Skeleton className="h-5 w-32" />
-        <Skeleton className="h-20 w-full" />
-      </section>
+      <Section aria-label="Your requests">
+        <div className="space-y-2 px-4 py-3">
+          <Skeleton className="h-5 w-32" />
+          <Skeleton className="h-12 w-full" />
+        </div>
+      </Section>
     );
   }
 
   if (isError) {
     return (
-      <AlertBanner
-        status="danger"
-        title="We couldn't load your requests"
-        description="Please refresh the page to try again."
-      />
+      <Section aria-labelledby="my-join-requests-heading">
+        <SectionHeader id="my-join-requests-heading" title="Your requests" />
+        <SectionError message="We couldn't load your requests." onRetry={() => void refetch()} />
+      </Section>
     );
   }
 
   if (!data || data.length === 0) return null;
 
   return (
-    <section aria-labelledby="my-join-requests-heading" className="space-y-2">
-      <h2 id="my-join-requests-heading" className="text-lg font-semibold">
-        Your requests
-      </h2>
-      <ul className="space-y-2">
+    <Section aria-labelledby="my-join-requests-heading">
+      <SectionHeader id="my-join-requests-heading" title="Your requests" />
+      <ul>
         {data.map((request) => (
           <RequestRow key={request.id} request={request} />
         ))}
       </ul>
-    </section>
+    </Section>
   );
 }

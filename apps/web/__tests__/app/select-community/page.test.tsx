@@ -61,6 +61,7 @@ vi.mock('@/lib/api/user-communities', () => ({
 const { requestHeaders } = vi.hoisted(() => ({ requestHeaders: { current: new Headers() } }));
 vi.mock('next/headers', () => ({ headers: async () => requestHeaders.current }));
 
+import { UNKNOWN_SUBDOMAIN_REASON } from '../../../src/lib/middleware/unknown-subdomain-reason';
 import SelectCommunityPage from '../../../src/app/(authenticated)/select-community/page';
 
 async function renderPage(): Promise<string> {
@@ -150,6 +151,105 @@ describe('select-community page — zero-community empty state', () => {
 
     expect(html).not.toContain('href="/account/join-community"');
     expect(html).not.toContain('You are not a member of any community yet.');
+  });
+});
+
+describe('select-community page — focus template', () => {
+  function membership(communityId: number, communityName: string, slug: string, extra: Record<string, unknown> = {}) {
+    return {
+      communityId,
+      communityName,
+      slug,
+      communityType: 'condo_718' as const,
+      city: 'Miami',
+      state: 'FL',
+      logoPath: null,
+      role: 'resident',
+      isUnitOwner: true,
+      displayTitle: null,
+      subscriptionStatus: 'active',
+      subscriptionPlan: 'professional',
+      freeAccessExpiresAt: null,
+      isDemo: false,
+      trialEndsAt: null,
+      demoExpiresAt: null,
+      ...extra,
+    };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    requireAuthenticatedUserIdMock.mockResolvedValue('user-1');
+    listCommunitiesForUserMock.mockResolvedValue([
+      membership(133, 'Breakaway Condos', 'breakaway', { role: 'resident', displayTitle: 'Board President' }),
+      membership(134, 'Palm Shores', 'palm-shores', {
+        communityType: 'hoa_720',
+        city: 'Fort Lauderdale',
+        role: 'resident',
+        isUnitOwner: false,
+        displayTitle: null,
+      }),
+    ]);
+  });
+
+  afterEach(() => {
+    requestHeaders.current = new Headers();
+  });
+
+  it('titles the page "Choose a community" with its description', async () => {
+    const html = await renderPage();
+
+    expect(html).toMatch(/<h1[^>]*>Choose a community<\/h1>/);
+    expect(html).toContain('Pick the community you want to open.');
+  });
+
+  it('puts the unknown-subdomain warning above the header', async () => {
+    const element = await SelectCommunityPage({
+      searchParams: Promise.resolve({ reason: UNKNOWN_SUBDOMAIN_REASON }),
+    });
+    const html = renderToStaticMarkup(element);
+
+    expect(html).toContain('Community link not recognized');
+    expect(html.indexOf('Community link not recognized')).toBeLessThan(html.indexOf('Choose a community'));
+  });
+
+  it('renders one link per community whose name includes the community name', async () => {
+    const html = await renderPage();
+
+    expect(html).toMatch(/<a [^>]*href="\/dashboard\?communityId=133"[^>]*>[\s\S]*Breakaway Condos/);
+    expect(html).toMatch(/<a [^>]*href="\/dashboard\?communityId=134"[^>]*>[\s\S]*Palm Shores/);
+  });
+
+  it('describes each row as type, city and role', async () => {
+    const html = await renderPage();
+
+    expect(html).toContain('Condo §718 · Miami, FL · Board President');
+    expect(html).toContain('Palm Shores');
+    expect(html).toMatch(/HOA §720 · Fort Lauderdale, FL · Tenant/);
+  });
+
+  it('leaves out the parts of the description that are missing', async () => {
+    listCommunitiesForUserMock.mockResolvedValue([
+      membership(133, 'Breakaway Condos', 'breakaway', { city: null, state: null, displayTitle: 'Manager' }),
+      membership(134, 'Palm Shores', 'palm-shores', { city: null, state: null, displayTitle: 'Manager' }),
+    ]);
+
+    const html = await renderPage();
+
+    expect(html).toContain('Condo §718 · Manager');
+    expect(html).not.toContain(' ·  · ');
+  });
+
+  it('names a manager row by its v3 role when there is no display title', async () => {
+    listCommunitiesForUserMock.mockResolvedValue([
+      membership(133, 'Breakaway Condos', 'breakaway', { role: 'property_manager', isUnitOwner: false }),
+      membership(134, 'Palm Shores', 'palm-shores', { role: 'root_manager', isUnitOwner: false }),
+    ]);
+
+    const html = await renderPage();
+
+    expect(html).toContain('Condo §718 · Miami, FL · Property manager');
+    expect(html).toContain('Condo §718 · Miami, FL · Root manager');
   });
 });
 
