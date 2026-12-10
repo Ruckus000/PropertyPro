@@ -23,10 +23,32 @@
 interface HelpArticleDisclaimerProps {
   /** Statute references from the article's frontmatter, e.g. `["718.111(12)"]`. */
   statutes?: string[];
+  /**
+   * `short` is the one-line summary shown above the article, `full` the whole
+   * notice (the one that names the statutes) shown after feedback. Both are
+   * injected on every article.
+   */
+  variant?: 'short' | 'full';
 }
 
-export function HelpArticleDisclaimer({ statutes = [] }: HelpArticleDisclaimerProps) {
+const LEAD = 'This guide explains how to use PropertyPro. It is not legal advice.';
+
+export function HelpArticleDisclaimer({ statutes = [], variant = 'full' }: HelpArticleDisclaimerProps) {
   const cited = statutes.length > 0;
+
+  if (variant === 'short') {
+    return (
+      <aside
+        role="note"
+        aria-label="Legal notice (summary)"
+        className="border-b border-edge pb-4 text-sm leading-6 text-content-secondary"
+      >
+        <p>
+          <strong className="font-semibold text-content">{LEAD}</strong>
+        </p>
+      </aside>
+    );
+  }
 
   return (
     <aside
@@ -34,12 +56,10 @@ export function HelpArticleDisclaimer({ statutes = [] }: HelpArticleDisclaimerPr
       // interrupt a screen-reader user on every article they open.
       role="note"
       aria-label="Legal notice"
-      className="rounded-2xl border border-edge bg-surface-muted p-4 text-sm leading-6 text-content-secondary"
+      className="border-t border-edge pt-4 text-sm leading-6 text-content-secondary"
     >
       <p>
-        <strong className="font-semibold text-content">
-          This guide explains how to use PropertyPro. It is not legal advice.
-        </strong>{' '}
+        <strong className="font-semibold text-content">{LEAD}</strong>{' '}
         {cited ? (
           <>
             It refers to {statutes.join(', ')} for context, but statutes change and

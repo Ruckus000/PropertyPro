@@ -311,6 +311,81 @@ test.describe('responsive overflow', () => {
     }
   });
 
+  // Added 2026-12-10 (batch 10, PR 2). The help center's own frame, outside the app shell:
+  // the home page (persona `owner`), a reading-column article with its margin (`owner`) and the
+  // statutes index (persona `cam`), all pinned to Sunset Condos.
+  test('help home does not bleed from 320px to 1920px', async ({ page }) => {
+    const { communityId } = await loginAs(page, 'owner', {
+      communitySlug: 'sunset-condos',
+      skipPortalNav: true,
+    });
+
+    for (const width of VIEWPORTS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/help?communityId=${communityId}`, { waitUntil: 'domcontentloaded' });
+      await page.locator('main').waitFor({ state: 'visible' });
+      await page.evaluate(() => document.fonts.ready);
+      await page.getByRole('heading', { name: 'How can we help?' }).waitFor({ state: 'visible' });
+      await expectNoBleed(page, `help home @ ${width}px`);
+      if (width === 375) {
+        const small = await findSmallTargets(page);
+        expect(
+          small,
+          `help home @ 375px: controls under the 24px AA target size, with no spacing to spare —\n` +
+            small.map((t) => `  ${t.selector}  ${t.width}x${t.height}`).join('\n'),
+        ).toEqual([]);
+      }
+    }
+  });
+
+  test('help article does not bleed from 320px to 1920px', async ({ page }) => {
+    const { communityId } = await loginAs(page, 'owner', {
+      communitySlug: 'sunset-condos',
+      skipPortalNav: true,
+    });
+
+    for (const width of VIEWPORTS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/help/getting-started/getting-around?communityId=${communityId}`, { waitUntil: 'domcontentloaded' });
+      await page.locator('main').waitFor({ state: 'visible' });
+      await page.evaluate(() => document.fonts.ready);
+      await page.getByRole('heading', { name: 'Get around PropertyPro' }).waitFor({ state: 'visible' });
+      await expectNoBleed(page, `help article @ ${width}px`);
+      if (width === 375) {
+        const small = await findSmallTargets(page);
+        expect(
+          small,
+          `help article @ 375px: controls under the 24px AA target size, with no spacing to spare —\n` +
+            small.map((t) => `  ${t.selector}  ${t.width}x${t.height}`).join('\n'),
+        ).toEqual([]);
+      }
+    }
+  });
+
+  test('help statutes index does not bleed from 320px to 1920px', async ({ page }) => {
+    const { communityId } = await loginAs(page, 'cam', {
+      communitySlug: 'sunset-condos',
+      skipPortalNav: true,
+    });
+
+    for (const width of VIEWPORTS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/help/statutes?communityId=${communityId}`, { waitUntil: 'domcontentloaded' });
+      await page.locator('main').waitFor({ state: 'visible' });
+      await page.evaluate(() => document.fonts.ready);
+      await page.getByRole('heading', { name: 'Statutes & bills' }).waitFor({ state: 'visible' });
+      await expectNoBleed(page, `help statutes @ ${width}px`);
+      if (width === 375) {
+        const small = await findSmallTargets(page);
+        expect(
+          small,
+          `help statutes @ 375px: controls under the 24px AA target size, with no spacing to spare —\n` +
+            small.map((t) => `  ${t.selector}  ${t.width}x${t.height}`).join('\n'),
+        ).toEqual([]);
+      }
+    }
+  });
+
   // Billing on the settings template. Persona `root_sunset`, pinned to Sunset Condos, so the
   // plan section and the actions section both draw.
   test('settings billing does not bleed from 320px to 1920px', async ({ page }) => {

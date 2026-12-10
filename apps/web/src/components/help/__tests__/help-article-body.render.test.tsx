@@ -4,7 +4,7 @@ import { HelpArticleBody } from '@/components/help/help-article-body';
 import type { HelpArticleMetadata } from '@/lib/services/help-article-service';
 
 vi.mock('@/components/help/article-view-tracker', () => ({ ArticleViewTracker: () => null }));
-vi.mock('@/components/help/article-feedback', () => ({ ArticleFeedback: () => null }));
+vi.mock('@/components/help/article-feedback', () => ({ ArticleFeedback: () => <div data-feedback-stub /> }));
 
 const metadata: HelpArticleMetadata = {
   title: 'Reviewing the compliance dashboard',
@@ -70,6 +70,28 @@ describe('HelpArticleBody', () => {
     renderBody('<p>x</p>');
     const link = screen.getByRole('link', { name: /§718\.111/ });
     expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  it('statute chips are neutral (hairline, ink) and still link to the statute page', () => {
+    renderBody('<p>x</p>');
+    const link = screen.getByRole('link', { name: /§718\.111/ });
+    expect(link.className).not.toContain('status-brand');
+    expect(link.className).toContain('border-edge');
+    expect(link.getAttribute('href')).toContain(`/help/statutes/${encodeURIComponent('§718.111(12)(g)')}`);
+  });
+
+  it('shows the short notice above the body and the full one after feedback, once each', () => {
+    const { container } = renderBody('<p>x</p>');
+    const short = container.querySelectorAll('[aria-label="Legal notice (summary)"]');
+    const full = container.querySelectorAll('[aria-label="Legal notice"]');
+    expect(short).toHaveLength(1);
+    expect(full).toHaveLength(1);
+    const content = container.querySelector('[data-help-article-content]')!;
+    const feedback = container.querySelector('[data-feedback-stub]')!;
+    expect(content.compareDocumentPosition(short[0]!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(feedback.compareDocumentPosition(full[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(short[0]!.textContent).not.toContain('718.111');
+    expect(full[0]!.textContent).toContain('718.111');
   });
 
   it('opens the lightbox when a zoomable image in injected HTML is clicked', async () => {

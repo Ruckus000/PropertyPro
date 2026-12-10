@@ -1,13 +1,6 @@
 [
   "apps/web/src/app/(auth)/signup/page.tsx",
-  "apps/web/src/app/(authenticated)/help/contact/page.tsx",
   "apps/web/src/app/(authenticated)/help/manage/page.tsx",
-  "apps/web/src/app/(authenticated)/help/statutes/[ref]/page.tsx",
-  "apps/web/src/app/(authenticated)/help/statutes/page.tsx",
-  "apps/web/src/app/(help)/help/[category]/[slug]/page.tsx",
-  "apps/web/src/app/(help)/help/[category]/page.tsx",
-  "apps/web/src/app/(help)/help/page.tsx",
-  "apps/web/src/app/(help)/help/search/page.tsx",
   "apps/web/src/app/(print)/audit-trail/print/page.tsx",
   "apps/web/src/app/(site-editor)/pm/website-editor/page.tsx",
   "apps/web/src/app/auth/accept-invite/page.tsx",

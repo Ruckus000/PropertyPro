@@ -123,4 +123,15 @@ describe('cq-* variants have a .cq container ancestor', () => {
     const rels = new Set(users.map(({ rel }) => rel));
     expect(Object.keys(NOT_ROOTS).filter((rel) => !rels.has(rel))).toEqual([]);
   });
+
+  it('no single class string carries both `cq` and a `cq-*:` variant (a container never matches itself)', () => {
+    const STRING = /(["'`])((?:(?!\1)[^\n\\])*)\1/g;
+    const offenders: string[] = [];
+    for (const file of files) {
+      for (const m of readFileSync(file, 'utf8').matchAll(STRING)) {
+        if (CQ_TOKEN.test(m[2]!) && CQ_USER.test(m[2]!)) offenders.push(relative(join(WEB_SRC, '..', '..', '..'), file));
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
 });

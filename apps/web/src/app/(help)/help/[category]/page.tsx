@@ -1,12 +1,10 @@
-import Link from 'next/link';
+// page-template:exempt — help center reading frame (page-anatomy spec §9)
 import { notFound } from 'next/navigation';
-import { ChevronRight } from 'lucide-react';
-import { cn } from '@/lib/utils';
 import {
-  HELP_FOCUS,
   HelpBreadcrumb,
   HelpCenterShell,
 } from '@/components/help/center/help-center-shell';
+import { HelpArticleRow, HelpRows } from '@/components/help/center/article-row';
 import { articleHref, guideCount } from '@/lib/help/center';
 import { loadHelpCenterPage } from '@/lib/help/center-page';
 
@@ -28,34 +26,23 @@ export default async function HelpTopicPage({ params, searchParams }: HelpTopicP
   return (
     <HelpCenterShell {...page.shell({ currentPath: `/help/${category}`, currentTopic: category })}>
       <HelpBreadcrumb items={[{ label: `Help for ${copy.labelLower}`, href: href('/help') }, { label: topic.label }]} />
-      <div className="flex flex-col gap-[0.375rem]">
-        <h1 className="m-0 text-3xl font-semibold">{topic.label}</h1>
+      <header className="flex flex-col gap-2 border-b border-edge-strong pb-4">
+        <h1 className="m-0 font-display text-3xl font-medium tracking-tight text-content">{topic.label}</h1>
         <p className="m-0 text-base text-content-secondary">
           {guideCount(topic.articles.length)} for {copy.labelLower}
         </p>
-      </div>
-      <div className="flex flex-col overflow-hidden rounded-md border border-edge bg-surface-card">
-        {topic.articles.map((article, index) => (
-          <Link
+      </header>
+      <HelpRows>
+        {topic.articles.map((article) => (
+          <HelpArticleRow
             key={article.slug}
             href={articleHref(article, context.communityId, reader)}
-            className={cn(
-              'flex items-center gap-4 px-5 py-4 text-content no-underline hover:bg-surface-hover',
-              index > 0 && 'border-t border-edge-subtle',
-              HELP_FOCUS,
-            )}
-          >
-            <span className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="text-base font-semibold">{article.title}</span>
-              <span className="text-sm leading-[1.5] text-content-secondary">{article.description}</span>
-            </span>
-            {article.stepCount ? (
-              <span className="whitespace-nowrap text-xs text-content-tertiary">{article.stepCount} steps</span>
-            ) : null}
-            <ChevronRight size={16} className="shrink-0 text-content-tertiary" aria-hidden="true" />
-          </Link>
+            title={article.title}
+            description={article.description}
+            readTimeMinutes={article.readTimeMinutes}
+          />
         ))}
-      </div>
+      </HelpRows>
     </HelpCenterShell>
   );
 }

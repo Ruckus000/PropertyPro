@@ -188,7 +188,7 @@ export function HelpArticleBody({
               href={`/help/statutes/${encodeURIComponent(statute)}?communityId=${communityId}`}
               target="_blank"
               rel="noopener"
-              className="inline-flex items-center gap-1 rounded-full border border-status-brand-border bg-status-brand-subtle px-2.5 py-0.5 text-xs text-status-brand hover:underline"
+              className="inline-flex items-center gap-1 rounded-full border border-edge px-2.5 py-0.5 text-xs text-content hover:underline"
               aria-label={`See all articles tagged with ${statute} (opens in a new tab)`}
             >
               {statute}
@@ -210,11 +210,12 @@ export function HelpArticleBody({
       )}
 
       {/*
-        Same injected notice as the /help route pages. The modal is a second
-        rendering surface for the same articles, so leaving it out here would
-        mean the disclaimer depended on WHICH doorway the reader used.
+        Same injected notice as the /help route pages, above the body as there (short), with the full notice after feedback.
+        The modal is a second rendering surface for the same articles, so
+        leaving it out here would mean the disclaimer depended on WHICH
+        doorway the reader used.
       */}
-      <HelpArticleDisclaimer statutes={metadata.statutes ?? []} />
+      <HelpArticleDisclaimer variant="short" />
 
       <div
         ref={contentRef}
@@ -228,6 +229,8 @@ export function HelpArticleBody({
         articleSlug={metadata.slug}
         articleCategory={metadata.category}
       />
+
+      <HelpArticleDisclaimer variant="full" statutes={metadata.statutes ?? []} />
 
       {related.length > 0 && (
         <section className="space-y-3">

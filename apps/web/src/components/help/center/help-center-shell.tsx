@@ -4,6 +4,7 @@
  * the topic sidebar beside the page content. Server-rendered; the searches
  * are plain GET forms, so the Help Center works before hydration.
  */
+import { ScrollRow } from '@propertypro/ui/components/shared/scroll-row';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
@@ -11,8 +12,9 @@ import { PropertyProTile } from '@/components/brand/property-pro-mark';
 import { cn } from '@/lib/utils';
 import type { HelpTypeBar } from '@/lib/help/center';
 
-export const HELP_FOCUS =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2';
+import { HELP_FOCUS } from '@/components/help/center/help-focus';
+
+export { HELP_FOCUS };
 
 export interface HelpSidebarTopic {
   key: string;
@@ -66,17 +68,17 @@ export function HelpCenterShell({
   return (
     <div className="min-h-screen bg-surface-page font-sans text-content">
       <header className="sticky top-0 z-20 border-b border-edge bg-surface-card">
-        <div className="mx-auto flex h-[4rem] max-w-[calc(1180px+3rem)] items-center gap-4 px-[1.5rem]">
+        <div className="mx-auto flex min-h-[4rem] max-w-[calc(1180px+3rem)] flex-wrap items-center gap-x-4 gap-y-3 px-[1.5rem] py-3 sm:flex-nowrap sm:py-0">
           <Link
             href={homeHref}
-            className={cn('flex shrink-0 items-center gap-[0.625rem] rounded-md text-content no-underline', HELP_FOCUS)}
+            className={cn('flex min-w-0 shrink-0 items-center gap-[0.625rem] rounded-md text-content no-underline', HELP_FOCUS)}
           >
             <PropertyProTile />
             <span className="flex flex-col leading-[1.2]">
               <span className="text-base font-semibold">
                 PropertyPro <span className="text-content-link">Help</span>
               </span>
-              <span className="text-xs text-content-secondary">{communityName}</span>
+              <span className="max-w-[10rem] truncate text-xs text-content-secondary sm:max-w-none">{communityName}</span>
             </span>
           </Link>
           {showHeaderSearch ? (
@@ -84,7 +86,7 @@ export function HelpCenterShell({
               role="search"
               action="/help/search"
               method="get"
-              className="relative ml-auto flex max-w-[460px] flex-1 items-center"
+              className="relative order-last flex min-w-0 basis-full items-center sm:order-none sm:ml-auto sm:max-w-[460px] sm:flex-1 sm:basis-auto"
             >
               <Search
                 size={16}
@@ -109,11 +111,18 @@ export function HelpCenterShell({
             href={portalHref}
             className={cn(
               'inline-flex h-10 shrink-0 items-center gap-[0.375rem] rounded-md border border-edge px-[0.875rem] text-sm font-medium text-content no-underline hover:bg-surface-hover',
-              !showHeaderSearch && 'ml-auto',
+              showHeaderSearch ? 'ml-auto sm:ml-0' : 'ml-auto',
               HELP_FOCUS,
             )}
+            aria-label="Back to PropertyPro"
           >
-            Back to PropertyPro
+            {/* A 320px phone fits the brand and a short label; the full words return from sm. */}
+            <span aria-hidden="true" className="sm:hidden">
+              Back
+            </span>
+            <span aria-hidden="true" className="hidden sm:inline">
+              Back to PropertyPro
+            </span>
           </Link>
         </div>
       </header>
@@ -129,10 +138,11 @@ export function HelpCenterShell({
             <span id="help-type-label" className="text-sm text-content-secondary">
               {typeBar.text}
             </span>
-            <div
+            {/* One row that scrolls sideways on a phone, like every row of choices (ScrollRow). */}
+            <ScrollRow
               role="radiogroup"
               aria-labelledby="help-type-label"
-              className="flex gap-1 rounded-md border border-edge bg-surface-card p-[0.1875rem]"
+              className="max-w-full rounded-md border border-edge bg-surface-card p-[0.1875rem]"
             >
               {typeBar.options.map((option) => (
                 <Link
@@ -141,7 +151,7 @@ export function HelpCenterShell({
                   role="radio"
                   aria-checked={option.current}
                   className={cn(
-                    'inline-flex h-8 items-center gap-[0.375rem] rounded-sm px-3 text-sm font-medium no-underline',
+                    'inline-flex h-8 shrink-0 items-center gap-[0.375rem] whitespace-nowrap rounded-sm px-3 text-sm font-medium no-underline',
                     option.current
                       ? 'bg-surface-muted text-content'
                       : 'bg-transparent text-content-secondary hover:text-content',
@@ -152,7 +162,7 @@ export function HelpCenterShell({
                   {option.mine ? <span className="text-xs text-content-tertiary">· yours</span> : null}
                 </Link>
               ))}
-            </div>
+            </ScrollRow>
           </div>
         </div>
       ) : null}
@@ -190,7 +200,9 @@ export function HelpCenterShell({
             </Link>
           ))}
         </nav>
-        <div className="flex min-w-0 flex-col gap-8">{children}</div>
+        <main id="main-content" className="flex min-w-0 flex-col gap-8">
+          {children}
+        </main>
       </div>
     </div>
   );

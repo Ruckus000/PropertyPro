@@ -1,4 +1,6 @@
+// page-template:exempt — help center reading frame (page-anatomy spec §9)
 import Link from 'next/link';
+import { captureException } from '@sentry/nextjs';
 import { redirect } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import {
@@ -6,6 +8,7 @@ import {
   HelpBreadcrumb,
   HelpCenterShell,
 } from '@/components/help/center/help-center-shell';
+import { HelpArticleRow, HelpRows } from '@/components/help/center/article-row';
 import { articleHref } from '@/lib/help/center';
 import { loadHelpCenterPage } from '@/lib/help/center-page';
 import { getHelpCategoryMeta } from '@/lib/help/category-meta';
@@ -29,79 +32,102 @@ export default async function HelpSearchPage({ searchParams }: HelpSearchPagePro
 
   if (!query) redirect(href('/help'));
 
-  await ensureFaqsExist(context.communityId);
   const results = searchArticles(articles, query);
-  const { hits: faqs } = await searchCommunityFaqs(
-    context.communityId,
-    query,
-    resolveHelpViewerTokens(context.membership),
-    10,
-  );
+  // The FAQ search reads the community's database; its failure is not "no results".
+  let faqs: Array<{ id: number; question: string; answer: string }> = [];
+  let failed = false;
+  try {
+    await ensureFaqsExist(context.communityId);
+    ({ hits: faqs } = await searchCommunityFaqs(
+      context.communityId,
+      query,
+      resolveHelpViewerTokens(context.membership),
+      10,
+    ));
+  } catch (error) {
+    failed = true;
+    // The query is deliberately not logged: it is the reader's own words.
+    captureException(error, {
+      tags: { page: 'help-search', phase: 'faq_search' },
+      extra: { communityId: context.communityId },
+    });
+  }
   const total = results.length + faqs.length;
+  const topicsLink = (
+    <Link href={href('/help')} className={cn('rounded-sm font-semibold text-content-link no-underline hover:underline', HELP_FOCUS)}>
+      Browse the topics
+    </Link>
+  );
 
   return (
     <HelpCenterShell {...page.shell({ currentPath: '/help/search', query })}>
       <HelpBreadcrumb items={[{ label: `Help for ${copy.labelLower}`, href: href('/help') }, { label: 'Search' }]} />
-      <h1 className="m-0 text-2xl font-semibold" role="status">
-        {total > 0
-          ? `${total} result${total === 1 ? '' : 's'} for “${query}”`
-          : `No guides match “${query}”`}
+      <h1 className="m-0 border-b border-edge-strong pb-4 font-display text-2xl font-medium tracking-tight text-content">
+        <span role="status">
+          {total > 0
+            ? `${total} result${total === 1 ? '' : 's'} for “${query}”`
+            : failed
+              ? `We couldn’t search for “${query}”`
+              : `No guides match “${query}”`}
+        </span>
       </h1>
 
+      {failed ? (
+        <p className="m-0 text-base text-content-secondary">
+          {total > 0 ? (
+            <>Your community’s answers couldn’t be searched. Try again in a moment.</>
+          ) : (
+            <>
+              We couldn’t run that search. Try again in a moment. {topicsLink}.
+            </>
+          )}
+        </p>
+      ) : null}
+
       {results.length > 0 ? (
-        <div className="flex flex-col overflow-hidden rounded-md border border-edge bg-surface-card">
-          {results.map((article, index) => (
-            <Link
+        <HelpRows>
+          {results.map((article) => (
+            <HelpArticleRow
               key={article.slug}
               href={articleHref(article, context.communityId, reader)}
-              className={cn(
-                'flex flex-col gap-1 px-5 py-4 text-content no-underline hover:bg-surface-hover',
-                index > 0 && 'border-t border-edge-subtle',
-                HELP_FOCUS,
-              )}
-            >
-              <span className="text-xs font-semibold text-content-brand">
-                {getHelpCategoryMeta(article.category).label}
-              </span>
-              <span className="text-base font-semibold">{article.title}</span>
-              <span className="text-sm leading-[1.5] text-content-secondary">{article.description}</span>
-            </Link>
+              title={article.title}
+              description={article.description}
+              topicLabel={getHelpCategoryMeta(article.category).label}
+              readTimeMinutes={article.readTimeMinutes}
+            />
           ))}
-        </div>
+        </HelpRows>
       ) : null}
 
       {faqs.length > 0 ? (
-        <section aria-labelledby="help-faq-results" className="flex flex-col gap-3">
-          <h2 id="help-faq-results" className="m-0 text-lg font-semibold">
-            From your community’s FAQs
+        <section aria-labelledby="help-faq-results" className="flex flex-col gap-1">
+          <h2 id="help-faq-results" className="m-0 border-b border-edge-strong pb-2 text-lg font-semibold">
+            Answers from your community
           </h2>
-          <div className="flex flex-col overflow-hidden rounded-md border border-edge bg-surface-card">
-            {faqs.map((faq, index) => (
-              <details key={faq.id} className={cn('px-5 py-4', index > 0 && 'border-t border-edge-subtle')}>
-                <summary className={cn('cursor-pointer rounded-sm text-base font-semibold', HELP_FOCUS)}>
+          <div className="flex flex-col divide-y divide-edge">
+            {faqs.map((faq) => (
+              <details key={faq.id} className="py-3">
+                <summary className={cn('cursor-pointer rounded-sm text-base font-medium', HELP_FOCUS)}>
                   {faq.question}
                 </summary>
-                <p className="m-0 mt-2 whitespace-pre-line text-sm leading-[1.5] text-content-secondary">
-                  {faq.answer}
-                </p>
+                <p className="m-0 mt-2 whitespace-pre-line text-sm text-content-secondary">{faq.answer}</p>
               </details>
             ))}
           </div>
         </section>
       ) : null}
 
-      {total === 0 ? (
-        <div className="flex flex-col gap-2 rounded-md border border-edge bg-surface-card p-5">
-          <p className="m-0 text-base text-content-secondary">
-            Try a different word, such as {copy.noResultsSuggestion}. Your community’s FAQs are searched too.
-          </p>
+      {total === 0 && !failed ? (
+        <p className="m-0 text-base text-content-secondary">
+          Try a different word, such as {copy.noResultsSuggestion}. {topicsLink}, or{' '}
           <Link
-            href={`/help/contact?communityId=${context.communityId}`}
-            className={cn('text-sm font-semibold text-content-link no-underline hover:underline', HELP_FOCUS)}
+            href={href('/help/contact')}
+            className={cn('rounded-sm font-semibold text-content-link no-underline hover:underline', HELP_FOCUS)}
           >
-            Contact support
+            contact support
           </Link>
-        </div>
+          .
+        </p>
       ) : null}
     </HelpCenterShell>
   );
