@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { requestJson } from '@/lib/api/request-json';
+import { ApiRequestError, requestJson } from '@/lib/api/request-json';
 
 export interface CreateJoinRequestInput {
   communityId: number;
@@ -69,7 +69,10 @@ export function useCreateJoinRequest() {
           REASON_MESSAGES[reason] ??
           body?.error?.message ??
           'Submission failed. Please try again.';
-        throw new Error(message);
+        throw new ApiRequestError(message, {
+          status: res.status,
+          code: body?.error?.code as string | undefined,
+        });
       }
     },
   });

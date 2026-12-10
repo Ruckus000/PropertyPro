@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PropsWithChildren } from 'react';
+import { ApiRequestError } from '@/lib/api/request-json';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   useCreateJoinRequest,
@@ -31,6 +32,13 @@ function jsonResponse(status: number, body: unknown) {
     status,
     headers: { 'content-type': 'application/json' },
   });
+}
+
+// The hook throws ApiRequestError so `failureMessage` passes its words through.
+function expectApiError(error: unknown, message: string) {
+  expect(error).toBeInstanceOf(ApiRequestError);
+  expect((error as ApiRequestError).message).toBe(message);
+  expect((error as ApiRequestError).status).toBeGreaterThanOrEqual(400);
 }
 
 beforeEach(() => {
@@ -83,7 +91,7 @@ describe('useCreateJoinRequest', () => {
     result.current.mutate(input);
 
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(result.current.error).toEqual(new Error(msg));
+    expectApiError(result.current.error, msg);
   });
 
   it('maps a known error.code (no details.reason) through the message map', async () => {
@@ -97,9 +105,7 @@ describe('useCreateJoinRequest', () => {
     result.current.mutate(input);
 
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(result.current.error).toEqual(
-      new Error('You already have a pending request for this community.'),
-    );
+    expectApiError(result.current.error, 'You already have a pending request for this community.');
   });
 
   it('falls back to error.message when reason/code are unmapped', async () => {
@@ -113,7 +119,7 @@ describe('useCreateJoinRequest', () => {
     result.current.mutate(input);
 
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(result.current.error).toEqual(new Error('Invalid request'));
+    expectApiError(result.current.error, 'Invalid request');
   });
 
   it('falls back to the generic literal when no reason/code/message present', async () => {
@@ -125,9 +131,7 @@ describe('useCreateJoinRequest', () => {
     result.current.mutate(input);
 
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(result.current.error).toEqual(
-      new Error('Submission failed. Please try again.'),
-    );
+    expectApiError(result.current.error, 'Submission failed. Please try again.');
   });
 
   it('still yields the generic literal when the error body is not JSON', async () => {
@@ -141,9 +145,7 @@ describe('useCreateJoinRequest', () => {
     result.current.mutate(input);
 
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(result.current.error).toEqual(
-      new Error('Submission failed. Please try again.'),
-    );
+    expectApiError(result.current.error, 'Submission failed. Please try again.');
   });
 });
 

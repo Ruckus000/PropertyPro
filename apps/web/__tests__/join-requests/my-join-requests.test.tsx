@@ -4,9 +4,10 @@
  * denied request is explained without waiting on a notification.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 const useMyJoinRequestsMock = vi.fn();
+const refetchMock = vi.fn();
 
 vi.mock('@/hooks/use-join-requests', () => ({
   useMyJoinRequests: () => useMyJoinRequestsMock(),
@@ -19,6 +20,7 @@ function setQuery(state: { data?: unknown[]; isLoading?: boolean; isError?: bool
     data: state.data,
     isLoading: state.isLoading ?? false,
     isError: state.isError ?? false,
+    refetch: refetchMock,
   });
 }
 
@@ -47,7 +49,10 @@ const pending = {
 };
 
 describe('MyJoinRequests', () => {
-  beforeEach(() => useMyJoinRequestsMock.mockReset());
+  beforeEach(() => {
+    useMyJoinRequestsMock.mockReset();
+    refetchMock.mockReset();
+  });
 
   it('lists each request with its community, status and the review note', () => {
     setQuery({ data: [pending, denied] });
@@ -76,9 +81,20 @@ describe('MyJoinRequests', () => {
     expect(screen.queryByRole('listitem')).toBeNull();
   });
 
-  it('shows an error banner when the list cannot load', () => {
+  it('shows each status as its word, and an unknown one as it is stored', () => {
+    setQuery({
+      data: [pending, { ...pending, id: 5, status: 'approved' }, { ...pending, id: 6, status: 'withdrawn' }],
+    });
+    render(<MyJoinRequests />);
+    expect(screen.getByText('Approved')).toBeDefined();
+    expect(screen.getByText('withdrawn')).toBeDefined();
+  });
+
+  it('shows a section error with a retry when the list cannot load', () => {
     setQuery({ isError: true });
     render(<MyJoinRequests />);
-    expect(screen.getByText("We couldn't load your requests")).toBeDefined();
+    expect(screen.getByText("We couldn't load your requests.")).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(refetchMock).toHaveBeenCalledTimes(1);
   });
 });

@@ -260,6 +260,29 @@ test.describe('responsive overflow', () => {
     }
   });
 
+  // Added 2026-12-10 (batch 9, PR 1). Join a community on the focus template: the search
+  // section, with a result row once a search lands. Persona `owner`.
+  test('join community does not bleed from 320px to 1920px', async ({ page }) => {
+    await loginAs(page, 'owner', { skipPortalNav: true });
+
+    for (const width of VIEWPORTS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/account/join-community', { waitUntil: 'domcontentloaded' });
+      await page.locator('main').waitFor({ state: 'visible' });
+      await page.evaluate(() => document.fonts.ready);
+      await page.getByRole('heading', { name: 'Join a community' }).waitFor({ state: 'visible' });
+      await expectNoBleed(page, `join community @ ${width}px`);
+      if (width === 375) {
+        const small = await findSmallTargets(page);
+        expect(
+          small,
+          `join community @ 375px: controls under the 24px AA target size, with no spacing to spare —\n` +
+            small.map((t) => `  ${t.selector}  ${t.width}x${t.height}`).join('\n'),
+        ).toEqual([]);
+      }
+    }
+  });
+
   // Billing on the settings template. Persona `root_sunset`, pinned to Sunset Condos, so the
   // plan section and the actions section both draw.
   test('settings billing does not bleed from 320px to 1920px', async ({ page }) => {
