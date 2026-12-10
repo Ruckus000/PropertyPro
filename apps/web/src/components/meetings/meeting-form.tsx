@@ -69,23 +69,47 @@ function buildDefaultStart(): string {
   return `${year}-${month}-${day}T${hour}:00`;
 }
 
+const ONE_HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * A `datetime-local` value as wall-clock milliseconds. Parsed as UTC on
+ * purpose: the value is a time in the COMMUNITY's zone, so arithmetic on it must
+ * not pass through the browser's zone and its DST jumps.
+ */
+function wallClockMs(value: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!match) {
+    return null;
+  }
+  const [, year, month, day, hour, minute] = match.map(Number) as number[];
+  return Date.UTC(year!, month! - 1, day!, hour!, minute!);
+}
+
+function formatWallClock(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 16);
+}
+
 function addOneHour(value: string): string {
-  if (!value) {
-    return '';
-  }
+  const ms = wallClockMs(value);
+  return ms === null ? '' : formatWallClock(ms + ONE_HOUR_MS);
+}
 
-  const localDate = new Date(`${value}:00`);
-  if (Number.isNaN(localDate.getTime())) {
-    return '';
+/**
+ * Where End goes when Start moves: it keeps the meeting's length, so moving a
+ * meeting a week later moves its end a week later too. Without this, End stayed
+ * on the old date and saving failed with "End time must be after the start
+ * time". A missing or non-positive length falls back to one hour; a start that
+ * does not parse yet (half-typed) leaves End alone.
+ */
+function followStart(previousStart: string, previousEnd: string, nextStart: string): string {
+  const next = wallClockMs(nextStart);
+  if (next === null) {
+    return previousEnd;
   }
-  localDate.setHours(localDate.getHours() + 1);
-
-  const year = localDate.getFullYear();
-  const month = String(localDate.getMonth() + 1).padStart(2, '0');
-  const day = String(localDate.getDate()).padStart(2, '0');
-  const hour = String(localDate.getHours()).padStart(2, '0');
-  const minute = String(localDate.getMinutes()).padStart(2, '0');
-  return `${year}-${month}-${day}T${hour}:${minute}`;
+  const start = wallClockMs(previousStart);
+  const end = wallClockMs(previousEnd);
+  const length = start !== null && end !== null && end > start ? end - start : ONE_HOUR_MS;
+  return formatWallClock(next + length);
 }
 
 function validateForm(state: FormState, isEditing: boolean): Record<string, string> {
@@ -279,8 +303,8 @@ export function MeetingForm({
     setFormState((current) => {
       const nextState = { ...current, [key]: value };
 
-      if (key === 'startsAt' && !current.endsAt) {
-        nextState.endsAt = addOneHour(String(value));
+      if (key === 'startsAt') {
+        nextState.endsAt = followStart(current.startsAt, current.endsAt, String(value));
       }
 
       return nextState;
@@ -432,7 +456,7 @@ export function MeetingForm({
                   {fieldErrors.endsAt ? (
                     <span className="text-xs text-[var(--status-danger)]">{fieldErrors.endsAt}</span>
                   ) : (
-                    <span className="text-xs text-[var(--text-tertiary)]">Optional. Defaults to one hour after the start.</span>
+                    <span className="text-xs text-[var(--text-tertiary)]">Optional. Moves with the start, keeping the meeting&apos;s length.</span>
                   )}
                 </label>
               </div>
