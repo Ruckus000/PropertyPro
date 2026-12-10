@@ -1,3 +1,4 @@
+// page-template: delegated to apps/web/src/components/onboarding/welcome-screen.tsx
 /**
  * Welcome page — the first screen an invited user sees after signing up.
  *
@@ -164,11 +165,6 @@ export default async function WelcomePage({ searchParams }: WelcomePageProps) {
     displayText: CHECKLIST_DISPLAY[key as ChecklistItemKey] ?? key,
   }));
 
-  // Compute recent activity text
-  const recentActivity = latestAnnouncement
-    ? `Latest announcement: "${latestAnnouncement.title}"`
-    : 'No recent activity to display';
-
   // Logo URL
   const logoUrl = await resolveBrandingImageUrl(communityId, branding?.logoPath);
 
@@ -184,7 +180,6 @@ export default async function WelcomePage({ searchParams }: WelcomePageProps) {
       communityId={communityId}
       community={{
         name: membership.communityName,
-        slug: '', // Not needed for display in welcome screen
         city: membership.city,
         state: membership.state,
         communityType: membership.communityType,
@@ -193,9 +188,8 @@ export default async function WelcomePage({ searchParams }: WelcomePageProps) {
       announcement={latestAnnouncement}
       compliance={complianceScore}
       unit={userUnit}
-      recentActivity={recentActivity}
+      canReadCompliance={canReadCompliance}
       logoUrl={logoUrl}
-      primaryColor={branding?.primaryColor ?? null}
       checklistDisplayItems={checklistDisplayItems}
     />
   );

@@ -2,23 +2,48 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { cn } from '@/lib/utils';
+import Link from 'next/link';
 import {
   hasBoardDesignation,
   isBoardPresident,
   ADMIN_TIER_DB_ROLES,
+  COMMUNITY_TYPE_DISPLAY_NAMES,
   type BoardDesignation,
 } from '@propertypro/shared';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { Section, SectionHeader, SectionRow } from '@propertypro/ui/components/shared/section';
+import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
+import { PageHeader } from '@/components/shared/page-header';
+import { Button } from '@/components/ui/button';
 import { useBootstrapOnboardingChecklist } from '@/hooks/use-onboarding-checklist';
-import {
-  OwnerCards,
-  BoardMemberCards,
-  TenantCards,
-  type CommunityData,
-  type AnnouncementData,
-  type ComplianceData,
-  type UnitData,
-} from './welcome-snapshot-cards';
+import { operationsTabHref } from '@/lib/operations/routes';
+
+// ─── Data ─────────────────────────────────────────────────────
+
+export interface CommunityData {
+  name: string;
+  city: string | null;
+  state: string | null;
+  communityType: 'condo_718' | 'hoa_720' | 'apartment';
+}
+
+export interface AnnouncementData {
+  id: number;
+  title: string;
+  publishedAt: string;
+}
+
+export interface ComplianceData {
+  score: number;
+  totalItems: number;
+  satisfiedItems: number;
+}
+
+export interface UnitData {
+  unitNumber: string;
+  building: string | null;
+  floor: number | null;
+}
 
 // ─── Props ────────────────────────────────────────────────────
 
@@ -36,9 +61,9 @@ export interface WelcomeScreenProps {
   announcement: AnnouncementData | null;
   compliance: ComplianceData;
   unit: UnitData | null;
-  recentActivity: string;
+  /** Whether the viewer may read compliance; when false the compliance row is not drawn at all. */
+  canReadCompliance: boolean;
   logoUrl: string | null;
-  primaryColor: string | null;
   /** Pre-resolved by the server component — avoids importing the server-only checklist service. */
   checklistDisplayItems: Array<{ key: string; displayText: string }>;
 }
@@ -96,6 +121,82 @@ function getCardCategory(
   return 'owner';
 }
 
+// ─── Rows ─────────────────────────────────────────────────────
+
+const TEXT_LINK =
+  'inline-flex min-h-11 items-center text-sm font-medium text-interactive hover:underline md:min-h-0';
+
+/** "Dec 10". An unparseable stamp draws nothing rather than "Invalid Date". */
+function shortDate(stamp: string): string {
+  const date = new Date(stamp);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function ComplianceRow({ communityId, compliance }: { communityId: number; compliance: ComplianceData }) {
+  const set = compliance.totalItems > 0;
+  return (
+    <SectionRow
+      label="Compliance"
+      description={
+        set
+          ? `${compliance.score}% · ${compliance.satisfiedItems} of ${compliance.totalItems} items satisfied`
+          : 'Not set up yet'
+      }
+      control={
+        set ? (
+          <Link href={`/communities/${communityId}/compliance`} className={TEXT_LINK}>
+            Review compliance
+          </Link>
+        ) : undefined
+      }
+    />
+  );
+}
+
+function AnnouncementRow({
+  communityId,
+  announcement,
+}: {
+  communityId: number;
+  announcement: AnnouncementData | null;
+}) {
+  const posted = announcement ? shortDate(announcement.publishedAt) : '';
+  return (
+    <SectionRow
+      label="Latest announcement"
+      description={
+        announcement ? (
+          <>
+            <span className="block text-content">{announcement.title}</span>
+            {posted ? <span className="block">Posted {posted}</span> : null}
+          </>
+        ) : (
+          'No announcements yet'
+        )
+      }
+      control={
+        announcement ? (
+          <Link href={`/announcements?communityId=${communityId}`} className={TEXT_LINK}>
+            View announcements
+          </Link>
+        ) : undefined
+      }
+    />
+  );
+}
+
+function unitLine(unit: UnitData | null): string {
+  if (!unit) return 'Your unit will show here once it is assigned';
+  return [
+    `Unit ${unit.unitNumber}`,
+    unit.building ? `Building ${unit.building}` : null,
+    unit.floor != null ? `Floor ${unit.floor}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 // ─── Component ────────────────────────────────────────────────
 
 export function WelcomeScreen({
@@ -105,13 +206,11 @@ export function WelcomeScreen({
   isUnitOwner,
   communityId,
   community,
-  communityType,
   announcement,
   compliance,
   unit,
-  recentActivity,
+  canReadCompliance,
   logoUrl,
-  primaryColor,
   checklistDisplayItems,
 }: WelcomeScreenProps) {
   const router = useRouter();
@@ -121,6 +220,10 @@ export function WelcomeScreen({
   const roleLabel = getRoleGreeting(role, designation, isUnitOwner);
   const subtext = getRoleSubtext(role, designation, isUnitOwner, community.name);
   const cardCategory = getCardCategory(role, designation, isUnitOwner);
+  const typeWord =
+    (COMMUNITY_TYPE_DISPLAY_NAMES as Record<string, string>)[community.communityType] ??
+    community.communityType;
+  const place = [community.city, community.state].filter(Boolean).join(', ');
 
   async function handleGoToDashboard() {
     setIsNavigating(true);
@@ -134,136 +237,79 @@ export function WelcomeScreen({
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
-      {/* Community logo / icon + greeting */}
-      <div className="mb-8 text-center">
-        {logoUrl ? (
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border border-edge bg-surface-card">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={logoUrl}
-              alt={`${community.name} logo`}
-              className="h-full w-full object-cover"
-            />
-          </div>
-        ) : (
-          <div
-            className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-edge"
-            style={primaryColor ? { backgroundColor: primaryColor } : undefined}
-          >
-            <span
-              className={cn(
-                'text-2xl font-bold',
-                primaryColor ? 'text-white' : 'text-content-secondary',
-              )}
-              aria-hidden="true"
-            >
-              {community.name.charAt(0).toUpperCase()}
-            </span>
-          </div>
-        )}
-
-        <h1 className="text-2xl font-bold tracking-tight text-content sm:text-3xl">
-          Welcome, {firstName}
-        </h1>
-        <p className="mt-1 text-sm text-content-secondary">
-          {roleLabel} at {community.name}
-        </p>
-        <p className="mt-2 text-sm text-content-tertiary">{subtext}</p>
-      </div>
-
-      {/* Snapshot cards */}
-      <section aria-label="Community snapshot" className="mb-8">
+    <PageLayout
+      template="focus"
+      header={
+        <PageHeader
+          title={`Welcome, ${firstName}`}
+          description={`${roleLabel} at ${community.name}. ${subtext}`}
+          icon={
+            logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={logoUrl} alt="" className="size-full rounded-md object-cover" />
+            ) : undefined
+          }
+        />
+      }
+    >
+      <Section>
+        <SectionHeader title="Your community" />
         {cardCategory === 'owner' && (
-          <OwnerCards
-            communityId={communityId}
-            community={community}
-            announcement={announcement}
-            compliance={compliance}
-          />
+          <>
+            <SectionRow
+              label="Community"
+              description={[community.name, typeWord, place].filter(Boolean).join(' · ')}
+            />
+            <AnnouncementRow communityId={communityId} announcement={announcement} />
+            {canReadCompliance && <ComplianceRow communityId={communityId} compliance={compliance} />}
+          </>
         )}
         {cardCategory === 'board' && (
-          <BoardMemberCards
-            communityId={communityId}
-            community={community}
-            compliance={compliance}
-            recentActivity={recentActivity}
-          />
+          <>
+            {canReadCompliance && <ComplianceRow communityId={communityId} compliance={compliance} />}
+            <AnnouncementRow communityId={communityId} announcement={announcement} />
+          </>
         )}
         {cardCategory === 'tenant' && (
-          <TenantCards
-            communityId={communityId}
-            community={community}
-            unit={unit}
-          />
+          <>
+            <SectionRow label="Your unit" description={unitLine(unit)} />
+            <SectionRow
+              label="Documents"
+              control={
+                <Link href={`/communities/${communityId}/documents`} className={TEXT_LINK}>
+                  Browse documents
+                </Link>
+              }
+            />
+            <SectionRow
+              label="Maintenance"
+              control={
+                <Link href={operationsTabHref(communityId, 'requests')} className={TEXT_LINK}>
+                  Submit a request
+                </Link>
+              }
+            />
+          </>
         )}
-      </section>
+      </Section>
 
-      {/* CTA button */}
-      <div className="mb-8 text-center">
-        <button
-          type="button"
-          onClick={handleGoToDashboard}
-          disabled={isNavigating}
-          className={cn(
-            'inline-flex h-12 items-center justify-center rounded-md px-8 text-base font-semibold text-white shadow-sm transition-colors',
-            'bg-interactive hover:bg-interactive-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive',
-            'disabled:cursor-not-allowed disabled:opacity-50',
-            'motion-reduce:transition-none',
-          )}
-        >
-          {isNavigating ? (
-            <>
-              <svg
-                className="mr-2 h-4 w-4 animate-spin motion-reduce:hidden"
-                viewBox="0 0 24 24"
-                fill="none"
-                aria-hidden="true"
-              >
-                <circle
-                  className="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                />
-                <path
-                  className="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                />
-              </svg>
-              Setting up your dashboard...
-            </>
-          ) : (
-            'Go to your dashboard'
-          )}
-        </button>
-      </div>
-
-      {/* Checklist preview */}
       {checklistDisplayItems.length > 0 && (
-        <section
-          aria-label="Things to explore"
-          className="rounded-md border border-edge bg-surface-card p-5"
-        >
-          <h2 className="mb-4 text-base font-semibold text-content">
-            A few things to explore
-          </h2>
-          <ul className="space-y-3">
-            {checklistDisplayItems.map((item) => (
-              <li key={item.key} className="flex items-center gap-3">
-                <span
-                  className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border-2 border-edge bg-transparent"
-                  aria-hidden="true"
-                />
-                <span className="text-sm text-content">{item.displayText}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <Section>
+          <SectionHeader title="A few things to explore" />
+          {checklistDisplayItems.map((item) => (
+            <SectionRow
+              key={item.key}
+              label={<StatusGlyph kind="not-started" label={item.displayText} className="[&>span:last-child]:font-medium" />}
+            />
+          ))}
+        </Section>
       )}
-    </div>
+
+      <div className="flex justify-end">
+        <Button type="button" onClick={handleGoToDashboard} loading={isNavigating}>
+          {isNavigating ? 'Setting up your dashboard…' : 'Go to your dashboard'}
+        </Button>
+      </div>
+    </PageLayout>
   );
 }

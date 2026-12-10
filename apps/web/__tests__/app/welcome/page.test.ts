@@ -282,6 +282,22 @@ describe('WelcomePage compliance snapshot gate', () => {
     expect(readCompliance()).toBe(false);
   });
 
+  it('tells the screen whether the viewer may read compliance', async () => {
+    const flag = async (membership: Record<string, unknown>) => {
+      requirePageCommunityMembershipMock.mockResolvedValue({
+        userId: 'user-1', communityId: 42, communityName: 'Sunset Condos', city: 'Miami',
+        state: 'FL', designation: null, ...membership,
+      });
+      const el = (await WelcomePage({ searchParams: Promise.resolve({ communityId: '42' }) })) as unknown as {
+        props: { canReadCompliance: boolean };
+      };
+      return el.props.canReadCompliance;
+    };
+    expect(await flag({ role: 'resident', isUnitOwner: false, communityType: 'condo_718' })).toBe(false);
+    expect(await flag({ role: 'resident', isUnitOwner: true, communityType: 'condo_718' })).toBe(true);
+    expect(await flag({ role: 'resident', isUnitOwner: true, communityType: 'apartment' })).toBe(false);
+  });
+
   it('still computes it for a condo owner (control)', async () => {
     const compliance = await complianceFor({
       role: 'resident', isUnitOwner: true, communityType: 'condo_718',
