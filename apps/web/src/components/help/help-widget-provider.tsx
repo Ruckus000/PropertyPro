@@ -60,7 +60,13 @@ export function HelpWidgetProvider({
     setIsOpen(false);
     setArticleStack([]);
   }, []);
-  const toggle = useCallback(() => setIsOpen((prev) => !prev), []);
+  // Closing goes through close() so the article stack is cleared too: a bare
+  // flip left the last article behind, so the next open showed it with Back, and
+  // the deep-link handler (open = an article is selected) never stripped ?help=.
+  const toggle = useCallback(() => {
+    if (isOpen) close();
+    else setIsOpen(true);
+  }, [isOpen, close]);
   const openArticle = useCallback((category: string, slug: string) => {
     setArticleStack((prev) => {
       const top = prev[prev.length - 1];
@@ -90,13 +96,13 @@ export function HelpWidgetProvider({
       const el = e.target as HTMLElement;
       if (e.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) && !el.isContentEditable) {
         e.preventDefault();
-        setIsOpen((prev) => !prev);
+        toggle();
       }
     }
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [available]);
+  }, [available, toggle]);
 
   return (
     <HelpWidgetContext.Provider

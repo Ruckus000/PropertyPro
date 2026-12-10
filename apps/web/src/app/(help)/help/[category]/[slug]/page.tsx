@@ -9,7 +9,7 @@ import {
   HelpBreadcrumb,
   HelpCenterShell,
 } from '@/components/help/center/help-center-shell';
-import { HELP_ARTICLE_BODY_CLASS } from '@/components/help/mdx-components';
+import { HELP_ARTICLE_BODY_CLASS } from '@/components/help/article-body-class';
 import { articleHref } from '@/lib/help/center';
 import { loadHelpCenterPage } from '@/lib/help/center-page';
 import { getHelpCategoryMeta } from '@/lib/help/category-meta';

@@ -71,7 +71,7 @@
         },
         {
           "type": "waitFor",
-          "selector": "role=dialog >> role=heading"
+          "selector": "role=dialog >> role=heading[level=1]"
         },
         {
           "type": "wait",

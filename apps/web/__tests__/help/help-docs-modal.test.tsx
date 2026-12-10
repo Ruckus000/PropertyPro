@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // jsdom doesn't implement window.matchMedia — stub it so useIsMobile and
 // HelpWidgetProvider's keyboard-shortcut useEffect don't throw.
@@ -168,6 +168,72 @@ describe('<HelpDocsModal/>', () => {
     expect(screen.getByText(/couldn't load this article/i)).toBeInTheDocument();
   });
 
+  describe('reads while closed, and the new-tab link', () => {
+    const fetchMock = vi.fn();
+    const urls = () => fetchMock.mock.calls.map((c) => String(c[0]));
+
+    beforeEach(() => {
+      fetchMock.mockReset();
+      fetchMock.mockResolvedValue(
+        new Response(JSON.stringify({ data: { slugs: [] } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('makes no /help/views request while the dialog is closed, and one once it opens', async () => {
+      render(
+        withProviders(
+          <>
+            <Opener />
+            <HelpDocsModal communityId={1} />
+          </>,
+        ),
+      );
+      await new Promise((r) => setTimeout(r, 30));
+      expect(urls().filter((u) => u.includes('/help/views'))).toEqual([]);
+      screen.getByText('open help').click();
+      await waitFor(() => expect(urls().some((u) => u.includes('/help/views'))).toBe(true));
+    });
+
+    it('"Open full help page" opens a new tab and leaves the navigation flag alone', async () => {
+      useHelpArticleMock.mockReturnValue({
+        data: {
+          html: '<p>x</p>',
+          toc: [],
+          metadata: { title: 'Article', slug: 's', category: 'operations' },
+          related: [],
+          upNext: null,
+        },
+        isPending: false,
+        isError: false,
+      });
+      let consume: () => boolean = () => false;
+      function Flag() {
+        consume = useHelpWidget().consumeNavigationCloseFlag;
+        return null;
+      }
+      render(
+        withProviders(
+          <>
+            <Flag />
+            <ArticleOpener category="operations" slug="s" />
+            <HelpDocsModal communityId={1} />
+          </>,
+        ),
+      );
+      screen.getByText('open article').click();
+      const link = await screen.findByRole('link', { name: 'Open full help page' });
+      expect(link).toHaveAttribute('target', '_blank');
+      link.addEventListener('click', (e) => e.preventDefault());
+      link.click();
+      expect(consume()).toBe(false);
+    });
+  });
+
   describe('content-gap signal', () => {
     function tree() {
       return withProviders(<HelpDocsModal communityId={1} />);
@@ -199,7 +265,7 @@ describe('<HelpDocsModal/>', () => {
       );
     });
 
-    it('does not count a failed lookup, and a match resets the run', async () => {
+    it('does not count a failed lookup', async () => {
       usePathnameMock.mockReturnValue('/a');
       const { rerender } = render(tree());
       useContextualHelpMock.mockReturnValue({ data: [], isFetching: false, isPending: false, isError: true });
@@ -207,12 +273,24 @@ describe('<HelpDocsModal/>', () => {
       rerender(tree());
       usePathnameMock.mockReturnValue('/c');
       rerender(tree());
+      await new Promise((r) => setTimeout(r, 20));
+      expect(captureMessageMock).not.toHaveBeenCalled();
+    });
+
+    it('a match resets the run: miss /a, miss /b, match /c, miss /d sends nothing', async () => {
+      usePathnameMock.mockReturnValue('/a');
+      const { rerender } = render(tree());
+      usePathnameMock.mockReturnValue('/b');
+      rerender(tree());
       useContextualHelpMock.mockReturnValue({
         data: [{ category: 'x', slug: 'y', title: 't', description: 'd' }],
         isFetching: false,
         isPending: false,
         isError: false,
       });
+      usePathnameMock.mockReturnValue('/c');
+      rerender(tree());
+      useContextualHelpMock.mockReturnValue({ data: [], isFetching: false, isPending: false, isError: false });
       usePathnameMock.mockReturnValue('/d');
       rerender(tree());
       await new Promise((r) => setTimeout(r, 20));
