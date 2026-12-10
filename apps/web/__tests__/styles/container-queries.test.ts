@@ -90,6 +90,8 @@ const NOT_ROOTS: Record<string, string> = {
     'QuickActions is only rendered inside the dashboard PageLayout, whose root element carries `cq`',
   'apps/web/src/components/settings/settings-menu.tsx':
     'SettingsMenu is only ever rendered in PageLayout\'s `menu` slot, whose root element carries `cq`',
+  'apps/web/src/components/settings/change-plan-form.tsx':
+    'the plan grid is only ever rendered inside the form-template PageLayout it builds itself, whose root element carries `cq`',
   'packages/ui/src/components/shared/section.tsx':
     'SectionRow\'s `cq-md` switch applies only inside a PageLayout, whose root element carries `cq`; outside one the row stays stacked, a safe default',
 };

@@ -63,6 +63,7 @@ function renderForm(overrides: Partial<Parameters<typeof ChangePlanForm>[0]> = {
   return render(
     <ChangePlanForm
       communityId={42}
+      communityName="Sunset Condos"
       currentPlan="essentials"
       currentInterval="month"
       plans={PLANS}
@@ -162,5 +163,82 @@ describe('ChangePlanForm', () => {
     await waitFor(() =>
       expect(screen.getByText('Something went wrong. Please try again.')).toBeDefined(),
     );
+  });
+});
+
+describe('ChangePlanForm on the form template', () => {
+  it('marks the selected interval pressed in ink, never the coral default button', () => {
+    renderForm({ currentInterval: 'year' });
+    const annual = screen.getByRole('button', { name: /annual/i });
+    const monthly = screen.getByRole('button', { name: /monthly/i });
+    expect(annual).toHaveAttribute('aria-pressed', 'true');
+    expect(monthly).toHaveAttribute('aria-pressed', 'false');
+    // The house ink recipe: a quiet fill with heavier ink text. Not coral, not the solid
+    // ink fill the owner found too heavy.
+    expect(annual.className).not.toMatch(/bg-interactive/);
+    expect(annual.className).not.toMatch(/bg-surface-inverse/);
+    expect(annual.className).toMatch(/bg-surface-muted/);
+    expect(annual.className).toMatch(/font-semibold/);
+    expect(monthly.className).not.toMatch(/font-semibold/);
+  });
+
+  it('names the interval choice as a group', () => {
+    renderForm();
+    const group = screen.getByRole('group', { name: 'Billing interval' });
+    expect(group).toContainElement(screen.getByRole('button', { name: /monthly/i }));
+    expect(group).toContainElement(screen.getByRole('button', { name: /annual/i }));
+  });
+
+  it('describes the page for a new subscription by naming the community', () => {
+    renderForm({ mode: 'new', currentPlan: null, currentInterval: null });
+    expect(screen.getByText('Pick a plan to activate Sunset Condos.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['TypeError', new TypeError('Failed to fetch')],
+    ['SyntaxError', new SyntaxError('Unexpected token < in JSON')],
+  ])('shows the fallback words, not the browser message, on a %s', async (_name, err) => {
+    triggerReauthMock.mockResolvedValue(true);
+    mutateAsyncMock.mockRejectedValue(err);
+
+    renderForm();
+    fireEvent.click(screen.getByText('Professional'));
+    fireEvent.click(screen.getByText('Review change'));
+    fireEvent.click(screen.getByText('Confirm change'));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Something went wrong. Please try again.');
+    expect(alert).not.toHaveTextContent(/failed to fetch|unexpected token/i);
+  });
+
+  it('puts Cancel in the page header, and only there', () => {
+    renderForm();
+    const cancel = screen.getByRole('link', { name: 'Cancel' });
+    expect(cancel).toHaveAttribute('href', '/settings/billing');
+    expect(cancel.closest('[data-page-header]')).not.toBeNull();
+    expect(screen.getAllByRole('link', { name: 'Cancel' })).toHaveLength(1);
+    expect(
+      screen.getByText('Change the plan or billing interval for Sunset Condos.'),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the selected plan and shows the banner when a submit fails', async () => {
+    triggerReauthMock.mockResolvedValue(true);
+    mutateAsyncMock.mockRejectedValue(new Error('Card declined.'));
+
+    renderForm();
+    fireEvent.click(screen.getByText('Professional'));
+    fireEvent.click(screen.getByText('Review change'));
+    fireEvent.click(screen.getByText('Confirm change'));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Card declined.');
+    // The danger AlertBanner, not some other alert.
+    expect(alert.className).toMatch(/status-danger/);
+    expect(screen.getByRole('button', { name: /professional/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Review change' })).toBeEnabled();
   });
 });

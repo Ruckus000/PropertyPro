@@ -15,7 +15,7 @@
           "selector": "role=button[name=\"Connect with Stripe\"]"
         }
       ],
-      "clipTo": "div.rounded-md.border:has(h3:text-is(\"Connect Bank Account\"))",
+      "clipTo": "section:has(h2:text-is(\"Stripe connection\"))",
       "highlight": "role=button[name=\"Connect with Stripe\"]",
       "step": 1
     },
@@ -28,11 +28,11 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "h3:text-is(\"Payment Fee Policy\")"
+          "selector": "h2:text-is(\"Fee policy\")"
         }
       ],
-      "clipTo": "div.rounded-md.border:has(> h3:text-is(\"Payment Fee Policy\"))",
-      "highlight": "div.rounded-md.border:has(> p:text-is(\"Association absorbs fees\"))",
+      "clipTo": "section:has(h2:text-is(\"Fee policy\"))",
+      "highlight": "div:has(> div > div:text-is(\"Association absorbs fees\"))",
       "step": 2
     }
   ]

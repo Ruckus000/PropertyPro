@@ -4,17 +4,20 @@ import React, { useState } from 'react';
 import {
   CreditCard,
   ExternalLink,
-  FileText,
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-  XCircle,
-  Info,
-  ArrowUpRight,
 } from 'lucide-react';
 import Link from 'next/link';
-import { cn } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import {
+  Section,
+  SectionFooter,
+  SectionHeader,
+  SectionRow,
+  SectionLinkRow,
+} from '@propertypro/ui/components/shared/section';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
+import { AlertBanner } from '@propertypro/ui/components/shared/alert-banner';
+import { Button } from '@/components/ui/button';
 import { useReauth } from '@/hooks/use-reauth';
 import { useMyRootless } from '@/hooks/use-claim-root';
 import { ReauthModal } from '@/components/auth/reauth-modal';
@@ -49,110 +52,71 @@ const PLAN_DISPLAY: Record<string, { name: string; price: string }> = {
 interface StatusDisplay {
   label: string;
   variant: 'success' | 'warning' | 'danger' | 'info' | 'neutral';
-  icon: React.ElementType;
 }
 
 const STATUS_DISPLAY: Record<string, StatusDisplay> = {
-  active: { label: 'Active', variant: 'success', icon: CheckCircle2 },
-  trialing: { label: 'Trialing', variant: 'info', icon: Clock },
-  past_due: { label: 'Past Due', variant: 'warning', icon: AlertTriangle },
-  canceled: { label: 'Canceled', variant: 'danger', icon: XCircle },
-  unpaid: { label: 'Unpaid', variant: 'danger', icon: AlertTriangle },
-  incomplete: { label: 'Incomplete', variant: 'warning', icon: Clock },
-  incomplete_expired: { label: 'Expired', variant: 'danger', icon: XCircle },
-  paused: { label: 'Paused', variant: 'neutral', icon: Info },
+  active: { label: 'Active', variant: 'success' },
+  trialing: { label: 'Trialing', variant: 'info' },
+  past_due: { label: 'Past Due', variant: 'warning' },
+  canceled: { label: 'Canceled', variant: 'danger' },
+  unpaid: { label: 'Unpaid', variant: 'danger' },
+  incomplete: { label: 'Incomplete', variant: 'warning' },
+  incomplete_expired: { label: 'Expired', variant: 'danger' },
+  paused: { label: 'Paused', variant: 'neutral' },
 };
 
 function getStatusDisplay(status: string | null): StatusDisplay {
-  if (!status) return { label: 'Unknown', variant: 'neutral', icon: Info };
-  return STATUS_DISPLAY[status] ?? { label: status, variant: 'neutral', icon: Info };
+  if (!status) return { label: 'Unknown', variant: 'neutral' };
+  return STATUS_DISPLAY[status] ?? { label: status, variant: 'neutral' };
 }
 
-// ── Variant class mapping using semantic tokens ──
-
-const NEUTRAL_CLASSES = { text: 'text-content-secondary', bg: 'bg-surface-muted', border: 'border-edge' } as const;
-
-const VARIANT_CLASSES: Record<string, { text: string; bg: string; border: string }> = {
-  success: { text: 'text-status-success', bg: 'bg-status-success-subtle', border: 'border-status-success-border' },
-  warning: { text: 'text-status-warning', bg: 'bg-status-warning-subtle', border: 'border-status-warning-border' },
-  danger: { text: 'text-status-danger', bg: 'bg-status-danger-subtle', border: 'border-status-danger-border' },
-  info: { text: 'text-status-info', bg: 'bg-status-info-subtle', border: 'border-status-info-border' },
-  neutral: { text: 'text-content-secondary', bg: 'bg-surface-muted', border: 'border-edge' },
+// The status words are this map's; the glyph kind is the variant's mark.
+const GLYPH_FOR_VARIANT: Record<StatusDisplay['variant'], StatusGlyphKind> = {
+  success: 'done',
+  info: 'in-progress',
+  warning: 'attention',
+  danger: 'overdue',
+  neutral: 'not-started',
 };
 
 // ── Read-only notice (R3-03) ──
 
 /**
- * Explains to a member who cannot manage billing why, and — critically — what
- * to do about it.
+ * Explains to a member who cannot manage billing why, and what to do about it.
  *
  * The property-manager case is the one that matters. After R3-03 a PM in a
  * community whose root seat is VACANT can no longer purchase, and nobody else
- * can either: the community is stuck until someone claims root. That is a
- * recoverable state, and this notice is what makes it recoverable in the place
- * the user actually hit the wall.
+ * can either: the community is stuck until someone claims root. This notice
+ * makes that recoverable in the place the user hit the wall.
  *
  * Deliberately NOT `ClaimRootBanner`: that component is dismissible and writes
  * a SHARED `claim-root-dismissed` sessionStorage key, so dismissing it once on
- * the dashboard would silently suppress it here too — on a surface where being
- * suppressed means staying locked out.
+ * the dashboard would silently suppress it here too.
  */
-function BillingReadOnlyNotice({
-  communityId,
-  canView,
-  bounced,
-}: {
-  communityId: number;
-  canView: boolean;
-  bounced: boolean;
-}) {
+function BillingReadOnlyNotice({ communityId, canView }: { communityId: number; canView: boolean }) {
   // `canView` gates the QUERY, not the copy: only the management tier can hold a
   // rootless property_manager membership, so a resident's list is always empty
-  // and the request is skipped entirely. With the query disabled
-  // `isRootlessHere` is false, so residents fall through to the
-  // contact-your-root-manager branch without needing a separate arm.
+  // and the request is skipped entirely.
   const { data: rootless } = useMyRootless(canView);
   const isRootlessHere = (rootless ?? []).some((c) => c.id === communityId);
 
-  return (
-    <div
-      className={cn(
-        'rounded-[10px] border p-4',
-        bounced
-          ? 'border-status-info-border bg-status-info-subtle'
-          : 'border-edge bg-surface-muted',
-      )}
-      // Announce only when this explains a bounce the user just experienced;
-      // as ambient page content it is not an alert.
-      {...(bounced ? { role: 'status' as const } : {})}
-    >
-      {bounced && (
-        <p className="mb-1 text-sm font-medium text-content">
-          Only the root manager can change billing for this community.
-        </p>
-      )}
-
-      {isRootlessHere ? (
-        <>
-          <p className="text-sm text-content-secondary">
-            This community doesn&apos;t have a root manager yet, so nobody can
-            change billing. As a property manager, you can claim it.
-          </p>
-          <Link
-            href="/dashboard/claim-root"
-            className="mt-3 inline-flex items-center gap-1.5 rounded-[10px] bg-interactive px-4 py-2 text-sm font-medium text-content-inverse transition-opacity hover:opacity-90"
-          >
-            Claim root manager
-            <ArrowUpRight size={14} aria-hidden="true" />
-          </Link>
-        </>
-      ) : (
-        <p className="text-sm text-content-secondary">
-          Contact your community&apos;s root manager to make changes to the
-          billing plan.
-        </p>
-      )}
-    </div>
+  return isRootlessHere ? (
+    <Section aria-labelledby="billing-claim-root">
+      <SectionHeader id="billing-claim-root" title="No root manager yet" />
+      <p className="px-4 py-3 text-sm text-content-secondary">
+        This community doesn&apos;t have a root manager yet, so nobody can change billing. As a
+        property manager, you can claim it.
+      </p>
+      <SectionFooter>
+        <Button asChild size="sm">
+          <Link href="/dashboard/claim-root">Claim root manager</Link>
+        </Button>
+      </SectionFooter>
+    </Section>
+  ) : (
+    <p className="text-sm text-content-secondary">
+      Contact your community&apos;s root manager to make changes to the billing plan.
+    </p>
   );
 }
 
@@ -177,6 +141,30 @@ interface BillingPageClientProps {
   canManage: boolean;
   /** True when /billing/portal or change-plan bounced a non-root back here. */
   bouncedFromRootGate?: boolean;
+  /** The Settings menu, built on the server from the membership. */
+  menu?: React.ReactNode;
+}
+
+const HEADER_DESCRIPTION = "Your community's plan and subscription.";
+
+/** The frame with no community to read: no menu, a sentence naming what is missing. */
+export function BillingNoCommunityPage() {
+  return (
+    <PageLayout
+      template="settings"
+      header={
+        <PageHeader
+          title="Billing"
+          description={HEADER_DESCRIPTION}
+          icon={<CreditCard aria-hidden="true" />}
+        />
+      }
+    >
+      <p className="text-sm text-content-secondary">
+        Provide a communityId to view billing information.
+      </p>
+    </PageLayout>
+  );
 }
 
 // ── Component ──
@@ -192,20 +180,19 @@ export function BillingPageClient({
   canView,
   canManage,
   bouncedFromRootGate = false,
+  menu,
 }: BillingPageClientProps) {
   const plan = subscriptionPlan ? PLAN_DISPLAY[subscriptionPlan] : null;
   const status = getStatusDisplay(subscriptionStatus);
-  const StatusIcon = status.icon;
-  const variantClasses = VARIANT_CLASSES[status.variant] ?? NEUTRAL_CLASSES;
 
   const portalUrl = `/billing/portal?communityId=${communityId}`;
   const changePlanUrl = `/settings/billing/change-plan?communityId=${communityId}`;
   const hasStripe = !!stripeCustomerId;
   const intervalLabel =
     subscriptionInterval === 'year'
-      ? 'billed annually'
+      ? 'Billed annually'
       : subscriptionInterval === 'month'
-        ? 'billed monthly'
+        ? 'Billed monthly'
         : null;
 
   const [portalPending, setPortalPending] = useState(false);
@@ -223,205 +210,153 @@ export function BillingPageClient({
     }
   }
 
-  return (
-    <div className="space-y-6">
-      <PageHeader title="Billing" />
+  const portalActions = [
+    { label: 'View invoices', description: 'See past invoices and receipts' },
+    { label: 'Update payment method', description: 'Change your card or bank account' },
+    { label: 'Cancel subscription', description: 'Cancel with a 30-day grace period' },
+  ];
 
-      {/* Payment Failed Warning */}
-      {paymentFailedAt && (
-        <div
-          className="flex items-start gap-3 rounded-[10px] border border-status-danger-border bg-status-danger-subtle p-5"
-          role="alert"
-        >
-          <AlertTriangle
-            className="mt-0.5 shrink-0 text-status-danger"
-            size={20}
-            aria-hidden="true"
+  // Short verb on the button; the row's label rides in the accessible name
+  // (visible text "Open" is contained in it), so the buttons stay distinguishable.
+  const portalButton = (label: string) => (
+    <Button
+      type="button"
+      variant="outline"
+      onClick={openPortal}
+      disabled={portalPending}
+      aria-label={`Open: ${label}`}
+    >
+      Open
+      <ExternalLink aria-hidden="true" />
+    </Button>
+  );
+
+  const banner =
+    paymentFailedAt || bouncedFromRootGate ? (
+      <div className="space-y-3">
+        {paymentFailedAt && (
+          <AlertBanner
+            status="danger"
+            title={`Payment failed on ${new Date(paymentFailedAt).toLocaleDateString('en-US', {
+              month: 'long',
+              day: 'numeric',
+              year: 'numeric',
+            })}`}
+            description="Please update your payment method to avoid service interruption."
+            action={
+              hasStripe && canManage ? (
+                <Button type="button" onClick={openPortal} disabled={portalPending}>
+                  Update payment method
+                  <ExternalLink aria-hidden="true" />
+                </Button>
+              ) : undefined
+            }
           />
-          <div className="flex-1">
-            <p className="text-sm font-medium text-status-danger">
-              Payment failed on{' '}
-              {new Date(paymentFailedAt).toLocaleDateString('en-US', {
-                month: 'long',
-                day: 'numeric',
-                year: 'numeric',
-              })}
-            </p>
-            <p className="mt-1 text-sm text-content-secondary">
-              Please update your payment method to avoid service interruption.
-            </p>
-            {hasStripe && canManage && (
-              <button
-                type="button"
-                onClick={openPortal}
-                disabled={portalPending}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-[10px] bg-status-danger px-4 py-2 text-sm font-medium text-white transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Update Payment Method
-                <ExternalLink size={14} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+        )}
+        {bouncedFromRootGate && (
+          <AlertBanner
+            status="info"
+            role="status"
+            title="Only the root manager can change billing for this community."
+          />
+        )}
+      </div>
+    ) : undefined;
 
-      {/* Current Plan Card */}
-      <div className="rounded-[10px] border border-edge bg-surface-card p-5">
-        <div className="mb-4 flex items-center gap-2">
-          <CreditCard size={18} className="text-content-secondary" aria-hidden="true" />
-          <h2 className="text-base font-semibold">Current Plan</h2>
-        </div>
-
+  return (
+    <PageLayout
+      template="settings"
+      header={
+        <PageHeader
+          title="Billing"
+          description={HEADER_DESCRIPTION}
+          icon={<CreditCard aria-hidden="true" />}
+        />
+      }
+      banner={banner}
+      menu={menu}
+    >
+      <Section aria-labelledby="billing-current-plan">
+        <SectionHeader id="billing-current-plan" title="Current plan" />
         {plan ? (
-          <div className="space-y-4">
-            <div className="flex items-baseline justify-between">
-              <div>
-                <p className="text-lg font-semibold">{plan.name}</p>
-                <p className="text-sm text-content-secondary">
-                  {plan.price}
-                  {intervalLabel ? ` · ${intervalLabel}` : ''}
-                </p>
-              </div>
-              <span
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium',
-                  variantClasses.text,
-                  variantClasses.bg,
-                  `border ${variantClasses.border}`,
-                )}
-              >
-                <StatusIcon size={14} className="shrink-0" aria-hidden="true" />
-                {status.label}
-              </span>
-            </div>
-
-            {canManage && (
-              <div className="flex flex-wrap gap-2">
-                <Link
-                  href={changePlanUrl}
-                  className="inline-flex items-center gap-1.5 rounded-[10px] bg-interactive px-4 py-2 text-sm font-medium text-content-inverse transition-opacity hover:opacity-90"
-                >
-                  Change plan
-                  <ArrowUpRight size={14} aria-hidden="true" />
-                </Link>
-                {hasStripe && (
-                  <button
-                    type="button"
-                    onClick={openPortal}
-                    disabled={portalPending}
-                    className="inline-flex items-center gap-1.5 rounded-[10px] border border-edge bg-surface-card px-4 py-2 text-sm font-medium text-content transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Manage Subscription
-                    <ExternalLink size={14} aria-hidden="true" />
-                  </button>
-                )}
-              </div>
+          <>
+            <SectionRow label="Plan" description={plan.price} control={<span className="text-base font-medium text-content">{plan.name}</span>} />
+            <SectionRow
+              label="Status"
+              control={
+                <StatusGlyph kind={GLYPH_FOR_VARIANT[status.variant]} label={status.label} />
+              }
+            />
+            {intervalLabel && (
+              <SectionRow label="Billing" control={<span className="text-sm text-content">{intervalLabel}</span>} />
             )}
-          </div>
+          </>
         ) : (
           /* No plan: either never provisioned, or canceled (which nulls
-             subscriptionPlan). Admins get a real purchase CTA — this branch
-             used to say "Contact support to set up billing", which made the
-             Upgrade now button a dead end and left canceled customers with no
-             way to come back. */
-          <div className="py-4 text-center">
+             subscriptionPlan). Admins get a real purchase CTA. */
+          <div className="space-y-2 px-4 py-3">
             <p className="text-sm text-content-secondary">
               {canManage
                 ? "This community doesn't have an active subscription yet."
                 : 'No subscription plan found for this community.'}
             </p>
             {canManage && (
-              <>
-                <p className="mt-1 text-sm text-content-secondary">
-                  Pick a plan to unlock the full platform for {communityName}.
-                </p>
-                <Link
-                  href={changePlanUrl}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-[10px] bg-interactive px-4 py-2 text-sm font-medium text-content-inverse transition-opacity hover:opacity-90"
-                >
-                  Choose a plan
-                  <ArrowUpRight size={14} aria-hidden="true" />
-                </Link>
-              </>
+              <p className="text-sm text-content-secondary">
+                Pick a plan to unlock the full platform for {communityName}.
+              </p>
             )}
           </div>
         )}
-      </div>
+        {!plan && canManage && (
+          <SectionFooter>
+            <Button asChild size="sm">
+              <Link href={changePlanUrl}>Choose a plan</Link>
+            </Button>
+          </SectionFooter>
+        )}
+      </Section>
 
-      {/* Quick Links — only for the root manager, with Stripe connected */}
-      {hasStripe && canManage && (
-        <div className="rounded-[10px] border border-edge bg-surface-card p-5">
-          <h2 className="mb-4 text-base font-semibold">Billing Actions</h2>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <QuickLink
-              onClick={openPortal}
-              disabled={portalPending}
-              icon={FileText}
-              label="View Invoices"
-              description="See past invoices and receipts"
+      {/* Billing actions: the root manager only, and the portal ones only with Stripe. */}
+      {canManage && (plan || hasStripe) && (
+        <Section aria-labelledby="billing-actions">
+          <SectionHeader id="billing-actions" title="Billing actions" />
+          {plan && (
+            <SectionLinkRow
+              href={changePlanUrl}
+              title="Change plan"
+              description="Switch plan or billing interval"
+              linkComponent={Link}
             />
-            <QuickLink
-              onClick={openPortal}
-              disabled={portalPending}
-              icon={CreditCard}
-              label="Update Payment Method"
-              description="Change your card or bank account"
-            />
-            <QuickLink
-              onClick={openPortal}
-              disabled={portalPending}
-              icon={XCircle}
-              label="Cancel Subscription"
-              description="Cancel with a 30-day grace period"
-            />
-          </div>
-        </div>
+          )}
+          {hasStripe && (
+            <>
+              {/* As before: Manage subscription only alongside a plan. */}
+              {plan && (
+                <SectionRow
+                  label="Manage subscription"
+                  description="Open the Stripe billing portal"
+                  control={portalButton('Manage subscription')}
+                />
+              )}
+              {portalActions.map((action) => (
+                <SectionRow
+                  key={action.label}
+                  label={action.label}
+                  description={action.description}
+                  control={portalButton(action.label)}
+                />
+              ))}
+            </>
+          )}
+        </Section>
       )}
 
       {/* Read-only notice — everyone who can see billing but not act on it.
           Deliberately NOT gated on `hasStripe`: a community with no Stripe
           customer is exactly the case where someone needs to be told who can
-          set billing up. Gating on it left a page with no actions and no
-          explanation — the worst of both. */}
-      {!canManage && (
-        <BillingReadOnlyNotice
-          communityId={communityId}
-          canView={canView}
-          bounced={bouncedFromRootGate}
-        />
-      )}
+          set billing up. */}
+      {!canManage && <BillingReadOnlyNotice communityId={communityId} canView={canView} />}
       <ReauthModal isOpen={reauthOpen} onCancel={reauthCancel} verify={reauthVerify} />
-    </div>
-  );
-}
-
-// ── Quick Link sub-component ──
-
-function QuickLink({
-  onClick,
-  disabled,
-  icon: Icon,
-  label,
-  description,
-}: {
-  onClick: () => void;
-  disabled?: boolean;
-  icon: React.ElementType;
-  label: string;
-  description: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className="flex w-full items-start gap-3 rounded-[10px] border border-edge p-4 text-left transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      <Icon size={18} className="mt-0.5 shrink-0 text-content-secondary" aria-hidden="true" />
-      <div>
-        <p className="text-sm font-medium text-content">{label}</p>
-        <p className="mt-0.5 text-xs text-content-secondary">{description}</p>
-      </div>
-    </button>
+    </PageLayout>
   );
 }

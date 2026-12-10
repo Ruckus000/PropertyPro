@@ -2,9 +2,40 @@
 
 import { useEffect, useState, useRef } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { Loader2 } from 'lucide-react';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
+import { PageHeader } from '@/components/shared/page-header';
+import { Button } from '@/components/ui/button';
 import { useCompleteStripeConnect } from '@/hooks/use-stripe-connect-complete';
 
 type Status = 'exchanging' | 'success' | 'reviewing' | 'incomplete' | 'error';
+
+// Outcome words match the payments page's CONNECT_STATUS (connect-status.tsx).
+const OUTCOMES: Record<
+  'success' | 'reviewing' | 'incomplete',
+  { title: string; word: string; glyph: StatusGlyphKind; body: string }
+> = {
+  success: {
+    title: 'Stripe connected',
+    word: 'Connected',
+    glyph: 'done',
+    body: 'Your account has been linked. Redirecting to Payments\u2026',
+  },
+  reviewing: {
+    title: 'Stripe is reviewing your account',
+    word: 'In review',
+    glyph: 'in-progress',
+    body: 'Your details are submitted. Payments turn on once Stripe finishes verifying the account. Redirecting\u2026',
+  },
+  incomplete: {
+    title: "Stripe setup isn't finished",
+    word: 'Setup incomplete',
+    glyph: 'attention',
+    body: "Your account is saved. Choose Resume Setup on the payments page whenever you're ready to finish. Redirecting\u2026",
+  },
+};
 
 /**
  * Return page for Stripe's hosted Connect onboarding.
@@ -26,14 +57,16 @@ export default function StripeConnectCallbackPage() {
   // without an eslint suppression.
   const { mutateAsync: completeStripeConnect } = useCompleteStripeConnect();
 
+  const communityId = Number(searchParams.get('communityId'));
+  const validId = Number.isInteger(communityId) && communityId > 0;
+
   useEffect(() => {
     if (exchanged.current) return;
     exchanged.current = true;
 
-    const communityId = Number(searchParams.get('communityId'));
-    if (!Number.isInteger(communityId) || communityId <= 0) {
+    if (!validId) {
       setStatus('error');
-      setErrorMsg('This link is missing its community. Please start again from payment settings.');
+      setErrorMsg('This link is missing its community. Please start again from Payments.');
       return;
     }
 
@@ -53,89 +86,59 @@ export default function StripeConnectCallbackPage() {
       })
       .catch((err) => {
         setStatus('error');
-        setErrorMsg(err instanceof Error ? err.message : 'Something went wrong');
+        // A dropped connection rejects with the browser's own TypeError ("Failed to fetch"),
+        // a non-JSON reply with a SyntaxError: neither is words for a person.
+        setErrorMsg(
+          err instanceof Error && !(err instanceof TypeError) && !(err instanceof SyntaxError)
+            ? err.message
+            : 'Something went wrong',
+        );
       });
-  }, [searchParams, router, completeStripeConnect]);
+  }, [communityId, validId, router, completeStripeConnect]);
 
-  if (status === 'exchanging') {
-    return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <div className="text-center">
-          <div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-4 border-edge border-t-interactive" />
-          <h2 className="text-lg font-semibold text-content">
-            Checking your Stripe account&hellip;
-          </h2>
-          <p className="mt-1 text-sm text-content-secondary">
-            Please wait while we finalize your account setup.
-          </p>
-        </div>
-      </div>
-    );
-  }
+  const paymentsHref = validId
+    ? `/settings/payments?communityId=${communityId}`
+    : '/settings/payments';
+  const outcome = status === 'exchanging' || status === 'error' ? null : OUTCOMES[status];
+  const title =
+    status === 'exchanging'
+      ? 'Checking your Stripe account…'
+      : status === 'error'
+        ? 'Connection failed'
+        : outcome!.title;
 
-  if (status === 'success') {
-    return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <div className="text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-status-success-bg">
-            <svg className="h-6 w-6 text-status-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
-          </div>
-          <h2 className="text-lg font-semibold text-content">Stripe Connected!</h2>
-          <p className="mt-1 text-sm text-content-secondary">
-            Your account has been linked. Redirecting to payment settings&hellip;
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (status === 'reviewing') {
-    return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <div className="max-w-md text-center">
-          <h2 className="text-lg font-semibold text-content">Stripe is reviewing your account</h2>
-          <p className="mt-1 text-sm text-content-secondary">
-            Your details are submitted. Payments turn on once Stripe finishes verifying the
-            account. Redirecting&hellip;
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (status === 'incomplete') {
-    return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <div className="max-w-md text-center">
-          <h2 className="text-lg font-semibold text-content">Stripe setup isn&apos;t finished</h2>
-          <p className="mt-1 text-sm text-content-secondary">
-            Your account is saved. Choose Resume Setup on the payments page whenever you&apos;re
-            ready to finish. Redirecting&hellip;
-          </p>
-        </div>
-      </div>
-    );
-  }
-
+  // Help stays on in every state, as on the other focus pages.
   return (
-    <div className="flex min-h-[40vh] items-center justify-center">
-      <div className="max-w-md text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-status-danger-bg">
-          <svg className="h-6 w-6 text-status-danger" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </div>
-        <h2 className="text-lg font-semibold text-content">Connection Failed</h2>
-        <p className="mt-1 text-sm text-status-danger">{errorMsg}</p>
-        <button
-          onClick={() => router.back()}
-          className="mt-4 rounded-md bg-interactive px-4 py-2 text-sm font-medium text-content-inverse hover:bg-interactive-hover"
-        >
-          Go Back
-        </button>
+    <PageLayout template="focus" header={<PageHeader title={title} />}>
+      {/* One polite live region, mounted from first paint, so each outcome (and the
+          failure) is announced before the 2s redirect. */}
+      <div
+        role="status"
+        aria-live="polite"
+        aria-busy={status === 'exchanging'}
+        className="flex flex-col items-start gap-2"
+      >
+        {status === 'exchanging' && (
+          <div className="flex items-center gap-3">
+            <Loader2 aria-hidden className="size-5 animate-spin text-content-tertiary" />
+            <p className="text-sm text-content-secondary">
+              Please wait while we finalize your account setup.
+            </p>
+          </div>
+        )}
+        {outcome && (
+          <>
+            <StatusGlyph kind={outcome.glyph} label={outcome.word} />
+            <p className="text-sm text-content-secondary">{outcome.body}</p>
+          </>
+        )}
+        {status === 'error' && <p className="text-sm text-status-danger">{errorMsg}</p>}
       </div>
-    </div>
+      {status === 'error' && (
+        <Button variant="outline" className="mt-4" asChild>
+          <Link href={paymentsHref}>Back to payments</Link>
+        </Button>
+      )}
+    </PageLayout>
   );
 }

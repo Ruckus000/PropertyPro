@@ -294,12 +294,13 @@ Full reference: `/DESIGN.md`. The two files must agree: a change to one updates 
 - The `settings` template is one column of sections. Give it a `menu` and, from `cq-lg`
   (960px of the page's own box), the menu sits in a sticky 13rem column beside a `max-w-3xl`
   main column; below that it is a row above the sections. A settings page has no side
-  panel. Every Settings page shares one menu (`SettingsMenu`, built by `settingsMenuFor` in
+  panel. Every Settings page on the settings template shares one menu (`SettingsMenu`, built by `settingsMenuFor` in
   `lib/settings/settings-menu.ts`): each item shows under the same test the page it opens
   uses to let people in. On `/settings` its items are in-page anchors (`inPage`); on the
   other pages they link, and `current` marks where you are with the ink place mark, never
   coral. Below `cq-lg` it is one row that scrolls sideways; it does not wrap, because it is
-  navigation, not a filter row.
+  navigation, not a filter row. Change plan (form template) and the Stripe return page
+  (focus template) draw no menu.
 - Settings bodies use `SectionRow` (label, hint and control), `SectionGroup` (a titled block
   inside a section) and `SectionLinkRow` (a row that opens another page; pass
   `linkComponent`). `SectionHeader` takes an `id` for the menu's anchor. Each section has one
@@ -339,8 +340,10 @@ Full reference: `/DESIGN.md`. The two files must agree: a change to one updates 
   (`components/settings/settings-page.tsx`, the first on the settings template). Copy their
   structure for the next page you move. Each has one view; there is no preview
   switch. Account, Data export, Transparency and Roles & access (the model for a root-only
-  page with row actions, `components/settings/roles-page.tsx`) have moved too. The other
-  Settings pages (billing, change plan, payments, connected accounts) are not moved yet.
+  page with row actions, `components/settings/roles-page.tsx`) have moved too, and so have Billing, Change plan, Payments
+  (`components/settings/payments-page.tsx`, the model for a settings page with a server access
+  gate: not a manager, plan-locked, ok) and the Stripe return page. No Settings page remains
+  unmoved.
 - Settings sections only some viewers see (the snowbird digest, text alerts, email footer,
   tenant access) load on first view through `next/dynamic`, from a client wrapper
   (`settings-sections-lazy.tsx`). Notice consent and support access stay static on purpose:

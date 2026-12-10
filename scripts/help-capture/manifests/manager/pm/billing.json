@@ -12,10 +12,10 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "role=heading[name=\"Current Plan\"]"
+          "selector": "role=heading[name=\"Current plan\"]"
         }
       ],
-      "clipTo": "div:has(> div > h2:text-is(\"Current Plan\"))"
+      "clipTo": "section:has(> div > div > h2:text-is(\"Current plan\"))"
     },
     {
       "name": "bl-plans",

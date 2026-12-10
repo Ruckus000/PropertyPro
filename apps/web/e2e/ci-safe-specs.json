@@ -198,6 +198,18 @@
     "the page moved onto the settings template), so expectedTestCount goes 101 -> 102. UNMEASURED",
     "here, counted from the spec like the PR 2 bump above.",
     "",
+    "2026-12-08, batch 8 PR 4: `responsive-overflow` gains 1 block (`settings billing`, root_sunset),",
+    "so expectedTestCount goes 102 -> 103. UNMEASURED here, counted from the spec.",
+    "",
+    "2026-12-08, batch 8 PR 4: `responsive-overflow` gains 1 block (`settings change plan`, root_sunset),",
+    "so expectedTestCount goes 103 -> 104. UNMEASURED here, counted from the spec.",
+    "",
+    "2026-12-09, batch 8 PR 4: `responsive-overflow` gains 1 block (`settings payments`, root_sunset),",
+    "so expectedTestCount goes 104 -> 105. UNMEASURED here, counted from the spec.",
+    "",
+    "2026-12-09, batch 8 PR 4: `responsive-overflow` gains 1 block (`settings stripe return page`,",
+    "root_sunset, failure state), so expectedTestCount goes 105 -> 106. UNMEASURED here, counted from the spec.",
+    "",
     "Deliberately absent:",
     "  - signup-trialing / signup-failure-paths / signup-trial-end — self-skip without",
     "    Stripe secrets and are owned by stripe-e2e.yml. A skip here would be a green",
@@ -224,5 +236,5 @@
     "design-direction-pilot.spec.ts",
     "shell.spec.ts"
   ],
-  "expectedTestCount": 102
+  "expectedTestCount": 106
 }

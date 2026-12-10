@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { requestJson } from '@/lib/api/request-json';
+import { ApiRequestError, requestJson } from '@/lib/api/request-json';
 
 export const stripeConnectStatusKey = (communityId: number) =>
   ['stripe-connect-status', communityId] as const;
@@ -35,17 +35,23 @@ export interface StripeOnboardingResult {
 
 export function useStartStripeOnboarding(communityId: number) {
   return useMutation<StripeOnboardingResult, Error, void>({
-    // Documented exception to the requestJson rule: the thrown message is
-    // rendered verbatim to the user (`{error}` in the connect card), so the
-    // exact `Failed to initiate onboarding` literal must be preserved.
-    // requestJson would replace it with the server message / 'Request failed'.
+    // Not requestJson: a success carries `data` and nothing else we need to wrap.
+    // A failure throws `ApiRequestError` with the server's own words, falling
+    // back to `Failed to initiate onboarding` when the body has none, so the
+    // connection section can show what the server said (`failureMessage`).
     mutationFn: async () => {
       const res = await fetch('/api/v1/stripe/connect/onboard', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ communityId }),
       });
-      if (!res.ok) throw new Error('Failed to initiate onboarding');
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: { message?: string; code?: string } };
+        throw new ApiRequestError(body.error?.message ?? 'Failed to initiate onboarding', {
+          status: res.status,
+          ...(body.error?.code === undefined ? {} : { code: body.error.code }),
+        });
+      }
       const json = await res.json();
       return json.data as StripeOnboardingResult;
     },

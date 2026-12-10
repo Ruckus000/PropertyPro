@@ -99,22 +99,24 @@ test.describe('phase 1 roadmap smoke', () => {
     await expect(page.getByRole('heading', { name: 'Create Assessment' })).toHaveCount(0);
   });
 
-  test('Phase 1A payment settings render for a board user', async ({ page }) => {
-    const communityId = await loginAs(page, 'board_president');
+  test('Phase 1A payment settings render for a manager', async ({ page }) => {
+    // `cam` is a property manager on Sunset Condos (Professional): the page body, not a gate.
+    const communityId = await loginAs(page, 'cam');
 
     await page.goto(`/settings/payments?communityId=${communityId}`);
 
-    await expect(page.getByRole('heading', { name: 'Payment Settings' })).toBeVisible();
-    await expect(page.getByText(/Florida Trust Fund Compliance/i)).toBeVisible();
-    // The connection card is a client component that mounts after the server
-    // shell; on a first-compile dev render it was not yet in the DOM (not even
-    // its loading skeleton) when the 5s default budget expired. The set of
-    // accepted states is unchanged — only the wait is realistic.
-    await expect(
-      page.getByText(
-        /Connect with Stripe|Setup Incomplete|Stripe Connected|Failed to load payment connection status\./i,
-      ),
-    ).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Payments', level: 1 })).toBeVisible();
+    // The sections are client components that mount after the server shell; on a
+    // first-compile dev render they were not in the DOM when the 5s default expired.
+    // Their headings draw in every state (loading, failed, loaded), and the CI stack
+    // has no Stripe, so no connect state word is asserted.
+    await expect(page.getByRole('heading', { name: 'Stripe connection' })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.getByRole('heading', { name: 'Fee policy' })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.getByText(/each association's funds must be segregated/i)).toBeVisible();
   });
 
   test('Phase 1A finance dashboard tab shell renders for a board user', async ({ page }) => {

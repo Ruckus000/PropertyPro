@@ -6,7 +6,7 @@
  * asserted directly.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 const useFeePolicyMock = vi.fn();
 // `useUpdateFeePolicy` is still mocked because the module exports it, but the
@@ -45,16 +45,15 @@ describe('FeePolicySettings', () => {
     expect(container.querySelector('.animate-pulse')).toBeInTheDocument();
   });
 
-  it('renders the fixed AlertBanner copy on query error', () => {
+  it('says the policy could not be loaded on query error', () => {
     useFeePolicyMock.mockReturnValue({
       data: undefined,
       isPending: false,
       isError: true,
+      refetch: vi.fn(),
     });
     render(<FeePolicySettings communityId={1} />);
-    expect(
-      screen.getByText('Failed to load fee policy settings.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/couldn’t load the fee policy/)).toBeInTheDocument();
   });
 
   // ── The choice is gone (F-16) ────────────────────────────────────────────
@@ -123,4 +122,17 @@ describe('FeePolicySettings', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('keeps the policy and offers Try again when a refresh fails with data held', () => {
+    const refetch = vi.fn();
+    useFeePolicyMock.mockReturnValue({
+      data: 'association_absorbs',
+      isPending: false,
+      isError: true,
+      refetch,
+    });
+    render(<FeePolicySettings communityId={1} />);
+    expect(screen.getByText('Association absorbs fees')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
 });
