@@ -261,7 +261,7 @@ test.describe('responsive overflow', () => {
   });
 
   // Added 2026-12-10 (batch 9, PR 1). Join a community on the focus template: the search
-  // section, with a result row once a search lands. Persona `owner`.
+  // section only (the block does not search). Persona `owner`.
   test('join community does not bleed from 320px to 1920px', async ({ page }) => {
     await loginAs(page, 'owner', { skipPortalNav: true });
 

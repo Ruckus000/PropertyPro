@@ -135,7 +135,7 @@ export default function StripeConnectCallbackPage() {
         {status === 'error' && <p className="text-sm text-status-danger">{errorMsg}</p>}
       </div>
       {status === 'error' && (
-        <Button variant="outline" className="mt-4" asChild>
+        <Button variant="outline" asChild>
           <Link href={paymentsHref}>Back to payments</Link>
         </Button>
       )}

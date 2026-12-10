@@ -34,6 +34,6 @@ test.describe('Tenant host vs communityId query', () => {
     // picker (pages ignored middleware's forwarded community id). Pin the real
     // outcome: the dashboard, not the picker.
     await expect(page).not.toHaveURL(/\/select-community/);
-    await expect(page.getByRole('heading', { name: 'Select a Community' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Choose a community' })).toHaveCount(0);
   });
 });

@@ -15,7 +15,7 @@
  * target (the editor) still lands somewhere that works.
  *
  * communityId is preserved when present so PMs don't drop into
- * "Select a Community."
+ * "Choose a community."
  */
 import { permanentRedirect } from 'next/navigation';
 import type { SearchParams } from 'next/dist/server/request/search-params';

@@ -16,7 +16,7 @@ import { buildCommunityUrl } from '@/lib/utils/community-url';
 import { isCommunitySubdomainHost } from '@/lib/tenant/tenant-host';
 
 export const metadata = {
-  title: 'Select Community | PropertyPro',
+  title: 'Choose a community | PropertyPro',
 };
 
 interface SelectCommunityPageProps {

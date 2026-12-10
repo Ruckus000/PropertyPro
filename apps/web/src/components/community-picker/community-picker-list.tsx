@@ -6,8 +6,8 @@ import { buildCommunityUrl } from '@/lib/utils/community-url';
 
 const ROLE_LABELS: Record<string, string> = {
   resident: 'Resident',
-  manager: 'Manager',
-  pm_admin: 'Property Manager',
+  property_manager: 'Property manager',
+  root_manager: 'Root manager',
 };
 
 function getRoleLabel(community: UserCommunityRow): string {
@@ -24,7 +24,7 @@ interface CommunityPickerListProps {
   communities: UserCommunityRow[];
   /**
    * Path the user originally requested (set by middleware via `?returnTo=`).
-   * When provided, picker cards land back on that path with the picked
+   * When provided, picker rows land back on that path with the picked
    * community's `?communityId=` injected, instead of always going to
    * `/dashboard`. Already validated by `resolveSafeReturnTo`.
    */
@@ -32,7 +32,7 @@ interface CommunityPickerListProps {
   /**
    * The page is being served on a community's own subdomain
    * (`isCommunitySubdomainHost`). There the host wins over `?communityId=`, so
-   * a relative link would reopen the host's community; cards link to the
+   * a relative link would reopen the host's community; rows link to the
    * picked community's subdomain instead. Apex, `www`, localhost and
    * `*.vercel.app` previews keep relative links.
    */

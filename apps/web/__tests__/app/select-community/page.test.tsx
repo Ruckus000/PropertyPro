@@ -239,6 +239,18 @@ describe('select-community page — focus template', () => {
     expect(html).toContain('Condo §718 · Manager');
     expect(html).not.toContain(' ·  · ');
   });
+
+  it('names a manager row by its v3 role when there is no display title', async () => {
+    listCommunitiesForUserMock.mockResolvedValue([
+      membership(133, 'Breakaway Condos', 'breakaway', { role: 'property_manager', isUnitOwner: false }),
+      membership(134, 'Palm Shores', 'palm-shores', { role: 'root_manager', isUnitOwner: false }),
+    ]);
+
+    const html = await renderPage();
+
+    expect(html).toContain('Condo §718 · Miami, FL · Property manager');
+    expect(html).toContain('Condo §718 · Miami, FL · Root manager');
+  });
 });
 
 describe('select-community page — support session', () => {

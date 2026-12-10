@@ -114,14 +114,42 @@ describe('JoinRequestForm', () => {
     expect(screen.queryByText('Failed to fetch')).toBeNull();
   });
 
-  it('keeps what was typed when the send has failed', () => {
+  it('keeps what was typed when the send fails', () => {
+    setMutation();
+    const { rerender } = render(
+      <JoinRequestForm communityId={7} communityName="Sunset Condos" onDone={vi.fn()} onBack={vi.fn()} />,
+    );
+    fireEvent.change(screen.getByLabelText(/Unit identifier/), { target: { value: 'Unit 4' } });
     setMutation({
       error: new ApiRequestError('You already have a pending request for this community.', { status: 409 }),
     });
-    renderForm();
-    fireEvent.change(screen.getByLabelText(/Unit identifier/), { target: { value: 'Unit 4' } });
-    expect((screen.getByLabelText(/Unit identifier/) as HTMLInputElement).value).toBe('Unit 4');
+    rerender(
+      <JoinRequestForm communityId={7} communityName="Sunset Condos" onDone={vi.fn()} onBack={vi.fn()} />,
+    );
     expect(screen.getByText('You already have a pending request for this community.')).toBeDefined();
+    expect((screen.getByLabelText(/Unit identifier/) as HTMLInputElement).value).toBe('Unit 4');
+  });
+
+  it('sends on Enter in the unit field, and marks the unit as required', () => {
+    setMutation();
+    renderForm();
+    const unit = screen.getByLabelText(/Unit identifier/) as HTMLInputElement;
+    expect(unit.required).toBe(true);
+    fireEvent.change(unit, { target: { value: 'Unit 4' } });
+    fireEvent.submit(unit.form!);
+    expect(mutateMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not send from Back', () => {
+    setMutation();
+    renderForm();
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveProperty('type', 'button');
+  });
+
+  it('puts focus in the unit field when it opens', () => {
+    setMutation();
+    renderForm();
+    expect(document.activeElement).toBe(screen.getByLabelText(/Unit identifier/));
   });
 
   it('titles the section with the community name', () => {

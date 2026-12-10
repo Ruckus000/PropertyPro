@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { AlertBanner } from '@/components/shared/alert-banner';
@@ -35,10 +35,18 @@ export function JoinRequestForm({
   );
 
   const submit = useCreateJoinRequest();
+  const unitRef = useRef<HTMLInputElement>(null);
+
+  // Choosing a community swaps the search section for this one; put the cursor
+  // where the next thing to do is.
+  useEffect(() => {
+    unitRef.current?.focus();
+  }, []);
 
   const canSubmit = unit.trim().length > 0 && !submit.isPending;
 
   const handleSubmit = () => {
+    if (!canSubmit) return;
     submit.mutate(
       {
         communityId,
@@ -51,6 +59,12 @@ export function JoinRequestForm({
 
   return (
     <Section aria-labelledby="join-details-heading">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleSubmit();
+        }}
+      >
       <SectionHeader
         id="join-details-heading"
         title={`Your details for ${communityName}`}
@@ -70,10 +84,15 @@ export function JoinRequestForm({
 
         <div>
           <label htmlFor="unit-identifier" className="mb-2 block text-sm font-medium">
-            Unit identifier <span className="text-status-danger">*</span>
+            Unit identifier <span className="text-status-danger" aria-hidden="true">
+              *
+            </span>
           </label>
           <Input
             id="unit-identifier"
+            ref={unitRef}
+            required
+            aria-required="true"
             placeholder="e.g. Unit 101 or Lot 12"
             value={unit}
             onChange={(e) => setUnit(e.target.value)}
@@ -92,7 +111,9 @@ export function JoinRequestForm({
         ) : (
           <div>
             <label htmlFor="resident-type" className="mb-2 block text-sm font-medium">
-              I am a(n) <span className="text-status-danger">*</span>
+              I am a(n) <span className="text-status-danger" aria-hidden="true">
+              *
+            </span>
             </label>
             <select
               id="resident-type"
@@ -107,13 +128,14 @@ export function JoinRequestForm({
         )}
       </div>
       <SectionFooter>
-        <Button variant="outline" onClick={onBack} disabled={submit.isPending}>
+        <Button type="button" variant="outline" onClick={onBack} disabled={submit.isPending}>
           Back
         </Button>
-        <Button onClick={handleSubmit} disabled={!canSubmit}>
+        <Button type="submit" disabled={!canSubmit}>
           {submit.isPending ? 'Sending…' : 'Send request'}
         </Button>
       </SectionFooter>
+      </form>
     </Section>
   );
 }

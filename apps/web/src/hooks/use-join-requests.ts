@@ -44,11 +44,12 @@ export function useCreateJoinRequest() {
   return useMutation<void, Error, CreateJoinRequestInput>({
     // The new request should appear in "Your requests" straight away.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: MY_JOIN_REQUESTS_KEY }),
-    // Documented exception to the requestJson rule: this route surfaces a
-    // ConflictError whose `error.details.reason` / `error.code` drives a
-    // friendly-message map. `requestJson` only exposes `error.message`, so it
-    // cannot reproduce that mapping — raw fetch + bespoke error parsing is
-    // retained here (same precedent as ResidentSearchCombobox / ArticleViewTracker).
+    // Documented exception to the requestJson rule: this route's
+    // `error.details.reason` / `error.code` drives a friendly-message map that
+    // replaces the server's message. `requestJson` throws ApiRequestError with
+    // the server's message and `details`, so it could carry this once the map
+    // reads `details.reason` from that error; until then the raw fetch stays
+    // and throws the same ApiRequestError itself.
     mutationFn: async ({ communityId, unitIdentifier, residentType }) => {
       const res = await fetch('/api/v1/account/join-requests', {
         method: 'POST',

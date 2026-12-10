@@ -58,7 +58,7 @@ export function PageLayout({
           {banner}
           {header}
           {tabs}
-          <div className="mx-auto w-full max-w-2xl">{children}</div>
+          <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">{children}</div>
         </div>
       </InPageLayout.Provider>
     );
