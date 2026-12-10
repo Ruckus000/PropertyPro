@@ -98,17 +98,14 @@ function getRoleSubtext(
   role: string,
   designation: BoardDesignation | null,
   isUnitOwner: boolean,
-  communityName: string,
 ): string {
-  if (hasBoardDesignation(designation))
-    return `Here is a snapshot of ${communityName} to get you started.`;
-  if (isManagerTier(role))
-    return `Here is an overview of ${communityName} for your review.`;
-  if (role === 'resident' && isUnitOwner)
-    return `Here is what is happening at ${communityName}.`;
-  if (role === 'resident')
-    return `Here are some helpful resources for living at ${communityName}.`;
-  return `Here is your community at a glance.`;
+  // The description already names the community ("<Role> at <community>."), so this
+  // sentence does not repeat it.
+  if (hasBoardDesignation(designation)) return 'Here is a snapshot to get you started.';
+  if (isManagerTier(role)) return 'Here is an overview of the community.';
+  if (role === 'resident' && isUnitOwner) return 'Here is what is happening in your community.';
+  if (role === 'resident') return 'Here are some helpful resources for living here.';
+  return 'Here is your community at a glance.';
 }
 
 /** Determines which card set to render based on the v3 role + designation. */
@@ -134,14 +131,23 @@ const TEXT_LINK =
 function shortDate(stamp: string, timeZone: string): string {
   const date = new Date(stamp);
   if (Number.isNaN(date.getTime())) return '';
-  const yearIn = (d: Date) => d.toLocaleDateString('en-US', { timeZone, year: 'numeric' });
-  const sameYear = yearIn(date) === yearIn(new Date());
-  return date.toLocaleDateString('en-US', {
-    timeZone,
-    month: 'short',
-    day: 'numeric',
-    ...(sameYear ? {} : { year: 'numeric' }),
-  });
+  const format = (zone: string) => {
+    const yearIn = (d: Date) => d.toLocaleDateString('en-US', { timeZone: zone, year: 'numeric' });
+    const sameYear = yearIn(date) === yearIn(new Date());
+    return date.toLocaleDateString('en-US', {
+      timeZone: zone,
+      month: 'short',
+      day: 'numeric',
+      ...(sameYear ? {} : { year: 'numeric' }),
+    });
+  };
+  try {
+    return format(timeZone);
+  } catch {
+    // An invalid zone throws a RangeError. Fall back to the column's default zone, not the
+    // runtime's, so the server and the browser still print the same day.
+    return format('America/New_York');
+  }
 }
 
 function ComplianceRow({ communityId, compliance }: { communityId: number; compliance: ComplianceData }) {
@@ -232,7 +238,7 @@ export function WelcomeScreen({
   const bootstrapChecklist = useBootstrapOnboardingChecklist();
 
   const roleLabel = getRoleGreeting(role, designation, isUnitOwner);
-  const subtext = getRoleSubtext(role, designation, isUnitOwner, community.name);
+  const subtext = getRoleSubtext(role, designation, isUnitOwner);
   const cardCategory = getCardCategory(role, designation, isUnitOwner);
   const typeWord =
     (COMMUNITY_TYPE_DISPLAY_NAMES as Record<string, string>)[community.communityType] ??

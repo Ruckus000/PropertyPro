@@ -56,7 +56,7 @@ describe('WelcomeScreen — role display', () => {
     renderScreen({ role: 'manager', designation: 'board_president', isUnitOwner: false });
     expect(screen.getByRole('heading', { level: 1, name: 'Welcome, Alex' })).toBeInTheDocument();
     expect(screen.getByText(/Board President at Sunset Condos/)).toBeInTheDocument();
-    expect(screen.getByText(/snapshot of Sunset Condos to get you started/)).toBeInTheDocument();
+    expect(screen.getByText(/Here is a snapshot to get you started\./)).toBeInTheDocument();
   });
 
   it('board_member designation → "Board Member" greeting', () => {
@@ -67,19 +67,19 @@ describe('WelcomeScreen — role display', () => {
   it('manager-tier (no designation) → "Property Manager" greeting + overview subtext', () => {
     renderScreen({ role: 'property_manager', designation: null, isUnitOwner: false });
     expect(screen.getByText(/Property Manager at Sunset Condos/)).toBeInTheDocument();
-    expect(screen.getByText(/overview of Sunset Condos for your review/)).toBeInTheDocument();
+    expect(screen.getByText(/Here is an overview of the community\./)).toBeInTheDocument();
   });
 
   it('resident unit owner → "Owner" greeting', () => {
     renderScreen({ role: 'resident', designation: null, isUnitOwner: true });
     expect(screen.getByText(/Owner at Sunset Condos/)).toBeInTheDocument();
-    expect(screen.getByText(/what is happening at Sunset Condos/)).toBeInTheDocument();
+    expect(screen.getByText(/Here is what is happening in your community\./)).toBeInTheDocument();
   });
 
   it('resident non-owner → "Tenant" greeting', () => {
     renderScreen({ role: 'resident', designation: null, isUnitOwner: false });
     expect(screen.getByText(/Tenant at Sunset Condos/)).toBeInTheDocument();
-    expect(screen.getByText(/helpful resources for living at Sunset Condos/)).toBeInTheDocument();
+    expect(screen.getByText(/Here are some helpful resources for living here\./)).toBeInTheDocument();
   });
 });
 
@@ -275,5 +275,24 @@ describe('WelcomeScreen — announcement date is drawn in the community zone', (
       announcement: { id: 1, title: 'T', publishedAt: '2025-03-04T15:00:00.000Z' },
     });
     expect(screen.getByText('Posted Mar 4, 2025')).toBeInTheDocument();
+  });
+
+  it('falls back to the default zone instead of throwing on an invalid zone', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-20T12:00:00Z'));
+    // 03:00Z on Dec 11 is Dec 10 in New York, the communities column default.
+    renderScreen({
+      announcement: { id: 1, title: 'T', publishedAt: '2026-12-11T03:00:00.000Z' },
+      timeZone: 'Not/A_Zone',
+    });
+    expect(screen.getByText('Posted Dec 10')).toBeInTheDocument();
+  });
+});
+
+describe('WelcomeScreen — the description names the community once', () => {
+  it('names the community in "<Role> at <community>." and not again in the role sentence', () => {
+    renderScreen({});
+    expect(screen.queryByText(/Here (is|are)[^.]*Sunset Condos/)).toBeNull();
+    expect(screen.getByText(/at Sunset Condos\./)).toBeInTheDocument();
   });
 });

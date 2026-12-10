@@ -245,7 +245,7 @@ export function ClaimRootClient() {
                 role="status"
                 ref={disputeStatusRef}
                 tabIndex={-1}
-                className="space-y-1 outline-none empty:hidden"
+                className="space-y-1 outline-none"
               >
                 {disputeClaim.data && (
                   <>
