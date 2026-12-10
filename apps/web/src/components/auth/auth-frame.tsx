@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import Link from 'next/link';
-import { XCircle } from 'lucide-react';
+import { AlertTriangle, XCircle } from 'lucide-react';
 import { PropertyProMark } from '@/components/brand/property-pro-mark';
 
 /**
@@ -41,7 +41,7 @@ function Wordmark({ branding }: { branding?: AuthFrameBranding }) {
           /* eslint-disable-next-line @next/next/no-img-element */
           <img
             src={branding.logoUrl}
-            alt={branding.communityName ?? 'Community logo'}
+            alt={branding.communityName ? '' : 'Community logo'}
             className="h-10 w-10 rounded-md object-contain"
           />
         )}
@@ -69,6 +69,7 @@ export function AuthFrame({
 }: AuthFrameProps) {
   return (
     <main
+      id="main-content"
       className="min-h-screen bg-surface-page px-4 pb-12 pt-12 sm:pt-20"
       style={branding?.cssVars as CSSProperties | undefined}
     >
@@ -92,12 +93,22 @@ export function AuthFrame({
           {children}
           {legal ? (
             <p className="border-t border-edge pt-4 text-xs text-content-tertiary">
-              <Link href="/legal/terms" className={LEGAL_LINK}>
-                Terms
+              <Link
+                href="/legal/terms"
+                target="_blank"
+                rel="noopener noreferrer"
+                className={LEGAL_LINK}
+              >
+                Terms<span className="sr-only"> (opens in a new tab)</span>
               </Link>
               {' · '}
-              <Link href="/legal/privacy" className={LEGAL_LINK}>
-                Privacy
+              <Link
+                href="/legal/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className={LEGAL_LINK}
+              >
+                Privacy<span className="sr-only"> (opens in a new tab)</span>
               </Link>
             </p>
           ) : null}
@@ -115,18 +126,23 @@ export function AuthError({
   children,
   word = 'Error',
   testId,
+  tone = 'danger',
 }: {
   children: ReactNode;
   word?: string;
   testId?: string;
+  tone?: 'danger' | 'warning';
 }) {
+  const Icon = tone === 'warning' ? AlertTriangle : XCircle;
   return (
     <div
       role="alert"
       data-testid={testId}
-      className="flex items-start gap-2 text-sm text-status-danger"
+      className={`flex items-start gap-2 text-sm ${
+        tone === 'warning' ? 'text-status-warning' : 'text-status-danger'
+      }`}
     >
-      <XCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
       <p>
         <span className="font-medium">{word}.</span> {children}
       </p>

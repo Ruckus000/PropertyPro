@@ -167,9 +167,9 @@ export function SetPasswordForm({ token, communityId, noticeConsentEmail = null 
         <h2 className="text-lg font-medium text-content">Welcome aboard!</h2>
         <p className="text-sm text-content-secondary">Your account is ready.</p>
         {noticeConsentFailed ? (
-          <p className="text-sm text-status-warning" role="alert" data-testid="invite-notice-consent-failed">
+          <AuthError tone="warning" word="Not saved" testId="invite-notice-consent-failed">
             We couldn&apos;t save your consent to receive notices by email. You can give it in Settings.
-          </p>
+          </AuthError>
         ) : null}
         <a
           href={`/welcome?communityId=${communityId}`}

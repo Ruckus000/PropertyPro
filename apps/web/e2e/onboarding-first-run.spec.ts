@@ -305,7 +305,7 @@ test.describe('first-run onboarding: a fresh community', () => {
       await second.getByLabel('Confirm password').fill(RESIDENT_PASSWORD);
       await second.getByTestId('invite-terms-checkbox').check();
       await second.getByRole('button', { name: 'Set password and join' }).click();
-      await expect(second.getByTestId('set-password-error')).toHaveText(
+      await expect(second.getByTestId('set-password-error')).toContainText(
         'This invitation link has already been used.',
       );
       await second.context().close();

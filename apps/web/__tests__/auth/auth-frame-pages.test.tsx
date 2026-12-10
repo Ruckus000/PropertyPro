@@ -1,11 +1,9 @@
 import React from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
-const { brandingMock, reloadSpy } = vi.hoisted(() => ({
+const { brandingMock } = vi.hoisted(() => ({
   brandingMock: vi.fn(),
-  reloadSpy: vi.fn(),
 }));
 
 vi.mock('next/link', () => ({
@@ -35,7 +33,6 @@ import VerifyEmailPage from '../../src/app/auth/verify-email/page';
 import AcceptInvitePage from '../../src/app/auth/accept-invite/page';
 import { CheckoutMissingSession } from '../../src/components/signup/checkout-missing-session';
 import { AuthError } from '../../src/components/auth/auth-frame';
-import { CheckAgainButton } from '../../src/components/auth/check-again-button';
 
 const plain = { communityName: null, logoUrl: null, cssVars: {}, hasTenantContext: false };
 
@@ -89,7 +86,7 @@ describe('auth frame pages', () => {
     const html = renderToStaticMarkup(<CheckoutMissingSession />);
     expectFrame(html);
     expect(html).toMatch(/<h1[^>]*>Let&#x27;s restart checkout<\/h1>/);
-    expect(html).toMatch(/href="\/signup"[^>]*>←? ?Back to sign up|Back to sign up/);
+    expect(html).toMatch(/href="\/signup"[^>]*>[^<]*Back to sign up/);
   });
 });
 
@@ -102,18 +99,39 @@ describe('errors carry an icon and a word', () => {
     expect(html).toContain('Error.');
     expect(html).toContain('Nope');
   });
+
+  it('main carries the skip-link id and tenant cssVars', async () => {
+    brandingMock.mockResolvedValue({ ...plain, cssVars: { '--theme-primary': '#123456' } });
+    const html = renderToStaticMarkup(await ForgotPasswordPage());
+    expect(html).toMatch(/<main[^>]*id="main-content"/);
+    expect(html).toMatch(/<main[^>]*--theme-primary:#123456/);
+  });
+  it('legal links open in a new tab with a hint', async () => {
+    const html = renderToStaticMarkup(await ForgotPasswordPage());
+    expect(html).toMatch(/href="\/legal\/terms"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/);
+    expect(html).toContain('(opens in a new tab)');
+  });
+  it('named community: logo alt is empty so the name is not read twice', async () => {
+    brandingMock.mockResolvedValue({ ...plain, communityName: 'Sunset Condos', logoUrl: 'https://x/l.png' });
+    expect(renderToStaticMarkup(await ForgotPasswordPage())).toContain('alt=""');
+  });
+  it('verify-email Check again links to returnTo', async () => {
+    const html = renderToStaticMarkup(
+      await VerifyEmailPage({ searchParams: Promise.resolve({ returnTo: '/dashboard?x=1' }) }),
+    );
+    expect(html).toMatch(/href="\/dashboard\?x=1"[^>]*>Check again/);
+    expect(html).not.toContain('I have verified');
+  });
+  it('invalid invite offers a way to sign in', async () => {
+    const html = renderToStaticMarkup(await AcceptInvitePage({ searchParams: Promise.resolve({}) }));
+    expect(html).toMatch(/href="\/auth\/login"[^>]*>Go to sign in/);
+  });
 });
 
-describe('CheckAgainButton', () => {
-  it('re-runs the check by reloading', async () => {
-    const original = window.location;
-    Object.defineProperty(window, 'location', {
-      configurable: true,
-      value: { ...original, reload: reloadSpy },
-    });
-    render(<CheckAgainButton />);
-    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
-    await waitFor(() => expect(reloadSpy).toHaveBeenCalledOnce());
-    Object.defineProperty(window, 'location', { configurable: true, value: original });
+describe('AuthError warning tone', () => {
+  it('has an icon and a word', () => {
+    const html = renderToStaticMarkup(<AuthError tone="warning" word="Not saved">x</AuthError>);
+    expect(html).toContain('Not saved.');
+    expect(html).toContain('<svg');
   });
 });

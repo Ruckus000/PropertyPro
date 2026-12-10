@@ -1,4 +1,5 @@
 // page-template:exempt — auth frame (page-anatomy spec §10)
+import Link from 'next/link';
 import { captureException } from '@sentry/nextjs';
 import { AuthFrame } from '@/components/auth/auth-frame';
 import { ExistingAccountSignIn, SetPasswordForm } from '@/components/auth/set-password-form';
@@ -28,7 +29,12 @@ export default async function AcceptInvitePage({
         title="Invalid invitation link"
         description="This link is missing required information."
       >
-        <StatusGlyph kind="attention" label="Link not valid" />
+        <div className="space-y-3">
+          <StatusGlyph kind="attention" label="Link not valid" />
+          <Link href="/auth/login" className="block text-sm text-content-link underline">
+            Go to sign in
+          </Link>
+        </div>
       </AuthFrame>
     );
   }
