@@ -80,11 +80,11 @@ describe('HelpArticleBody', () => {
     expect(link.getAttribute('href')).toContain(`/help/statutes/${encodeURIComponent('§718.111(12)(g)')}`);
   });
 
-  it('puts the legal notice after feedback', () => {
+  it('puts the legal notice above the body', () => {
     const { container } = renderBody('<p>x</p>');
     const notice = container.querySelector('[aria-label="Legal notice"]')!;
     const content = container.querySelector('[data-help-article-content]')!;
-    expect(content.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(content.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 
   it('opens the lightbox when a zoomable image in injected HTML is clicked', async () => {

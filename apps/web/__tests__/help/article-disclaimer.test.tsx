@@ -37,10 +37,10 @@ describe('HelpArticleDisclaimer', () => {
     expect(screen.getByText(/Statutes change/i)).toBeInTheDocument();
   });
 
-  it('is plain text under a rule, not a tinted box', () => {
+  it('is plain text over a rule, not a tinted box', () => {
     render(<HelpArticleDisclaimer />);
     const cls = screen.getByRole('note').className;
-    expect(cls).toContain('border-t');
+    expect(cls).toContain('border-b');
     expect(cls).not.toMatch(/\bbg-|rounded/);
   });
 

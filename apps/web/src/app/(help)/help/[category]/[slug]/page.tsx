@@ -76,7 +76,9 @@ export default async function HelpArticlePage({ params, searchParams }: HelpArti
           { label: categoryLabel, href: href(`/help/${article.category}`) },
         ]}
       />
-      <div className="cq grid grid-cols-1 gap-x-12 gap-y-8 cq-lg:grid-cols-[minmax(0,44rem)_14rem]">
+      {/* `cq` on the wrapper: a container query never matches the container itself. */}
+      <div className="cq">
+      <div className="grid grid-cols-1 gap-x-12 gap-y-8 cq-lg:grid-cols-[minmax(0,44rem)_14rem]">
         <div className="flex min-w-0 flex-col gap-8">
         <article className="flex flex-col gap-5 text-content">
           <header className="flex flex-col gap-2">
@@ -104,13 +106,13 @@ export default async function HelpArticlePage({ params, searchParams }: HelpArti
             <p className="m-0 text-pretty text-base leading-[1.55] text-content-secondary">{article.description}</p>
           </header>
 
+          {/* Injected on every article, never authored — see HelpArticleDisclaimer. */}
+          <HelpArticleDisclaimer statutes={article.statutes ?? []} />
+
           <div className={cn(HELP_ARTICLE_BODY_CLASS, 'text-base')}>{content}</div>
         </article>
 
         <ArticleFeedback communityId={context.communityId} articleSlug={article.slug} articleCategory={article.category} />
-
-        {/* Injected on every article, never authored — see HelpArticleDisclaimer. */}
-        <HelpArticleDisclaimer statutes={article.statutes ?? []} />
 
         {next ? (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3 border-t border-edge-subtle pt-5">
@@ -166,6 +168,7 @@ export default async function HelpArticlePage({ params, searchParams }: HelpArti
             ) : null}
           </aside>
         ) : null}
+      </div>
       </div>
     </HelpCenterShell>
   );

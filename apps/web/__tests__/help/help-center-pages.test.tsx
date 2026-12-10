@@ -135,7 +135,7 @@ describe('Help Center pages', () => {
     expect(html).toContain('aria-label="Legal notice"');
   });
 
-  it('article: a reading column with On this page and Related in the margin, feedback before the legal notice', async () => {
+  it('article: a reading column with On this page and Related in the margin, legal notice above the body', async () => {
     membership.current = MANAGER;
     const html = await render(
       HelpArticlePage({
@@ -143,12 +143,17 @@ describe('Help Center pages', () => {
         searchParams: params({ communityId: '2' }),
       }),
     );
-    expect(html).toContain('class="cq grid');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const grid = doc.querySelector('[class*="cq-lg:grid-cols-"]')!;
+    expect(grid).not.toBeNull();
+    expect(grid.classList.contains('cq')).toBe(false);
+    expect(grid.parentElement?.closest('.cq')).not.toBeNull();
     expect(html).toContain('aria-label="Beside this article"');
     expect(html).toContain('On this page');
     expect(html).toContain('Related articles');
     expect(html).not.toContain("auto-fill,minmax(220px");
-    expect(html.indexOf('Legal notice')).toBeGreaterThan(html.indexOf('data-feedback-stub'));
+    expect(html.indexOf('Legal notice')).toBeLessThan(html.indexOf('data-feedback-stub'));
+    expect(doc.querySelectorAll('[aria-label="Legal notice"]')).toHaveLength(1);
   });
 
   it('article: an old URL redirects to the reader’s replacement', async () => {
