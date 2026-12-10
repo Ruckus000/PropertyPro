@@ -224,6 +224,9 @@
     "owner; `help statutes index`, cam, all on sunset-condos), so expectedTestCount goes 109 -> 112.",
     "Counted with `playwright test --list`, not run.",
     "",
+    "2026-12-10, batch 10 PR 3: `responsive-overflow` gains 1 block (`manage FAQs`, cam on",
+    "sunset-condos), so expectedTestCount goes 112 -> 113. Counted with `playwright test --list`, not run.",
+    "",
     "Deliberately absent:",
     "  - signup-trialing / signup-failure-paths / signup-trial-end — self-skip without",
     "    Stripe secrets and are owned by stripe-e2e.yml. A skip here would be a green",
@@ -250,5 +253,5 @@
     "design-direction-pilot.spec.ts",
     "shell.spec.ts"
   ],
-  "expectedTestCount": 112
+  "expectedTestCount": 113
 }

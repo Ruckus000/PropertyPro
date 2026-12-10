@@ -1,209 +1,311 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import {
+  Section,
+  SectionFirstRun,
+  SectionFooter,
+  SectionHeader,
+} from '@propertypro/ui/components/shared/section';
+import { RecordList } from '@propertypro/ui/components/shared/record-row';
+import { AlertBanner } from '@/components/shared/alert-banner';
+import { PageHeader } from '@/components/shared/page-header';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import {
   useCreateFaq,
   useDeleteFaq,
   useUpdateFaq,
   type ManageFaqItem,
 } from '@/hooks/use-faq-manage';
+import { failureMessage } from '@/lib/api/failure-message';
 
 interface HelpFaqManageClientProps {
   communityId: number;
   initialFaqs: ManageFaqItem[];
 }
 
-export function HelpFaqManageClient({
-  communityId,
-  initialFaqs,
-}: HelpFaqManageClientProps) {
+/**
+ * Manage FAQs on the list template: the community's FAQs as rows, each with
+ * Edit and Delete, and one form section (add or edit) that opens above them.
+ * The header's Add FAQ is the page's filled primary; Save is the form's.
+ */
+export function HelpFaqManageClient({ communityId, initialFaqs }: HelpFaqManageClientProps) {
   const [faqs, setFaqs] = useState(initialFaqs);
-  const [editingId, setEditingId] = useState<number | null>(null);
+  // null = form closed; 'new' = adding; a number = editing that FAQ.
+  const [formFor, setFormFor] = useState<'new' | number | null>(null);
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ManageFaqItem | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const questionRef = useRef<HTMLInputElement>(null);
+  // Where focus goes when the form or dialog closes: an Edit button id, or the Add button.
+  const returnTo = useRef<number | 'add'>('add');
 
   const updateFaq = useUpdateFaq(communityId);
   const createFaq = useCreateFaq(communityId);
   const deleteFaq = useDeleteFaq(communityId);
 
-  const editingFaq = useMemo(
-    () => faqs.find((faq) => faq.id === editingId) ?? null,
-    [editingId, faqs],
-  );
+  const editingFaq = typeof formFor === 'number' ? (faqs.find((f) => f.id === formFor) ?? null) : null;
 
-  function resetForm() {
-    setEditingId(null);
-    setQuestion('');
-    setAnswer('');
+  useEffect(() => {
+    if (formFor !== null) questionRef.current?.focus();
+  }, [formFor]);
+
+  function focusReturn() {
+    // After the DOM settles: the closed form's row is still in the list.
+    requestAnimationFrame(() => {
+      const target = returnTo.current;
+      const el =
+        target === 'add'
+          ? addButtonRef.current
+          : document.querySelector<HTMLElement>(`[data-faq-edit="${target}"]`);
+      (el ?? addButtonRef.current)?.focus();
+    });
   }
 
-  function startEdit(id: number) {
-    const faq = faqs.find((item) => item.id === id);
-    if (!faq) return;
-    setErrorMessage(null);
-    setEditingId(id);
+  function closeForm() {
+    setFormFor(null);
+    setQuestion('');
+    setAnswer('');
+    setSaveError(null);
+    focusReturn();
+  }
+
+  function openAdd() {
+    returnTo.current = 'add';
+    setSaveError(null);
+    setQuestion('');
+    setAnswer('');
+    setFormFor('new');
+    questionRef.current?.focus();
+  }
+
+  function openEdit(faq: ManageFaqItem) {
+    returnTo.current = faq.id;
+    setSaveError(null);
     setQuestion(faq.question);
     setAnswer(faq.answer);
+    setFormFor(faq.id);
+    questionRef.current?.focus();
   }
 
   async function handleSave() {
     if (!question.trim() || !answer.trim()) return;
+    const nextQuestion = question.trim();
+    const nextAnswer = answer.trim();
     setSaving(true);
-    setErrorMessage(null);
-
+    setSaveError(null);
     try {
       if (editingFaq) {
-        await updateFaq.mutateAsync({
-          id: editingFaq.id,
-          question: question.trim(),
-          answer: answer.trim(),
-        });
+        await updateFaq.mutateAsync({ id: editingFaq.id, question: nextQuestion, answer: nextAnswer });
         setFaqs((current) =>
           current.map((faq) =>
-            faq.id === editingFaq.id
-              ? {
-                  ...faq,
-                  question: question.trim(),
-                  answer: answer.trim(),
-                }
-              : faq,
+            faq.id === editingFaq.id ? { ...faq, question: nextQuestion, answer: nextAnswer } : faq,
           ),
         );
         toast.success('FAQ updated.');
-        resetForm();
       } else {
-        const newFaq = await createFaq.mutateAsync({
-          question: question.trim(),
-          answer: answer.trim(),
-        });
-        setFaqs((current) =>
-          [...current, newFaq].sort((a, b) => a.sortOrder - b.sortOrder),
-        );
+        const created = await createFaq.mutateAsync({ question: nextQuestion, answer: nextAnswer });
+        setFaqs((current) => [...current, created].sort((a, b) => a.sortOrder - b.sortOrder));
         toast.success('FAQ added.');
-        resetForm();
       }
+      closeForm();
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : 'Unable to save FAQ changes right now.',
-      );
+      setSaveError(failureMessage(error, 'We couldn’t save this FAQ. Please try again.'));
     } finally {
       setSaving(false);
     }
   }
 
   async function handleDelete() {
-    if (!editingFaq) return;
-    setSaving(true);
-    setErrorMessage(null);
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError(null);
     try {
-      await deleteFaq.mutateAsync(editingFaq.id);
-      setFaqs((current) => current.filter((faq) => faq.id !== editingFaq.id));
+      await deleteFaq.mutateAsync(deleteTarget.id);
+      setFaqs((current) => current.filter((faq) => faq.id !== deleteTarget.id));
+      if (formFor === deleteTarget.id) closeForm();
       toast.success('FAQ removed.');
-      resetForm();
+      setDeleteTarget(null);
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : 'Unable to delete this FAQ right now.',
-      );
+      setDeleteError(failureMessage(error, 'We couldn’t delete this FAQ. Please try again.'));
     } finally {
-      setSaving(false);
+      setDeleting(false);
     }
   }
 
-  return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.9fr)]">
-      <div className="overflow-hidden rounded-2xl border border-edge bg-surface-card shadow-sm">
-        {faqs.map((faq) => (
-          <button
-            key={faq.id}
-            type="button"
-            onClick={() => startEdit(faq.id)}
-            className="block w-full border-b border-edge px-5 py-4 text-left transition-colors last:border-b-0 hover:bg-surface-hover"
-          >
-            <div className="text-sm font-semibold text-content">{faq.question}</div>
-            <div className="mt-2 line-clamp-2 text-sm text-content-secondary">
-              {faq.answer}
-            </div>
-          </button>
-        ))}
-      </div>
+  const formOpen = formFor !== null;
 
-      <div className="rounded-2xl border border-edge bg-surface-card p-5 shadow-sm">
-        <div className="space-y-2">
-          <h2 className="text-lg font-semibold text-content">
-            {editingFaq ? 'Edit FAQ' : 'Add FAQ'}
-          </h2>
-          <p className="text-sm text-content-secondary">
-            Use short, task-focused answers that help residents and staff move quickly.
-          </p>
-        </div>
-        <div className="mt-5 space-y-4">
-          {errorMessage && (
-            <div className="rounded-xl border border-status-danger-border bg-status-danger-bg px-3 py-2 text-sm text-status-danger">
-              {errorMessage}
+  return (
+    <PageLayout
+      template="list"
+      header={
+        <PageHeader
+          title="Manage FAQs"
+          description="Review and update the quick-answer help content shown to this community."
+          actions={
+            <Button ref={addButtonRef} onClick={openAdd}>
+              Add FAQ
+            </Button>
+          }
+        />
+      }
+    >
+      {formOpen ? (
+        <Section aria-labelledby="faq-form-title">
+          <SectionHeader
+            id="faq-form-title"
+            title={editingFaq ? 'Edit FAQ' : 'Add FAQ'}
+            description="Use short, task-focused answers that help residents and staff move quickly."
+          />
+          <div className="space-y-4 px-4 py-4">
+            {saveError ? (
+              <AlertBanner status="danger" title="Couldn’t save" description={saveError} />
+            ) : null}
+            <div className="space-y-2">
+              <Label htmlFor="faq-question">Question</Label>
+              <Input
+                id="faq-question"
+                ref={questionRef}
+                value={question}
+                onChange={(event) => setQuestion(event.target.value)}
+              />
             </div>
-          )}
-          <div>
-            <label htmlFor="faq-question" className="text-sm font-medium text-content">
-              Question
-            </label>
-            <input
-              id="faq-question"
-              value={question}
-              onChange={(event) => setQuestion(event.target.value)}
-              className="mt-2 h-11 w-full rounded-xl border border-edge bg-surface-page px-3 text-sm text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            />
+            <div className="space-y-2">
+              <Label htmlFor="faq-answer">Answer</Label>
+              <Textarea
+                id="faq-answer"
+                value={answer}
+                onChange={(event) => setAnswer(event.target.value)}
+                rows={8}
+              />
+            </div>
           </div>
-          <div>
-            <label htmlFor="faq-answer" className="text-sm font-medium text-content">
-              Answer
-            </label>
-            <textarea
-              id="faq-answer"
-              value={answer}
-              onChange={(event) => setAnswer(event.target.value)}
-              rows={8}
-              className="mt-2 w-full rounded-xl border border-edge bg-surface-page px-3 py-2 text-sm text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            />
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
+          <SectionFooter>
+            <Button variant="outline" disabled={saving} onClick={closeForm}>
+              Cancel
+            </Button>
+            <Button
               disabled={saving || !question.trim() || !answer.trim()}
               onClick={() => {
                 void handleSave();
               }}
-              className="inline-flex items-center justify-center rounded-xl bg-[var(--interactive-primary)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
             >
-              {saving ? 'Saving...' : editingFaq ? 'Save changes' : 'Add FAQ'}
-            </button>
-            {editingFaq && (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => {
-                  void handleDelete();
-                }}
-                className="inline-flex items-center justify-center rounded-xl border border-status-danger px-4 py-2 text-sm font-medium text-status-danger disabled:opacity-50"
-              >
-                Delete FAQ
-              </button>
-            )}
-            {(editingFaq || question || answer) && (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={resetForm}
-                className="inline-flex items-center justify-center rounded-xl border border-edge px-4 py-2 text-sm font-medium text-content disabled:opacity-50"
-              >
-                Cancel
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
+              {saving ? 'Saving…' : editingFaq ? 'Save changes' : 'Add FAQ'}
+            </Button>
+          </SectionFooter>
+        </Section>
+      ) : null}
+
+      <Section>
+        <SectionHeader title="FAQs" />
+        {faqs.length === 0 ? (
+          <SectionFirstRun
+            title="No FAQs yet"
+            description="Add the questions residents and staff ask most, with short answers."
+            action={
+              <Button variant="outline" onClick={openAdd}>
+                Add FAQ
+              </Button>
+            }
+          />
+        ) : (
+          <RecordList>
+            {faqs.map((faq) => (
+              <li key={faq.id} className="cq px-4 py-3">
+                <div className="flex flex-col gap-3 cq-sm:flex-row cq-sm:items-start">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-content">{faq.question}</p>
+                  <p className="line-clamp-2 text-sm text-content-secondary">{faq.answer}</p>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    data-faq-edit={faq.id}
+                    aria-label={`Edit ${faq.question}`}
+                    onClick={() => openEdit(faq)}
+                  >
+                    Edit
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={`Delete ${faq.question}`}
+                    onClick={() => {
+                      returnTo.current = 'add';
+                      setDeleteError(null);
+                      setDeleteTarget(faq);
+                    }}
+                  >
+                    Delete
+                  </Button>
+                </div>
+                </div>
+              </li>
+            ))}
+          </RecordList>
+        )}
+      </Section>
+
+      <AlertDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleting) {
+            setDeleteTarget(null);
+            setDeleteError(null);
+          }
+        }}
+      >
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            focusReturn();
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this FAQ?</AlertDialogTitle>
+            <AlertDialogDescription>
+              “{deleteTarget?.question}” will no longer show in this community’s help. This
+              can’t be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {deleteError ? (
+            <AlertBanner status="danger" title="Couldn’t delete" description={deleteError} />
+          ) : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              disabled={deleting}
+              onClick={() => {
+                void handleDelete();
+              }}
+            >
+              {deleting ? 'Deleting…' : 'Delete FAQ'}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </PageLayout>
   );
 }

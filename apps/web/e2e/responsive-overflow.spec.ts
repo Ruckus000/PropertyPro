@@ -338,6 +338,32 @@ test.describe('responsive overflow', () => {
     }
   });
 
+  // Added 2026-12-10 (batch 10, PR 3). Manage FAQs on the list template: persona `cam` on Sunset
+  // Condos, the manager gate passes and the page seeds its FAQs on first view.
+  test('manage FAQs does not bleed from 320px to 1920px', async ({ page }) => {
+    const { communityId } = await loginAs(page, 'cam', {
+      communitySlug: 'sunset-condos',
+      skipPortalNav: true,
+    });
+
+    for (const width of VIEWPORTS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/help/manage?communityId=${communityId}`, { waitUntil: 'domcontentloaded' });
+      await page.locator('main').waitFor({ state: 'visible' });
+      await page.evaluate(() => document.fonts.ready);
+      await page.getByRole('heading', { name: 'Manage FAQs' }).waitFor({ state: 'visible' });
+      await expectNoBleed(page, `manage FAQs @ ${width}px`);
+      if (width === 375) {
+        const small = await findSmallTargets(page);
+        expect(
+          small,
+          `manage FAQs @ 375px: controls under the 24px AA target size, with no spacing to spare —\n` +
+            small.map((t) => `  ${t.selector}  ${t.width}x${t.height}`).join('\n'),
+        ).toEqual([]);
+      }
+    }
+  });
+
   test('help article does not bleed from 320px to 1920px', async ({ page }) => {
     const { communityId } = await loginAs(page, 'owner', {
       communitySlug: 'sunset-condos',

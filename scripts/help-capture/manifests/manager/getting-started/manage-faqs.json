@@ -33,11 +33,11 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "role=heading[name=\"Add FAQ\"]"
+          "selector": "role=button[name=\"Add FAQ\"]"
         }
       ],
       "clipTo": "main",
-      "highlight": "role=heading[name=\"Add FAQ\"]",
+      "highlight": "role=button[name=\"Add FAQ\"]",
       "step": 2
     },
     {
@@ -49,11 +49,11 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "main div.overflow-hidden > button >> nth=0"
+          "selector": "role=button[name=/^Edit /] >> nth=0"
         },
         {
           "type": "click",
-          "selector": "main div.overflow-hidden > button >> nth=0"
+          "selector": "role=button[name=/^Edit /] >> nth=0"
         },
         {
           "type": "waitFor",
@@ -76,11 +76,11 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "main div.overflow-hidden > button >> nth=0"
+          "selector": "role=button[name=/^Edit /] >> nth=0"
         },
         {
           "type": "click",
-          "selector": "main div.overflow-hidden > button >> nth=0"
+          "selector": "role=button[name=/^Edit /] >> nth=0"
         },
         {
           "type": "waitFor",
