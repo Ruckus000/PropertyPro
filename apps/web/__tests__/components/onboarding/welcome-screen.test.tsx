@@ -1,7 +1,7 @@
 import type { PropsWithChildren } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WelcomeScreen } from '../../../src/components/onboarding/welcome-screen';
 
 const { mockPush } = vi.hoisted(() => ({ mockPush: vi.fn() }));
@@ -29,7 +29,7 @@ const baseProps = {
     name: 'Sunset Condos',
     city: 'Miami', state: 'FL', communityType: 'condo_718' as const,
   },
-  communityType: 'condo_718' as const,
+  timeZone: 'America/New_York',
   announcement: null as { id: number; title: string; publishedAt: string } | null,
   compliance: { score: 0, totalItems: 0, satisfiedItems: 0 },
   unit: null as { unitNumber: string; building: string | null; floor: number | null } | null,
@@ -215,6 +215,14 @@ describe('WelcomeScreen — header logo and checklist', () => {
     expect(container.querySelector('[data-page-header] img')).toHaveAttribute('src', 'https://x.test/logo.png');
   });
 
+  it('backs the logo with a light box and fits it whole (not cropped on the dark mark)', () => {
+    const { container } = renderScreen({ logoUrl: 'https://x.test/logo.png' });
+    const img = container.querySelector('[data-page-header] img')!;
+    expect(img.className).toContain('object-contain');
+    expect(img.className).not.toContain('object-cover');
+    expect(img.parentElement!.className).toContain('bg-surface-card');
+  });
+
   it('draws no icon without a logo', () => {
     const { container } = renderScreen({});
     expect(container.querySelector('[data-page-header] img')).toBeNull();
@@ -232,9 +240,40 @@ describe('WelcomeScreen — header logo and checklist', () => {
     expect(screen.getAllByText('Post a document')).toHaveLength(1);
   });
 
+  it('speaks "Not started" beside each item', () => {
+    renderScreen({ checklistDisplayItems: [{ key: 'a', displayText: 'Post a document' }] });
+    expect(screen.getByText('Not started')).toHaveClass('sr-only');
+  });
+
   it('has exactly one button, the dashboard one', () => {
     renderScreen({ checklistDisplayItems: [{ key: 'a', displayText: 'Post a document' }] });
     const buttons = screen.getAllByRole('button').filter((b) => b.textContent?.trim());
     expect(buttons.map((b) => b.textContent)).toEqual(['Go to your dashboard']);
+  });
+});
+
+describe('WelcomeScreen — announcement date is drawn in the community zone', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('uses the community zone, not the browser zone', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-20T12:00:00Z'));
+    // 03:00Z on Dec 11 is still Dec 10 in Los Angeles.
+    renderScreen({
+      announcement: { id: 1, title: 'T', publishedAt: '2026-12-11T03:00:00.000Z' },
+      timeZone: 'America/Los_Angeles',
+    });
+    expect(screen.getByText('Posted Dec 10')).toBeInTheDocument();
+  });
+
+  it('adds the year when it is not this year in that zone', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-20T12:00:00Z'));
+    renderScreen({
+      announcement: { id: 1, title: 'T', publishedAt: '2025-03-04T15:00:00.000Z' },
+    });
+    expect(screen.getByText('Posted Mar 4, 2025')).toBeInTheDocument();
   });
 });

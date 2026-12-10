@@ -107,8 +107,8 @@ describe('ClaimRootClient — claim list', () => {
     expect(screen.getByTestId('rootless-community-1')).toHaveTextContent('sunset-condos');
     expect(screen.getByTestId('claim-1')).toHaveTextContent('Claim');
     expect(screen.getByTestId('claim-2')).toBeEnabled();
-    // The button is named by its community.
-    expect(screen.getByTestId('claim-1')).toHaveAccessibleDescription('Sunset Condos');
+    // Each button's accessible name carries its community.
+    expect(screen.getByRole('button', { name: 'Claim Sunset Condos' })).toBe(screen.getByTestId('claim-1'));
   });
 
   it('puts "Claim all" and the note in the section footer', () => {
@@ -244,6 +244,118 @@ describe('ClaimRootClient — claim list', () => {
   });
 });
 
+describe('ClaimRootClient — results stay, retry, announcements, focus', () => {
+  it('a claimed row stays on screen after the refetched list drops it, and the empty sentence does not show', async () => {
+    const mutateAsync = vi.fn().mockImplementation(async () => {
+      // The hook awaits the refetch before mutateAsync resolves: the list is already empty.
+      loaded([]);
+      return [{ communityId: 1, claimed: true }];
+    });
+    useClaimRootMock.mockReturnValue(mutationStub({ mutateAsync }));
+    loaded([TWO[0]]);
+    render(<ClaimRootClient />);
+    fireEvent.click(screen.getByTestId('claim-1'));
+    await waitFor(() => expect(screen.getByText('Claimed')).toBeInTheDocument());
+    expect(screen.getByTestId('rootless-community-1')).toHaveTextContent('Sunset Condos');
+    expect(screen.queryByText('None of your communities is missing a root manager.')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('claim-all')).not.toBeInTheDocument();
+  });
+
+  it('a "Couldn’t claim" row can be retried, and Claim all stays available', async () => {
+    const mutateAsync = vi
+      .fn()
+      .mockResolvedValueOnce([{ communityId: 1, claimed: false, reason: 'error' }])
+      .mockResolvedValueOnce([{ communityId: 1, claimed: true }]);
+    useClaimRootMock.mockReturnValue(mutationStub({ mutateAsync }));
+    loaded([TWO[0]]);
+    render(<ClaimRootClient />);
+    fireEvent.click(screen.getByTestId('claim-1'));
+    await waitFor(() => expect(screen.getByText('Couldn’t claim')).toBeInTheDocument());
+    expect(screen.getByTestId('claim-1')).toBeEnabled();
+    expect(screen.getByTestId('claim-all')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('claim-1'));
+    await waitFor(() => expect(screen.getByText('Claimed')).toBeInTheDocument());
+    expect(screen.queryByTestId('claim-1')).not.toBeInTheDocument();
+    expect(mutateAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('announces a claim in an always-mounted polite region', async () => {
+    const mutateAsync = vi.fn().mockResolvedValue([{ communityId: 1, claimed: true }]);
+    useClaimRootMock.mockReturnValue(mutationStub({ mutateAsync }));
+    loaded(TWO);
+    render(<ClaimRootClient />);
+    const region = screen
+      .getAllByRole('status')
+      .find((r) => r.className.includes('sr-only'))!;
+    expect(region).toBeInTheDocument();
+    expect(region).toHaveTextContent('');
+    fireEvent.click(screen.getByTestId('claim-1'));
+    await waitFor(() => expect(region).toHaveTextContent('Sunset Condos: Claimed'));
+  });
+
+  it('Claim all announces a count sentence', async () => {
+    const mutateAsync = vi.fn().mockResolvedValue([
+      { communityId: 1, claimed: true },
+      { communityId: 2, claimed: false, reason: 'error' },
+    ]);
+    useClaimRootMock.mockReturnValue(mutationStub({ mutateAsync }));
+    loaded(TWO);
+    render(<ClaimRootClient />);
+    fireEvent.click(screen.getByTestId('claim-all'));
+    await waitFor(() =>
+      expect(screen.getByText('1 claimed, 1 couldn’t be claimed')).toBeInTheDocument(),
+    );
+  });
+
+  it('moves focus to the next row’s Claim button after a claim', async () => {
+    const mutateAsync = vi.fn().mockResolvedValue([{ communityId: 1, claimed: true }]);
+    useClaimRootMock.mockReturnValue(mutationStub({ mutateAsync }));
+    loaded(TWO);
+    render(<ClaimRootClient />);
+    fireEvent.click(screen.getByTestId('claim-1'));
+    await waitFor(() => expect(screen.getByTestId('claim-2')).toHaveFocus());
+  });
+
+  it('moves focus to the section heading when no Claim button remains', async () => {
+    const mutateAsync = vi.fn().mockResolvedValue([{ communityId: 1, claimed: true }]);
+    useClaimRootMock.mockReturnValue(mutationStub({ mutateAsync }));
+    loaded([TWO[0]]);
+    render(<ClaimRootClient />);
+    fireEvent.click(screen.getByTestId('claim-1'));
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Communities without a root manager' })).toHaveFocus(),
+    );
+  });
+
+  it('shows busy on the clicked row only; every other button is disabled', () => {
+    let resolve!: (v: ClaimResultLike[]) => void;
+    const mutateAsync = vi.fn().mockReturnValue(new Promise<ClaimResultLike[]>((r) => (resolve = r)));
+    useClaimRootMock.mockReturnValue(mutationStub({ mutateAsync }));
+    loaded(TWO);
+    render(<ClaimRootClient />);
+    fireEvent.click(screen.getByTestId('claim-1'));
+    expect(screen.getByTestId('claim-1')).toHaveAttribute('data-loading', 'true');
+    expect(screen.getByTestId('claim-2')).toBeDisabled();
+    expect(screen.getByTestId('claim-2')).toHaveAttribute('data-loading', 'false');
+    expect(screen.getByTestId('claim-all')).toBeDisabled();
+    expect(screen.getByTestId('claim-all')).toHaveAttribute('data-loading', 'false');
+    resolve([{ communityId: 1, claimed: true }]);
+  });
+
+  it('Claim all shows busy on itself only', () => {
+    const mutateAsync = vi.fn().mockReturnValue(new Promise(() => {}));
+    useClaimRootMock.mockReturnValue(mutationStub({ mutateAsync }));
+    loaded(TWO);
+    render(<ClaimRootClient />);
+    fireEvent.click(screen.getByTestId('claim-all'));
+    expect(screen.getByTestId('claim-all')).toHaveAttribute('data-loading', 'true');
+    expect(screen.getByTestId('claim-1')).toHaveAttribute('data-loading', 'false');
+    expect(screen.getByTestId('claim-1')).toBeDisabled();
+  });
+});
+
+type ClaimResultLike = { communityId: number; claimed: boolean; reason?: 'already_claimed' | 'error' };
+
 describe('ClaimRootClient — dispute section', () => {
   it('does NOT render the dispute section without ?dispute=', () => {
     searchParamsGetMock.mockReturnValue(null);
@@ -267,6 +379,21 @@ describe('ClaimRootClient — dispute section', () => {
     expect(headings).toContain('Communities without a root manager');
     fireEvent.click(screen.getByTestId('dispute-confirm'));
     expect(mutate).toHaveBeenCalledWith({ communityId: 42 });
+  });
+
+  it('keeps an empty status region mounted before any result, then fills it and moves focus there', () => {
+    searchParamsGetMock.mockReturnValue('42');
+    let state = mutationStub();
+    useDisputeRootClaimMock.mockImplementation(() => state);
+    loaded([]);
+    const { rerender } = render(<ClaimRootClient />);
+    const status = within(screen.getByTestId('dispute-card')).getByRole('status');
+    expect(status).toBeEmptyDOMElement();
+    state = mutationStub({ data: { disputed: true, alreadyOpen: false } });
+    rerender(<ClaimRootClient />);
+    expect(within(screen.getByTestId('dispute-card')).getByRole('status')).toBe(status);
+    expect(status).toHaveTextContent('Dispute opened');
+    expect(status).toHaveFocus();
   });
 
   it('an invalid ?dispute= draws no section', () => {

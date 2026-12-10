@@ -298,6 +298,7 @@ test.describe('responsive overflow', () => {
       await page.locator('main').waitFor({ state: 'visible' });
       await page.evaluate(() => document.fonts.ready);
       await page.getByRole('heading', { name: 'Claim root manager' }).waitFor({ state: 'visible' });
+      await page.getByText('None of your communities is missing a root manager.').waitFor({ state: 'visible' });
       await expectNoBleed(page, `claim root manager @ ${width}px`);
       if (width === 375) {
         const small = await findSmallTargets(page);

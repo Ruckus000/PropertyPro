@@ -239,7 +239,7 @@ describe('WelcomePage role/designation prop passing', () => {
 /**
  * The compliance score is gated like GET /api/v1/compliance
  * (`compliance: read`): tenants — and every apartment member — must not get it
- * in their payload, even though TenantCards never renders it.
+ * in their payload, even though the screen never draws it for them.
  */
 describe('WelcomePage compliance snapshot gate', () => {
   // Rows as the shared loader returns them: status already derived.

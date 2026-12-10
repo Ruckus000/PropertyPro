@@ -96,7 +96,7 @@ export default async function WelcomePage({ searchParams }: WelcomePageProps) {
 
   // The score is only computed for members who may read compliance — the same
   // gate as GET /api/v1/compliance. Tenants (and every apartment member) get
-  // the empty snapshot, which the cards already render as "not yet set up".
+  // the empty snapshot, and the screen leaves the compliance row out for them.
   const canReadCompliance = checkPermissionV2(
     membership.role,
     membership.communityType,
@@ -184,7 +184,7 @@ export default async function WelcomePage({ searchParams }: WelcomePageProps) {
         state: membership.state,
         communityType: membership.communityType,
       }}
-      communityType={membership.communityType}
+      timeZone={membership.timezone}
       announcement={latestAnnouncement}
       compliance={complianceScore}
       unit={userUnit}

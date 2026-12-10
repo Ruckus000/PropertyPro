@@ -56,8 +56,9 @@ export interface WelcomeScreenProps {
   /** Whether the member owns a unit (only meaningful for residents). */
   isUnitOwner: boolean;
   communityId: number;
+  /** The community's IANA time zone; dates are drawn in it. */
+  timeZone: string;
   community: CommunityData;
-  communityType: 'condo_718' | 'hoa_720' | 'apartment';
   announcement: AnnouncementData | null;
   compliance: ComplianceData;
   unit: UnitData | null;
@@ -126,11 +127,21 @@ function getCardCategory(
 const TEXT_LINK =
   'inline-flex min-h-11 items-center text-sm font-medium text-interactive hover:underline md:min-h-0';
 
-/** "Dec 10". An unparseable stamp draws nothing rather than "Invalid Date". */
-function shortDate(stamp: string): string {
+/**
+ * "Dec 10" in the community's zone, with the year when it is not this year there.
+ * An unparseable stamp draws nothing rather than "Invalid Date".
+ */
+function shortDate(stamp: string, timeZone: string): string {
   const date = new Date(stamp);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const yearIn = (d: Date) => d.toLocaleDateString('en-US', { timeZone, year: 'numeric' });
+  const sameYear = yearIn(date) === yearIn(new Date());
+  return date.toLocaleDateString('en-US', {
+    timeZone,
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  });
 }
 
 function ComplianceRow({ communityId, compliance }: { communityId: number; compliance: ComplianceData }) {
@@ -157,11 +168,13 @@ function ComplianceRow({ communityId, compliance }: { communityId: number; compl
 function AnnouncementRow({
   communityId,
   announcement,
+  timeZone,
 }: {
   communityId: number;
+  timeZone: string;
   announcement: AnnouncementData | null;
 }) {
-  const posted = announcement ? shortDate(announcement.publishedAt) : '';
+  const posted = announcement ? shortDate(announcement.publishedAt, timeZone) : '';
   return (
     <SectionRow
       label="Latest announcement"
@@ -205,6 +218,7 @@ export function WelcomeScreen({
   designation,
   isUnitOwner,
   communityId,
+  timeZone,
   community,
   announcement,
   compliance,
@@ -246,7 +260,9 @@ export function WelcomeScreen({
           icon={
             logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={logoUrl} alt="" className="size-full rounded-md object-cover" />
+              <span className="flex size-full items-center justify-center rounded-md bg-surface-card p-1">
+                <img src={logoUrl} alt="" className="size-full object-contain" />
+              </span>
             ) : undefined
           }
         />
@@ -260,14 +276,14 @@ export function WelcomeScreen({
               label="Community"
               description={[community.name, typeWord, place].filter(Boolean).join(' · ')}
             />
-            <AnnouncementRow communityId={communityId} announcement={announcement} />
+            <AnnouncementRow communityId={communityId} announcement={announcement} timeZone={timeZone} />
             {canReadCompliance && <ComplianceRow communityId={communityId} compliance={compliance} />}
           </>
         )}
         {cardCategory === 'board' && (
           <>
             {canReadCompliance && <ComplianceRow communityId={communityId} compliance={compliance} />}
-            <AnnouncementRow communityId={communityId} announcement={announcement} />
+            <AnnouncementRow communityId={communityId} announcement={announcement} timeZone={timeZone} />
           </>
         )}
         {cardCategory === 'tenant' && (
@@ -299,7 +315,12 @@ export function WelcomeScreen({
           {checklistDisplayItems.map((item) => (
             <SectionRow
               key={item.key}
-              label={<StatusGlyph kind="not-started" label={item.displayText} className="[&>span:last-child]:font-medium" />}
+              label={
+                <span className="flex items-center gap-2">
+                  <StatusGlyph kind="not-started" label="Not started" hideLabel />
+                  <span>{item.displayText}</span>
+                </span>
+              }
             />
           ))}
         </Section>
