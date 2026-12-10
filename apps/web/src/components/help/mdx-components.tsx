@@ -482,6 +482,3 @@ export const helpMdxComponents = {
   Figure,
   OnlyFor,
 };
-
-/** Wrapper class for an article body: the design's 1rem block rhythm. */
-export const HELP_ARTICLE_BODY_CLASS = 'flex flex-col gap-4';

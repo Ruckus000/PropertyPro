@@ -11,7 +11,7 @@
  * - Esc closes modal
  * - ?help=cat/slug query param opens modal to that article
  * - ?help= is stripped from URL when modal closes
- * - flagEnabled=false renders nothing
+ * - closed renders nothing
  *
  * Mocks the API layer (useHelpArticle, useContextualHelp, useFeaturedArticles)
  * to avoid needing a real backend.
@@ -60,13 +60,13 @@ import { HelpWidgetProvider } from '../../src/components/help/help-widget-provid
 import { HelpDocsModal } from '../../src/components/help/help-docs-modal';
 import { HelpDeepLinkHandler } from '../../src/components/help/help-deep-link-handler';
 
-function harness(flagEnabled = true) {
+function harness() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
       <HelpWidgetProvider>
         <HelpDeepLinkHandler />
-        <HelpDocsModal communityId={1} flagEnabled={flagEnabled} />
+        <HelpDocsModal communityId={1} />
       </HelpWidgetProvider>
     </QueryClientProvider>,
   );
@@ -178,8 +178,8 @@ describe('HelpDocsModal integration', () => {
     );
   });
 
-  it('renders null when flagEnabled=false', () => {
-    harness(false);
+  it('renders no dialog while closed', () => {
+    harness();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

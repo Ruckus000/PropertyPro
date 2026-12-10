@@ -112,7 +112,7 @@ is atomic. `vercel env rm` followed by `vercel env add` leaves a window where th
 is unset, which is a *second* outage on top of the one you are already in.
 
 If you use the CLI, follow the invocation in [`../DEPLOYMENT.md`](../DEPLOYMENT.md) §4.1 and
-keep `--no-sensitive`. `.env.example` section 14 explains why in full. One reassurance
+keep `--no-sensitive`. `.env.example` section 13 explains why in full. One reassurance
 specific to this variable: if you get it wrong, `[SENSITIVE]` is 11 characters, under the
 32 floor, so it fails closed and loudly rather than quietly deploying a public constant.
 
@@ -182,4 +182,4 @@ this rotation necessary.
 
 - [`../DEPLOYMENT.md`](../DEPLOYMENT.md) §5.5 — the vendor, the DNS records, the plan dependency
 - [`../DEPLOYMENT.md`](../DEPLOYMENT.md) §4.1 — the `vercel env add` invocation and `--no-sensitive`
-- `.env.example` section 14 — the fail-closed rationale and the Sensitive-variable trap
+- `.env.example` section 13 — the fail-closed rationale and the Sensitive-variable trap

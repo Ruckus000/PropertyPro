@@ -6,22 +6,13 @@
  * top-bar utility icon was getting lost among notifications, search,
  * and community switcher icons.
  *
- * Gated on NEXT_PUBLIC_HELP_DOCS_MODAL_ENABLED. When the flag is OFF
- * we render NOTHING — preserving the pre-Phase-A baseline (the legacy
- * top-bar CircleHelp + drawer is the only help surface, exactly as
- * before this PR shipped). The button only appears when the new modal
- * is also live; both ride the same flag so users never see a labeled
- * button that opens an inconsistent legacy drawer.
- *
- * Renders `null` if no HelpWidgetProvider is mounted, so PageHeader
- * remains safe to use outside the authenticated AppShell.
+ * Renders `null` if no HelpWidgetProvider is mounted, or the provider says help
+ * is unavailable (no community), so PageHeader remains safe to use outside the
+ * authenticated AppShell and never opens an empty dialog.
  */
 import { HelpCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useHelpWidgetOptional } from '@/components/help/help-widget-provider';
-
-const HELP_DOCS_MODAL_ENABLED =
-  process.env.NEXT_PUBLIC_HELP_DOCS_MODAL_ENABLED === 'true';
 
 /**
  * Whether <PageHeaderHelpButton/> would render anything. PageHeader uses this
@@ -31,13 +22,12 @@ const HELP_DOCS_MODAL_ENABLED =
  */
 export function useHelpButtonAvailable(): boolean {
   const widget = useHelpWidgetOptional();
-  return Boolean(widget) && HELP_DOCS_MODAL_ENABLED;
+  return Boolean(widget?.available);
 }
 
 export function PageHeaderHelpButton() {
   const widget = useHelpWidgetOptional();
-  if (!widget) return null;
-  if (!HELP_DOCS_MODAL_ENABLED) return null;
+  if (!widget?.available) return null;
 
   return (
     <Button

@@ -13,15 +13,6 @@ import type { HelpArticleMetadata } from '@/lib/services/help-article-service';
 /** Help widget search debounce — matches UserSearchCombobox (DEBOUNCE_MS = 300). */
 const SEARCH_DEBOUNCE_MS = 300;
 
-/**
- * Contextual help fetch timeout — opt-in via useContextualHelp's
- * applyTimeout option. Used by the legacy HelpWidget drawer to short-
- * circuit a slow contextual list into a "browse the full help center"
- * fallback. NOT used by the new HelpDocsModal (a timeout there falls
- * through to the search panel even when an article IS available).
- */
-const CONTEXTUAL_TIMEOUT_MS = 1500;
-
 // ---------------------------------------------------------------------------
 // Query Keys
 // ---------------------------------------------------------------------------
@@ -102,28 +93,6 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
   return debounced;
 }
 
-/**
- * Combines TanStack Query's stale-cancel signal with a hard timeout so a
- * slow contextual fetch falls back to "browse the help center" within
- * CONTEXTUAL_TIMEOUT_MS rather than leaving a spinner forever.
- */
-function withTimeoutSignal(
-  base: AbortSignal | undefined,
-  timeoutMs: number,
-): AbortSignal {
-  const timeout = AbortSignal.timeout(timeoutMs);
-  if (!base) return timeout;
-  if (typeof AbortSignal.any === 'function') {
-    return AbortSignal.any([base, timeout]);
-  }
-  // Fallback for runtimes without AbortSignal.any: forward both abort sources.
-  const controller = new AbortController();
-  const onAbort = () => controller.abort();
-  base.addEventListener('abort', onAbort, { once: true });
-  timeout.addEventListener('abort', onAbort, { once: true });
-  return controller.signal;
-}
-
 // ---------------------------------------------------------------------------
 // Hooks
 // ---------------------------------------------------------------------------
@@ -143,6 +112,7 @@ export function useHelpSearch(query: string, communityId: number) {
     },
     enabled: debouncedQuery.length >= 2 && communityId > 0,
     staleTime: 60_000,
+    retry: false,
   });
 }
 
@@ -152,7 +122,7 @@ export function useHelpSearch(query: string, communityId: number) {
  * Used by the read-state ✓ checkmark in category lists and the Start Here
  * hero. Best-effort: errors return an empty set rather than blocking UI.
  */
-export function useReadArticles(communityId: number) {
+export function useReadArticles(communityId: number, enabled = true) {
   return useQuery<{ slugs: Set<string> }>({
     queryKey: HELP_KEYS.readArticles(communityId),
     queryFn: async ({ signal }) => {
@@ -162,7 +132,7 @@ export function useReadArticles(communityId: number) {
       );
       return { slugs: new Set(data.slugs) };
     },
-    enabled: communityId > 0,
+    enabled: enabled && communityId > 0,
     staleTime: 60_000,
     retry: false,
   });
@@ -170,16 +140,6 @@ export function useReadArticles(communityId: number) {
 
 export interface UseContextualHelpOptions {
   enabled?: boolean;
-  /**
-   * Apply the CONTEXTUAL_TIMEOUT_MS abort. Legacy `<HelpWidget/>` drawer
-   * uses this so it can surface a "browse the full help center" fallback
-   * when the route is slow. The new `<HelpDocsModal/>` does NOT use this —
-   * a timeout abort there would fall through to the search panel even
-   * though a contextual article IS available, and that misses the goal
-   * (Codex review: "Contextual matching fails under realistic latency").
-   * Default false — opt in only where a fast-failure UX is intentional.
-   */
-  applyTimeout?: boolean;
   /** Most articles to return (the route allows 1–20; it defaults to 8). */
   limit?: number;
 }
@@ -194,7 +154,6 @@ export function useContextualHelp(
       ? { enabled: enabledOrOptions }
       : enabledOrOptions;
   const enabled = options.enabled ?? true;
-  const applyTimeout = options.applyTimeout ?? false;
   const { limit } = options;
 
   return useQuery<HelpArticleResult[]>({
@@ -207,11 +166,7 @@ export function useContextualHelp(
       if (limit !== undefined) params.set('limit', String(limit));
       return requestJson<HelpArticleResult[]>(
         `/api/v1/help/contextual?${params}`,
-        {
-          signal: applyTimeout
-            ? withTimeoutSignal(signal, CONTEXTUAL_TIMEOUT_MS)
-            : signal,
-        },
+        { signal },
       );
     },
     enabled: enabled && path.length > 0 && communityId > 0,
@@ -227,10 +182,10 @@ export function useContextualHelp(
  *
  * staleTime 5min — the featured list rarely changes.
  */
-export function useFeaturedArticles(communityId: number) {
+export function useFeaturedArticles(communityId: number, enabled = true) {
   return useQuery<HelpArticleResult[]>({
     queryKey: HELP_KEYS.featured(communityId),
-    enabled: communityId > 0,
+    enabled: enabled && communityId > 0,
     staleTime: 5 * 60_000,
     retry: false,
     queryFn: async ({ signal }) => {

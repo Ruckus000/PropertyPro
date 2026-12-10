@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // jsdom doesn't implement window.matchMedia — stub it so the keyboard-shortcut
@@ -7,7 +7,7 @@ beforeEach(() => {
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
     value: vi.fn().mockImplementation((query: string) => ({
-      matches: false,
+      matches: query === '(pointer: fine)',
       media: query,
       onchange: null,
       addListener: vi.fn(),
@@ -75,5 +75,68 @@ describe('HelpWidgetProvider — selectedArticle', () => {
     });
     expect(screen.getByTestId('open')).toHaveTextContent('false');
     expect(screen.getByTestId('selected')).toHaveTextContent('null');
+  });
+});
+
+describe('HelpWidgetProvider — closing clears the article', () => {
+  function Toggler() {
+    const { isOpen, selectedArticle, openArticle, toggle } = useHelpWidget();
+    return (
+      <div>
+        <span data-testid="open">{String(isOpen)}</span>
+        <span data-testid="selected">
+          {selectedArticle ? `${selectedArticle.category}/${selectedArticle.slug}` : 'null'}
+        </span>
+        <button onClick={() => openArticle('compliance', 'fixing-gaps')}>open</button>
+        <button onClick={toggle}>toggle</button>
+      </div>
+    );
+  }
+
+  it('? while open closes and clears the article stack', () => {
+    render(
+      <HelpWidgetProvider>
+        <Toggler />
+      </HelpWidgetProvider>,
+    );
+    fireEvent.click(screen.getByText('open'));
+    expect(screen.getByTestId('selected')).toHaveTextContent('compliance/fixing-gaps');
+    fireEvent.keyDown(document.body, { key: '?' });
+    expect(screen.getByTestId('open')).toHaveTextContent('false');
+    expect(screen.getByTestId('selected')).toHaveTextContent('null');
+  });
+
+  it('toggle while open closes and clears the article stack', () => {
+    render(
+      <HelpWidgetProvider>
+        <Toggler />
+      </HelpWidgetProvider>,
+    );
+    fireEvent.click(screen.getByText('open'));
+    fireEvent.click(screen.getByText('toggle'));
+    expect(screen.getByTestId('open')).toHaveTextContent('false');
+    expect(screen.getByTestId('selected')).toHaveTextContent('null');
+  });
+});
+
+describe('HelpWidgetProvider — the ? shortcut', () => {
+  it('toggles the dialog on a pointer device when help is available', () => {
+    render(
+      <HelpWidgetProvider>
+        <Probe />
+      </HelpWidgetProvider>,
+    );
+    fireEvent.keyDown(document.body, { key: '?' });
+    expect(screen.getByTestId('open')).toHaveTextContent('true');
+  });
+
+  it('does nothing where help is unavailable (no community)', () => {
+    render(
+      <HelpWidgetProvider available={false}>
+        <Probe />
+      </HelpWidgetProvider>,
+    );
+    fireEvent.keyDown(document.body, { key: '?' });
+    expect(screen.getByTestId('open')).toHaveTextContent('false');
   });
 });

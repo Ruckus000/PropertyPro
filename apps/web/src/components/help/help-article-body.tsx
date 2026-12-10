@@ -20,7 +20,7 @@ import { HelpMediaLightbox, type LightboxMedia } from '@/components/help/help-me
 import { ArticleFeedback } from '@/components/help/article-feedback';
 import { ArticleViewTracker } from '@/components/help/article-view-tracker';
 import { HelpArticleDisclaimer } from '@/components/help/help-article-disclaimer';
-import { HELP_ARTICLE_BODY_CLASS } from '@/components/help/mdx-components';
+import { HELP_ARTICLE_BODY_CLASS } from '@/components/help/article-body-class';
 import type { HelpArticleMetadata } from '@/lib/services/help-article-service';
 
 function formatUpdatedAt(value: string | undefined): string | null {

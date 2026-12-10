@@ -14,6 +14,11 @@ export interface SelectedArticle {
 
 interface HelpWidgetContextValue {
   isOpen: boolean;
+  /**
+   * False where there is nothing to show (no community): the top-bar and
+   * page-header Help buttons stay out and `?` does nothing.
+   */
+  available: boolean;
   open: () => void;
   close: () => void;
   toggle: () => void;
@@ -37,7 +42,13 @@ interface HelpWidgetContextValue {
 
 const HelpWidgetContext = createContext<HelpWidgetContextValue | null>(null);
 
-export function HelpWidgetProvider({ children }: { children: ReactNode }) {
+export function HelpWidgetProvider({
+  children,
+  available = true,
+}: {
+  children: ReactNode;
+  available?: boolean;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [articleStack, setArticleStack] = useState<SelectedArticle[]>([]);
   const navigationCloseRef = useRef(false);
@@ -49,7 +60,13 @@ export function HelpWidgetProvider({ children }: { children: ReactNode }) {
     setIsOpen(false);
     setArticleStack([]);
   }, []);
-  const toggle = useCallback(() => setIsOpen((prev) => !prev), []);
+  // Closing goes through close() so the article stack is cleared too: a bare
+  // flip left the last article behind, so the next open showed it with Back, and
+  // the deep-link handler (open = an article is selected) never stripped ?help=.
+  const toggle = useCallback(() => {
+    if (isOpen) close();
+    else setIsOpen(true);
+  }, [isOpen, close]);
   const openArticle = useCallback((category: string, slug: string) => {
     setArticleStack((prev) => {
       const top = prev[prev.length - 1];
@@ -73,24 +90,25 @@ export function HelpWidgetProvider({ children }: { children: ReactNode }) {
   // ? keyboard shortcut (only on pointer devices, not in inputs)
   useEffect(() => {
     const isPointerDevice = window.matchMedia('(pointer: fine)').matches;
-    if (!isPointerDevice) return;
+    if (!isPointerDevice || !available) return;
 
     function handleKeyDown(e: KeyboardEvent) {
       const el = e.target as HTMLElement;
       if (e.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) && !el.isContentEditable) {
         e.preventDefault();
-        setIsOpen((prev) => !prev);
+        toggle();
       }
     }
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [available, toggle]);
 
   return (
     <HelpWidgetContext.Provider
       value={{
         isOpen,
+        available,
         open,
         close,
         toggle,

@@ -66,8 +66,8 @@ export const InToolbarRow = () => (
     </div>
     <p className="mt-3 text-xs text-content-tertiary">
       PageHeaderHelpButton sits leftmost in this actions cluster at ghost weight. It returns null
-      outside the app shell — it needs a HelpWidgetProvider and
-      NEXT_PUBLIC_HELP_DOCS_MODAL_ENABLED=true — so it is absent from this preview.
+      outside the app shell — it needs a HelpWidgetProvider with help
+      available — so it is absent from this preview.
     </p>
   </div>
 );

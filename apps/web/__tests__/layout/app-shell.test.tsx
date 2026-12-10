@@ -79,11 +79,22 @@ vi.mock('@/components/layout/profile-menu', () => ({ ProfileMenu: () => null }))
 vi.mock('@/components/notifications/notification-bell', () => ({ NotificationBell: () => null }));
 vi.mock('@/components/layout/shell-breadcrumbs', () => ({ ShellBreadcrumbs: () => null }));
 vi.mock('@/components/help/help-widget-provider', () => ({
-  HelpWidgetProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  useHelpWidget: () => ({ toggle: vi.fn() }),
+  HelpWidgetProvider: ({ children, available }: { children: React.ReactNode; available?: boolean }) => (
+    <>
+      <span data-testid="help-provider" data-available={String(available)} />
+      {children}
+    </>
+  ),
+  useHelpWidget: () => ({ toggle: vi.fn(), available: true }),
 }));
-vi.mock('@/components/help/help-widget', () => ({ HelpWidget: () => null }));
-vi.mock('@/components/help/help-deep-link-handler', () => ({ HelpDeepLinkHandler: () => null }));
+vi.mock('@/components/help/help-deep-link-handler', () => ({
+  HelpDeepLinkHandler: () => <span data-testid="help-deep-link" />,
+}));
+vi.mock('@/components/help/help-docs-modal', () => ({
+  HelpDocsModal: ({ communityId }: { communityId: number }) => (
+    <span data-testid="help-dialog">{communityId}</span>
+  ),
+}));
 vi.mock('@/components/shared/page-header-help-button', () => ({ PageHeaderHelpButton: () => null }));
 vi.mock('@/components/banners/free-access-banner', () => ({ FreeAccessBanner: () => null }));
 vi.mock('@/components/billing/subscription-billing-banners', () => ({
@@ -227,6 +238,24 @@ describe('AppShell: the desktop sidebar', () => {
     nav.pathname = '/pm/dashboard/communities';
     renderShell({ withCommunity: false });
     expect(screen.getByText('All communities')).toHaveClass('md:hidden');
+  });
+});
+
+describe('AppShell: the help dialog', () => {
+  it('mounts the dialog and the deep-link handler when there is a role and a community, with no env var', async () => {
+    renderShell();
+    expect(await screen.findByTestId('help-dialog')).toHaveTextContent('7');
+    expect(screen.getByTestId('help-deep-link')).toBeInTheDocument();
+    expect(screen.getByTestId('help-provider')).toHaveAttribute('data-available', 'true');
+  });
+
+  it('mounts neither, and marks help unavailable, when there is no community', async () => {
+    renderShell({ withCommunity: false });
+    expect(screen.getByTestId('help-provider')).toHaveAttribute('data-available', 'false');
+    // The dialog is lazy: give a wrongly mounted one the chance to appear.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByTestId('help-dialog')).toBeNull();
+    expect(screen.queryByTestId('help-deep-link')).toBeNull();
   });
 });
 

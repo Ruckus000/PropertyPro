@@ -4,8 +4,10 @@
  * <HelpDocsModal/> — "Showcase" help modal. Single-pane reader with an
  * in-modal navigation stack (HelpWidgetProvider), persistent header search,
  * and a slim Up-next footer. Nothing in here navigates the app away except
- * the two explicit affordances (open-full-page, browse-all) — both of which
- * call markCloseAsNavigation() to keep the ?help= deep-link strip race-free.
+ * the list view's "Browse all help" link, which calls markCloseAsNavigation()
+ * to keep the ?help= deep-link strip race-free. The header's "Open full help
+ * page" link opens the article in a new tab and leaves the dialog open, so it
+ * sets no flag.
  *
  * While the media lightbox is open (nested dialog), outside-pointer and
  * escape dismissal of THIS dialog are suppressed: lightbox overlay clicks
@@ -42,10 +44,10 @@
  */
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, Search } from 'lucide-react';
 import { useHelpWidget } from '@/components/help/help-widget-provider';
-import { useContextualHelp, useHelpArticle, useReadArticles } from '@/hooks/use-help';
+import { useContextualHelp, useFeaturedArticles, useHelpArticle, useReadArticles } from '@/hooks/use-help';
 import { HelpArticleBody } from '@/components/help/help-article-body';
 import { HelpDocsModalSearchPanel } from '@/components/help/help-docs-modal-search-panel';
 import { getHelpCategoryMeta } from '@/lib/help/category-meta';
@@ -63,10 +65,12 @@ import { cn } from '@/lib/utils';
 
 interface HelpDocsModalProps {
   communityId: number;
-  flagEnabled: boolean;
 }
 
-export function HelpDocsModal({ communityId, flagEnabled }: HelpDocsModalProps) {
+/** Capture a content-gap signal after this many consecutive no-match routes. */
+const CONTEXTUAL_GAP_THRESHOLD = 3;
+
+export function HelpDocsModal({ communityId }: HelpDocsModalProps) {
   const {
     isOpen,
     close,
@@ -91,16 +95,51 @@ export function HelpDocsModal({ communityId, flagEnabled }: HelpDocsModalProps) 
     setSearchQuery('');
   }, [selectedArticle]);
 
-  const contextualQuery = useContextualHelp(pathname, communityId, flagEnabled && isOpen);
+  const contextualQuery = useContextualHelp(pathname, communityId, isOpen);
   const contextual = contextualQuery.data;
 
   useEffect(() => {
     if (!isOpen) setLandingDecided(false);
   }, [isOpen]);
 
+  // Track consecutive routes with no contextual matches; surface a one-shot
+  // Sentry signal when the threshold trips so the weekly content-gaps script
+  // can prioritise context paths the team should add.
+  const noMatchRunRef = useRef<string[]>([]);
+  const contextualFetching = contextualQuery.isFetching;
+  const contextualHasError = contextualQuery.isError;
+  useEffect(() => {
+    if (contextualFetching || contextualHasError) return;
+    if (!Array.isArray(contextual)) return;
+    if (contextual.length === 0) {
+      if (!noMatchRunRef.current.includes(pathname)) {
+        noMatchRunRef.current = [...noMatchRunRef.current, pathname].slice(
+          -CONTEXTUAL_GAP_THRESHOLD,
+        );
+      }
+      if (noMatchRunRef.current.length >= CONTEXTUAL_GAP_THRESHOLD) {
+        // Snapshot before the reset below: the SDK loads asynchronously.
+        const paths = [...noMatchRunRef.current];
+        // On demand, not a static import: a static import would put the whole
+        // Sentry SDK in the dialog's chunk for every signed-in user.
+        void import('@sentry/nextjs')
+          .then(({ captureMessage }) => {
+            captureMessage('help_contextual_no_match', {
+              level: 'info',
+              extra: { communityId, paths },
+            });
+          })
+          .catch((loadError) => console.error('[Sentry] Failed to load the SDK', loadError));
+        noMatchRunRef.current = [];
+      }
+    } else {
+      noMatchRunRef.current = [];
+    }
+  }, [pathname, contextual, contextualFetching, contextualHasError, communityId]);
+
   // Land on the page's first article when opened without one.
   useEffect(() => {
-    if (!flagEnabled || !isOpen || landingDecided) return;
+    if (!isOpen || landingDecided) return;
     if (selectedArticle || showSearch) {
       setLandingDecided(true);
       return;
@@ -112,7 +151,6 @@ export function HelpDocsModal({ communityId, flagEnabled }: HelpDocsModalProps) 
     const first = contextual?.[0];
     if (first) openArticle(first.category, first.slug);
   }, [
-    flagEnabled,
     isOpen,
     landingDecided,
     selectedArticle,
@@ -122,12 +160,16 @@ export function HelpDocsModal({ communityId, flagEnabled }: HelpDocsModalProps) 
     contextualQuery.fetchStatus,
     openArticle,
   ]);
-  const { data: readArticles } = useReadArticles(communityId);
+  // Read only while open: a closed dialog mounts with every signed-in page.
+  const { data: readArticles } = useReadArticles(communityId, isOpen);
+  // Started with the contextual lookup, not after it, so the featured list is
+  // ready when a page turns out to have no articles of its own.
+  useFeaturedArticles(communityId, isOpen);
   const articleQuery = useHelpArticle(
     selectedArticle?.category ?? null,
     selectedArticle?.slug ?? null,
     communityId,
-    flagEnabled && isOpen && selectedArticle !== null,
+    isOpen && selectedArticle !== null,
   );
 
   const categoryMeta = useMemo(
@@ -151,8 +193,6 @@ export function HelpDocsModal({ communityId, flagEnabled }: HelpDocsModalProps) 
   const awaitingLanding = isOpen && !landingDecided && !selectedArticle && !showSearch;
 
   const isMobile = useIsMobile();
-
-  if (!flagEnabled) return null;
 
   const header = (
     <div
@@ -214,7 +254,6 @@ export function HelpDocsModal({ communityId, flagEnabled }: HelpDocsModalProps) 
           href={`/help/${selectedArticle.category}/${selectedArticle.slug}`}
           target="_blank"
           rel="noopener"
-          onClick={markCloseAsNavigation}
           aria-label="Open full help page"
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-content-secondary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
@@ -238,6 +277,12 @@ export function HelpDocsModal({ communityId, flagEnabled }: HelpDocsModalProps) 
         query={searchQuery}
         contextualArticles={contextual ?? []}
         readSlugs={readArticles?.slugs ?? null}
+        contextualStatus={{
+          isPending: contextualQuery.isPending && contextualQuery.fetchStatus !== 'idle',
+          isError: contextualQuery.isError,
+          refetch: () => void contextualQuery.refetch(),
+        }}
+        onBrowseAll={markCloseAsNavigation}
         onPickArticle={(category, slug) => {
           setShowSearch(false);
           setSearchQuery('');

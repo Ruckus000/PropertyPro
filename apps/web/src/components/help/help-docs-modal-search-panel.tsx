@@ -8,6 +8,9 @@
  *      the old panel silently dropped faqs).
  *   2. "Help for this page" — ALL contextual matches with read checkmarks.
  *   3. Featured-for-role fallback when neither applies.
+ * Every list draws its own loading (skeleton) and error ("Try again") state; an
+ * empty list is only drawn when the read succeeded and returned nothing.
+ * Below the lists, "Browse all help" opens the full help center.
  * Query state lives in the modal header; this panel is presentational.
  */
 import Link from 'next/link';
@@ -26,6 +29,34 @@ interface HelpDocsModalSearchPanelProps {
   contextualArticles: Array<{ category: string; slug: string; title: string; description: string }>;
   readSlugs: Set<string> | null;
   onPickArticle: (category: string, slug: string) => void;
+  /** Read state of the page's contextual lookup, which the modal owns. */
+  contextualStatus?: { isPending: boolean; isError: boolean; refetch: () => void };
+  /** Called before "Browse all help" navigates, so the dialog's close is not treated as a plain dismissal. */
+  onBrowseAll?: () => void;
+}
+
+const TEXT_ACTION =
+  'text-sm font-medium text-[var(--interactive-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus';
+
+function ListSkeleton({ label }: { label: string }) {
+  return (
+    <div className="space-y-2" role="status" aria-label={label}>
+      {[0, 1, 2].map((i) => (
+        <Skeleton key={i} className="h-12 w-full" />
+      ))}
+    </div>
+  );
+}
+
+function ListError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <p className="text-sm text-content-secondary">{message}</p>
+      <button type="button" onClick={onRetry} className={TEXT_ACTION}>
+        Try again
+      </button>
+    </div>
+  );
 }
 
 function ArticleRow({
@@ -66,11 +97,18 @@ export function HelpDocsModalSearchPanel({
   contextualArticles,
   readSlugs,
   onPickArticle,
+  contextualStatus,
+  onBrowseAll,
 }: HelpDocsModalSearchPanelProps) {
   const [showAllContextual, setShowAllContextual] = useState(false);
-  const { data: searchResults, isFetching } = useHelpSearch(query, communityId);
-  const { data: featured = [] } = useFeaturedArticles(communityId);
+  const search = useHelpSearch(query, communityId);
+  const searchResults = search.data;
+  const featuredQuery = useFeaturedArticles(communityId);
+  const featured = featuredQuery.data ?? [];
   const isSearching = query.trim().length >= 2;
+  const searchLoading = search.isFetching || (search.isPending && !search.isError);
+  const contextualPending = contextualStatus?.isPending ?? false;
+  const contextualError = contextualStatus?.isError ?? false;
 
   const visibleContextual = showAllContextual
     ? contextualArticles
@@ -79,15 +117,13 @@ export function HelpDocsModalSearchPanel({
 
   return (
     <div className="space-y-6">
-      {isSearching && isFetching && (
-        <div className="space-y-2" aria-label="Searching">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
-        </div>
+      {isSearching && searchLoading && <ListSkeleton label="Searching" />}
+
+      {isSearching && !searchLoading && search.isError && (
+        <ListError message="We couldn't run that search." onRetry={() => void search.refetch()} />
       )}
 
-      {isSearching && !isFetching && searchResults && (
+      {isSearching && !searchLoading && !search.isError && searchResults && (
         <>
           <section>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-content-tertiary">
@@ -146,6 +182,17 @@ export function HelpDocsModalSearchPanel({
         </>
       )}
 
+      {!isSearching && contextualPending && contextualArticles.length === 0 && (
+        <ListSkeleton label="Loading help for this page" />
+      )}
+
+      {!isSearching && !contextualPending && contextualError && contextualArticles.length === 0 && (
+        <ListError
+          message="We couldn't load help for this page."
+          onRetry={() => contextualStatus?.refetch()}
+        />
+      )}
+
       {!isSearching && contextualArticles.length > 0 && (
         <section>
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-content-tertiary">
@@ -166,7 +213,7 @@ export function HelpDocsModalSearchPanel({
             <button
               type="button"
               onClick={() => setShowAllContextual(true)}
-              className="mt-2 text-sm font-medium text-[var(--interactive-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className={`mt-2 ${TEXT_ACTION}`}
             >
               Show {hiddenContextualCount} more
             </button>
@@ -174,7 +221,28 @@ export function HelpDocsModalSearchPanel({
         </section>
       )}
 
-      {!isSearching && contextualArticles.length === 0 && featured.length > 0 && (
+      {!isSearching &&
+        !contextualPending &&
+        !contextualError &&
+        contextualArticles.length === 0 &&
+        featuredQuery.isPending && <ListSkeleton label="Loading suggested guides" />}
+
+      {!isSearching &&
+        !contextualPending &&
+        !contextualError &&
+        contextualArticles.length === 0 &&
+        featuredQuery.isError && (
+          <ListError
+            message="We couldn't load suggested guides."
+            onRetry={() => void featuredQuery.refetch()}
+          />
+        )}
+
+      {!isSearching &&
+        !contextualPending &&
+        !contextualError &&
+        contextualArticles.length === 0 &&
+        featured.length > 0 && (
         <section>
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-content-tertiary">
             Featured for you
@@ -192,7 +260,13 @@ export function HelpDocsModalSearchPanel({
         </section>
       )}
 
-      {!isSearching && contextualArticles.length === 0 && featured.length === 0 && (
+      {!isSearching &&
+        !contextualPending &&
+        !contextualError &&
+        contextualArticles.length === 0 &&
+        !featuredQuery.isPending &&
+        !featuredQuery.isError &&
+        featured.length === 0 && (
         <div className="rounded-[var(--radius-md)] border border-edge bg-surface-card p-6 text-center">
           <p className="text-sm text-content-secondary">
             Help articles for your role haven't been written yet.
@@ -205,6 +279,16 @@ export function HelpDocsModalSearchPanel({
           </Link>
         </div>
       )}
+
+      <p>
+        <Link
+          href={`/help?communityId=${communityId}`}
+          onClick={onBrowseAll}
+          className={TEXT_ACTION}
+        >
+          Browse all help
+        </Link>
+      </p>
     </div>
   );
 }
