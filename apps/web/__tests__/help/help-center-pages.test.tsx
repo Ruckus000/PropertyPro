@@ -22,9 +22,15 @@ vi.mock('@/lib/help/page-context', () => ({
     features: getFeaturesForCommunity(membership.current.communityType as CommunityType),
   })),
 }));
+const { searchFaqs } = vi.hoisted(() => ({
+  searchFaqs: vi.fn(async (..._args: unknown[]) => ({
+    hits: [] as Array<{ id: number; question: string; answer: string }>,
+    totalRowCount: 0,
+  })),
+}));
 vi.mock('@/lib/services/faq-service', () => ({
   ensureFaqsExist: vi.fn(async () => {}),
-  searchCommunityFaqs: vi.fn(async () => ({ hits: [], totalRowCount: 0 })),
+  searchCommunityFaqs: searchFaqs,
 }));
 // Client components that need a query client; not what these tests cover.
 vi.mock('@/components/help/article-feedback', () => ({ ArticleFeedback: () => null }));
@@ -48,10 +54,13 @@ const BOARD_OWNER = { ...OWNER, designation: 'board_member' };
 
 const params = <T extends Record<string, string>>(value: T) => Promise.resolve(value);
 const render = async (element: Promise<React.ReactElement>) => renderToStaticMarkup(await element);
+// The page's own content: the shell's header and sidebar sit before this column.
+const content = (html: string) => html.slice(html.indexOf('<div class="flex min-w-0 flex-col gap-8">'));
 
 describe('Help Center pages', () => {
   beforeEach(() => {
     membership.current = MANAGER;
+    searchFaqs.mockClear();
   });
 
   it('home: manager hero, most-used guides, topics and the type bar', async () => {
@@ -150,6 +159,42 @@ describe('Help Center pages', () => {
     expect(hits).toMatch(/\d+ results? for “upload”/);
     const none = await render(HelpSearchPage({ searchParams: params({ communityId: '2', q: 'zzzzqx' }) }));
     expect(none).toContain('No guides match “zzzzqx”');
-    expect(none).toContain('Contact support');
+    expect(none).toMatch(/contact support/i);
+  });
+
+  it('home: rules and rows, no boxes; topics are groups with a heading link and count', async () => {
+    const html = await render(HelpHomePage({ searchParams: params({ communityId: '2' }) }));
+    expect(html).toMatch(/<h1[^>]*>How can we help you run Sunset Condos\?<\/h1>/);
+    expect(content(html)).not.toMatch(/rounded-(md|lg) border border-edge bg-/);
+    expect(html).toMatch(/border-edge-strong/);
+    expect(html).toMatch(/\d+ guides?/);
+    expect(html).toContain('<li');
+    expect(html).toMatch(/All \d+ guides/);
+  });
+
+  it('topic: rows with title, description and read time, no box', async () => {
+    const html = await render(
+      HelpTopicPage({ params: params({ category: 'documents' }), searchParams: params({ communityId: '2' }) }),
+    );
+    expect(content(html)).not.toMatch(/rounded-(md|lg) border border-edge bg-/);
+    expect(html).toMatch(/\d+ min read/);
+    expect(html).toContain('/help/documents/upload-document?communityId=2');
+  });
+
+  it('search: results as rows, FAQ answers, one-line no-results, and a failure sentence', async () => {
+    searchFaqs.mockResolvedValueOnce({ hits: [{ id: 1, question: 'Pool hours?', answer: '9 to 9' }], totalRowCount: 1 });
+    const hits = await render(HelpSearchPage({ searchParams: params({ communityId: '2', q: 'upload' }) }));
+    expect(content(hits)).not.toMatch(/rounded-(md|lg) border border-edge bg-/);
+    expect(hits).toContain('Answers from your community');
+    expect(hits).toContain('Pool hours?');
+
+    const none = await render(HelpSearchPage({ searchParams: params({ communityId: '2', q: 'zzzzqx' }) }));
+    expect(content(none)).not.toMatch(/rounded-(md|lg) border border-edge bg-/);
+    expect(none).toContain('/help?communityId=2');
+
+    searchFaqs.mockRejectedValueOnce(new Error('db down'));
+    const failed = await render(HelpSearchPage({ searchParams: params({ communityId: '2', q: 'zzzzqx' }) }));
+    expect(failed).toContain('We couldn’t run that search');
+    expect(failed).not.toContain('No guides match');
   });
 });

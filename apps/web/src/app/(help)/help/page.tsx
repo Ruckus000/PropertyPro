@@ -1,3 +1,4 @@
+// page-template:exempt — help center reading frame (page-anatomy spec §9)
 import Link from 'next/link';
 import { Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -6,6 +7,7 @@ import {
   HelpCenterShell,
   HelpSearchHiddenFields,
 } from '@/components/help/center/help-center-shell';
+import { HelpArticleRow, HelpRows } from '@/components/help/center/article-row';
 import { articleHref, guideCount } from '@/lib/help/center';
 import { loadHelpCenterPage } from '@/lib/help/center-page';
 import { getHelpCategoryMeta } from '@/lib/help/category-meta';
@@ -25,11 +27,13 @@ export default async function HelpHomePage({ searchParams }: HelpHomePageProps) 
 
   return (
     <HelpCenterShell {...shell}>
-      <section className="flex flex-col gap-4 rounded-lg border border-edge bg-gradient-to-b from-interactive-subtle to-surface-card p-8">
-        <span className="text-xs font-semibold uppercase tracking-[0.08em] text-content-brand">{copy.who}</span>
-        <h1 className="m-0 text-balance text-3xl font-semibold leading-[1.15]">{copy.heroTitle}</h1>
-        <p className="m-0 max-w-[38rem] text-pretty text-base leading-[1.55] text-content-secondary">{copy.blurb}</p>
-        <form role="search" action="/help/search" method="get" className="relative flex max-w-[36rem] items-center">
+      <header className="flex flex-col gap-3 border-b border-edge-strong pb-6">
+        <p className="m-0 text-xs font-medium uppercase tracking-wide text-content-secondary">{copy.who}</p>
+        <h1 className="m-0 text-balance font-display text-3xl font-medium tracking-tight text-content">
+          {copy.heroTitle}
+        </h1>
+        <p className="m-0 max-w-prose text-pretty text-base text-content-secondary">{copy.blurb}</p>
+        <form role="search" action="/help/search" method="get" className="relative flex max-w-xl items-center">
           <Search size={18} className="pointer-events-none absolute left-4 text-content-tertiary" aria-hidden="true" />
           <input
             type="search"
@@ -37,37 +41,30 @@ export default async function HelpHomePage({ searchParams }: HelpHomePageProps) 
             aria-label="Search help"
             placeholder={copy.searchPlaceholder}
             className={cn(
-              'h-12 w-full rounded-md border border-edge-strong bg-surface-card pl-11 pr-4 text-base text-content placeholder:text-content-placeholder',
+              'h-12 w-full rounded-md border border-edge-control bg-surface-card pl-11 pr-4 text-base text-content placeholder:text-content-placeholder',
               HELP_FOCUS,
             )}
           />
           <HelpSearchHiddenFields scope={shell.searchScope} />
         </form>
-      </section>
+      </header>
 
       {popular.length > 0 ? (
-        <section aria-labelledby="help-popular" className="flex flex-col gap-3">
-          <h2 id="help-popular" className="m-0 text-lg font-semibold">
+        <section aria-labelledby="help-popular" className="flex flex-col gap-1">
+          <h2 id="help-popular" className="m-0 border-b border-edge-strong pb-2 text-lg font-semibold">
             Most-used guides
           </h2>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
+          <HelpRows>
             {popular.map((article) => (
-              <Link
+              <HelpArticleRow
                 key={article.slug}
                 href={articleHref(article, context.communityId, reader)}
-                className={cn(
-                  'flex flex-col gap-[0.375rem] rounded-md border border-edge bg-surface-card p-4 text-content no-underline hover:shadow-e1',
-                  HELP_FOCUS,
-                )}
-              >
-                <span className="text-xs font-semibold text-content-brand">
-                  {getHelpCategoryMeta(article.category).label}
-                </span>
-                <span className="text-base font-semibold leading-[1.35]">{article.title}</span>
-                <span className="text-sm leading-[1.5] text-content-secondary">{article.description}</span>
-              </Link>
+                title={article.title}
+                description={article.description}
+                topicLabel={getHelpCategoryMeta(article.category).label}
+              />
             ))}
-          </div>
+          </HelpRows>
         </section>
       ) : null}
 
@@ -75,48 +72,49 @@ export default async function HelpHomePage({ searchParams }: HelpHomePageProps) 
         <h2 id="help-topics" className="m-0 text-lg font-semibold">
           All topics
         </h2>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
-          {topics.map((topic) => (
-            <section
-              key={topic.key}
-              aria-label={topic.label}
-              className="flex flex-col gap-2 rounded-md border border-edge bg-surface-card px-[1.125rem] py-4"
-            >
-              <Link
-                href={href(`/help/${topic.key}`)}
-                className={cn('flex items-baseline gap-2 rounded-sm text-content no-underline', HELP_FOCUS)}
-              >
-                <span className="flex-1 text-base font-semibold">{topic.label}</span>
-                <span className="text-xs text-content-tertiary">{guideCount(topic.articles.length)}</span>
-              </Link>
-              <ul className="m-0 flex list-none flex-col gap-1 p-0">
-                {topic.articles.slice(0, TOPIC_PREVIEW).map((article) => (
-                  <li key={article.slug}>
-                    <Link
-                      href={articleHref(article, context.communityId, reader)}
-                      className={cn(
-                        'text-sm leading-[1.45] text-content-link no-underline hover:text-content-link-hover hover:underline',
-                        HELP_FOCUS,
-                      )}
-                    >
-                      {article.title}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              {topic.articles.length > TOPIC_PREVIEW ? (
+        <div className="cq">
+          <div className="grid grid-cols-1 gap-x-8 gap-y-8 cq-md:grid-cols-2">
+            {topics.map((topic) => (
+              <section key={topic.key} aria-label={topic.label} className="flex flex-col">
                 <Link
                   href={href(`/help/${topic.key}`)}
                   className={cn(
-                    'text-[0.8125rem] font-semibold text-content-link no-underline hover:text-content-link-hover hover:underline',
+                    'flex items-baseline gap-2 rounded-sm border-b border-edge-strong pb-2 text-content no-underline',
                     HELP_FOCUS,
                   )}
                 >
-                  All {topic.articles.length} guides →
+                  <span className="flex-1 text-base font-semibold">{topic.label}</span>
+                  <span className="text-xs text-content-tertiary">{guideCount(topic.articles.length)}</span>
                 </Link>
-              ) : null}
-            </section>
-          ))}
+                <ul className="m-0 flex list-none flex-col divide-y divide-edge p-0">
+                  {topic.articles.slice(0, TOPIC_PREVIEW).map((article) => (
+                    <li key={article.slug} className="py-2">
+                      <Link
+                        href={articleHref(article, context.communityId, reader)}
+                        className={cn(
+                          'rounded-sm text-sm text-content-link no-underline hover:text-content-link-hover hover:underline',
+                          HELP_FOCUS,
+                        )}
+                      >
+                        {article.title}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                {topic.articles.length > TOPIC_PREVIEW ? (
+                  <Link
+                    href={href(`/help/${topic.key}`)}
+                    className={cn(
+                      'mt-1 rounded-sm text-sm font-semibold text-content-link no-underline hover:text-content-link-hover hover:underline',
+                      HELP_FOCUS,
+                    )}
+                  >
+                    All {topic.articles.length} guides →
+                  </Link>
+                ) : null}
+              </section>
+            ))}
+          </div>
         </div>
       </section>
 
