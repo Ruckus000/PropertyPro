@@ -72,6 +72,21 @@ describe('HelpArticleBody', () => {
     expect(link).toHaveAttribute('target', '_blank');
   });
 
+  it('statute chips are neutral (hairline, ink) and still link to the statute page', () => {
+    renderBody('<p>x</p>');
+    const link = screen.getByRole('link', { name: /§718\.111/ });
+    expect(link.className).not.toContain('status-brand');
+    expect(link.className).toContain('border-edge');
+    expect(link.getAttribute('href')).toContain(`/help/statutes/${encodeURIComponent('§718.111(12)(g)')}`);
+  });
+
+  it('puts the legal notice after feedback', () => {
+    const { container } = renderBody('<p>x</p>');
+    const notice = container.querySelector('[aria-label="Legal notice"]')!;
+    const content = container.querySelector('[data-help-article-content]')!;
+    expect(content.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('opens the lightbox when a zoomable image in injected HTML is clicked', async () => {
     const { container, onLightboxOpenChange } = renderBody(
       '<img src="/help/c/s/shot.webp" alt="Shot" data-zoomable data-media-kind="image">',

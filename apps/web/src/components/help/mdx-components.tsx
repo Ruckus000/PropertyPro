@@ -65,30 +65,10 @@ const CALLOUT_STYLES: Record<
   string,
   { container: string; fg: string; Icon: LucideIcon | null; label: string }
 > = {
-  info: {
-    container: 'border-status-info-border bg-status-info-bg',
-    fg: 'text-status-info',
-    Icon: Info,
-    label: 'Note',
-  },
-  warning: {
-    container: 'border-status-warning-border bg-status-warning-bg',
-    fg: 'text-status-warning',
-    Icon: TriangleAlert,
-    label: 'Warning',
-  },
-  tip: {
-    container: 'border-edge bg-surface-subtle',
-    fg: 'text-content',
-    Icon: Lightbulb,
-    label: 'Tip',
-  },
-  'florida-statute': {
-    container: 'border-edge bg-interactive-subtle',
-    fg: 'text-content-brand',
-    Icon: null,
-    label: 'Florida statute',
-  },
+  info: { container: 'border-edge-strong', fg: 'text-content', Icon: Info, label: 'Note' },
+  warning: { container: 'border-status-warning', fg: 'text-status-warning', Icon: TriangleAlert, label: 'Warning' },
+  tip: { container: 'border-edge-strong', fg: 'text-content', Icon: Lightbulb, label: 'Tip' },
+  'florida-statute': { container: 'border-edge-strong', fg: 'text-content', Icon: null, label: 'Florida statute' },
 };
 
 type CalloutType = keyof typeof CALLOUT_STYLES;
@@ -105,7 +85,7 @@ export function Callout({ type = 'info', title, children }: CalloutProps) {
 
   return (
     <div
-      className={cn('flex items-start gap-3 rounded-md border px-4 py-[0.875rem]', style.container)}
+      className={cn('flex items-start gap-3 border-l-2 py-1 pl-4', style.container)}
       role="note"
     >
       <span className={cn('mt-[0.125rem] flex shrink-0', style.fg)}>
@@ -350,7 +330,7 @@ interface TableOfContentsProps {
 export function TableOfContents({ items }: TableOfContentsProps) {
   if (items.length === 0) return null;
   return (
-    <nav aria-label="Article contents" className="rounded-md border border-edge bg-surface-card p-4">
+    <nav aria-label="Article contents" className="flex flex-col">
       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-content-tertiary">
         On this page
       </p>

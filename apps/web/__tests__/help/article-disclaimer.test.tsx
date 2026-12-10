@@ -37,6 +37,13 @@ describe('HelpArticleDisclaimer', () => {
     expect(screen.getByText(/Statutes change/i)).toBeInTheDocument();
   });
 
+  it('is plain text under a rule, not a tinted box', () => {
+    render(<HelpArticleDisclaimer />);
+    const cls = screen.getByRole('note').className;
+    expect(cls).toContain('border-t');
+    expect(cls).not.toMatch(/\bbg-|rounded/);
+  });
+
   it('is a note, not an alert', () => {
     // `role="alert"` is a live region: it would interrupt a screen-reader user
     // on every single article they open.

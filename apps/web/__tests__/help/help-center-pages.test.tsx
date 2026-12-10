@@ -33,7 +33,7 @@ vi.mock('@/lib/services/faq-service', () => ({
   searchCommunityFaqs: searchFaqs,
 }));
 // Client components that need a query client; not what these tests cover.
-vi.mock('@/components/help/article-feedback', () => ({ ArticleFeedback: () => null }));
+vi.mock('@/components/help/article-feedback', () => ({ ArticleFeedback: () => <div data-feedback-stub /> }));
 vi.mock('@/components/help/article-view-tracker', () => ({ ArticleViewTracker: () => null }));
 
 const { default: HelpHomePage } = await import('@/app/(help)/help/page');
@@ -133,6 +133,22 @@ describe('Help Center pages', () => {
     expect(html).toContain('Help for residents');
     expect(html).toContain('<ol role="list"');
     expect(html).toContain('aria-label="Legal notice"');
+  });
+
+  it('article: a reading column with On this page and Related in the margin, feedback before the legal notice', async () => {
+    membership.current = MANAGER;
+    const html = await render(
+      HelpArticlePage({
+        params: params({ category: 'documents', slug: 'upload-document' }),
+        searchParams: params({ communityId: '2' }),
+      }),
+    );
+    expect(html).toContain('class="cq grid');
+    expect(html).toContain('aria-label="Beside this article"');
+    expect(html).toContain('On this page');
+    expect(html).toContain('Related articles');
+    expect(html).not.toContain("auto-fill,minmax(220px");
+    expect(html.indexOf('Legal notice')).toBeGreaterThan(html.indexOf('data-feedback-stub'));
   });
 
   it('article: an old URL redirects to the reader’s replacement', async () => {

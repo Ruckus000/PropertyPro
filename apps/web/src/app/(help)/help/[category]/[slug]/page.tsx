@@ -1,3 +1,4 @@
+// page-template:exempt — help center reading frame (page-anatomy spec §9)
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { cn } from '@/lib/utils';
@@ -9,6 +10,9 @@ import {
   HelpBreadcrumb,
   HelpCenterShell,
 } from '@/components/help/center/help-center-shell';
+import { HelpArticleRow, HelpRows } from '@/components/help/center/article-row';
+import { TableOfContents } from '@/components/help/mdx-components';
+import { extractTableOfContents } from '@/lib/help/toc';
 import { HELP_ARTICLE_BODY_CLASS } from '@/components/help/article-body-class';
 import { articleHref } from '@/lib/help/center';
 import { loadHelpCenterPage } from '@/lib/help/center-page';
@@ -56,6 +60,7 @@ export default async function HelpArticlePage({ params, searchParams }: HelpArti
     .filter((candidate): candidate is HelpArticleMetadata => !!candidate)
     .slice(0, RELATED_LIMIT);
   const categoryLabel = getHelpCategoryMeta(article.category).label;
+  const toc = extractTableOfContents(source.rawContent);
   const statutes = (article.statutes ?? []).slice(0, STATUTE_CHIP_LIMIT);
 
   return (
@@ -71,7 +76,8 @@ export default async function HelpArticlePage({ params, searchParams }: HelpArti
           { label: categoryLabel, href: href(`/help/${article.category}`) },
         ]}
       />
-      <div className="flex max-w-[46rem] flex-col gap-8">
+      <div className="cq grid grid-cols-1 gap-x-12 gap-y-8 cq-lg:grid-cols-[minmax(0,44rem)_14rem]">
+        <div className="flex min-w-0 flex-col gap-8">
         <article className="flex flex-col gap-5 text-content">
           <header className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-[0.375rem]">
@@ -98,39 +104,13 @@ export default async function HelpArticlePage({ params, searchParams }: HelpArti
             <p className="m-0 text-pretty text-base leading-[1.55] text-content-secondary">{article.description}</p>
           </header>
 
-          <div className={HELP_ARTICLE_BODY_CLASS}>{content}</div>
-
-          {/* Injected on every article, never authored — see HelpArticleDisclaimer. */}
-          <HelpArticleDisclaimer statutes={article.statutes ?? []} />
-
-          {related.length > 0 ? (
-            <section aria-labelledby="help-related" className="flex flex-col gap-2 border-t border-edge-subtle pt-5">
-              <h2
-                id="help-related"
-                className="m-0 text-xs font-semibold uppercase tracking-[0.06em] text-content-tertiary"
-              >
-                Related articles
-              </h2>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
-                {related.map((candidate) => (
-                  <Link
-                    key={candidate.slug}
-                    href={articleHref(candidate, context.communityId, reader)}
-                    className={cn(
-                      'flex flex-col gap-1 rounded-md border border-edge bg-surface-card px-[0.875rem] py-3 text-content no-underline hover:shadow-e1',
-                      HELP_FOCUS,
-                    )}
-                  >
-                    <span className="text-xs text-content-tertiary">{getHelpCategoryMeta(candidate.category).label}</span>
-                    <span className="text-[0.9375rem] font-semibold leading-[1.35]">{candidate.title}</span>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          ) : null}
+          <div className={cn(HELP_ARTICLE_BODY_CLASS, 'text-base')}>{content}</div>
         </article>
 
         <ArticleFeedback communityId={context.communityId} articleSlug={article.slug} articleCategory={article.category} />
+
+        {/* Injected on every article, never authored — see HelpArticleDisclaimer. */}
+        <HelpArticleDisclaimer statutes={article.statutes ?? []} />
 
         {next ? (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3 border-t border-edge-subtle pt-5">
@@ -157,6 +137,34 @@ export default async function HelpArticlePage({ params, searchParams }: HelpArti
               <span className="text-[0.9375rem] font-semibold">{next.title}</span>
             </Link>
           </div>
+        ) : null}
+        </div>
+
+        {toc.length > 0 || related.length > 0 ? (
+          <aside aria-label="Beside this article" className="flex flex-col gap-6 cq-lg:sticky cq-lg:top-4 cq-lg:self-start">
+            <TableOfContents items={toc} />
+            {related.length > 0 ? (
+              <section aria-labelledby="help-related" className="flex flex-col">
+                <h2
+                  id="help-related"
+                  className="m-0 text-xs font-semibold uppercase tracking-wide text-content-tertiary"
+                >
+                  Related articles
+                </h2>
+                <HelpRows>
+                  {related.map((candidate) => (
+                    <HelpArticleRow
+                      key={candidate.slug}
+                      href={articleHref(candidate, context.communityId, reader)}
+                      title={candidate.title}
+                      description={candidate.description}
+                      topicLabel={getHelpCategoryMeta(candidate.category).label}
+                    />
+                  ))}
+                </HelpRows>
+              </section>
+            ) : null}
+          </aside>
         ) : null}
       </div>
     </HelpCenterShell>
