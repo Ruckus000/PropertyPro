@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, type UseMutationResult } from '@tanstack/react-query';
+import { ApiRequestError } from '@/lib/api/request-json';
 
 export interface ManageFaqItem {
   id: number;
@@ -14,20 +15,25 @@ interface ApiErrorBody {
   error?: { message?: string };
 }
 
-// Documented exception to the requestJson rule: each mutation throws a
-// per-operation friendly fallback literal that the component renders verbatim
-// in its inline error banner ('Unable to save FAQ changes right now.' /
-// 'Unable to create this FAQ right now.' / 'Unable to delete this FAQ right
-// now.'). The POST path also rejects 200 responses with missing `data`. The
-// hook normalizes all network/JSON-parse failures to the operation's friendly
-// fallback so the component's catch can safely display error.message.
-async function readApiError(response: Response, fallback: string): Promise<string> {
+// Documented exception to the requestJson rule: the POST path also rejects 200
+// responses with missing `data`, and every failure carries a per-operation
+// fallback. Failures the server answered throw `ApiRequestError` (status, code
+// and the server's words); a request that never got an answer throws a plain
+// Error, which `failureMessage` replaces with the caller's own sentence.
+async function readApiError(response: Response, fallback: string): Promise<Error> {
+  let body: { error?: { message?: string; code?: string } };
   try {
-    const body = (await response.json()) as { error?: { message?: string } };
-    return body.error?.message ?? fallback;
+    body = (await response.json()) as { error?: { message?: string; code?: string } };
   } catch {
-    return fallback;
+    // No readable answer (a proxy's HTML error page): same as no answer at all, so the
+    // caller's own sentence is shown, not this hook's.
+    return new Error(fallback);
   }
+  const code = body.error?.code;
+  return new ApiRequestError(body.error?.message ?? fallback, {
+    status: response.status,
+    ...(code ? { code } : {}),
+  });
 }
 
 export interface UpdateFaqInput {
@@ -55,7 +61,7 @@ export function useUpdateFaq(communityId: number): UseMutationResult<void, Error
         throw new Error('Unable to save FAQ changes right now.');
       }
       if (!response.ok) {
-        throw new Error(await readApiError(response, 'Unable to save FAQ changes right now.'));
+        throw await readApiError(response, 'Unable to save FAQ changes right now.');
       }
     },
   });
@@ -75,15 +81,17 @@ export function useCreateFaq(communityId: number): UseMutationResult<ManageFaqIt
         throw new Error('Unable to create this FAQ right now.');
       }
 
+      if (!response.ok) {
+        throw await readApiError(response, 'Unable to create this FAQ right now.');
+      }
       let body: ApiErrorBody;
       try {
         body = (await response.json()) as ApiErrorBody;
       } catch {
         throw new Error('Unable to create this FAQ right now.');
       }
-
-      if (!response.ok || !body.data) {
-        throw new Error(body.error?.message ?? 'Unable to create this FAQ right now.');
+      if (!body.data) {
+        throw new ApiRequestError('Unable to create this FAQ right now.', { status: response.status });
       }
       return body.data;
     },
@@ -102,7 +110,7 @@ export function useDeleteFaq(communityId: number): UseMutationResult<void, Error
         throw new Error('Unable to delete this FAQ right now.');
       }
       if (!response.ok) {
-        throw new Error(await readApiError(response, 'Unable to delete this FAQ right now.'));
+        throw await readApiError(response, 'Unable to delete this FAQ right now.');
       }
     },
   });

@@ -17,6 +17,7 @@ import {
   useDeleteFaq,
   useUpdateFaq,
 } from '../use-faq-manage';
+import { ApiRequestError } from '@/lib/api/request-json';
 
 function wrapper({ children }: { children: ReactNode }) {
   const qc = new QueryClient({
@@ -61,6 +62,7 @@ describe('useUpdateFaq', () => {
   it('rejects with the server error message on non-OK with parseable body', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,
+      status: 400,
       json: async () => ({ error: { message: 'Question is required' } }),
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -70,6 +72,9 @@ describe('useUpdateFaq', () => {
     await expect(
       result.current.mutateAsync({ id: 1, question: '', answer: '' }),
     ).rejects.toThrow('Question is required');
+    const error = await result.current.mutateAsync({ id: 1, question: '', answer: '' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiRequestError);
+    expect((error as ApiRequestError).status).toBe(400);
   });
 
   it('rejects with the generic literal on non-OK with unparseable body', async () => {
@@ -133,6 +138,7 @@ describe('useCreateFaq', () => {
   it('rejects with the server error message on non-OK', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,
+      status: 422,
       json: async () => ({ error: { message: 'Bad input' } }),
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -142,6 +148,9 @@ describe('useCreateFaq', () => {
     await expect(
       result.current.mutateAsync({ question: 'Q', answer: 'A' }),
     ).rejects.toThrow('Bad input');
+    const error = await result.current.mutateAsync({ question: 'Q', answer: 'A' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiRequestError);
+    expect((error as ApiRequestError).status).toBe(422);
   });
 
   it('rejects with the create-fallback literal when 200 response is missing `data`', async () => {
@@ -187,6 +196,7 @@ describe('useDeleteFaq', () => {
   it('rejects with the server error message on non-OK with parseable body', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,
+      status: 403,
       json: async () => ({ error: { message: 'Forbidden' } }),
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -194,6 +204,9 @@ describe('useDeleteFaq', () => {
     const { result } = renderHook(() => useDeleteFaq(COMMUNITY_ID), { wrapper });
 
     await expect(result.current.mutateAsync(1)).rejects.toThrow('Forbidden');
+    const error = await result.current.mutateAsync(1).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiRequestError);
+    expect((error as ApiRequestError).status).toBe(403);
   });
 
   it('rejects with the generic literal on non-OK with unparseable body', async () => {
@@ -208,5 +221,31 @@ describe('useDeleteFaq', () => {
     await expect(result.current.mutateAsync(1)).rejects.toThrow(
       'Unable to delete this FAQ right now.',
     );
+  });
+});
+
+describe('failures with no readable server answer', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('a network failure is a plain Error, not an ApiRequestError', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    const { result } = renderHook(() => useUpdateFaq(COMMUNITY_ID), { wrapper });
+    const error = await result.current
+      .mutateAsync({ id: 1, question: 'Q', answer: 'A' })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(ApiRequestError);
+  });
+
+  it('an unparseable error body (a proxy page) is a plain Error too', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: false, status: 502, json: () => Promise.reject(new Error('html')) }),
+    );
+    const { result } = renderHook(() => useDeleteFaq(COMMUNITY_ID), { wrapper });
+    const error = await result.current.mutateAsync(1).catch((e: unknown) => e);
+    expect(error).not.toBeInstanceOf(ApiRequestError);
   });
 });

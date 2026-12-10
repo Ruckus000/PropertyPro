@@ -1,7 +1,7 @@
+// page-template: delegated to apps/web/src/components/help/help-faq-manage-client.tsx
 import { redirect } from 'next/navigation';
 import { createScopedClient, faqs } from '@propertypro/db';
 import { HelpFaqManageClient } from '@/components/help/help-faq-manage-client';
-import { PageHeader } from '@/components/shared/page-header';
 import { requireHelpPageContext } from '@/lib/help/page-context';
 import { ensureFaqsExist, sortFaqs } from '@/lib/services/faq-service';
 
@@ -25,20 +25,14 @@ export default async function HelpManagePage({
   const faqRows = await scoped.query(faqs);
 
   return (
-    <div className="space-y-8">
-      <PageHeader
-        title="Manage FAQs"
-        description="Review and update the quick-answer help content shown to this community."
-      />
-      <HelpFaqManageClient
-        communityId={context.communityId}
-        initialFaqs={sortFaqs(faqRows).map((faq) => ({
-          id: faq['id'] as number,
-          question: faq['question'] as string,
-          answer: faq['answer'] as string,
-          sortOrder: (faq['sortOrder'] as number | null | undefined) ?? 0,
-        }))}
-      />
-    </div>
+    <HelpFaqManageClient
+      communityId={context.communityId}
+      initialFaqs={sortFaqs(faqRows).map((faq) => ({
+        id: faq['id'] as number,
+        question: faq['question'] as string,
+        answer: faq['answer'] as string,
+        sortOrder: (faq['sortOrder'] as number | null | undefined) ?? 0,
+      }))}
+    />
   );
 }
