@@ -210,12 +210,12 @@ export function HelpArticleBody({
       )}
 
       {/*
-        Same injected notice as the /help route pages, above the body as there (legal-risk audit F-05: top of the article).
+        Same injected notice as the /help route pages, above the body as there (short), with the full notice after feedback.
         The modal is a second rendering surface for the same articles, so
         leaving it out here would mean the disclaimer depended on WHICH
         doorway the reader used.
       */}
-      <HelpArticleDisclaimer statutes={metadata.statutes ?? []} />
+      <HelpArticleDisclaimer variant="short" />
 
       <div
         ref={contentRef}
@@ -229,6 +229,8 @@ export function HelpArticleBody({
         articleSlug={metadata.slug}
         articleCategory={metadata.category}
       />
+
+      <HelpArticleDisclaimer variant="full" statutes={metadata.statutes ?? []} />
 
       {related.length > 0 && (
         <section className="space-y-3">

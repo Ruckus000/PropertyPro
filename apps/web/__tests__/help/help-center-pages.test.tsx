@@ -166,8 +166,11 @@ describe('Help Center pages', () => {
     expect(html).toContain('On this page');
     expect(html).toContain('Related articles');
     expect(html).not.toContain("auto-fill,minmax(220px");
-    expect(html.indexOf('Legal notice')).toBeLessThan(html.indexOf('data-feedback-stub'));
+    expect(doc.querySelectorAll('[aria-label="Legal notice (summary)"]')).toHaveLength(1);
     expect(doc.querySelectorAll('[aria-label="Legal notice"]')).toHaveLength(1);
+    const at = (needle: string) => html.indexOf(needle);
+    expect(at('aria-label="Legal notice (summary)"')).toBeLessThan(at('<ol role="list"'));
+    expect(at('aria-label="Legal notice"')).toBeGreaterThan(at('data-feedback-stub'));
   });
 
   it('article: an old URL redirects to the reader’s replacement', async () => {

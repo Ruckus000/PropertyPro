@@ -107,12 +107,15 @@ export default async function HelpArticlePage({ params, searchParams }: HelpArti
           </header>
 
           {/* Injected on every article, never authored — see HelpArticleDisclaimer. */}
-          <HelpArticleDisclaimer statutes={article.statutes ?? []} />
+          <HelpArticleDisclaimer variant="short" />
 
           <div className={cn(HELP_ARTICLE_BODY_CLASS, 'text-base')}>{content}</div>
         </article>
 
         <ArticleFeedback communityId={context.communityId} articleSlug={article.slug} articleCategory={article.category} />
+
+        {/* The full notice, naming the statutes, after feedback. */}
+        <HelpArticleDisclaimer variant="full" statutes={article.statutes ?? []} />
 
         {previous || next ? (
           <nav

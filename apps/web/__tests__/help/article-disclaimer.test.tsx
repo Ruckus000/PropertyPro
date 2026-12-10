@@ -37,10 +37,25 @@ describe('HelpArticleDisclaimer', () => {
     expect(screen.getByText(/Statutes change/i)).toBeInTheDocument();
   });
 
+  it('short variant: one sentence, its own name, a rule below, no statute text', () => {
+    render(<HelpArticleDisclaimer variant="short" statutes={['718.111(12)']} />);
+    const note = screen.getByRole('note', { name: 'Legal notice (summary)' });
+    expect(note.textContent).toBe('This guide explains how to use PropertyPro. It is not legal advice.');
+    expect(note.className).toContain('border-b');
+    expect(note.className).not.toMatch(/\bbg-|rounded/);
+  });
+
+  it('full variant: a rule above and the statutes named', () => {
+    render(<HelpArticleDisclaimer variant="full" statutes={['718.111(12)']} />);
+    const note = screen.getByRole('note', { name: 'Legal notice' });
+    expect(note.className).toContain('border-t');
+    expect(note.textContent).toContain('718.111(12)');
+  });
+
   it('is plain text over a rule, not a tinted box', () => {
     render(<HelpArticleDisclaimer />);
     const cls = screen.getByRole('note').className;
-    expect(cls).toContain('border-b');
+    expect(cls).toContain('border-t');
     expect(cls).not.toMatch(/\bbg-|rounded/);
   });
 
