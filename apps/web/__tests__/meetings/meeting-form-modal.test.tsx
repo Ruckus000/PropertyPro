@@ -279,15 +279,6 @@ describe('MeetingForm modal', () => {
       fireEvent.change(screen.getByLabelText('Start'), {
         target: { value: '2026-04-01T18:00' },
       });
-      // End is seeded from the ORIGINAL default start and is not re-derived
-      // when Start moves past it, so it has to be set explicitly here or the
-      // form fails on "End time must be after the start time" — an unrelated
-      // rule that would make this test look like a block it is not.
-      // Regex: the End label also contains its helper text ("Optional. Defaults
-      // to one hour after the start."), so an exact string match finds nothing.
-      fireEvent.change(screen.getByLabelText(/^End/), {
-        target: { value: '2026-04-01T19:00' },
-      });
       const warning = await screen.findByTestId('meeting-notice-window-warning');
 
       // `fireEvent.submit` on the form, not a click on the button: jsdom does
@@ -298,6 +289,77 @@ describe('MeetingForm modal', () => {
       await waitFor(() => expect(mutateAsyncMock).toHaveBeenCalled());
       // The warning is advice, not a validation error — no field error is set.
       expect(screen.queryByText('New meetings must start in the future.')).toBeNull();
+    });
+  });
+
+  describe('End follows Start', () => {
+    // Regex: the End label also contains its helper text.
+    const end = () => screen.getByLabelText(/^End/) as HTMLInputElement;
+    const start = () => screen.getByLabelText('Start') as HTMLInputElement;
+
+    function renderNew() {
+      return renderWithClient(
+        <MeetingForm communityId={1} communityTimezone="America/New_York" communityType="condo_718" onClose={vi.fn()} />,
+      );
+    }
+
+    it('moves End to the new date when Start moves a week later', () => {
+      renderNew();
+      fireEvent.change(start(), { target: { value: '2026-12-17T19:00' } });
+      expect(end().value).toBe('2026-12-17T20:00');
+    });
+
+    it('keeps a longer meeting the same length', () => {
+      renderNew();
+      fireEvent.change(start(), { target: { value: '2026-12-17T19:00' } });
+      fireEvent.change(end(), { target: { value: '2026-12-17T22:30' } });
+      fireEvent.change(start(), { target: { value: '2026-12-26T18:00' } });
+      expect(end().value).toBe('2026-12-26T21:30');
+    });
+
+    it('crosses midnight', () => {
+      renderNew();
+      fireEvent.change(start(), { target: { value: '2027-03-13T23:30' } });
+      expect(end().value).toBe('2027-03-14T00:30');
+    });
+
+    it('measures the length on the clock, not through the browser time zone', () => {
+      renderNew();
+      // 2027-03-14 is the US spring-forward day: 01:00-04:00 reads as three
+      // hours but is two real ones in a US browser. Moved a day later it must
+      // still read 01:00-04:00. Only discriminates when TZ observes US DST.
+      fireEvent.change(start(), { target: { value: '2027-03-14T01:00' } });
+      fireEvent.change(end(), { target: { value: '2027-03-14T04:00' } });
+      fireEvent.change(start(), { target: { value: '2027-03-15T01:00' } });
+      expect(end().value).toBe('2027-03-15T04:00');
+    });
+
+    it('falls back to one hour when End is empty or before Start', () => {
+      renderNew();
+      fireEvent.change(end(), { target: { value: '' } });
+      fireEvent.change(start(), { target: { value: '2026-12-17T19:00' } });
+      expect(end().value).toBe('2026-12-17T20:00');
+
+      fireEvent.change(end(), { target: { value: '2026-12-17T18:00' } });
+      fireEvent.change(start(), { target: { value: '2026-12-20T09:15' } });
+      expect(end().value).toBe('2026-12-20T10:15');
+    });
+
+    it('leaves End alone while Start is cleared', () => {
+      renderNew();
+      fireEvent.change(start(), { target: { value: '2026-12-17T19:00' } });
+      fireEvent.change(start(), { target: { value: '' } });
+      expect(end().value).toBe('2026-12-17T20:00');
+    });
+
+    it('saves a meeting moved a week out without an end-time error', async () => {
+      renderNew();
+      fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Board meeting' } });
+      fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Clubhouse' } });
+      fireEvent.change(start(), { target: { value: '2099-01-08T19:00' } });
+      fireEvent.submit(start().closest('form')!);
+      await waitFor(() => expect(mutateAsyncMock).toHaveBeenCalled());
+      expect(screen.queryByText('End time must be after the start time.')).toBeNull();
     });
   });
 
