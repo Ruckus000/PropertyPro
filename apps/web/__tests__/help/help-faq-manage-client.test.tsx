@@ -85,6 +85,7 @@ describe('HelpFaqManageClient', () => {
     const dialog = await screen.findByRole('alertdialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete FAQ' }));
     expect(await within(dialog).findByText('FAQ is locked')).toBeTruthy();
+    expect(screen.getByText('Where is the gym?')).toBeTruthy();
   });
 
   it('a failed save shows the server’s words and keeps what was typed', async () => {
@@ -103,7 +104,7 @@ describe('HelpFaqManageClient', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add FAQ' }));
     fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'Q?' } });
     fireEvent.change(screen.getByLabelText('Answer'), { target: { value: 'A.' } });
-    fireEvent.click(within(screen.getByRole('region', { name: 'Add FAQ' })).getByRole('button', { name: 'Add FAQ' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Add FAQ' })).getByRole('button', { name: 'Save FAQ' }));
     expect(await screen.findByText('We couldn’t save this FAQ. Please try again.')).toBeTruthy();
     expect((screen.getByLabelText('Question') as HTMLInputElement).value).toBe('Q?');
   });
@@ -112,5 +113,84 @@ describe('HelpFaqManageClient', () => {
     setup([]);
     expect(screen.getByText('No FAQs yet')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Add FAQ' }).length).toBe(2);
+  });
+
+  it('Add FAQ while adding keeps the typed text and just refocuses Question', () => {
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Add FAQ' }));
+    fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'Half typed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add FAQ' }));
+    expect((screen.getByLabelText('Question') as HTMLInputElement).value).toBe('Half typed');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('Add FAQ while editing with unsaved text asks before discarding', async () => {
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit How do I pay dues?' }));
+    fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'Changed' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add FAQ' })[0]!);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('Discard your changes?')).toBeTruthy();
+    expect((screen.getByLabelText('Question') as HTMLInputElement).value).toBe('Changed');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect((screen.getByLabelText('Question') as HTMLInputElement).value).toBe('Changed');
+  });
+
+  it('Edit on another row with unsaved text asks; Discard switches', async () => {
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit How do I pay dues?' }));
+    fireEvent.change(screen.getByLabelText('Answer'), { target: { value: 'Typed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Where is the gym?' }));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect((screen.getByLabelText('Question') as HTMLInputElement).value).toBe('Where is the gym?'));
+    expect((screen.getByLabelText('Answer') as HTMLTextAreaElement).value).toBe('Second floor.');
+  });
+
+  it('Edit on another row with no typing switches without asking', () => {
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit How do I pay dues?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Where is the gym?' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect((screen.getByLabelText('Question') as HTMLInputElement).value).toBe('Where is the gym?');
+  });
+
+  it('caps the fields at the contract limits', () => {
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Add FAQ' }));
+    expect(screen.getByLabelText('Question').getAttribute('maxlength')).toBe('500');
+    expect(screen.getByLabelText('Answer').getAttribute('maxlength')).toBe('5000');
+  });
+
+  it('Cancel on the delete dialog returns focus to that row’s Delete, leaving an open edit alone', async () => {
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit How do I pay dues?' }));
+    const del = screen.getByRole('button', { name: 'Delete Where is the gym?' });
+    fireEvent.click(del);
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.activeElement).toBe(del));
+  });
+
+  it('after a delete, focus goes to the next row’s Edit', async () => {
+    deleteMock.mockResolvedValue(undefined);
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete How do I pay dues?' }));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete FAQ' }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit Where is the gym?' })),
+    );
+  });
+
+  it('a delete that 404s (already removed) drops the row and closes the dialog', async () => {
+    deleteMock.mockRejectedValue(new ApiRequestError('FAQ not found', { status: 404 }));
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Where is the gym?' }));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete FAQ' }));
+    await waitFor(() => expect(screen.queryByText('Where is the gym?')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   });
 });

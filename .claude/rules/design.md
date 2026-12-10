@@ -348,7 +348,8 @@ Full reference: `/DESIGN.md`. The two files must agree: a change to one updates 
   (`components/join-requests/join-community-page.tsx`) is the model for a focus page with more
   than one section; the column spaces its sections itself, so add no gap between them.
 - Help is one dialog and one reading frame. The help dialog
-  (`components/help/help-docs-modal.tsx`) is the only in-app help: the top-bar `?` button, a
+  (`components/help/help-docs-modal.tsx`) is the only help in the app shell (the website editor
+  keeps its own help drawer over the same articles): the top-bar `?` button, a
   page header's Help button, the `?` key and `?help=<category>/<slug>` links open it, and where
   there is no community the button is hidden and `?` does nothing. The help center (`/help`,
   frame `components/help/center/help-center-shell.tsx`) is a reading frame of its own, not a

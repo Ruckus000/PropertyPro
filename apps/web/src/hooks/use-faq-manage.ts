@@ -20,17 +20,20 @@ interface ApiErrorBody {
 // fallback. Failures the server answered throw `ApiRequestError` (status, code
 // and the server's words); a request that never got an answer throws a plain
 // Error, which `failureMessage` replaces with the caller's own sentence.
-async function readApiError(response: Response, fallback: string): Promise<ApiRequestError> {
-  let message = fallback;
-  let code: string | undefined;
+async function readApiError(response: Response, fallback: string): Promise<Error> {
+  let body: { error?: { message?: string; code?: string } };
   try {
-    const body = (await response.json()) as { error?: { message?: string; code?: string } };
-    message = body.error?.message ?? fallback;
-    code = body.error?.code;
+    body = (await response.json()) as { error?: { message?: string; code?: string } };
   } catch {
-    // unparseable body: keep the fallback
+    // No readable answer (a proxy's HTML error page): same as no answer at all, so the
+    // caller's own sentence is shown, not this hook's.
+    return new Error(fallback);
   }
-  return new ApiRequestError(message, { status: response.status, ...(code ? { code } : {}) });
+  const code = body.error?.code;
+  return new ApiRequestError(body.error?.message ?? fallback, {
+    status: response.status,
+    ...(code ? { code } : {}),
+  });
 }
 
 export interface UpdateFaqInput {

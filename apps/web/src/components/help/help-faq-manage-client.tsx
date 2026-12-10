@@ -32,6 +32,7 @@ import {
   type ManageFaqItem,
 } from '@/hooks/use-faq-manage';
 import { failureMessage } from '@/lib/api/failure-message';
+import { ApiRequestError } from '@/lib/api/request-json';
 
 interface HelpFaqManageClientProps {
   communityId: number;
@@ -49,63 +50,95 @@ export function HelpFaqManageClient({ communityId, initialFaqs }: HelpFaqManageC
   const [formFor, setFormFor] = useState<'new' | number | null>(null);
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
+  // What the form was opened with, to tell whether the person has typed anything.
+  const [opened, setOpened] = useState({ question: '', answer: '' });
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // A switch (Add FAQ, or Edit on another row) waiting on "Discard your changes?".
+  const [pendingSwitch, setPendingSwitch] = useState<'new' | ManageFaqItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ManageFaqItem | null>(null);
+  // The dialog animates closed after deleteTarget is cleared; keep its words until then.
+  const [deleteShown, setDeleteShown] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const questionRef = useRef<HTMLInputElement>(null);
-  // Where focus goes when the form or dialog closes: an Edit button id, or the Add button.
-  const returnTo = useRef<number | 'add'>('add');
+  // Where focus goes when the form closes: an Edit button id, or the Add button.
+  const formReturn = useRef<number | 'add'>('add');
+  // Where focus goes when the delete dialog closes: a CSS selector, else the Add button.
+  const deleteReturn = useRef<string | null>(null);
 
   const updateFaq = useUpdateFaq(communityId);
   const createFaq = useCreateFaq(communityId);
   const deleteFaq = useDeleteFaq(communityId);
 
   const editingFaq = typeof formFor === 'number' ? (faqs.find((f) => f.id === formFor) ?? null) : null;
+  const dirty = formFor !== null && (question !== opened.question || answer !== opened.answer);
 
   useEffect(() => {
     if (formFor !== null) questionRef.current?.focus();
   }, [formFor]);
 
-  function focusReturn() {
-    // After the DOM settles: the closed form's row is still in the list.
+  function focusSelector(selector: string | null) {
+    // After the DOM settles: a closed form's row is still in the list.
     requestAnimationFrame(() => {
-      const target = returnTo.current;
-      const el =
-        target === 'add'
-          ? addButtonRef.current
-          : document.querySelector<HTMLElement>(`[data-faq-edit="${target}"]`);
+      const el = selector ? document.querySelector<HTMLElement>(selector) : null;
       (el ?? addButtonRef.current)?.focus();
     });
   }
 
-  function closeForm() {
+  function closeForm(options: { focus?: boolean } = {}) {
     setFormFor(null);
     setQuestion('');
     setAnswer('');
+    setOpened({ question: '', answer: '' });
     setSaveError(null);
-    focusReturn();
+    if (options.focus !== false) {
+      focusSelector(formReturn.current === 'add' ? null : `[data-faq-edit="${formReturn.current}"]`);
+    }
   }
 
   function openAdd() {
-    returnTo.current = 'add';
+    formReturn.current = 'add';
     setSaveError(null);
     setQuestion('');
     setAnswer('');
+    setOpened({ question: '', answer: '' });
     setFormFor('new');
+    // Also here, not only in the effect: adding while already adding changes no state,
+    // so the effect does not run and this is the only refocus.
     questionRef.current?.focus();
   }
 
   function openEdit(faq: ManageFaqItem) {
-    returnTo.current = faq.id;
+    formReturn.current = faq.id;
     setSaveError(null);
     setQuestion(faq.question);
     setAnswer(faq.answer);
+    setOpened({ question: faq.question, answer: faq.answer });
     setFormFor(faq.id);
     questionRef.current?.focus();
+  }
+
+  function requestAdd() {
+    if (formFor === 'new') {
+      questionRef.current?.focus();
+    } else if (dirty) {
+      setPendingSwitch('new');
+    } else {
+      openAdd();
+    }
+  }
+
+  function requestEdit(faq: ManageFaqItem) {
+    if (formFor === faq.id) {
+      questionRef.current?.focus();
+    } else if (dirty) {
+      setPendingSwitch(faq);
+    } else {
+      openEdit(faq);
+    }
   }
 
   async function handleSave() {
@@ -136,21 +169,37 @@ export function HelpFaqManageClient({ communityId, initialFaqs }: HelpFaqManageC
     }
   }
 
+  function askDelete(faq: ManageFaqItem) {
+    deleteReturn.current = `[data-faq-delete="${faq.id}"]`;
+    setDeleteError(null);
+    setDeleteShown(faq.question);
+    setDeleteTarget(faq);
+  }
+
   async function handleDelete() {
     if (!deleteTarget) return;
+    const target = deleteTarget;
     setDeleting(true);
     setDeleteError(null);
     try {
-      await deleteFaq.mutateAsync(deleteTarget.id);
-      setFaqs((current) => current.filter((faq) => faq.id !== deleteTarget.id));
-      if (formFor === deleteTarget.id) closeForm();
+      await deleteFaq.mutateAsync(target.id);
       toast.success('FAQ removed.');
-      setDeleteTarget(null);
     } catch (error) {
-      setDeleteError(failureMessage(error, 'We couldn’t delete this FAQ. Please try again.'));
-    } finally {
-      setDeleting(false);
+      // Another manager already deleted it: the row is gone, so say so and drop it here too.
+      if (!(error instanceof ApiRequestError && error.status === 404)) {
+        setDeleteError(failureMessage(error, 'We couldn’t delete this FAQ. Please try again.'));
+        setDeleting(false);
+        return;
+      }
+      toast.success('That FAQ was already removed.');
     }
+    const index = faqs.findIndex((faq) => faq.id === target.id);
+    const next = faqs[index + 1];
+    deleteReturn.current = next ? `[data-faq-edit="${next.id}"]` : null;
+    setFaqs((current) => current.filter((faq) => faq.id !== target.id));
+    if (formFor === target.id) closeForm({ focus: false });
+    setDeleteTarget(null);
+    setDeleting(false);
   }
 
   const formOpen = formFor !== null;
@@ -163,7 +212,7 @@ export function HelpFaqManageClient({ communityId, initialFaqs }: HelpFaqManageC
           title="Manage FAQs"
           description="Review and update the quick-answer help content shown to this community."
           actions={
-            <Button ref={addButtonRef} onClick={openAdd}>
+            <Button ref={addButtonRef} onClick={requestAdd}>
               Add FAQ
             </Button>
           }
@@ -187,6 +236,7 @@ export function HelpFaqManageClient({ communityId, initialFaqs }: HelpFaqManageC
                 id="faq-question"
                 ref={questionRef}
                 value={question}
+                maxLength={500}
                 onChange={(event) => setQuestion(event.target.value)}
               />
             </div>
@@ -195,13 +245,14 @@ export function HelpFaqManageClient({ communityId, initialFaqs }: HelpFaqManageC
               <Textarea
                 id="faq-answer"
                 value={answer}
+                maxLength={5000}
                 onChange={(event) => setAnswer(event.target.value)}
                 rows={8}
               />
             </div>
           </div>
           <SectionFooter>
-            <Button variant="outline" disabled={saving} onClick={closeForm}>
+            <Button variant="outline" disabled={saving} onClick={() => closeForm()}>
               Cancel
             </Button>
             <Button
@@ -210,7 +261,7 @@ export function HelpFaqManageClient({ communityId, initialFaqs }: HelpFaqManageC
                 void handleSave();
               }}
             >
-              {saving ? 'Saving…' : editingFaq ? 'Save changes' : 'Add FAQ'}
+              {saving ? 'Saving…' : editingFaq ? 'Save changes' : 'Save FAQ'}
             </Button>
           </SectionFooter>
         </Section>
@@ -223,7 +274,7 @@ export function HelpFaqManageClient({ communityId, initialFaqs }: HelpFaqManageC
             title="No FAQs yet"
             description="Add the questions residents and staff ask most, with short answers."
             action={
-              <Button variant="outline" onClick={openAdd}>
+              <Button variant="outline" onClick={requestAdd}>
                 Add FAQ
               </Button>
             }
@@ -233,33 +284,30 @@ export function HelpFaqManageClient({ communityId, initialFaqs }: HelpFaqManageC
             {faqs.map((faq) => (
               <li key={faq.id} className="cq px-4 py-3">
                 <div className="flex flex-col gap-3 cq-sm:flex-row cq-sm:items-start">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-content">{faq.question}</p>
-                  <p className="line-clamp-2 text-sm text-content-secondary">{faq.answer}</p>
-                </div>
-                <div className="flex shrink-0 gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    data-faq-edit={faq.id}
-                    aria-label={`Edit ${faq.question}`}
-                    onClick={() => openEdit(faq)}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={`Delete ${faq.question}`}
-                    onClick={() => {
-                      returnTo.current = 'add';
-                      setDeleteError(null);
-                      setDeleteTarget(faq);
-                    }}
-                  >
-                    Delete
-                  </Button>
-                </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-sm font-medium text-content">{faq.question}</p>
+                    <p className="line-clamp-2 break-words text-sm text-content-secondary">{faq.answer}</p>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-faq-edit={faq.id}
+                      aria-label={`Edit ${faq.question}`}
+                      onClick={() => requestEdit(faq)}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-faq-delete={faq.id}
+                      aria-label={`Delete ${faq.question}`}
+                      onClick={() => askDelete(faq)}
+                    >
+                      Delete
+                    </Button>
+                  </div>
                 </div>
               </li>
             ))}
@@ -279,14 +327,13 @@ export function HelpFaqManageClient({ communityId, initialFaqs }: HelpFaqManageC
         <AlertDialogContent
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            focusReturn();
+            focusSelector(deleteReturn.current);
           }}
         >
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this FAQ?</AlertDialogTitle>
             <AlertDialogDescription>
-              “{deleteTarget?.question}” will no longer show in this community’s help. This
-              can’t be undone.
+              “{deleteShown}” will no longer show in this community’s help. This can’t be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           {deleteError ? (
@@ -302,6 +349,42 @@ export function HelpFaqManageClient({ communityId, initialFaqs }: HelpFaqManageC
               }}
             >
               {deleting ? 'Deleting…' : 'Delete FAQ'}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={pendingSwitch !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingSwitch(null);
+        }}
+      >
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            // Keep editing: back to the question. Discard: the form's own effect already focused it.
+            event.preventDefault();
+            questionRef.current?.focus();
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard your changes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              What you typed in this FAQ hasn’t been saved. If you switch now, it will be lost.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                const next = pendingSwitch;
+                setPendingSwitch(null);
+                if (next === 'new') openAdd();
+                else if (next) openEdit(next);
+              }}
+            >
+              Discard
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
