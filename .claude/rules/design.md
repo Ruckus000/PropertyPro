@@ -347,6 +347,14 @@ Full reference: `/DESIGN.md`. The two files must agree: a change to one updates 
   Claim root manager and the Stripe return page. Join a community
   (`components/join-requests/join-community-page.tsx`) is the model for a focus page with more
   than one section; the column spaces its sections itself, so add no gap between them.
+- Help is one dialog and one reading frame. The help dialog
+  (`components/help/help-docs-modal.tsx`) is the only in-app help: the top-bar `?` button, a
+  page header's Help button, the `?` key and `?help=<category>/<slug>` links open it, and where
+  there is no community the button is hidden and `?` does nothing. The help center (`/help`,
+  frame `components/help/center/help-center-shell.tsx`) is a reading frame of its own, not a
+  `PageLayout`, so its pages carry `// page-template:exempt — help center reading frame
+  (page-anatomy spec §9)`; Contact and Statutes live there. Manage FAQs (`/help/manage`) is on
+  `PageLayout` (list template) in the app shell.
 - Settings sections only some viewers see (the snowbird digest, text alerts, email footer,
   tenant access) load on first view through `next/dynamic`, from a client wrapper
   (`settings-sections-lazy.tsx`). Notice consent and support access stay static on purpose:
