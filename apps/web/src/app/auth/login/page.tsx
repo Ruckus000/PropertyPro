@@ -11,13 +11,21 @@ interface LoginPageProps {
 }
 
 /** The quiet text margin beside the column from `lg` (owner decision 12). */
-function LoginMargin() {
+function LoginMargin({ communityType }: { communityType: string }) {
+  if (communityType === 'apartment') {
+    return (
+      <p>
+        Your community&apos;s notices, documents, maintenance requests and packages in one place,
+        for residents and staff.
+      </p>
+    );
+  }
   return (
     <div className="space-y-3">
       <p>
-        Your association&apos;s records, meetings and notices, in one place. Statutory documents
-        are posted on time, meeting notices track the 14-day and 48-hour windows, and owners,
-        tenants and the board share one portal.
+        Your association&apos;s records, meetings and notices in one place. Statutory documents are
+        tracked against their posting deadlines, meeting notices show their notice windows, and
+        owners and the board share one portal.
       </p>
       <p>Built for Florida §718 &amp; §720 associations.</p>
     </div>
@@ -39,7 +47,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
       branding={branding}
       title={heading}
       description="Use your email and password to access your community portal."
-      aside={<LoginMargin />}
+      aside={<LoginMargin communityType={branding.theme.communityType} />}
     >
       {resetStatus === 'success' ? (
         <div role="status" className="flex items-start gap-2 text-sm text-status-success">

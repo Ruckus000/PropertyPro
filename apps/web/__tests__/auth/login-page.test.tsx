@@ -32,7 +32,7 @@ vi.mock('@/lib/auth/resolve-auth-page-branding', () => ({
 
 import LoginPage from '../../src/app/auth/login/page';
 
-const GENERIC = { communityName: null, hasTenantContext: false, logoUrl: null, cssVars: {} };
+const GENERIC = { theme: { communityType: 'condo_718' }, communityName: null, hasTenantContext: false, logoUrl: null, cssVars: {} };
 
 async function render(
   searchParams: Record<string, string> = {},
@@ -74,7 +74,8 @@ describe('login page', () => {
   it('puts the text margin in an aside as plain text', async () => {
     const html = await render();
     const aside = html.match(/<aside[\s\S]*?<\/aside>/)?.[0] ?? '';
-    expect(aside).toContain('Statutory documents');
+    expect(aside).toContain('Statutory documents are tracked against their posting deadlines');
+    expect(aside).not.toContain('posted on time');
     expect(aside).toContain('Florida');
     expect(aside).not.toContain('<ul');
     expect(aside).not.toContain('<svg');
@@ -87,6 +88,7 @@ describe('login page', () => {
         communityName: 'Sunset Condos',
         hasTenantContext: true,
         logoUrl: 'https://cdn.example/logo.png',
+        theme: { communityType: 'condo_718' },
         cssVars: { '--theme-primary': '#123456' },
       },
     );
@@ -101,5 +103,22 @@ describe('login page', () => {
     expect(html).toContain('Password updated.');
     expect(html).toContain('Sign in with your new password');
     expect(html).toMatch(/role="status"[\s\S]*?<svg/);
+  });
+
+  it('association margin names the statutes, the board and owners', async () => {
+    const html = await render({}, { ...GENERIC, theme: { communityType: 'hoa_720' } });
+    const aside = html.match(/<aside[\s\S]*?<\/aside>/)?.[0] ?? '';
+    expect(aside).toContain('§718');
+    expect(aside).toContain('board');
+  });
+
+  it('apartment margin has no statutes, board or owners', async () => {
+    const html = await render(
+      {},
+      { ...GENERIC, communityName: 'Sunset Ridge', hasTenantContext: true, theme: { communityType: 'apartment' } },
+    );
+    const aside = html.match(/<aside[\s\S]*?<\/aside>/)?.[0] ?? '';
+    expect(aside).toContain('maintenance requests and packages');
+    expect(aside).not.toMatch(/§|718|720|board|owner|statut/i);
   });
 });
