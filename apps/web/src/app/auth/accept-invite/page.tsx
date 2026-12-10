@@ -1,5 +1,8 @@
+// page-template:exempt — auth frame (page-anatomy spec §10)
 import { captureException } from '@sentry/nextjs';
+import { AuthFrame } from '@/components/auth/auth-frame';
 import { ExistingAccountSignIn, SetPasswordForm } from '@/components/auth/set-password-form';
+import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { resolveAuthPageBranding } from '@/lib/auth/resolve-auth-page-branding';
 import { getNoticeConsentInviteContext, inviteeHasAccount } from '@/lib/services/invitations-service';
 
@@ -20,10 +23,13 @@ export default async function AcceptInvitePage({
 
   if (!token || !communityId || Number.isNaN(communityId)) {
     return (
-      <div className="text-center">
-        <h2 className="mb-2 text-xl font-semibold text-content">Invalid invitation link</h2>
-        <p className="text-content-secondary">This link is missing required information.</p>
-      </div>
+      <AuthFrame
+        branding={branding}
+        title="Invalid invitation link"
+        description="This link is missing required information."
+      >
+        <StatusGlyph kind="attention" label="Link not valid" />
+      </AuthFrame>
     );
   }
 
@@ -48,37 +54,22 @@ export default async function AcceptInvitePage({
     : 'Set your password';
 
   return (
-    <>
-      <div
-        className="mx-auto max-w-md"
-        style={branding.cssVars as React.CSSProperties}
-      >
-        <div className="text-center">
-          {branding.logoUrl && (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img
-              src={branding.logoUrl}
-              alt={branding.communityName ?? 'Community logo'}
-              className="mx-auto mb-4 h-16 w-16 rounded-lg object-contain"
-            />
-          )}
-        </div>
-        <h1 className="mb-3 text-2xl font-semibold text-content">{heading}</h1>
-        {hasAccount ? (
-          <ExistingAccountSignIn communityId={communityId} />
-        ) : (
-          <>
-            <p className="mb-6 text-content-secondary">
-              Choose a password to activate your account.
-            </p>
-            <SetPasswordForm
-              token={token}
-              communityId={communityId}
-              noticeConsentEmail={noticeConsent?.email ?? null}
-            />
-          </>
-        )}
-      </div>
-    </>
+    <AuthFrame
+      branding={branding}
+      title={heading}
+      description={
+        hasAccount ? undefined : 'Choose a password to activate your account.'
+      }
+    >
+      {hasAccount ? (
+        <ExistingAccountSignIn communityId={communityId} />
+      ) : (
+        <SetPasswordForm
+          token={token}
+          communityId={communityId}
+          noticeConsentEmail={noticeConsent?.email ?? null}
+        />
+      )}
+    </AuthFrame>
   );
 }

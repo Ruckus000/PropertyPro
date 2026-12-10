@@ -1,4 +1,6 @@
+// page-template:exempt — auth frame (page-anatomy spec §10)
 import type { Metadata } from 'next';
+import { AuthFrame } from '@/components/auth/auth-frame';
 import { ForgotPasswordForm } from '@/components/auth/forgot-password-form';
 import { resolveAuthPageBranding } from '@/lib/auth/resolve-auth-page-branding';
 
@@ -15,29 +17,12 @@ export default async function ForgotPasswordPage() {
     : 'Reset your password';
 
   return (
-    <>
-      <main
-        className="flex min-h-screen items-center justify-center bg-surface-page px-4 py-12"
-        style={branding.cssVars as React.CSSProperties}
-      >
-        <div className="w-full max-w-sm space-y-6">
-          <div className="text-center">
-            {branding.logoUrl && (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={branding.logoUrl}
-                alt={branding.communityName ?? 'Community logo'}
-                className="mx-auto mb-4 h-16 w-16 rounded-lg object-contain"
-              />
-            )}
-            <h1 className="text-2xl font-bold text-content">{heading}</h1>
-            <p className="mt-2 text-sm text-content-secondary">
-              Enter your email and we&apos;ll send you a link to reset your password.
-            </p>
-          </div>
-          <ForgotPasswordForm />
-        </div>
-      </main>
-    </>
+    <AuthFrame
+      branding={branding}
+      title={heading}
+      description="Enter your email and we'll send you a link to reset your password."
+    >
+      <ForgotPasswordForm />
+    </AuthFrame>
   );
 }

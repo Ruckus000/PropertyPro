@@ -3,6 +3,9 @@
 import { useState, type FormEvent } from 'react';
 import { forgotPasswordSchema } from '@/lib/auth/schemas';
 import { requestPasswordReset } from '@/lib/auth/actions';
+import { AuthError } from '@/components/auth/auth-frame';
+import { Button } from '@/components/ui/button';
+import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 
 export function ForgotPasswordForm() {
   const [email, setEmail] = useState('');
@@ -50,13 +53,11 @@ export function ForgotPasswordForm() {
 
   if (submitted) {
     return (
-      <div className="text-center" data-testid="forgot-password-success">
-        <h2 className="text-xl font-semibold text-content mb-2">Check your email</h2>
-        <p className="text-content-secondary">{message}</p>
-        <a
-          href="/auth/login"
-          className="mt-4 inline-block text-content-link hover:text-content-link underline"
-        >
+      <div className="space-y-3" data-testid="forgot-password-success">
+        <StatusGlyph kind="done" label="Email sent" />
+        <h2 className="text-lg font-medium text-content">Check your email</h2>
+        <p className="text-sm text-content-secondary">{message}</p>
+        <a href="/auth/login" className="inline-block text-sm text-content-link underline">
           Back to login
         </a>
       </div>
@@ -83,21 +84,13 @@ export function ForgotPasswordForm() {
         />
       </div>
 
-      {error && (
-        <p className="text-sm text-status-danger" role="alert" data-testid="forgot-password-error">
-          {error}
-        </p>
-      )}
+      {error && <AuthError testId="forgot-password-error">{error}</AuthError>}
 
-      <button
-        type="submit"
-        disabled={loading}
-        className="w-full rounded-md bg-interactive px-4 py-2 text-sm font-medium text-content-inverse hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50"
-      >
+      <Button type="submit" disabled={loading} className="w-full md:w-full">
         {loading ? 'Sending...' : 'Send reset link'}
-      </button>
+      </Button>
 
-      <p className="text-center text-sm text-content-tertiary">
+      <p className="text-center text-sm text-content-secondary">
         Remember your password?{' '}
         <a href="/auth/login" className="text-content-link hover:text-content-link underline">
           Log in

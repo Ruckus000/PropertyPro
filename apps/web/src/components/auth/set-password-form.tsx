@@ -6,6 +6,10 @@ import { validatePassword } from '@propertypro/shared/password-policy';
 import { noticeConsentText } from '@propertypro/shared';
 import { PasswordStrengthIndicator } from '@/components/auth/password-strength-indicator';
 import { useAcceptInvitation } from '@/hooks/use-invitations';
+import { AuthError } from '@/components/auth/auth-frame';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 
 interface Props {
   token: string;
@@ -24,14 +28,14 @@ interface Props {
 export function ExistingAccountSignIn({ communityId }: { communityId: number }) {
   const returnTo = `/dashboard?communityId=${communityId}`;
   return (
-    <div className="text-center" data-testid="invite-existing-account">
-      <h2 className="mb-2 text-xl font-semibold text-content">You already have an account</h2>
-      <p className="mb-4 text-content-secondary">
+    <div className="space-y-3" data-testid="invite-existing-account">
+      <h2 className="text-lg font-medium text-content">You already have an account</h2>
+      <p className="text-sm text-content-secondary">
         Sign in with your existing PropertyPro password to join this community.
       </p>
       <Link
         href={`/auth/login?returnTo=${encodeURIComponent(returnTo)}`}
-        className="inline-block text-content-link underline hover:text-content-link"
+        className={cn(buttonVariants(), 'w-full md:w-full')}
       >
         Sign in
       </Link>
@@ -158,17 +162,18 @@ export function SetPasswordForm({ token, communityId, noticeConsentEmail = null 
     // welcome page redirects to the dashboard once its checklist is bootstrapped,
     // so this only shows on first arrival.
     return (
-      <div className="text-center" data-testid="invite-success">
-        <h2 className="mb-2 text-xl font-semibold text-content">Welcome aboard!</h2>
-        <p className="mb-4 text-content-secondary">Your account is ready.</p>
+      <div className="space-y-3" data-testid="invite-success">
+        <StatusGlyph kind="done" label="Account ready" />
+        <h2 className="text-lg font-medium text-content">Welcome aboard!</h2>
+        <p className="text-sm text-content-secondary">Your account is ready.</p>
         {noticeConsentFailed ? (
-          <p className="mb-4 text-sm text-status-warning" role="alert" data-testid="invite-notice-consent-failed">
+          <p className="text-sm text-status-warning" role="alert" data-testid="invite-notice-consent-failed">
             We couldn&apos;t save your consent to receive notices by email. You can give it in Settings.
           </p>
         ) : null}
         <a
           href={`/welcome?communityId=${communityId}`}
-          className="inline-block text-content-link underline hover:text-content-link"
+          className={cn(buttonVariants(), 'w-full md:w-full')}
         >
           Continue
         </a>
@@ -267,19 +272,11 @@ export function SetPasswordForm({ token, communityId, noticeConsentEmail = null 
         </label>
       ) : null}
 
-      {error && (
-        <p className="text-sm text-status-danger" role="alert" data-testid="set-password-error">
-          {error}
-        </p>
-      )}
+      {error && <AuthError testId="set-password-error">{error}</AuthError>}
 
-      <button
-        type="submit"
-        disabled={loading}
-        className="w-full rounded-md bg-interactive px-4 py-2 text-sm font-medium text-content-inverse hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50"
-      >
+      <Button type="submit" disabled={loading} className="w-full md:w-full">
         {loading ? 'Setting up...' : 'Set password and join'}
-      </button>
+      </Button>
     </form>
   );
 }
