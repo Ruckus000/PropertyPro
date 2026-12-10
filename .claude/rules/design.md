@@ -175,7 +175,7 @@ Full reference: `/DESIGN.md`. The two files must agree: a change to one updates 
   brand hue already flows through the coral `--interactive-primary`/`--theme-primary`
   tokens. Also frozen:
   `dark:` raw-palette variants layered on semantic base classes
-  (select-community/page.tsx, app/layout.tsx, CommandItem.tsx —
+  (app/layout.tsx, CommandItem.tsx —
   `announcement-feed/toolbar.tsx` and `ui/chart.tsx` no longer carry a baseline
   entry and were dropped from this list) — dark mode is explicitly out of
   scope per the spec
@@ -253,8 +253,8 @@ Full reference: `/DESIGN.md`. The two files must agree: a change to one updates 
   `pnpm guard:page-header` fails on any literal `<h1>` in the authenticated app
   (every `(authenticated)/**/*.tsx` plus the page-shell components it lists), so
   a page cannot quietly paint a title the rest of the app no longer has. Escape
-  hatch `// page-header:exempt — <reason>`, reserved for rail-less orientation
-  pages (`select-community`).
+  hatch `// page-header:exempt — <reason>`, reserved for a page with no rail;
+  no page uses it today.
 - **This whole section is about `apps/web` only.** `guard:page-header` and
   `guard:breadcrumbs` both root at `apps/web/src/app/(authenticated)`. The admin
   console has no breadcrumb trail, so it has its own header that always **paints**
@@ -343,7 +343,10 @@ Full reference: `/DESIGN.md`. The two files must agree: a change to one updates 
   page with row actions, `components/settings/roles-page.tsx`) have moved too, and so have Billing, Change plan, Payments
   (`components/settings/payments-page.tsx`, the model for a settings page with a server access
   gate: not a manager, plan-locked, ok) and the Stripe return page. No Settings page remains
-  unmoved.
+  unmoved. The focus pages have moved too: the community picker, Join a community, Welcome,
+  Claim root manager and the Stripe return page. Join a community
+  (`components/join-requests/join-community-page.tsx`) is the model for a focus page with more
+  than one section; the column spaces its sections itself, so add no gap between them.
 - Settings sections only some viewers see (the snowbird digest, text alerts, email footer,
   tenant access) load on first view through `next/dynamic`, from a client wrapper
   (`settings-sections-lazy.tsx`). Notice consent and support access stay static on purpose:
