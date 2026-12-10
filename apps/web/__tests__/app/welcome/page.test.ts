@@ -239,7 +239,7 @@ describe('WelcomePage role/designation prop passing', () => {
 /**
  * The compliance score is gated like GET /api/v1/compliance
  * (`compliance: read`): tenants — and every apartment member — must not get it
- * in their payload, even though TenantCards never renders it.
+ * in their payload, even though the screen never draws it for them.
  */
 describe('WelcomePage compliance snapshot gate', () => {
   // Rows as the shared loader returns them: status already derived.
@@ -280,6 +280,22 @@ describe('WelcomePage compliance snapshot gate', () => {
     });
     expect(compliance).toEqual({ score: 0, totalItems: 0, satisfiedItems: 0 });
     expect(readCompliance()).toBe(false);
+  });
+
+  it('tells the screen whether the viewer may read compliance', async () => {
+    const flag = async (membership: Record<string, unknown>) => {
+      requirePageCommunityMembershipMock.mockResolvedValue({
+        userId: 'user-1', communityId: 42, communityName: 'Sunset Condos', city: 'Miami',
+        state: 'FL', designation: null, ...membership,
+      });
+      const el = (await WelcomePage({ searchParams: Promise.resolve({ communityId: '42' }) })) as unknown as {
+        props: { canReadCompliance: boolean };
+      };
+      return el.props.canReadCompliance;
+    };
+    expect(await flag({ role: 'resident', isUnitOwner: false, communityType: 'condo_718' })).toBe(false);
+    expect(await flag({ role: 'resident', isUnitOwner: true, communityType: 'condo_718' })).toBe(true);
+    expect(await flag({ role: 'resident', isUnitOwner: true, communityType: 'apartment' })).toBe(false);
   });
 
   it('still computes it for a condo owner (control)', async () => {
