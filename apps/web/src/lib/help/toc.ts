@@ -12,13 +12,18 @@ import { slugifyHeading } from './anchors';
  * resolve correctly. Duplicate headings will share an anchor — see the
  * authoring note in `anchors.ts`.
  *
+ * Pass the reader's community type to leave out headings inside `<OnlyFor>`
+ * blocks that exclude it (the same test `OnlyFor` makes when rendering).
+ *
  * We parse the raw MDX (not the compiled output) so this runs on the server
  * during page render without needing a client-side mutation observer.
  */
-export function extractTableOfContents(rawMdx: string): TocItem[] {
+export function extractTableOfContents(rawMdx: string, communityType?: string): TocItem[] {
   const items: TocItem[] = [];
   const lines = rawMdx.split('\n');
   let inFence = false;
+  // Inside an <OnlyFor types="…"> block that excludes the reader: its headings are not rendered.
+  let hiddenBlock = false;
 
   for (const line of lines) {
     if (line.startsWith('```')) {
@@ -26,6 +31,19 @@ export function extractTableOfContents(rawMdx: string): TocItem[] {
       continue;
     }
     if (inFence) continue;
+
+    if (communityType) {
+      const open = /^<OnlyFor\s+types=["']([^"']*)["']\s*>\s*$/.exec(line.trim());
+      if (open) {
+        hiddenBlock = !open[1]!.split(/\s+/).includes(communityType);
+        continue;
+      }
+      if (line.trim() === '</OnlyFor>') {
+        hiddenBlock = false;
+        continue;
+      }
+      if (hiddenBlock) continue;
+    }
 
     const match = /^(#{2,3})\s+(.+?)\s*$/.exec(line);
     if (!match) continue;

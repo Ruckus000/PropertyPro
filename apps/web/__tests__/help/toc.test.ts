@@ -55,4 +55,28 @@ Paragraph.
   it('returns an empty list when there are no h2/h3 headings', () => {
     expect(extractTableOfContents('# Just an h1\n\nBody text.')).toEqual([]);
   });
+
+  it('skips headings inside OnlyFor blocks that exclude the reader', () => {
+    const mdx = `
+## Always
+
+<OnlyFor types="condo_718 hoa_720">
+
+## Owners only
+
+</OnlyFor>
+
+<OnlyFor types="apartment">
+
+## Apartment communities
+
+</OnlyFor>
+
+## Last
+`;
+    expect(extractTableOfContents(mdx, 'condo_718').map((i) => i.label)).toEqual(['Always', 'Owners only', 'Last']);
+    expect(extractTableOfContents(mdx, 'apartment').map((i) => i.label)).toEqual(['Always', 'Apartment communities', 'Last']);
+    // No type given: every heading, as before.
+    expect(extractTableOfContents(mdx)).toHaveLength(4);
+  });
 });

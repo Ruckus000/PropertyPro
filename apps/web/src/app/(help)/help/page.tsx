@@ -121,7 +121,7 @@ export default async function HelpHomePage({ searchParams }: HelpHomePageProps) 
       <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-sm text-content-secondary">
         <span>Can’t find what you need?</span>
         <Link
-          href={`/help/contact?communityId=${context.communityId}`}
+          href={href('/help/contact')}
           className={cn('font-semibold text-content-link no-underline hover:underline', HELP_FOCUS)}
         >
           Contact support

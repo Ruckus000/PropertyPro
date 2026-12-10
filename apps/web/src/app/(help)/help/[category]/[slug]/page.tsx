@@ -60,7 +60,7 @@ export default async function HelpArticlePage({ params, searchParams }: HelpArti
     .filter((candidate): candidate is HelpArticleMetadata => !!candidate)
     .slice(0, RELATED_LIMIT);
   const categoryLabel = getHelpCategoryMeta(article.category).label;
-  const toc = extractTableOfContents(source.rawContent);
+  const toc = extractTableOfContents(source.rawContent, reader.communityType);
   const statutes = (article.statutes ?? []).slice(0, STATUTE_CHIP_LIMIT);
 
   return (
@@ -78,18 +78,18 @@ export default async function HelpArticlePage({ params, searchParams }: HelpArti
       />
       {/* `cq` on the wrapper: a container query never matches the container itself. */}
       <div className="cq">
-      <div className="grid grid-cols-1 gap-x-12 gap-y-8 cq-lg:grid-cols-[minmax(0,44rem)_14rem]">
+      <div className="grid grid-cols-1 gap-x-8 gap-y-8 cq-md:grid-cols-[minmax(0,1fr)_13rem]">
         <div className="flex min-w-0 flex-col gap-8">
-        <article className="flex flex-col gap-5 text-content">
+        <article className="flex max-w-[44rem] flex-col gap-5 text-content">
           <header className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-[0.375rem]">
-              <span className="text-xs font-semibold uppercase tracking-[0.06em] text-content-brand">
+              <span className="text-xs font-semibold uppercase tracking-[0.06em] text-content-secondary">
                 {categoryLabel}
               </span>
               {statutes.map((statute) => (
                 <Link
                   key={statute}
-                  href={`/help/statutes/${encodeURIComponent(statute)}?communityId=${context.communityId}`}
+                  href={href(`/help/statutes/${encodeURIComponent(statute)}`)}
                   aria-label={`All guides that cite ${statute}`}
                   className={cn(
                     'inline-flex h-[1.375rem] items-center whitespace-nowrap rounded-full border border-edge px-2 text-xs font-medium text-content-secondary no-underline hover:bg-surface-hover',
@@ -114,37 +114,36 @@ export default async function HelpArticlePage({ params, searchParams }: HelpArti
 
         <ArticleFeedback communityId={context.communityId} articleSlug={article.slug} articleCategory={article.category} />
 
-        {next ? (
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3 border-t border-edge-subtle pt-5">
+        {previous || next ? (
+          <nav
+            aria-label={`More in ${categoryLabel}`}
+            className="flex flex-wrap justify-between gap-x-6 gap-y-2 border-t border-edge pt-4 text-sm"
+          >
             {previous ? (
               <Link
                 href={articleHref(previous, context.communityId, reader)}
-                className={cn(
-                  'flex flex-col gap-[0.125rem] rounded-md border border-edge px-4 py-3 text-content no-underline hover:bg-surface-hover',
-                  HELP_FOCUS,
-                )}
+                className={cn('rounded-sm font-medium text-content-link no-underline hover:underline', HELP_FOCUS)}
               >
-                <span className="text-xs text-content-tertiary">← Previous in {categoryLabel}</span>
-                <span className="text-[0.9375rem] font-semibold">{previous.title}</span>
+                ← {previous.title}
+              </Link>
+            ) : (
+              <span />
+            )}
+            {next ? (
+              <Link
+                href={articleHref(next, context.communityId, reader)}
+                className={cn('rounded-sm text-right font-medium text-content-link no-underline hover:underline', HELP_FOCUS)}
+              >
+                {next.title} →
               </Link>
             ) : null}
-            <Link
-              href={articleHref(next, context.communityId, reader)}
-              className={cn(
-                'flex flex-col gap-[0.125rem] rounded-md border border-edge px-4 py-3 text-right text-content no-underline hover:bg-surface-hover',
-                HELP_FOCUS,
-              )}
-            >
-              <span className="text-xs text-content-tertiary">Next in {categoryLabel} →</span>
-              <span className="text-[0.9375rem] font-semibold">{next.title}</span>
-            </Link>
-          </div>
+          </nav>
         ) : null}
         </div>
 
         {toc.length > 0 || related.length > 0 ? (
-          <aside aria-label="Beside this article" className="flex flex-col gap-6 cq-lg:sticky cq-lg:top-4 cq-lg:self-start">
-            <TableOfContents items={toc} />
+          <aside aria-label="Article contents and related guides" className="flex flex-col gap-6 cq-md:sticky cq-md:top-[5.5rem] cq-md:self-start">
+            <TableOfContents items={toc} className="hidden cq-md:flex" />
             {related.length > 0 ? (
               <section aria-labelledby="help-related" className="flex flex-col">
                 <h2

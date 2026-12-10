@@ -92,7 +92,7 @@ export async function getCompiledHelpArticleHtml(
       const { renderToStaticMarkup } = await import('react-dom/server');
       return {
         html: sanitizeHelpHtml(renderToStaticMarkup(content)),
-        toc: extractTableOfContents(source.rawContent),
+        toc: extractTableOfContents(source.rawContent, reader.communityType),
       };
     },
     ['help-article', key],

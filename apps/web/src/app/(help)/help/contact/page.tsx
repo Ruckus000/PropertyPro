@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { HELP_FOCUS, HelpBreadcrumb, HelpCenterShell } from '@/components/help/center/help-center-shell';
+import { telHref } from '@/lib/help/contact';
 import { loadHelpCenterPage } from '@/lib/help/center-page';
 import { getCommunityContact } from '@/lib/services/community-contact-service';
 
@@ -11,25 +12,24 @@ interface HelpContactPageProps {
 
 const LINK = cn('rounded-sm text-content-link no-underline hover:text-content-link-hover hover:underline', HELP_FOCUS);
 
-/** Keep digits and a leading plus for the tel: target; the page shows the number as stored. */
-function telHref(phone: string): string {
-  return `tel:${phone.replace(/[^\d+]/g, '')}`;
-}
-
 export default async function HelpContactPage({ searchParams }: HelpContactPageProps) {
   const resolvedSearchParams = await searchParams;
   const page = await loadHelpCenterPage(resolvedSearchParams, '/help/contact');
   const { context, copy, href } = page;
   const community = await getCommunityContact(context.communityId);
-  const hasAnyContact = !!(community.contactName || community.contactEmail || community.contactPhone);
+  const name = community.contactName?.trim();
+  const email = community.contactEmail?.trim();
+  const phone = community.contactPhone?.trim();
+  const phoneHref = phone ? telHref(phone) : null;
+  const hasAnyContact = !!(name || email || phone);
 
   const rows: Array<{ label: string; value: React.ReactNode }> = [
-    { label: 'Name', value: community.contactName || 'Not provided' },
+    { label: 'Name', value: name || 'Not provided' },
     {
       label: 'Email',
-      value: community.contactEmail ? (
-        <a href={`mailto:${community.contactEmail}`} className={LINK}>
-          {community.contactEmail}
+      value: email ? (
+        <a href={`mailto:${email}`} className={LINK}>
+          {email}
         </a>
       ) : (
         'Not provided'
@@ -37,10 +37,14 @@ export default async function HelpContactPage({ searchParams }: HelpContactPageP
     },
     {
       label: 'Phone',
-      value: community.contactPhone ? (
-        <a href={telHref(community.contactPhone)} className={LINK}>
-          {community.contactPhone}
-        </a>
+      value: phone ? (
+        phoneHref ? (
+          <a href={phoneHref} className={LINK}>
+            {phone}
+          </a>
+        ) : (
+          phone
+        )
       ) : (
         'Not provided'
       ),

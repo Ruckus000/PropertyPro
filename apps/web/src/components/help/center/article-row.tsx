@@ -5,9 +5,8 @@
  */
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { RECORD_TITLE_LINK } from '@propertypro/ui/components/shared/record-row';
 import { cn } from '@/lib/utils';
-import { HELP_FOCUS } from '@/components/help/center/help-center-shell';
+import { HELP_TITLE_LINK } from '@/components/help/center/help-focus';
 
 export function HelpRows({ children }: { children: ReactNode }) {
   return <ul className="m-0 flex list-none flex-col divide-y divide-edge p-0">{children}</ul>;
@@ -26,7 +25,7 @@ export function HelpArticleRow({ href, title, description, topicLabel, readTimeM
   const meta = [topicLabel, readTimeMinutes ? `${readTimeMinutes} min read` : null].filter(Boolean);
   return (
     <li className="flex flex-col gap-1 py-3">
-      <Link href={href} className={cn(RECORD_TITLE_LINK, 'text-base', HELP_FOCUS)}>
+      <Link href={href} className={cn(HELP_TITLE_LINK, 'text-base')}>
         {title}
       </Link>
       <p className="m-0 text-sm text-content-secondary">{description}</p>

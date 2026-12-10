@@ -11,8 +11,9 @@ import { PropertyProTile } from '@/components/brand/property-pro-mark';
 import { cn } from '@/lib/utils';
 import type { HelpTypeBar } from '@/lib/help/center';
 
-export const HELP_FOCUS =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2';
+import { HELP_FOCUS } from '@/components/help/center/help-focus';
+
+export { HELP_FOCUS };
 
 export interface HelpSidebarTopic {
   key: string;
@@ -190,7 +191,9 @@ export function HelpCenterShell({
             </Link>
           ))}
         </nav>
-        <div className="flex min-w-0 flex-col gap-8">{children}</div>
+        <main id="main-content" className="flex min-w-0 flex-col gap-8">
+          {children}
+        </main>
       </div>
     </div>
   );

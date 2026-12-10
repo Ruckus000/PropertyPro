@@ -10,7 +10,7 @@
 import { notFound } from 'next/navigation';
 import { HelpBreadcrumb, HelpCenterShell } from '@/components/help/center/help-center-shell';
 import { HelpArticleRow, HelpRows } from '@/components/help/center/article-row';
-import { articleHref, guideCount } from '@/lib/help/center';
+import { articleHref } from '@/lib/help/center';
 import { loadHelpCenterPage } from '@/lib/help/center-page';
 import { getHelpCategoryMeta } from '@/lib/help/category-meta';
 import { findArticlesByStatute } from '@/lib/services/help-article-service';
@@ -31,8 +31,9 @@ export default async function StatuteDetailPage({ params, searchParams }: Statut
     notFound();
   }
 
+  // The type bar points at the index: a type with no citing guides would 404 on this ref.
   return (
-    <HelpCenterShell {...page.shell({ currentPath: `/help/statutes/${ref}` })}>
+    <HelpCenterShell {...page.shell({ currentPath: '/help/statutes' })}>
       <HelpBreadcrumb
         items={[
           { label: `Help for ${copy.labelLower}`, href: href('/help') },

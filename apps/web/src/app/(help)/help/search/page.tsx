@@ -1,5 +1,6 @@
 // page-template:exempt — help center reading frame (page-anatomy spec §9)
 import Link from 'next/link';
+import { captureException } from '@sentry/nextjs';
 import { redirect } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import {
@@ -43,8 +44,13 @@ export default async function HelpSearchPage({ searchParams }: HelpSearchPagePro
       resolveHelpViewerTokens(context.membership),
       10,
     ));
-  } catch {
+  } catch (error) {
     failed = true;
+    // The query is deliberately not logged: it is the reader's own words.
+    captureException(error, {
+      tags: { page: 'help-search', phase: 'faq_search' },
+      extra: { communityId: context.communityId },
+    });
   }
   const total = results.length + faqs.length;
   const topicsLink = (
@@ -56,20 +62,25 @@ export default async function HelpSearchPage({ searchParams }: HelpSearchPagePro
   return (
     <HelpCenterShell {...page.shell({ currentPath: '/help/search', query })}>
       <HelpBreadcrumb items={[{ label: `Help for ${copy.labelLower}`, href: href('/help') }, { label: 'Search' }]} />
-      <h1
-        className="m-0 border-b border-edge-strong pb-4 font-display text-2xl font-medium tracking-tight text-content"
-        role="status"
-      >
-        {total > 0
-          ? `${total} result${total === 1 ? '' : 's'} for “${query}”`
-          : failed
-            ? `We couldn’t search for “${query}”`
-            : `No guides match “${query}”`}
+      <h1 className="m-0 border-b border-edge-strong pb-4 font-display text-2xl font-medium tracking-tight text-content">
+        <span role="status">
+          {total > 0
+            ? `${total} result${total === 1 ? '' : 's'} for “${query}”`
+            : failed
+              ? `We couldn’t search for “${query}”`
+              : `No guides match “${query}”`}
+        </span>
       </h1>
 
       {failed ? (
         <p className="m-0 text-base text-content-secondary">
-          We couldn’t run that search. Try again in a moment. {topicsLink}.
+          {total > 0 ? (
+            <>Your community’s answers couldn’t be searched. Try again in a moment.</>
+          ) : (
+            <>
+              We couldn’t run that search. Try again in a moment. {topicsLink}.
+            </>
+          )}
         </p>
       ) : null}
 
@@ -110,7 +121,7 @@ export default async function HelpSearchPage({ searchParams }: HelpSearchPagePro
         <p className="m-0 text-base text-content-secondary">
           Try a different word, such as {copy.noResultsSuggestion}. {topicsLink}, or{' '}
           <Link
-            href={`/help/contact?communityId=${context.communityId}`}
+            href={href('/help/contact')}
             className={cn('rounded-sm font-semibold text-content-link no-underline hover:underline', HELP_FOCUS)}
           >
             contact support

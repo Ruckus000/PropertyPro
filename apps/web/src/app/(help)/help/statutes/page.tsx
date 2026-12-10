@@ -11,9 +11,9 @@
  * enforces format at PR time (`§NNN.NNN…` or `HB|SB NNNN`).
  */
 import Link from 'next/link';
-import { RECORD_TITLE_LINK } from '@propertypro/ui/components/shared/record-row';
 import { cn } from '@/lib/utils';
-import { HELP_FOCUS, HelpBreadcrumb, HelpCenterShell } from '@/components/help/center/help-center-shell';
+import { HelpBreadcrumb, HelpCenterShell } from '@/components/help/center/help-center-shell';
+import { HELP_TITLE_LINK } from '@/components/help/center/help-focus';
 import { HelpRows } from '@/components/help/center/article-row';
 import { guideCount } from '@/lib/help/center';
 import { loadHelpCenterPage } from '@/lib/help/center-page';
@@ -26,7 +26,7 @@ interface StatutesIndexPageProps {
 export default async function StatutesIndexPage({ searchParams }: StatutesIndexPageProps) {
   const resolvedSearchParams = await searchParams;
   const page = await loadHelpCenterPage(resolvedSearchParams, '/help/statutes');
-  const { context, copy, href } = page;
+  const { copy, href } = page;
   // Only statutes the reader has guides for — the detail page would 404 otherwise.
   const statutes = listAllStatutes(page.articles);
 
@@ -48,8 +48,8 @@ export default async function StatutesIndexPage({ searchParams }: StatutesIndexP
           {statutes.map(({ ref, count }) => (
             <li key={ref} className="flex flex-col gap-1 py-3">
               <Link
-                href={`/help/statutes/${encodeURIComponent(ref)}?communityId=${context.communityId}`}
-                className={cn(RECORD_TITLE_LINK, 'font-mono text-base', HELP_FOCUS)}
+                href={href(`/help/statutes/${encodeURIComponent(ref)}`)}
+                className={cn(HELP_TITLE_LINK, 'font-mono text-base')}
               >
                 {ref}
               </Link>

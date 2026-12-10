@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import { slugifyHeading } from '@/lib/help/anchors';
 import { resolveHelpShot } from '@/lib/help/media-index';
 import { MediaFrame } from '@/components/help/media-frame';
+import { HELP_FOCUS } from '@/components/help/center/help-focus';
 
 export interface HelpRenderContext {
   /** `<section>/<category>/<slug>` of the article being rendered. */
@@ -325,12 +326,13 @@ interface TocItem {
 
 interface TableOfContentsProps {
   items: TocItem[];
+  className?: string;
 }
 
-export function TableOfContents({ items }: TableOfContentsProps) {
+export function TableOfContents({ items, className }: TableOfContentsProps) {
   if (items.length === 0) return null;
   return (
-    <nav aria-label="Article contents" className="flex flex-col">
+    <nav aria-label="Article contents" className={cn('flex flex-col', className)}>
       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-content-tertiary">
         On this page
       </p>
@@ -339,7 +341,7 @@ export function TableOfContents({ items }: TableOfContentsProps) {
           <li key={item.anchor} className={cn('leading-6', item.depth === 3 && 'pl-4 text-content-secondary')}>
             <a
               href={`#${item.anchor}`}
-              className="text-content-secondary hover:text-content-link hover:underline"
+              className={cn('rounded-sm text-content-secondary hover:text-content-link hover:underline', HELP_FOCUS)}
             >
               {item.label}
             </a>
