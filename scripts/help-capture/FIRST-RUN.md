@@ -28,8 +28,6 @@ the images afterwards: a shot can pass and still show a loading state.
   default (`pay-now`, `pay-form`, `vi-fine`). Payments also need a Stripe
   publishable key.
 - Texting on for the community plus `SMS_DISPATCH_ENABLED=true` (`em-r`).
-- `NEXT_PUBLIC_HELP_DOCS_MODAL_ENABLED` off for the getting-started help-panel
-  shots (they show the legacy panel's labels).
 - `pnpm help:capture:fixtures` after the seed (local databases only; safe to
   re-run). It adds the rows listed under "Seed data" that the seed lacks, and
   switches `electionsAttorneyReviewed` on for Sunset Condos with a draft, an

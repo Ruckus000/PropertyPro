@@ -71,14 +71,14 @@
         },
         {
           "type": "waitFor",
-          "selector": "text=Relevant to this page"
+          "selector": "role=dialog >> role=heading"
         },
         {
           "type": "wait",
           "ms": 400
         }
       ],
-      "clipTo": "role=complementary[name=\"Help panel\"]"
+      "clipTo": "role=dialog"
     }
   ]
 }

@@ -390,10 +390,8 @@ The 5 outstanding cells are documented blocks, not sync defects:
   above). The compositions are correct; re-run the loop for `Switch` alone after
   the component is fixed and they should flip to good with no preview edit.
 - `PageHeaderHelpButton` (2) — returns null unless an unexported
-  `HelpWidgetProvider` is present AND `NEXT_PUBLIC_HELP_DOCS_MODAL_ENABLED==='true'`
-  (defaults to false in `.env.example:272`). Forcing it on would showcase a
-  feature that ships disabled. Cards show real placement with a caption naming
-  the gate.
+  `HelpWidgetProvider` is present and reports help available. Cards show real
+  placement with a caption naming the gate.
 
 ## The three PropertyPro design projects — read before touching `projectId`
 
