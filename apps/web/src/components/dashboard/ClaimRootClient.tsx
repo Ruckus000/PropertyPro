@@ -1,27 +1,35 @@
 'use client';
 
 /**
- * Claim-root screen body (role-v3 Phase 2b). Two surfaces in one client
- * component, both driven by `useMyRootless`:
+ * Claim-root page (role-v3 Phase 2b), on the focus template. Two sections, both
+ * driven by `useMyRootless`:
  *
- * 1. **Claim list** — every community where the caller is a rootless
- *    property_manager, each with a "Claim" button, plus a "Claim all" button.
- *    Per-community results (claimed / already claimed / error) render inline.
+ * 1. **Dispute this claim** — only when `?dispute=<communityId>` is present (the
+ *    `RootClaimedEmail` link target); a destructive confirm wired to
+ *    `useDisputeRootClaim`. Drawn first. This closes the dispute loop.
  *
- * 2. **Dispute card** — when `?dispute=<communityId>` is present (the
- *    `RootClaimedEmail` link target), a confirm card to dispute that claim,
- *    wired to `useDisputeRootClaim`. This closes the dispute loop.
+ * 2. **Communities without a root manager** — every community where the caller
+ *    is a rootless property_manager, each with a "Claim" button, plus "Claim all"
+ *    in the footer. A row's result replaces its button.
  *
  * All `/api/v1` access goes through the hooks (never raw fetch in the
  * component) — `guard:component-api-calls`.
  */
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ShieldCheck, ShieldQuestion } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
+import {
+  Section,
+  SectionError,
+  SectionFooter,
+  SectionHeader,
+} from '@propertypro/ui/components/shared/section';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
 import { AlertBanner } from '@/components/shared/alert-banner';
-import { EmptyState } from '@/components/shared/empty-state';
+import { PageHeader } from '@/components/shared/page-header';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { failureMessage } from '@/lib/api/failure-message';
 import {
   useMyRootless,
   useClaimRoot,
@@ -30,209 +38,203 @@ import {
   type DisputeResult,
 } from '@/hooks/use-claim-root';
 
-function claimResultLabel(result: ClaimResult): { status: 'success' | 'warning' | 'danger'; text: string } {
-  if (result.claimed) {
-    return { status: 'success', text: 'Claimed — you are now the root manager.' };
-  }
-  if (result.reason === 'already_claimed') {
-    return { status: 'warning', text: 'Already claimed by another manager.' };
-  }
-  return { status: 'danger', text: 'Could not claim — please try again.' };
+function claimOutcome(result: ClaimResult): { kind: StatusGlyphKind; label: string } {
+  if (result.claimed) return { kind: 'done', label: 'Claimed' };
+  if (result.reason === 'already_claimed') return { kind: 'attention', label: 'Already claimed' };
+  return { kind: 'overdue', label: 'Couldn’t claim' };
 }
 
-function disputeResultLabel(result: DisputeResult): { status: 'success' | 'warning' | 'info'; text: string } {
+function disputeOutcome(result: DisputeResult): { kind: StatusGlyphKind; label: string; text: string } {
   if (!result.disputed) {
-    return { status: 'info', text: 'No current root manager — there is nothing to dispute.' };
+    return {
+      kind: 'not-started',
+      label: 'Nothing to dispute',
+      text: 'No current root manager — there is nothing to dispute.',
+    };
   }
   if (result.alreadyOpen) {
-    return { status: 'warning', text: 'A dispute is already open for this community.' };
+    return {
+      kind: 'attention',
+      label: 'Dispute already open',
+      text: 'A dispute is already open for this community.',
+    };
   }
-  return { status: 'success', text: 'Dispute opened. We’ve sent it to the platform team for review.' };
+  return {
+    kind: 'done',
+    label: 'Dispute opened',
+    text: 'We’ve sent it to the platform team for review.',
+  };
 }
+
+const ROW =
+  'flex items-center justify-between gap-3 border-b border-edge px-4 py-3 last:border-b-0';
 
 export function ClaimRootClient() {
   const searchParams = useSearchParams();
+  const idPrefix = useId();
   const disputeParam = searchParams.get('dispute');
   const disputeCommunityId = disputeParam ? Number(disputeParam) : null;
-  const hasDispute = disputeCommunityId != null && Number.isInteger(disputeCommunityId) && disputeCommunityId > 0;
+  const hasDispute =
+    disputeCommunityId != null && Number.isInteger(disputeCommunityId) && disputeCommunityId > 0;
 
-  const { data: rootless, isLoading, isError, error } = useMyRootless();
+  const { data: rootless, isLoading, isError, error, refetch } = useMyRootless();
   const claimRoot = useClaimRoot();
   const disputeClaim = useDisputeRootClaim();
 
   // Per-community claim results keyed by communityId (single + claim-all).
   const [results, setResults] = useState<Record<number, ClaimResult>>({});
+  const [claimError, setClaimError] = useState<string | null>(null);
 
   const disputeCommunityName = useMemo(() => {
     if (!hasDispute) return null;
     return rootless?.find((c) => c.id === disputeCommunityId)?.name ?? null;
   }, [hasDispute, rootless, disputeCommunityId]);
 
-  function recordResults(next: ClaimResult[]) {
-    setResults((prev) => {
-      const merged = { ...prev };
-      for (const r of next) merged[r.communityId] = r;
-      return merged;
-    });
+  async function runClaim(input: Parameters<typeof claimRoot.mutateAsync>[0]) {
+    setClaimError(null);
+    try {
+      const out = await claimRoot.mutateAsync(input);
+      setResults((prev) => {
+        const merged = { ...prev };
+        for (const r of out) merged[r.communityId] = r;
+        return merged;
+      });
+    } catch (err) {
+      setClaimError(failureMessage(err, 'We couldn’t claim right now. Please try again.'));
+    }
   }
 
-  async function handleClaimOne(communityId: number) {
-    const out = await claimRoot.mutateAsync({ communityId });
-    recordResults(out);
-  }
-
-  async function handleClaimAll() {
-    const out = await claimRoot.mutateAsync({ claimAll: true });
-    recordResults(out);
-  }
+  const unclaimedLeft = (rootless ?? []).some((c) => !results[c.id]);
 
   return (
-    <div className="space-y-6">
-      {/* ── Dispute card (closes the dispute loop) ── */}
-      {hasDispute && (
-        <DisputeCard
-          communityName={disputeCommunityName}
-          isPending={disputeClaim.isPending}
-          result={disputeClaim.data ?? null}
-          isError={disputeClaim.isError}
-          errorMessage={disputeClaim.error?.message}
-          onConfirm={() => disputeClaim.mutate({ communityId: disputeCommunityId! })}
+    <PageLayout
+      template="focus"
+      header={
+        <PageHeader
+          title="Claim root manager"
+          description="Take ownership of role management for communities that don’t have a root manager yet."
         />
-      )}
-
-      {/* ── Claim list ── */}
-      {isLoading ? (
-        <div className="space-y-3" data-testid="claim-root-loading">
-          <Skeleton className="h-20 w-full rounded-md" />
-          <Skeleton className="h-20 w-full rounded-md" />
-        </div>
-      ) : isError ? (
-        <AlertBanner
-          status="danger"
-          variant="subtle"
-          title="We couldn’t load your communities"
-          description={error?.message ?? 'Please refresh and try again.'}
-        />
-      ) : !rootless || rootless.length === 0 ? (
-        <EmptyState
-          icon={ShieldCheck}
-          title="You’re all set"
-          description="None of your communities are missing a root manager right now."
-        />
-      ) : (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-sm text-content-secondary">
-              Claiming makes you the root manager. Other managers of the community will be notified.
-            </p>
-            <Button
-              type="button"
-              onClick={handleClaimAll}
-              loading={claimRoot.isPending}
-              data-testid="claim-all"
-            >
-              Claim all
-            </Button>
-          </div>
-
-          <ul className="space-y-3">
-            {rootless.map((community) => {
-              const result = results[community.id];
-              const label = result ? claimResultLabel(result) : null;
-              return (
-                <li
-                  key={community.id}
-                  data-testid={`rootless-community-${community.id}`}
-                  className="rounded-md border border-edge p-4"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-content">{community.name}</p>
-                      <p className="truncate text-xs text-content-secondary">{community.slug}</p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => handleClaimOne(community.id)}
-                      disabled={claimRoot.isPending || (result?.claimed ?? false)}
-                      data-testid={`claim-${community.id}`}
-                    >
-                      {result?.claimed ? 'Claimed' : 'Claim'}
-                    </Button>
-                  </div>
-                  {label && (
-                    <div className="mt-3">
-                      <AlertBanner status={label.status} variant="subtle" title={label.text} />
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
-interface DisputeCardProps {
-  communityName: string | null;
-  isPending: boolean;
-  result: DisputeResult | null;
-  isError: boolean;
-  errorMessage?: string;
-  onConfirm: () => void;
-}
-
-function DisputeCard({ communityName, isPending, result, isError, errorMessage, onConfirm }: DisputeCardProps) {
-  const label = result ? disputeResultLabel(result) : null;
-  return (
-    <div
-      data-testid="dispute-card"
-      className="rounded-md border border-edge bg-surface-card p-5"
+      }
     >
-      <div className="flex items-start gap-3">
-        <ShieldQuestion className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
-        <div className="flex-1">
-          <h2 className="text-base font-semibold text-content">Dispute this claim?</h2>
-          <p className="mt-1 text-sm text-content-secondary">
-            {communityName
-              ? `Someone claimed the root manager role for ${communityName}.`
-              : 'Someone claimed the root manager role for this community.'}{' '}
-            If you believe this was a mistake, open a dispute and a platform admin will review it.
+      {hasDispute && (
+        <Section>
+          <div data-testid="dispute-card">
+            <SectionHeader title="Dispute this claim" />
+            <div className="space-y-3 px-4 py-3">
+              <p className="text-sm text-content-secondary">
+                {disputeCommunityName
+                  ? `Someone claimed the root manager role for ${disputeCommunityName}.`
+                  : 'Someone claimed the root manager role for this community.'}{' '}
+                If you believe this was a mistake, open a dispute and a platform admin will review it.
+              </p>
+              {disputeClaim.isError && !disputeClaim.data && (
+                <AlertBanner
+                  status="danger"
+                  variant="subtle"
+                  title={failureMessage(
+                    disputeClaim.error,
+                    'We couldn’t open the dispute. Please try again.',
+                  )}
+                />
+              )}
+              {disputeClaim.data && (
+                <div role="status" className="space-y-1">
+                  <StatusGlyph
+                    kind={disputeOutcome(disputeClaim.data).kind}
+                    label={disputeOutcome(disputeClaim.data).label}
+                  />
+                  <p className="text-sm text-content-secondary">
+                    {disputeOutcome(disputeClaim.data).text}
+                  </p>
+                </div>
+              )}
+            </div>
+            {!disputeClaim.data && (
+              <SectionFooter>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={() => disputeClaim.mutate({ communityId: disputeCommunityId! })}
+                  loading={disputeClaim.isPending}
+                  data-testid="dispute-confirm"
+                >
+                  Dispute this claim
+                </Button>
+              </SectionFooter>
+            )}
+          </div>
+        </Section>
+      )}
+
+      <Section>
+        <SectionHeader title="Communities without a root manager" />
+        {isLoading ? (
+          <div className="space-y-3 px-4 py-3" data-testid="claim-root-loading">
+            <Skeleton className="h-10 w-full rounded-md" />
+            <Skeleton className="h-10 w-full rounded-md" />
+          </div>
+        ) : isError ? (
+          <SectionError
+            message={failureMessage(error, 'We couldn’t load your communities.')}
+            onRetry={() => refetch()}
+          />
+        ) : !rootless || rootless.length === 0 ? (
+          <p className="px-4 py-3 text-sm text-content-secondary">
+            None of your communities is missing a root manager.
           </p>
-
-          {label && (
-            <div className="mt-3">
-              <AlertBanner status={label.status} variant="subtle" title={label.text} />
-            </div>
-          )}
-          {isError && !label && (
-            <div className="mt-3">
-              <AlertBanner
-                status="danger"
-                variant="subtle"
-                title="We couldn’t open the dispute"
-                description={errorMessage ?? 'Please try again.'}
-              />
-            </div>
-          )}
-
-          {!result && (
-            <div className="mt-4">
-              <Button
-                type="button"
-                variant="destructive"
-                onClick={onConfirm}
-                loading={isPending}
-                data-testid="dispute-confirm"
-              >
-                Dispute this claim
-              </Button>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+        ) : (
+          <>
+            {claimError && (
+              <div className="px-4 pt-3">
+                <AlertBanner status="danger" variant="subtle" title={claimError} />
+              </div>
+            )}
+            <ul>
+              {rootless.map((community) => {
+                const result = results[community.id];
+                const outcome = result ? claimOutcome(result) : null;
+                const nameId = `${idPrefix}-name-${community.id}`;
+                return (
+                  <li key={community.id} data-testid={`rootless-community-${community.id}`} className={ROW}>
+                    <div className="min-w-0">
+                      <p id={nameId} className="text-base font-medium text-content">
+                        {community.name}
+                      </p>
+                      <p className="text-sm text-content-secondary">{community.slug}</p>
+                    </div>
+                    {outcome ? (
+                      <StatusGlyph kind={outcome.kind} label={outcome.label} />
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        aria-describedby={nameId}
+                        onClick={() => runClaim({ communityId: community.id })}
+                        disabled={claimRoot.isPending}
+                        data-testid={`claim-${community.id}`}
+                      >
+                        Claim
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {unclaimedLeft && (
+              <SectionFooter note="Claiming makes you the root manager. Other managers of the community will be notified.">
+                <Button
+                  type="button"
+                  onClick={() => runClaim({ claimAll: true })}
+                  loading={claimRoot.isPending}
+                  data-testid="claim-all"
+                >
+                  Claim all
+                </Button>
+              </SectionFooter>
+            )}
+          </>
+        )}
+      </Section>
+    </PageLayout>
   );
 }

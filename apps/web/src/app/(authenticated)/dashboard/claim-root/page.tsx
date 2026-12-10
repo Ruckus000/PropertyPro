@@ -1,20 +1,20 @@
+// page-template: delegated to apps/web/src/components/dashboard/ClaimRootClient.tsx
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { resolvePageCommunityContext } from '@/lib/tenant/resolve-community-context';
 import { toUrlSearchParams } from '@/lib/tenant/community-resolution';
 import { requirePageAuthenticatedUserId as requireAuthenticatedUserId } from '@/lib/request/page-auth-context';
 import { requirePageCommunityMembership as requireCommunityMembership } from '@/lib/request/page-community-context';
-import { PageHeader } from '@/components/shared/page-header';
 import { ClaimRootClient } from '@/components/dashboard/ClaimRootClient';
 
 /**
  * Dashboard → Claim root manager (role-v3 Phase 2b).
  *
  * Admin-tier members of a rootless community claim the root manager role here
- * (per-community or all at once). The same page renders a dispute confirm card
+ * (per-community or all at once). The same page renders a dispute section
  * when reached via `?dispute=<communityId>` (the `RootClaimedEmail` link
  * target) — closing the dispute loop. The interactive list + dispute card live
- * in `<ClaimRootClient>`; this server page owns auth + chrome.
+ * in `<ClaimRootClient>`, which owns the page layout; this server page owns auth.
  */
 export default async function ClaimRootPage({
   searchParams,
@@ -43,14 +43,5 @@ export default async function ClaimRootPage({
     redirect(`/dashboard?communityId=${context.communityId}`);
   }
 
-  return (
-    <div>
-      <PageHeader
-        title="Claim root manager"
-        description="Take ownership of role management for communities that don’t have a root manager yet."
-      />
-
-      <ClaimRootClient />
-    </div>
-  );
+  return <ClaimRootClient />;
 }

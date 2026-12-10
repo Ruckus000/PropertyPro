@@ -1,6 +1,5 @@
 [
   "apps/web/src/app/(auth)/signup/page.tsx",
-  "apps/web/src/app/(authenticated)/dashboard/claim-root/page.tsx",
   "apps/web/src/app/(authenticated)/help/contact/page.tsx",
   "apps/web/src/app/(authenticated)/help/manage/page.tsx",
   "apps/web/src/app/(authenticated)/help/statutes/[ref]/page.tsx",
