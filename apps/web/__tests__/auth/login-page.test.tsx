@@ -32,21 +32,74 @@ vi.mock('@/lib/auth/resolve-auth-page-branding', () => ({
 
 import LoginPage from '../../src/app/auth/login/page';
 
+const GENERIC = { communityName: null, hasTenantContext: false, logoUrl: null, cssVars: {} };
+
+async function render(
+  searchParams: Record<string, string> = {},
+  branding: Record<string, unknown> = GENERIC,
+) {
+  resolveAuthPageBrandingMock.mockResolvedValue(branding);
+  const element = await LoginPage({ searchParams: Promise.resolve(searchParams) });
+  return renderToStaticMarkup(element);
+}
+
 describe('login page', () => {
   it('renders a signup CTA', async () => {
-    resolveAuthPageBrandingMock.mockResolvedValue({
-      communityName: null,
-      hasTenantContext: false,
-      logoUrl: null,
-      cssVars: {},
-    });
-
-    const element = await LoginPage({
-      searchParams: Promise.resolve({}),
-    });
-    const html = renderToStaticMarkup(element);
-
+    const html = await render();
     expect(html).toContain('href="/signup"');
     expect(html).toContain('Create your account');
+  });
+
+  it('has no photo panel, gradient or "Welcome back" eyebrow', async () => {
+    const html = await render();
+    expect(html).not.toContain('/site-looks/');
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('bg-gradient');
+    expect(html).not.toContain('Welcome back');
+  });
+
+  it('renders exactly one main and one h1', async () => {
+    const html = await render();
+    expect(html.match(/<main\b/g)).toHaveLength(1);
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html).toContain('Sign in to PropertyPro');
+  });
+
+  it('shows the PropertyPro wordmark at every width', async () => {
+    const html = await render();
+    expect(html).toContain('PropertyPro</span>');
+    expect(html).not.toContain('min-[900px]:hidden');
+  });
+
+  it('puts the text margin in an aside as plain text', async () => {
+    const html = await render();
+    const aside = html.match(/<aside[\s\S]*?<\/aside>/)?.[0] ?? '';
+    expect(aside).toContain('Statutory documents');
+    expect(aside).toContain('Florida');
+    expect(aside).not.toContain('<ul');
+    expect(aside).not.toContain('<svg');
+  });
+
+  it('keeps tenant branding: logo, name and colours', async () => {
+    const html = await render(
+      {},
+      {
+        communityName: 'Sunset Condos',
+        hasTenantContext: true,
+        logoUrl: 'https://cdn.example/logo.png',
+        cssVars: { '--theme-primary': '#123456' },
+      },
+    );
+    expect(html).toContain('https://cdn.example/logo.png');
+    expect(html).toContain('Sign in to Sunset Condos');
+    expect(html).toContain('--theme-primary:#123456');
+  });
+
+  it('shows the reset-success notice with an icon and words', async () => {
+    const html = await render({ reset: 'success' });
+    expect(html).toContain('role="status"');
+    expect(html).toContain('Password updated.');
+    expect(html).toContain('Sign in with your new password');
+    expect(html).toMatch(/role="status"[\s\S]*?<svg/);
   });
 });

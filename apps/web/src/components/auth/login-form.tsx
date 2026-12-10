@@ -3,7 +3,8 @@
 import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { AuthError } from '@/components/auth/auth-frame';
 import { PropertyProLoader } from '@/components/brand/property-pro-loader';
 
 interface LoginFormProps {
@@ -89,15 +90,7 @@ export function LoginForm({ returnTo, destinationName = null }: LoginFormProps) 
   return (
     <>
       <form onSubmit={handleSubmit} className="space-y-5">
-        {error ? (
-          <div
-            role="alert"
-            className="flex items-start gap-3 rounded-md border border-status-danger-border bg-status-danger-bg px-4 py-3 text-sm text-status-danger"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 flex-none" aria-hidden="true" />
-            <span>{error}</span>
-          </div>
-        ) : null}
+        {error ? <AuthError>{error}</AuthError> : null}
 
         <div>
           <label htmlFor="login-email" className="mb-2 block text-sm font-medium text-content">
@@ -157,7 +150,7 @@ export function LoginForm({ returnTo, destinationName = null }: LoginFormProps) 
         <button
           type="submit"
           disabled={busy}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-md bg-interactive px-6 text-base font-semibold text-content-inverse transition-colors duration-quick hover:bg-interactive-hover active:bg-interactive-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:bg-interactive-disabled"
+          className="flex h-12 w-full md:w-full items-center justify-center gap-2 rounded-md bg-interactive px-6 text-base font-semibold text-content-inverse transition-colors duration-quick hover:bg-interactive-hover active:bg-interactive-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:bg-interactive-disabled"
         >
           {loading ? (
             <>
