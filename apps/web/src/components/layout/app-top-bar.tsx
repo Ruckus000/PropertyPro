@@ -56,7 +56,7 @@ export function AppTopBar({
 }: AppTopBarProps) {
   const { expanded, toggleExpanded, mobileOpen, setMobileOpen } = useSidebar();
   const pathname = usePathname();
-  const { toggle: toggleHelp } = useHelpWidget();
+  const { toggle: toggleHelp, available: helpAvailable } = useHelpWidget();
   const phoneName = isPmPortfolioPath(pathname ?? '')
     ? 'All communities'
     : communityId === null
@@ -107,15 +107,17 @@ export function AppTopBar({
       {deadline ? <div className="hidden min-w-0 md:flex md:empty:hidden">{deadline}</div> : null}
 
       <div className="ml-auto flex shrink-0 items-center md:gap-2">
-        <button
-          type="button"
-          onClick={toggleHelp}
-          className={`${iconButton} hidden size-8 md:flex`}
-          aria-label="Open help"
-          title="Help (?)"
-        >
-          <CircleHelp size={18} aria-hidden="true" />
-        </button>
+        {helpAvailable && (
+          <button
+            type="button"
+            onClick={toggleHelp}
+            className={`${iconButton} hidden size-8 md:flex`}
+            aria-label="Open help"
+            title="Help (?)"
+          >
+            <CircleHelp size={18} aria-hidden="true" />
+          </button>
+        )}
         <NotificationBell communityId={communityId} />
         <ProfileMenu
           userName={userName}

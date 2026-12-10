@@ -42,7 +42,7 @@
  */
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, Search } from 'lucide-react';
 import { useHelpWidget } from '@/components/help/help-widget-provider';
 import { useContextualHelp, useHelpArticle, useReadArticles } from '@/hooks/use-help';
@@ -63,10 +63,12 @@ import { cn } from '@/lib/utils';
 
 interface HelpDocsModalProps {
   communityId: number;
-  flagEnabled: boolean;
 }
 
-export function HelpDocsModal({ communityId, flagEnabled }: HelpDocsModalProps) {
+/** Capture a content-gap signal after this many consecutive no-match routes. */
+const CONTEXTUAL_GAP_THRESHOLD = 3;
+
+export function HelpDocsModal({ communityId }: HelpDocsModalProps) {
   const {
     isOpen,
     close,
@@ -91,16 +93,51 @@ export function HelpDocsModal({ communityId, flagEnabled }: HelpDocsModalProps) 
     setSearchQuery('');
   }, [selectedArticle]);
 
-  const contextualQuery = useContextualHelp(pathname, communityId, flagEnabled && isOpen);
+  const contextualQuery = useContextualHelp(pathname, communityId, isOpen);
   const contextual = contextualQuery.data;
 
   useEffect(() => {
     if (!isOpen) setLandingDecided(false);
   }, [isOpen]);
 
+  // Track consecutive routes with no contextual matches; surface a one-shot
+  // Sentry signal when the threshold trips so the weekly content-gaps script
+  // can prioritise context paths the team should add.
+  const noMatchRunRef = useRef<string[]>([]);
+  const contextualFetching = contextualQuery.isFetching;
+  const contextualHasError = contextualQuery.isError;
+  useEffect(() => {
+    if (contextualFetching || contextualHasError) return;
+    if (!Array.isArray(contextual)) return;
+    if (contextual.length === 0) {
+      if (!noMatchRunRef.current.includes(pathname)) {
+        noMatchRunRef.current = [...noMatchRunRef.current, pathname].slice(
+          -CONTEXTUAL_GAP_THRESHOLD,
+        );
+      }
+      if (noMatchRunRef.current.length >= CONTEXTUAL_GAP_THRESHOLD) {
+        // Snapshot before the reset below: the SDK loads asynchronously.
+        const paths = [...noMatchRunRef.current];
+        // On demand, not a static import: a static import would put the whole
+        // Sentry SDK in the dialog's chunk for every signed-in user.
+        void import('@sentry/nextjs')
+          .then(({ captureMessage }) => {
+            captureMessage('help_contextual_no_match', {
+              level: 'info',
+              extra: { communityId, paths },
+            });
+          })
+          .catch((loadError) => console.error('[Sentry] Failed to load the SDK', loadError));
+        noMatchRunRef.current = [];
+      }
+    } else {
+      noMatchRunRef.current = [];
+    }
+  }, [pathname, contextual, contextualFetching, contextualHasError, communityId]);
+
   // Land on the page's first article when opened without one.
   useEffect(() => {
-    if (!flagEnabled || !isOpen || landingDecided) return;
+    if (!isOpen || landingDecided) return;
     if (selectedArticle || showSearch) {
       setLandingDecided(true);
       return;
@@ -112,7 +149,6 @@ export function HelpDocsModal({ communityId, flagEnabled }: HelpDocsModalProps) 
     const first = contextual?.[0];
     if (first) openArticle(first.category, first.slug);
   }, [
-    flagEnabled,
     isOpen,
     landingDecided,
     selectedArticle,
@@ -127,7 +163,7 @@ export function HelpDocsModal({ communityId, flagEnabled }: HelpDocsModalProps) 
     selectedArticle?.category ?? null,
     selectedArticle?.slug ?? null,
     communityId,
-    flagEnabled && isOpen && selectedArticle !== null,
+    isOpen && selectedArticle !== null,
   );
 
   const categoryMeta = useMemo(
@@ -151,8 +187,6 @@ export function HelpDocsModal({ communityId, flagEnabled }: HelpDocsModalProps) 
   const awaitingLanding = isOpen && !landingDecided && !selectedArticle && !showSearch;
 
   const isMobile = useIsMobile();
-
-  if (!flagEnabled) return null;
 
   const header = (
     <div

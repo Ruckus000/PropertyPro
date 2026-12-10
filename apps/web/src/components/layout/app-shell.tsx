@@ -37,7 +37,6 @@ import { PageAsOfProvider } from './page-as-of';
 import type { NavState } from './nav-cookie';
 import { SidebarProvider, useSidebar } from './sidebar-context';
 import { HelpWidgetProvider } from '@/components/help/help-widget-provider';
-import { HelpWidget } from '@/components/help/help-widget';
 import { HelpDeepLinkHandler } from '@/components/help/help-deep-link-handler';
 import { FreeAccessBanner } from '@/components/banners/free-access-banner';
 import { SubscriptionBillingBanners } from '@/components/billing/subscription-billing-banners';
@@ -48,16 +47,12 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 
 interface HelpDocsModalProps {
   communityId: number;
-  flagEnabled: boolean;
 }
 
 const HelpDocsModal = dynamic<HelpDocsModalProps>(
   () => import('@/components/help/help-docs-modal').then((m) => m.HelpDocsModal),
   { ssr: false },
 );
-
-const HELP_DOCS_MODAL_ENABLED =
-  process.env.NEXT_PUBLIC_HELP_DOCS_MODAL_ENABLED === 'true';
 
 interface LazyCommandPaletteProps {
   open: boolean;
@@ -365,24 +360,19 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
 
 export function AppShell(props: AppShellProps) {
   const communityId = props.community?.id ?? 0;
-  const canShowHelpModal =
-    HELP_DOCS_MODAL_ENABLED && props.role != null && communityId > 0;
+  const canShowHelpModal = props.role != null && communityId > 0;
 
   return (
     <SidebarProvider initialNav={props.initialNav}>
-      <HelpWidgetProvider>
+      <HelpWidgetProvider available={canShowHelpModal}>
         <PageAsOfProvider>
           <ShellInner {...props} />
         </PageAsOfProvider>
-        <HelpWidget communityId={communityId} />
-        {/* HelpDeepLinkHandler is gated on the same flag as HelpDocsModal —
-            without it, a ?help=cat/slug deep link would call openArticle()
-            and trigger the legacy <HelpWidget/> drawer to open to its search
-            list (not the article), producing a confusing UX during the
-            Phase A → Phase B transition. */}
+        {/* The dialog is the only help surface. With no role or community there
+            is nothing to show, so neither it nor the deep-link handler mounts. */}
         {canShowHelpModal && (
           <>
-            <HelpDocsModal communityId={communityId} flagEnabled />
+            <HelpDocsModal communityId={communityId} />
             <HelpDeepLinkHandler />
           </>
         )}

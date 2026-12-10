@@ -9,9 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const nav = vi.hoisted(() => ({ pathname: '/dashboard' }));
+const nav = vi.hoisted(() => ({ pathname: '/dashboard', helpAvailable: true }));
 vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }));
-vi.mock('@/components/help/help-widget-provider', () => ({ useHelpWidget: () => ({ toggle: vi.fn() }) }));
+vi.mock('@/components/help/help-widget-provider', () => ({ useHelpWidget: () => ({ toggle: vi.fn(), available: nav.helpAvailable }) }));
 vi.mock('@/components/notifications/notification-bell', () => ({
   NotificationBell: () => <button type="button" aria-label="Notifications" />,
 }));
@@ -121,6 +121,16 @@ describe('AppTopBar', () => {
   it('Help is hidden below md', () => {
     bar();
     expect(screen.getByRole('button', { name: 'Open help' })).toHaveClass('hidden', 'md:flex');
+  });
+
+  it('has no Help button where help is unavailable (no community)', () => {
+    nav.helpAvailable = false;
+    try {
+      bar();
+      expect(screen.queryByRole('button', { name: 'Open help' })).toBeNull();
+    } finally {
+      nav.helpAvailable = true;
+    }
   });
 
   it('the deadline wrapper takes no gap while the chip renders nothing', () => {

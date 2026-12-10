@@ -25,6 +25,9 @@ import {
   useHelpWidget,
 } from '../../src/components/help/help-widget-provider';
 
+const captureMessageMock = vi.hoisted(() => vi.fn());
+vi.mock('@sentry/nextjs', () => ({ captureMessage: captureMessageMock }));
+
 const useContextualHelpMock = vi.fn();
 const useHelpArticleMock = vi.fn();
 const usePathnameMock = vi.fn();
@@ -88,11 +91,14 @@ describe('<HelpDocsModal/>', () => {
     useHelpArticleMock.mockReturnValue({ data: null, isPending: false, isError: false });
   });
 
-  it('renders nothing when flag is off', () => {
-    render(
-      withProviders(<HelpDocsModal communityId={1} flagEnabled={false} />),
-    );
+  it('renders no dialog while closed', () => {
+    render(withProviders(<HelpDocsModal communityId={1} />));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('looks up contextual articles only while open', () => {
+    render(withProviders(<HelpDocsModal communityId={1} />));
+    expect(useContextualHelpMock).toHaveBeenLastCalledWith('/compliance', 1, false);
   });
 
   it('shows search panel when no article is selected', async () => {
@@ -100,7 +106,7 @@ describe('<HelpDocsModal/>', () => {
       withProviders(
         <>
           <Opener />
-          <HelpDocsModal communityId={1} flagEnabled />
+          <HelpDocsModal communityId={1} />
         </>,
       ),
     );
@@ -128,7 +134,7 @@ describe('<HelpDocsModal/>', () => {
       withProviders(
         <>
           <ArticleOpener category="compliance" slug="fixing-gaps" />
-          <HelpDocsModal communityId={1} flagEnabled />
+          <HelpDocsModal communityId={1} />
         </>,
       ),
     );
@@ -151,7 +157,7 @@ describe('<HelpDocsModal/>', () => {
       withProviders(
         <>
           <ArticleOpener category="c" slug="s" />
-          <HelpDocsModal communityId={1} flagEnabled />
+          <HelpDocsModal communityId={1} />
         </>,
       ),
     );
@@ -160,6 +166,58 @@ describe('<HelpDocsModal/>', () => {
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
     expect(screen.getByText(/couldn't load this article/i)).toBeInTheDocument();
+  });
+
+  describe('content-gap signal', () => {
+    function tree() {
+      return withProviders(<HelpDocsModal communityId={1} />);
+    }
+
+    beforeEach(() => {
+      captureMessageMock.mockReset();
+      useContextualHelpMock.mockReturnValue({
+        data: [],
+        isFetching: false,
+        isPending: false,
+        isError: false,
+      });
+    });
+
+    it('sends help_contextual_no_match after 3 consecutive paths with no contextual article', async () => {
+      usePathnameMock.mockReturnValue('/a');
+      const { rerender } = render(tree());
+      usePathnameMock.mockReturnValue('/b');
+      rerender(tree());
+      expect(captureMessageMock).not.toHaveBeenCalled();
+      usePathnameMock.mockReturnValue('/c');
+      rerender(tree());
+      await waitFor(() =>
+        expect(captureMessageMock).toHaveBeenCalledWith('help_contextual_no_match', {
+          level: 'info',
+          extra: { communityId: 1, paths: ['/a', '/b', '/c'] },
+        }),
+      );
+    });
+
+    it('does not count a failed lookup, and a match resets the run', async () => {
+      usePathnameMock.mockReturnValue('/a');
+      const { rerender } = render(tree());
+      useContextualHelpMock.mockReturnValue({ data: [], isFetching: false, isPending: false, isError: true });
+      usePathnameMock.mockReturnValue('/b');
+      rerender(tree());
+      usePathnameMock.mockReturnValue('/c');
+      rerender(tree());
+      useContextualHelpMock.mockReturnValue({
+        data: [{ category: 'x', slug: 'y', title: 't', description: 'd' }],
+        isFetching: false,
+        isPending: false,
+        isError: false,
+      });
+      usePathnameMock.mockReturnValue('/d');
+      rerender(tree());
+      await new Promise((r) => setTimeout(r, 20));
+      expect(captureMessageMock).not.toHaveBeenCalled();
+    });
   });
 
   /**
@@ -197,7 +255,7 @@ describe('<HelpDocsModal/>', () => {
         withProviders(
           <>
             <Opener />
-            <HelpDocsModal communityId={1} flagEnabled />
+            <HelpDocsModal communityId={1} />
           </>,
         ),
       );
@@ -266,7 +324,7 @@ describe('<HelpDocsModal/>', () => {
       const ui = (
         <>
           <Opener />
-          <HelpDocsModal communityId={1} flagEnabled />
+          <HelpDocsModal communityId={1} />
         </>
       );
       const { rerender } = render(withProviders(ui));
@@ -321,7 +379,7 @@ describe('<HelpDocsModal/>', () => {
         withProviders(
           <>
             <ArticleOpener category="operations" slug="close-out" />
-            <HelpDocsModal communityId={1} flagEnabled />
+            <HelpDocsModal communityId={1} />
           </>,
         ),
       );
@@ -365,7 +423,7 @@ describe('<HelpDocsModal/>', () => {
         withProviders(
           <>
             <Opener />
-            <HelpDocsModal communityId={1} flagEnabled />
+            <HelpDocsModal communityId={1} />
           </>,
         ),
       );

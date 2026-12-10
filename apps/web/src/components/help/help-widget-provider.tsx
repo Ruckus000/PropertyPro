@@ -14,6 +14,11 @@ export interface SelectedArticle {
 
 interface HelpWidgetContextValue {
   isOpen: boolean;
+  /**
+   * False where there is nothing to show (no community): the top-bar and
+   * page-header Help buttons stay out and `?` does nothing.
+   */
+  available: boolean;
   open: () => void;
   close: () => void;
   toggle: () => void;
@@ -37,7 +42,13 @@ interface HelpWidgetContextValue {
 
 const HelpWidgetContext = createContext<HelpWidgetContextValue | null>(null);
 
-export function HelpWidgetProvider({ children }: { children: ReactNode }) {
+export function HelpWidgetProvider({
+  children,
+  available = true,
+}: {
+  children: ReactNode;
+  available?: boolean;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [articleStack, setArticleStack] = useState<SelectedArticle[]>([]);
   const navigationCloseRef = useRef(false);
@@ -73,7 +84,7 @@ export function HelpWidgetProvider({ children }: { children: ReactNode }) {
   // ? keyboard shortcut (only on pointer devices, not in inputs)
   useEffect(() => {
     const isPointerDevice = window.matchMedia('(pointer: fine)').matches;
-    if (!isPointerDevice) return;
+    if (!isPointerDevice || !available) return;
 
     function handleKeyDown(e: KeyboardEvent) {
       const el = e.target as HTMLElement;
@@ -85,12 +96,13 @@ export function HelpWidgetProvider({ children }: { children: ReactNode }) {
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [available]);
 
   return (
     <HelpWidgetContext.Provider
       value={{
         isOpen,
+        available,
         open,
         close,
         toggle,

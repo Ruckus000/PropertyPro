@@ -49,7 +49,7 @@ vi.mock('@/lib/supabase/client', () => ({
 }));
 vi.mock('@/components/help/help-widget-provider', () => ({
   HelpWidgetProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  useHelpWidget: () => ({ toggle: vi.fn() }),
+  useHelpWidget: () => ({ toggle: vi.fn(), available: true }),
 }));
 vi.mock('@/components/notifications/notification-bell', () => ({
   NotificationBell: () => (
@@ -58,7 +58,7 @@ vi.mock('@/components/notifications/notification-bell', () => ({
     </button>
   ),
 }));
-vi.mock('@/components/help/help-widget', () => ({ HelpWidget: () => null }));
+vi.mock('@/components/help/help-docs-modal', () => ({ HelpDocsModal: () => null }));
 vi.mock('@/components/help/help-deep-link-handler', () => ({ HelpDeepLinkHandler: () => null }));
 vi.mock('@/components/layout/shell-breadcrumbs', () => ({ ShellBreadcrumbs: () => null }));
 vi.mock('@/components/banners/free-access-banner', () => ({ FreeAccessBanner: () => null }));

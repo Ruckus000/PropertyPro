@@ -79,7 +79,7 @@ export function LeaseRosterPage({
   onHelp?: (slug: string) => void;
 }) {
   const help = useHelpWidgetOptional();
-  // Help links open the article in the app's help panel (Leases v3, Phase 3).
+  // Help links open the article in the app's help dialog (Leases v3, Phase 3).
   const onHelp = onHelpProp ?? (help ? (slug: string) => help.openArticle(LEASE_HELP_CATEGORY, slug) : undefined);
   const data = useLeaseRosterData(communityId, today);
   // Directory household members, only when the community lets them be lease parties.
