@@ -60,7 +60,7 @@ async function tick() {
   });
 }
 
-const DELAYED_TEXT = /taking longer than usual/i;
+const DELAYED_TEXT = /still being set up/i;
 
 beforeEach(() => {
   createBrowserClientMock.mockReset();
@@ -192,8 +192,9 @@ describe('ProvisioningProgress — live', () => {
     await tick();
     await tick();
     expect(screen.getByText(DELAYED_TEXT)).toBeInTheDocument();
-    // The only live region is the delayed notice itself, not a spinning stage.
-    expect(screen.getAllByRole('status')).toHaveLength(1);
+    // No stage is a live "status" row any more; the notice itself is the alert.
+    expect(screen.queryAllByRole('status')).toHaveLength(0);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.queryByText('Setting up your portal')).toBeNull();
   });
 
@@ -207,5 +208,105 @@ describe('ProvisioningProgress — live', () => {
       render(<ProvisioningProgress signupRequestId="sr-1" />);
     });
     expect(screen.queryByText(/someone else hoa/i)).toBeNull();
+  });
+});
+
+describe('ProvisioningProgress — auth frame', () => {
+  async function renderSettingUp() {
+    fetchMock.mockResolvedValue(provisioning());
+    await act(async () => {
+      render(<ProvisioningProgress signupRequestId="sr-1" />);
+    });
+  }
+  async function renderDelayed() {
+    fetchMock.mockResolvedValue(failure(500));
+    await act(async () => {
+      render(<ProvisioningProgress signupRequestId="sr-1" />);
+    });
+    await tick();
+    await tick();
+  }
+  async function renderFailed() {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: { status: 'failed', step: 'community_created' } }),
+    });
+    await act(async () => {
+      render(<ProvisioningProgress signupRequestId="sr-1" />);
+    });
+  }
+  async function renderLive() {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: { status: 'completed', step: 'completed', communityId: 7 } }),
+    });
+    await act(async () => {
+      render(<ProvisioningProgress signupRequestId="sr-1" />);
+    });
+  }
+
+  it('shows each stage as a row with its status word', async () => {
+    await renderSettingUp();
+    const rows = Array.from(screen.getByRole('list').children);
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent('Creating your portal');
+    expect(rows[0]).toHaveTextContent('In progress');
+    expect(rows[1]).toHaveTextContent('Not started');
+    expect(rows[2]).toHaveTextContent('Not started');
+  });
+
+  it('marks finished stages Done', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: { status: 'provisioning', step: 'preferences_set' } }),
+    });
+    await act(async () => {
+      render(<ProvisioningProgress signupRequestId="sr-1" />);
+    });
+    const rows = Array.from(screen.getByRole('list').children);
+    expect(rows[0]).toHaveTextContent('Done');
+    expect(rows[1]).toHaveTextContent('In progress');
+    expect(rows[2]).toHaveTextContent('Not started');
+  });
+
+  it('draws no tinted box, round badge or shadow in any state', async () => {
+    const states = [renderSettingUp, renderFailed, renderDelayed, renderLive];
+    for (const go of states) {
+      fetchMock.mockReset();
+      await go();
+      const html = document.body.innerHTML;
+      expect(html).not.toMatch(/bg-status-/);
+      expect(html).not.toMatch(/rounded-full/);
+      expect(html).not.toMatch(/shadow-/);
+      cleanup();
+    }
+  });
+
+  it('failed: says Setup failed with a way back', async () => {
+    await renderFailed();
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Setup failed.');
+    expect(alert).toHaveTextContent('Nothing was charged');
+    expect(screen.getByRole('button', { name: /check again/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /contact support/i })).toHaveAttribute(
+      'href',
+      '/contact?from=signup-setup',
+    );
+    expect(screen.getByRole('link', { name: /go to login/i })).toHaveAttribute('href', '/auth/login');
+  });
+
+  it.each([
+    ['setting up', 'renderSettingUp'],
+    ['failed', 'renderFailed'],
+    ['delayed', 'renderDelayed'],
+    ['live', 'renderLive'],
+  ] as const)('%s: exactly one main and one h1', async (_name, fn) => {
+    const go = { renderSettingUp, renderFailed, renderDelayed, renderLive }[fn];
+    await go();
+    expect(document.querySelectorAll('main')).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
 });

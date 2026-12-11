@@ -1,3 +1,4 @@
+// page-template:exempt — auth frame (page-anatomy spec §10)
 /**
  * Stripe Checkout return page — thin server wrapper.
  *
