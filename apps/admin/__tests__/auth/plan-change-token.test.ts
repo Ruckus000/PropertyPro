@@ -19,6 +19,7 @@ const PAYLOAD: PlanChangeTokenPayload = {
   priceId: 'price_pro_m',
   amountDue: 4200,
   currency: 'usd',
+  prorationDate: 1_799_999_100,
   expiresAt: 1_800_000_000_000,
 };
 const EXPECTED = { communityId: 7, subscriptionId: 'sub_1', priceId: 'price_pro_m' };
@@ -46,6 +47,28 @@ describe('plan-change token', () => {
     const [, sig] = signPlanChangeToken(PAYLOAD, KEY).split('.');
     const forged = Buffer.from(JSON.stringify({ ...PAYLOAD, amountDue: 1 })).toString('base64url');
     expect(refusalCode(() => verifyPlanChangeToken(`${forged}.${sig}`, EXPECTED, KEY, NOW))).toBe(
+      'PREVIEW_TOKEN_INVALID',
+    );
+  });
+
+  it('refuses a tampered prorationDate re-encoded under the old signature', () => {
+    const [, sig] = signPlanChangeToken(PAYLOAD, KEY).split('.');
+    const forged = Buffer.from(JSON.stringify({ ...PAYLOAD, prorationDate: 1 })).toString('base64url');
+    expect(refusalCode(() => verifyPlanChangeToken(`${forged}.${sig}`, EXPECTED, KEY, NOW))).toBe(
+      'PREVIEW_TOKEN_INVALID',
+    );
+  });
+
+  it.each([
+    ['no prorationDate (a token signed before the field existed)', undefined],
+    ['a fractional prorationDate', 1_799_999_100.5],
+    ['a string prorationDate', '1799999100'],
+  ])('refuses a correctly signed token with %s', (_name, prorationDate) => {
+    const token = signPlanChangeToken(
+      { ...PAYLOAD, prorationDate } as unknown as PlanChangeTokenPayload,
+      KEY,
+    );
+    expect(refusalCode(() => verifyPlanChangeToken(token, EXPECTED, KEY, NOW))).toBe(
       'PREVIEW_TOKEN_INVALID',
     );
   });

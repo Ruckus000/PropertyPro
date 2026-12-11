@@ -4,7 +4,10 @@
  * AUTHZ: requireAgentKey() — the agent API's Bearer-key gate, first line.
  *
  * Read-only: asks Stripe for the proration invoice `changePlan` would raise and
- * returns it with a `previewToken` that the confirm route requires. The Stripe
+ * returns it with a `previewToken` that the confirm route requires. The preview
+ * prorates at one instant (`prorationDate`, Unix seconds, taken here) and that
+ * instant is signed into the token: the confirm re-previews and charges at it,
+ * so the amount the owner approves is the amount charged. The Stripe
  * mode is asserted before any Stripe call (inside `resolvePlanTarget`). Not
  * audited, as no read is.
  */
@@ -41,7 +44,8 @@ export const POST = withAdminErrorHandler(async (request: NextRequest) => {
   const parsed = await parseAdminBody(request, schema);
   if (parsed instanceof NextResponse) return parsed;
 
-  const preview = await previewPlanChange(parsed.communityId, parsed.planId);
+  const prorationDate = Math.floor(Date.now() / 1000);
+  const preview = await previewPlanChange(parsed.communityId, parsed.planId, prorationDate);
 
   const expiresAt = Date.now() + PLAN_CHANGE_TOKEN_TTL_MS;
   const previewToken = signPlanChangeToken(
@@ -51,6 +55,7 @@ export const POST = withAdminErrorHandler(async (request: NextRequest) => {
       priceId: preview.targetPriceId,
       amountDue: preview.amountDueNow,
       currency: preview.currency,
+      prorationDate,
       expiresAt,
     },
     planChangeTokenKey(),

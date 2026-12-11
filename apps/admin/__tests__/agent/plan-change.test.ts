@@ -9,6 +9,7 @@
  * charged a card is not a refusal.
  */
 import { NextRequest } from 'next/server';
+import Stripe from 'stripe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => {
@@ -47,8 +48,21 @@ const h = vi.hoisted(() => {
    * `replayUpdate` is set, which models Stripe answering a repeated idempotency
    * key with the stored response and changing nothing.
    */
-  const stripeState = { priceId: 'price_ess_m', replayUpdate: false };
-  const subscriptionsRetrieve = vi.fn(async (_id: string, _params?: unknown) => ({
+  const stripeState = {
+    priceId: 'price_ess_m',
+    replayUpdate: false,
+    /** Set once `update` has run; the post-charge price read follows it. */
+    updated: false,
+    /** When set, every retrieve after the update throws it (the post-charge read fails). */
+    retrieveErrorAfterUpdate: null as Error | null,
+    /** When set, `update` throws it and changes nothing. */
+    updateError: null as Error | null,
+  };
+  const subscriptionsRetrieve = vi.fn(async (_id: string, _params?: unknown) => {
+    if (stripeState.updated && stripeState.retrieveErrorAfterUpdate) {
+      throw stripeState.retrieveErrorAfterUpdate;
+    }
+    return {
     id: 'sub_1',
     status: 'active',
     trial_end: null,
@@ -58,13 +72,16 @@ const h = vi.hoisted(() => {
     items: {
       data: [{ id: 'si_1', price: { id: stripeState.priceId, recurring: { interval: 'month' } } }],
     },
-  }));
+    };
+  });
   const subscriptionsUpdate = vi.fn(
     async (
       _id: string,
-      params: { items?: Array<{ price?: string }> },
+      params: { items?: Array<{ price?: string }>; proration_date?: number },
       _options?: { idempotencyKey: string },
     ) => {
+      if (stripeState.updateError) throw stripeState.updateError;
+      stripeState.updated = true;
       const next = params.items?.[0]?.price;
       if (!stripeState.replayUpdate && next) stripeState.priceId = next;
       return { id: 'sub_1' };
@@ -117,6 +134,11 @@ const KEY = 'c'.repeat(64);
 const actor = { id: 'actor-1', email: 'agent@x.test', role: 'super_admin', via: 'agent_api' };
 const NOW = new Date('2026-12-11T12:00:00Z').getTime();
 const FIFTEEN_MIN = 15 * 60_000;
+/**
+ * The proration instant a token carries: five minutes BEFORE the confirm, so a
+ * confirm that used its own clock instead of the token's would be caught.
+ */
+const PRORATION = Math.floor(NOW / 1000) - 300;
 
 const COMMUNITY = {
   id: 1,
@@ -146,6 +168,7 @@ function token(overrides: Partial<Parameters<typeof signPlanChangeToken>[0]> = {
       priceId: 'price_pro_m',
       amountDue: 4200,
       currency: 'usd',
+      prorationDate: PRORATION,
       expiresAt: NOW + FIFTEEN_MIN,
       ...overrides,
     },
@@ -168,6 +191,9 @@ beforeEach(() => {
   h.fixtures.communities = { data: { ...COMMUNITY }, error: null };
   h.stripeState.priceId = 'price_ess_m';
   h.stripeState.replayUpdate = false;
+  h.stripeState.updated = false;
+  h.stripeState.retrieveErrorAfterUpdate = null;
+  h.stripeState.updateError = null;
   h.previewInvoice.amount_due = 4200;
   h.previewInvoice.currency = 'usd';
   h.requireAgentKey.mockResolvedValue(actor);
@@ -195,6 +221,7 @@ describe('POST plan-change/preview', () => {
       subscription_details: {
         items: [{ id: 'si_1', price: 'price_pro_m' }],
         proration_behavior: 'always_invoice',
+        proration_date: Math.floor(NOW / 1000),
       },
     });
     expect(h.subscriptionsUpdate).not.toHaveBeenCalled();
@@ -215,6 +242,19 @@ describe('POST plan-change/preview', () => {
     });
     expect(typeof data.previewToken).toBe('string');
     expect(h.logAdminAction).not.toHaveBeenCalled();
+  });
+
+  it('signs the proration instant it previewed at into the token', async () => {
+    const res = await preview({ communityId: 1, planId: 'professional' });
+    const { data } = await res.json();
+    const payload = JSON.parse(
+      Buffer.from(String(data.previewToken).split('.')[0]!, 'base64url').toString('utf8'),
+    );
+    expect(payload.prorationDate).toBe(Math.floor(NOW / 1000));
+    expect(payload.prorationDate).toBe(
+      (h.invoicesCreatePreview.mock.calls[0]![0] as { subscription_details: { proration_date: number } })
+        .subscription_details.proration_date,
+    );
   });
 
   it('asserts the Stripe mode before any Stripe call', async () => {
@@ -251,8 +291,15 @@ describe('POST plan-change (confirm)', () => {
 
     expect(res.status).toBe(200);
     expect(changePlan).toHaveBeenCalledTimes(1);
-    expect(changePlan).toHaveBeenCalledWith(1, { planId: 'professional' });
+    expect(changePlan).toHaveBeenCalledWith(1, { planId: 'professional', prorationDate: PRORATION });
     expect(h.subscriptionsUpdate).toHaveBeenCalledTimes(1);
+    // Charged at the token's instant, so the amount billed is the amount previewed.
+    expect(h.subscriptionsUpdate.mock.calls[0]![1]).toStrictEqual({
+      items: [{ id: 'si_1', price: 'price_pro_m' }],
+      proration_behavior: 'always_invoice',
+      proration_date: PRORATION,
+    });
+    // The key string is unchanged by the proration date.
     expect(h.subscriptionsUpdate.mock.calls[0]![2]).toEqual({
       idempotencyKey: 'admin:change-plan:sub_1:price_pro_m',
     });
@@ -266,7 +313,13 @@ describe('POST plan-change (confirm)', () => {
       communityId: 1,
       oldValues: { plan: 'essentials', priceId: 'price_ess_m' },
       newValues: { plan: 'professional', priceId: 'price_pro_m', interval: 'month' },
-      metadata: { via: 'agent_api', previewAmountDue: 4200, currency: 'usd' },
+      metadata: {
+        via: 'agent_api',
+        previewAmountDue: 4200,
+        currency: 'usd',
+        prorationDate: PRORATION,
+        priceVerified: true,
+      },
     });
   });
 
@@ -274,11 +327,13 @@ describe('POST plan-change (confirm)', () => {
     const res = await confirm({ communityId: 1, planId: 'professional', previewToken: token() });
 
     expect(h.invoicesCreatePreview).toHaveBeenCalledTimes(1);
+    // The token's instant, not the confirm's clock: the same request the owner approved.
     expect(h.invoicesCreatePreview).toHaveBeenCalledWith({
       subscription: 'sub_1',
       subscription_details: {
         items: [{ id: 'si_1', price: 'price_pro_m' }],
         proration_behavior: 'always_invoice',
+        proration_date: PRORATION,
       },
     });
     // The re-preview runs before the one Stripe write.
@@ -291,6 +346,7 @@ describe('POST plan-change (confirm)', () => {
       after: { plan: 'professional', priceId: 'price_pro_m', interval: 'month' },
       previewAmountDue: 4200,
       currency: 'usd',
+      priceVerified: true,
     });
     expect(data).not.toHaveProperty('amountDue');
   });
@@ -326,6 +382,72 @@ describe('POST plan-change (confirm)', () => {
       'Stripe treated this as a repeat of a change made in the last 24 hours; nothing changed.',
     );
     expect(h.logAdminAction).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 PLAN_CHANGE_RECENTLY_REQUESTED, never 500, when Stripe refuses a reused idempotency key', async () => {
+    // A second agent change to the same price inside 24 hours carries a different
+    // proration_date under the same key; Stripe refuses it without applying it.
+    h.stripeState.updateError = new Stripe.errors.StripeIdempotencyError({
+      type: 'idempotency_error',
+      message: 'Keys for idempotent requests can only be used with the same parameters they were first used with.',
+    });
+    const res = await confirm({ communityId: 1, planId: 'professional', previewToken: token() });
+
+    expect(h.subscriptionsUpdate).toHaveBeenCalledTimes(1);
+    expect(res.status).toBe(409);
+    const { error } = await res.json();
+    expect(error.code).toBe('PLAN_CHANGE_RECENTLY_REQUESTED');
+    expect(error.message).toBe(
+      'A change to this plan was requested in the last 24 hours; nothing was charged.',
+    );
+    expect(h.logAdminAction).not.toHaveBeenCalled();
+  });
+
+  it('leaves any other Stripe error on the write a 500 (control for the idempotency mapping)', async () => {
+    h.stripeState.updateError = new Stripe.errors.StripeCardError({
+      type: 'card_error',
+      message: 'Your card was declined.',
+    });
+    const res = await confirm({ communityId: 1, planId: 'professional', previewToken: token() });
+
+    expect(res.status).toBe(500);
+    expect(h.logAdminAction).not.toHaveBeenCalled();
+  });
+
+  it('still audits a charge whose post-charge price read fails, flagged priceVerified: false', async () => {
+    h.stripeState.retrieveErrorAfterUpdate = new Stripe.errors.StripeAPIError({
+      type: 'api_error',
+      message: 'Something went wrong on Stripe\'s end.',
+    });
+    const res = await confirm({ communityId: 1, planId: 'professional', previewToken: token() });
+
+    expect(h.subscriptionsUpdate).toHaveBeenCalledTimes(1);
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toEqual({
+      after: { plan: 'professional', priceId: 'price_pro_m', interval: 'month' },
+      previewAmountDue: 4200,
+      currency: 'usd',
+      priceVerified: false,
+      message: 'Charged; could not confirm the new price in Stripe.',
+    });
+    expect(h.logAdminAction).toHaveBeenCalledTimes(1);
+    expect(h.logAdminAction).toHaveBeenCalledWith({
+      admin: actor,
+      action: 'subscription_plan_changed',
+      resourceType: 'subscription',
+      resourceId: 'sub_1',
+      communityId: 1,
+      oldValues: { plan: 'essentials', priceId: 'price_ess_m' },
+      newValues: { plan: 'professional', priceId: 'price_pro_m', interval: 'month' },
+      metadata: {
+        via: 'agent_api',
+        previewAmountDue: 4200,
+        currency: 'usd',
+        prorationDate: PRORATION,
+        priceVerified: false,
+        priceCheckError: 'StripeAPIError',
+      },
+    });
   });
 
   it('never records the token in the audit entry', async () => {

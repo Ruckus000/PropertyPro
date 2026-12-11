@@ -68,6 +68,10 @@
  *    Professional inside one day replays the first move rather than re-applying
  *    it. For money a swallowed re-do is the safe side of that trade, and it is
  *    recoverable from the Stripe dashboard.
+ *    The agent API also sends `proration_date`, which the key leaves out, so
+ *    a repeat of an agent change inside the 24 hours is not replayed but
+ *    refused by Stripe (`idempotency_error`): still no second charge. See
+ *    `changePlan`.
  *  - **`extendTrial`, `applyCoupon`, `pauseSubscription`, `cancelSubscription` —
  *    WINDOWED.** None of these charges anybody for a duplicate: re-applying the
  *    same coupon, or setting `pause_collection` to the value it already holds,
@@ -412,10 +416,18 @@ async function resolvePriceId(
  * is what makes this an action that moves money rather than one that schedules a
  * change — and what makes the idempotency key matter: a replayed request would
  * otherwise produce a second proration invoice.
+ *
+ * `prorationDate` (Unix seconds) is optional and only the agent API passes it:
+ * the instant its preview prorated at, so Stripe charges exactly the amount the
+ * owner approved. When it is absent (the console) the params are exactly what
+ * they always were, with no `proration_date` key. The idempotency key does not
+ * include it, so a second agent change to the same price inside 24 hours
+ * reuses the key with different params and Stripe refuses it with an
+ * `idempotency_error` rather than charging; the agent route maps that to a 409.
  */
 export async function changePlan(
   communityId: number,
-  input: { planId: string },
+  input: { planId: string; prorationDate?: number },
 ): Promise<ActionResult> {
   const community = await prepareAction(communityId);
   const subscriptionId = community.stripe_subscription_id;
@@ -429,6 +441,7 @@ export async function changePlan(
     {
       items: [{ id: item.itemId, price: priceId }],
       proration_behavior: 'always_invoice',
+      ...(input.prorationDate === undefined ? {} : { proration_date: input.prorationDate }),
     },
     // NO window — see §2. A duplicate here raises a second proration invoice,
     // so the key must stay identical for Stripe's full 24-hour replay period.
@@ -495,16 +508,20 @@ export interface PlanChangePreview {
 }
 
 /**
- * The proration invoice `changePlan` would raise for `target` right now, as
- * Stripe computes it. Read-only.
+ * The proration invoice `changePlan` would raise for `target` if it prorated at
+ * `prorationDate` (Unix seconds), as Stripe computes it. Read-only.
  *
  * `invoices.createPreview` with the same item swap and the same
  * `proration_behavior: 'always_invoice'` that `changePlan` sends. The preview
- * route and the agent confirm both call this, so the amount the owner approved
- * and the amount re-checked just before the charge come from one request shape.
+ * route and the agent confirm both call this with the SAME `prorationDate` (the
+ * one signed into the preview token), and the confirm then charges at it, so
+ * the amount approved, the amount re-checked and the amount charged are one
+ * figure. Per-second proration drift cannot move it; a renewal, a coupon or a
+ * balance change still can, and the re-check catches those.
  */
 export async function previewProrationInvoice(
   target: Pick<PlanTarget, 'subscriptionId' | 'itemId' | 'targetPriceId'>,
+  prorationDate: number,
 ): Promise<{ amountDue: number; currency: string }> {
   const stripe = getStripeClient();
   const invoice = await stripe.invoices.createPreview({
@@ -512,6 +529,7 @@ export async function previewProrationInvoice(
     subscription_details: {
       items: [{ id: target.itemId, price: target.targetPriceId }],
       proration_behavior: 'always_invoice',
+      proration_date: prorationDate,
     },
   });
   return { amountDue: invoice.amount_due, currency: invoice.currency };
@@ -530,21 +548,24 @@ export async function readSubscriptionPriceId(subscriptionId: string): Promise<s
 }
 
 /**
- * Ask Stripe what `changePlan` would invoice right now, without changing anything.
+ * Ask Stripe what `changePlan` would invoice at `prorationDate` (Unix seconds),
+ * without changing anything.
  *
  * `invoices.createPreview` with the same item swap and the same
  * `proration_behavior: 'always_invoice'` that `changePlan` sends, so the preview
- * is the proration invoice the confirm would raise. Discounts on the
- * subscription are inherited by default, so the amount reflects them.
+ * is the proration invoice the confirm would raise when it charges at the same
+ * `prorationDate`. Discounts on the subscription are inherited by default, so
+ * the amount reflects them.
  */
 export async function previewPlanChange(
   communityId: number,
   planId: string,
+  prorationDate: number,
 ): Promise<PlanChangePreview> {
   const target = await resolvePlanTarget(communityId, planId);
   const stripe = getStripeClient();
 
-  const invoice = await previewProrationInvoice(target);
+  const invoice = await previewProrationInvoice(target, prorationDate);
 
   const price = await stripe.prices.retrieve(target.targetPriceId);
   if (price.unit_amount === null) {

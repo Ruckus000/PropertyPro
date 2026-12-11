@@ -287,6 +287,36 @@ describe('changePlan', () => {
     );
   });
 
+  it('sends the console exactly the params it always sent: no proration_date key at all', async () => {
+    await changePlan(1, { planId: 'professional' });
+
+    const [id, params, options] = h.subscriptionsUpdate.mock.calls.at(-1)!;
+    expect(id).toBe('sub_1');
+    // The console request must be byte-for-byte what it was before prorationDate
+    // existed: the exact key list (an `undefined`-valued key counts) and the
+    // serialised values in order.
+    expect(Object.keys(params)).toEqual(['items', 'proration_behavior']);
+    expect(JSON.stringify(params)).toBe(
+      JSON.stringify({
+        items: [{ id: 'si_1', price: 'price_pro_m' }],
+        proration_behavior: 'always_invoice',
+      }),
+    );
+    expect(options).toEqual({ idempotencyKey: 'admin:change-plan:sub_1:price_pro_m' });
+  });
+
+  it('adds proration_date when one is given, and keeps the same idempotency key', async () => {
+    await changePlan(1, { planId: 'professional', prorationDate: 1_789_000_000 });
+
+    const [, params, options] = h.subscriptionsUpdate.mock.calls.at(-1)!;
+    expect(params).toStrictEqual({
+      items: [{ id: 'si_1', price: 'price_pro_m' }],
+      proration_behavior: 'always_invoice',
+      proration_date: 1_789_000_000,
+    });
+    expect(options).toEqual({ idempotencyKey: 'admin:change-plan:sub_1:price_pro_m' });
+  });
+
   it('keeps ONE key across a bucket boundary, because a duplicate here invoices', async () => {
     await changePlan(1, { planId: 'professional' });
     const first = h.subscriptionsUpdate.mock.calls.at(-1)![2];

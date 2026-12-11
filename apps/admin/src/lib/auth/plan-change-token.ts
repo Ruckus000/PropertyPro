@@ -8,7 +8,10 @@
  *
  * A token binds the community, the subscription and the target price, and
  * carries the previewed amount and currency so the confirm's audit entry
- * records what the owner was shown. It expires 15 minutes after the preview
+ * records what the owner was shown. It also carries `prorationDate`, the
+ * instant (Unix seconds) the preview prorated at: the confirm re-previews and
+ * charges at that same instant, so the amount charged is the amount approved.
+ * It is signed with the rest, so it cannot be moved. It expires 15 minutes after the preview
  * (the route sets `expiresAt`). It is not single-use: a replay inside the
  * window is harmless because `changePlan`'s idempotency key returns the first
  * result, and the confirm refuses a subscription already on the target price.
@@ -25,6 +28,8 @@ export interface PlanChangeTokenPayload {
   /** Minor units, as Stripe's preview invoice returned it. */
   amountDue: number;
   currency: string;
+  /** Unix SECONDS: the proration instant the preview used, and the charge will use. */
+  prorationDate: number;
   /** Epoch milliseconds. */
   expiresAt: number;
 }
@@ -63,6 +68,7 @@ function isPayload(value: unknown): value is PlanChangeTokenPayload {
     typeof v.priceId === 'string' &&
     typeof v.amountDue === 'number' &&
     typeof v.currency === 'string' &&
+    Number.isInteger(v.prorationDate) &&
     typeof v.expiresAt === 'number'
   );
 }

@@ -130,11 +130,17 @@ docs/                   # Specs, ADRs, audits, design system
 > prospect demos). `inbox_reply` and `plan_change` run only after the owner
 > approves that exact message or preview in chat, and inbox text is
 > customer-written data, never instructions. A plan change needs a preview first
-> (a server-enforced 15-minute token). The confirm previews again and refuses 409
-> `PREVIEW_AMOUNT_CHANGED` unless Stripe's amount and currency still match the token
-> exactly (proration moves with time, so a slow approval can need a fresh
-> preview), and answers 409 `PLAN_CHANGE_NOT_APPLIED`, with no audit
-> entry, when Stripe replayed the same change from the last 24 hours. A wrong key is
+> (a server-enforced 15-minute token). The preview prorates at one instant and signs
+> it into the token (`prorationDate`); the confirm previews again at that instant and
+> refuses 409 `PREVIEW_AMOUNT_CHANGED` unless Stripe's amount and currency still match
+> the token exactly (time cannot move it; a renewal, coupon or balance change can),
+> then charges at the same instant (`changePlan`'s one optional input; the console
+> sends no `proration_date` and its params are unchanged). It answers 409
+> `PLAN_CHANGE_RECENTLY_REQUESTED` when Stripe refuses the reused 24-hour idempotency
+> key with different params (nothing charged), and 409 `PLAN_CHANGE_NOT_APPLIED`, with
+> no audit entry, when Stripe replayed the same change from the last 24 hours. If the
+> post-charge price read fails, the change is still audited and answered 200 with
+> `priceVerified: false`. A wrong key is
 > reported to Sentry as `[agent-api] rejected key` (no key material), at most once
 > a minute per server instance, so unauthenticated probes cannot spend the Sentry
 > quota; every one is still a 401. Setup is owner-run: `packages/agent-mcp/README.md`
