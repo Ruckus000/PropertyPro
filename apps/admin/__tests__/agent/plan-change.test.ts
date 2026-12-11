@@ -1,0 +1,357 @@
+/**
+ * The agent API's plan change: preview, then a token-bound confirm.
+ *
+ * The only agent tool that moves money. The real `billing-actions` module runs
+ * against a mocked Stripe client and a mocked Supabase admin client, and
+ * `changePlan` is wrapped in a spy that still runs the real function, so every
+ * refusal is asserted twice: `changePlan` was not called AND no Stripe write
+ * happened. Both are checked before the status, because a refusal that already
+ * charged a card is not a refusal.
+ */
+import { NextRequest } from 'next/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => {
+  const fixtures: Record<string, { data: unknown; error: unknown }> = {};
+  /** Target price by plan id; the `stripe_prices` stub answers from this. */
+  const pricesByPlan: Record<string, string> = {
+    essentials: 'price_ess_m',
+    professional: 'price_pro_m',
+  };
+
+  const createAdminClient = vi.fn(() => ({
+    from(table: string) {
+      const filters: Record<string, unknown> = {};
+      const builder = {
+        select: () => builder,
+        eq: (column: string, value: unknown) => {
+          filters[column] = value;
+          return builder;
+        },
+        single: async () => {
+          if (table === 'stripe_prices') {
+            const id = pricesByPlan[String(filters.plan_id)];
+            return id
+              ? { data: { stripe_price_id: id }, error: null }
+              : { data: null, error: { message: 'no row' } };
+          }
+          return fixtures[table] ?? { data: null, error: { message: 'no fixture' } };
+        },
+      };
+      return builder;
+    },
+  }));
+
+  const subscriptionsRetrieve = vi.fn(async (_id: string, _params?: unknown) => ({
+    id: 'sub_1',
+    status: 'active',
+    trial_end: null,
+    cancel_at_period_end: false,
+    pause_collection: null,
+    discounts: [],
+    items: {
+      data: [{ id: 'si_1', price: { id: 'price_ess_m', recurring: { interval: 'month' } } }],
+    },
+  }));
+  const subscriptionsUpdate = vi.fn(
+    async (_id: string, _params: unknown, _options?: { idempotencyKey: string }) => ({
+      id: 'sub_1',
+    }),
+  );
+  const invoicesCreatePreview = vi.fn(async (_params: unknown) => ({
+    amount_due: 4200,
+    currency: 'usd',
+  }));
+  const pricesRetrieve = vi.fn(async (id: string) => ({ id, unit_amount: 19900 }));
+
+  const getStripeClient = vi.fn(() => ({
+    subscriptions: { retrieve: subscriptionsRetrieve, update: subscriptionsUpdate },
+    invoices: { createPreview: invoicesCreatePreview },
+    prices: { retrieve: pricesRetrieve },
+  }));
+
+  return {
+    fixtures,
+    createAdminClient,
+    getStripeClient,
+    subscriptionsRetrieve,
+    subscriptionsUpdate,
+    invoicesCreatePreview,
+    pricesRetrieve,
+    requireAgentKey: vi.fn(),
+    logAdminAction: vi.fn(),
+  };
+});
+
+vi.mock('@propertypro/db/supabase/admin', () => ({ createAdminClient: h.createAdminClient }));
+vi.mock('@/lib/stripe', () => ({ getStripeClient: h.getStripeClient }));
+vi.mock('@/lib/auth/agent-key', () => ({
+  requireAgentKey: h.requireAgentKey,
+  AGENT_AUDIT_METADATA: { via: 'agent_api' },
+}));
+vi.mock('@/lib/audit/log-admin-action', () => ({ logAdminAction: h.logAdminAction }));
+vi.mock('@/lib/server/billing-actions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/server/billing-actions')>();
+  return { ...actual, changePlan: vi.fn(actual.changePlan) };
+});
+
+import { POST as previewPOST } from '@/app/api/admin/agent/billing/plan-change/preview/route';
+import { POST as confirmPOST } from '@/app/api/admin/agent/billing/plan-change/route';
+import { signPlanChangeToken } from '@/lib/auth/plan-change-token';
+import { changePlan } from '@/lib/server/billing-actions';
+
+const KEY = 'c'.repeat(64);
+const actor = { id: 'actor-1', email: 'agent@x.test', role: 'super_admin', via: 'agent_api' };
+const NOW = new Date('2026-12-11T12:00:00Z').getTime();
+const FIFTEEN_MIN = 15 * 60_000;
+
+const COMMUNITY = {
+  id: 1,
+  name: 'Bayview',
+  community_type: 'condo_718',
+  subscription_plan: 'essentials',
+  stripe_subscription_id: 'sub_1',
+};
+
+const base = 'https://admin.example.com/api/admin/agent/billing/plan-change';
+function post(url: string, body: unknown): NextRequest {
+  return new NextRequest(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+const preview = (body: unknown) => previewPOST(post(`${base}/preview`, body));
+const confirm = (body: unknown) => confirmPOST(post(base, body));
+
+/** A token exactly as the preview would sign it for community 1 → professional. */
+function token(overrides: Partial<Parameters<typeof signPlanChangeToken>[0]> = {}): string {
+  return signPlanChangeToken(
+    {
+      communityId: 1,
+      subscriptionId: 'sub_1',
+      priceId: 'price_pro_m',
+      amountDue: 4200,
+      currency: 'usd',
+      expiresAt: NOW + FIFTEEN_MIN,
+      ...overrides,
+    },
+    KEY,
+  );
+}
+
+function stripeCallCount(): number {
+  return (
+    h.subscriptionsRetrieve.mock.calls.length +
+    h.subscriptionsUpdate.mock.calls.length +
+    h.invoicesCreatePreview.mock.calls.length +
+    h.pricesRetrieve.mock.calls.length
+  );
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  h.fixtures.communities = { data: { ...COMMUNITY }, error: null };
+  h.requireAgentKey.mockResolvedValue(actor);
+  h.logAdminAction.mockResolvedValue(undefined);
+  process.env.AGENT_API_KEY_SHA256 = KEY;
+  process.env.STRIPE_SECRET_KEY = 'sk_test_x';
+  process.env.STRIPE_EXPECTED_LIVEMODE = 'false';
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.clearAllMocks();
+  delete process.env.AGENT_API_KEY_SHA256;
+  delete process.env.STRIPE_SECRET_KEY;
+  delete process.env.STRIPE_EXPECTED_LIVEMODE;
+});
+
+describe('POST plan-change/preview', () => {
+  it('previews the proration with Stripe and returns a token that expires 15 minutes later', async () => {
+    const res = await preview({ communityId: 1, planId: 'professional' });
+
+    expect(h.invoicesCreatePreview).toHaveBeenCalledTimes(1);
+    expect(h.invoicesCreatePreview).toHaveBeenCalledWith({
+      subscription: 'sub_1',
+      subscription_details: {
+        items: [{ id: 'si_1', price: 'price_pro_m' }],
+        proration_behavior: 'always_invoice',
+      },
+    });
+    expect(h.subscriptionsUpdate).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+
+    const { data } = await res.json();
+    expect(data).toMatchObject({
+      communityName: 'Bayview',
+      currentPlan: 'essentials',
+      newPlan: 'professional',
+      interval: 'month',
+      amountDueNow: 4200,
+      currency: 'usd',
+      newRecurringAmount: 19900,
+      subscriptionId: 'sub_1',
+      targetPriceId: 'price_pro_m',
+      expiresAt: new Date(NOW + FIFTEEN_MIN).toISOString(),
+    });
+    expect(typeof data.previewToken).toBe('string');
+    expect(h.logAdminAction).not.toHaveBeenCalled();
+  });
+
+  it('asserts the Stripe mode before any Stripe call', async () => {
+    process.env.STRIPE_EXPECTED_LIVEMODE = 'true';
+    const res = await preview({ communityId: 1, planId: 'professional' });
+
+    expect(stripeCallCount()).toBe(0);
+    expect(res.status).toBe(503);
+    expect((await res.json()).error.code).toBe('STRIPE_MODE_MISMATCH');
+  });
+
+  it('answers the existing no-subscription error, unchanged, for a community with none', async () => {
+    h.fixtures.communities = { data: { ...COMMUNITY, stripe_subscription_id: null }, error: null };
+    const res = await preview({ communityId: 1, planId: 'professional' });
+
+    expect(stripeCallCount()).toBe(0);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message: 'This community has no Stripe subscription.',
+    });
+  });
+
+  it('rejects a bad body with 400 before touching Stripe', async () => {
+    const res = await preview({ communityId: 1, planId: 'Pro Plan!' });
+    expect(stripeCallCount()).toBe(0);
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('POST plan-change (confirm)', () => {
+  it('with a valid token, changes the plan once and writes one agent audit entry', async () => {
+    const res = await confirm({ communityId: 1, planId: 'professional', previewToken: token() });
+
+    expect(res.status).toBe(200);
+    expect(changePlan).toHaveBeenCalledTimes(1);
+    expect(changePlan).toHaveBeenCalledWith(1, { planId: 'professional' });
+    expect(h.subscriptionsUpdate).toHaveBeenCalledTimes(1);
+    expect(h.subscriptionsUpdate.mock.calls[0]![2]).toEqual({
+      idempotencyKey: 'admin:change-plan:sub_1:price_pro_m',
+    });
+
+    expect(h.logAdminAction).toHaveBeenCalledTimes(1);
+    expect(h.logAdminAction).toHaveBeenCalledWith({
+      admin: actor,
+      action: 'subscription_plan_changed',
+      resourceType: 'subscription',
+      resourceId: 'sub_1',
+      communityId: 1,
+      oldValues: { plan: 'essentials', priceId: 'price_ess_m' },
+      newValues: { plan: 'professional', priceId: 'price_pro_m', interval: 'month' },
+      metadata: { via: 'agent_api', previewAmountDue: 4200, currency: 'usd' },
+    });
+  });
+
+  it('never records the token in the audit entry', async () => {
+    const previewToken = token();
+    await confirm({ communityId: 1, planId: 'professional', previewToken });
+    expect(JSON.stringify(h.logAdminAction.mock.calls)).not.toContain(previewToken);
+  });
+
+  it('refuses a token for another community and never changes the plan', async () => {
+    const res = await confirm({
+      communityId: 1,
+      planId: 'professional',
+      previewToken: token({ communityId: 2 }),
+    });
+
+    expect(changePlan).not.toHaveBeenCalled();
+    expect(h.subscriptionsUpdate).not.toHaveBeenCalled();
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe('PREVIEW_TOKEN_INVALID');
+    expect(h.logAdminAction).not.toHaveBeenCalled();
+  });
+
+  it('refuses a token previewed for another plan and never changes the plan', async () => {
+    const res = await confirm({
+      communityId: 1,
+      planId: 'professional',
+      previewToken: token({ priceId: 'price_other_m' }),
+    });
+
+    expect(changePlan).not.toHaveBeenCalled();
+    expect(h.subscriptionsUpdate).not.toHaveBeenCalled();
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe('PREVIEW_TOKEN_INVALID');
+  });
+
+  it('refuses an expired token and never changes the plan', async () => {
+    const res = await confirm({
+      communityId: 1,
+      planId: 'professional',
+      previewToken: token({ expiresAt: NOW - 1 }),
+    });
+
+    expect(changePlan).not.toHaveBeenCalled();
+    expect(h.subscriptionsUpdate).not.toHaveBeenCalled();
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe('PREVIEW_TOKEN_EXPIRED');
+  });
+
+  it('answers 409 ALREADY_ON_PLAN when the subscription is already on the target price', async () => {
+    const res = await confirm({
+      communityId: 1,
+      planId: 'essentials',
+      previewToken: token({ priceId: 'price_ess_m' }),
+    });
+
+    expect(changePlan).not.toHaveBeenCalled();
+    expect(h.subscriptionsUpdate).not.toHaveBeenCalled();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe('ALREADY_ON_PLAN');
+  });
+
+  it('asserts the Stripe mode before any Stripe call', async () => {
+    process.env.STRIPE_EXPECTED_LIVEMODE = 'true';
+    const res = await confirm({ communityId: 1, planId: 'professional', previewToken: token() });
+
+    expect(stripeCallCount()).toBe(0);
+    expect(changePlan).not.toHaveBeenCalled();
+    expect(res.status).toBe(503);
+  });
+
+  it('answers the existing no-subscription error, unchanged, for a community with none', async () => {
+    h.fixtures.communities = { data: { ...COMMUNITY, stripe_subscription_id: null }, error: null };
+    const res = await confirm({ communityId: 1, planId: 'professional', previewToken: token() });
+
+    expect(stripeCallCount()).toBe(0);
+    expect(changePlan).not.toHaveBeenCalled();
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message: 'This community has no Stripe subscription.',
+    });
+  });
+
+  it('rejects a body with no token with 400 before touching Stripe', async () => {
+    const res = await confirm({ communityId: 1, planId: 'professional' });
+    expect(stripeCallCount()).toBe(0);
+    expect(changePlan).not.toHaveBeenCalled();
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('agent plan change: key gate', () => {
+  it.each([
+    ['preview', () => preview({ communityId: 1, planId: 'professional' })],
+    ['confirm', () => confirm({ communityId: 1, planId: 'professional', previewToken: token() })],
+  ])('%s answers 401 and touches nothing when the key is refused', async (_name, call) => {
+    const { UnauthorizedError } = await import('@propertypro/shared/http');
+    h.requireAgentKey.mockRejectedValue(new UnauthorizedError());
+    const res = await call();
+    expect(stripeCallCount()).toBe(0);
+    expect(changePlan).not.toHaveBeenCalled();
+    expect(res.status).toBe(401);
+  });
+});

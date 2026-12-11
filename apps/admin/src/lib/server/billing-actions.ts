@@ -445,6 +445,103 @@ export async function changePlan(
 }
 
 /**
+ * Everything a plan change acts on, resolved exactly as `changePlan` resolves it.
+ *
+ * Same order and the same refusals as `changePlan`: load the community, prove it
+ * has a subscription, assert the Stripe mode (all before any Stripe call), then
+ * one fresh retrieve and the price lookup at the subscription's CURRENT cadence.
+ * Read-only: nothing here writes to Stripe or the database.
+ */
+export interface PlanTarget {
+  communityName: string;
+  subscriptionId: string;
+  currentPlan: string | null;
+  /** `null` only if Stripe returned an item without a price. */
+  currentPriceId: string | null;
+  itemId: string;
+  targetPriceId: string;
+  interval: 'month' | 'year';
+}
+
+export async function resolvePlanTarget(communityId: number, planId: string): Promise<PlanTarget> {
+  const community = await prepareAction(communityId);
+  const subscriptionId = community.stripe_subscription_id;
+  const state = await retrieveSubscriptionState(subscriptionId);
+  const targetPriceId = await resolvePriceId(planId, community.community_type, state.interval);
+
+  return {
+    communityName: community.name,
+    subscriptionId,
+    currentPlan: community.subscription_plan,
+    currentPriceId: state.priceId,
+    itemId: state.itemId,
+    targetPriceId,
+    interval: state.interval,
+  };
+}
+
+export interface PlanChangePreview {
+  communityName: string;
+  currentPlan: string | null;
+  newPlan: string;
+  interval: 'month' | 'year';
+  /** Minor units: what `always_invoice` would bill now, as Stripe computes it. */
+  amountDueNow: number;
+  currency: string;
+  /** Minor units: the target price per interval (subscriptions are quantity 1). */
+  newRecurringAmount: number;
+  subscriptionId: string;
+  targetPriceId: string;
+}
+
+/**
+ * Ask Stripe what `changePlan` would invoice right now, without changing anything.
+ *
+ * `invoices.createPreview` with the same item swap and the same
+ * `proration_behavior: 'always_invoice'` that `changePlan` sends, so the preview
+ * is the proration invoice the confirm would raise. Discounts on the
+ * subscription are inherited by default, so the amount reflects them.
+ */
+export async function previewPlanChange(
+  communityId: number,
+  planId: string,
+): Promise<PlanChangePreview> {
+  const target = await resolvePlanTarget(communityId, planId);
+  const stripe = getStripeClient();
+
+  const invoice = await stripe.invoices.createPreview({
+    subscription: target.subscriptionId,
+    subscription_details: {
+      items: [{ id: target.itemId, price: target.targetPriceId }],
+      proration_behavior: 'always_invoice',
+    },
+  });
+
+  const price = await stripe.prices.retrieve(target.targetPriceId);
+  if (price.unit_amount === null) {
+    // Our catalog prices are flat; a tiered or custom price has no single
+    // recurring amount, and reporting 0 would understate the charge.
+    throw new AppError(
+      `Stripe price ${target.targetPriceId} has no flat unit amount to preview.`,
+      502,
+      'STRIPE_PRICE_NOT_FLAT',
+    );
+  }
+
+  return {
+    communityName: target.communityName,
+    currentPlan: target.currentPlan,
+    newPlan: planId,
+    interval: target.interval,
+    amountDueNow: invoice.amount_due,
+    currency: invoice.currency,
+    newRecurringAmount: price.unit_amount,
+    subscriptionId: target.subscriptionId,
+    targetPriceId: target.targetPriceId,
+  };
+}
+
+/**
  * Push the trial end out by N days from the LATER of now and the current end.
  *
  * "From the later of" is the whole subtlety. Adding days to an ALREADY-PASSED
