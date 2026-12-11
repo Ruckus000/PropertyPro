@@ -2,14 +2,14 @@
  * The signup answers, kept in localStorage until the community is live. The
  * emailed sign-in link opens a NEW tab, so per-tab sessionStorage would lose
  * everything on any re-sign-in; the Stripe return page reads them too, so the
- * community card stays assembled through "Setting up" and "Live".
+ * page can show the community's name and web address through "Setting up" and "Live".
  *
  * Scoped to the signed-in address (`owner`): a draft is restored only for the
  * account that wrote it, so a shared computer does not hand one person's
  * answers to the next. Cleared when the community goes live.
  *
  * Best-effort by design: every access is guarded, and a missing draft only
- * means the card shows placeholders.
+ * means the page starts empty.
  */
 import type { CommunityType } from '@propertypro/shared';
 import type { SignupPlanId } from '@/lib/auth/signup-schema';

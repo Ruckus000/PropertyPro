@@ -409,3 +409,170 @@ describe('review fixes', () => {
     expect(suggestion.textContent).not.toBe(`Use ${long}.getpropertypro.com`);
   });
 });
+
+describe('auth column and step strip', () => {
+  const STEP_DRAFT = {
+    communityName: 'Bayview Towers',
+    communityType: 'condo_718',
+    manualAddress: true,
+    addressLine1: '1200 Brickell Bay Dr',
+    city: 'Miami',
+    zipCode: '33131',
+    county: 'Miami-Dade',
+    unitCount: '48',
+    primaryContactName: 'Dana Reyes',
+    slug: 'bayview-towers',
+    slugDirty: true,
+  };
+
+  function renderAt(step: string) {
+    saveDraft({ ...STEP_DRAFT, step });
+    // The "you" step checks the web address on arrival.
+    fetchMock.mockReturnValue(json(200, { data: { normalizedSubdomain: 'bayview-towers', available: true, reason: 'available', message: '' } }));
+    return render(<SignupFlow initialStep="type" sessionEmail="d@x.org" linkNotice={null} initialType={null} initialPlan={null} />);
+  }
+
+  it.each([
+    ['type', 0, 'Community'],
+    ['place', 1, 'Address'],
+    ['you', 2, 'You'],
+    ['reveal', 3, 'Requirements'],
+    ['trial', 4, 'Trial'],
+  ])('shows the strip on %s with step %i current', (step, index, name) => {
+    renderAt(step);
+    const strip = screen.getByRole('list', { name: 'Signup steps' });
+    const items = Array.from(strip.querySelectorAll('li'));
+    expect(items).toHaveLength(5);
+    const current = items.filter((li) => li.getAttribute('aria-current') === 'step');
+    expect(current).toHaveLength(1);
+    expect(items.indexOf(current[0]!)).toBe(index);
+    expect(current[0]).toHaveTextContent(name);
+  });
+
+  it('has no strip on the email or check-your-email steps', async () => {
+    fetchMock.mockReturnValue(json(200, { data: { message: 'ok' } }));
+    render(<SignupFlow initialStep="email" sessionEmail={null} linkNotice={null} initialType={null} initialPlan={null} />);
+    expect(screen.queryByRole('list', { name: 'Signup steps' })).toBeNull();
+    setInput('Email', 'dana@sunset.org');
+    fireEvent.click(screen.getByRole('button', { name: /continue with email/i }));
+    await screen.findByRole('heading', { name: /check your email/i });
+    expect(screen.queryByRole('list', { name: 'Signup steps' })).toBeNull();
+  });
+
+  it('puts each step title in the page h1, inside the one main', () => {
+    const { container } = renderAt('place');
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/where is bayview towers/i);
+    expect(container.querySelectorAll('main')).toHaveLength(1);
+    expect(container.querySelector('main')).toHaveAttribute('id', 'main-content');
+  });
+
+  it.each(['email', 'type', 'place', 'you', 'reveal', 'trial'])('has no motion class or community card on %s', (step) => {
+    const { container } = step === 'email'
+      ? render(<SignupFlow initialStep="email" sessionEmail={null} linkNotice={null} initialType={null} initialPlan={null} />)
+      : renderAt(step);
+    expect(container.querySelector('.fp-enter')).toBeNull();
+    expect(container.querySelector('[style*="animation"]')).toBeNull();
+    expect(screen.queryByTestId('community-card')).toBeNull();
+    expect(container.querySelector('[data-land]')).toBeNull();
+    expect(container.querySelector('aside')).toBeNull();
+  });
+
+  it('selects a type card with ink, not coral', () => {
+    saveDraft({ communityName: 'Bayview', communityType: 'hoa_720', step: 'type' });
+    render(<SignupFlow initialStep="type" sessionEmail="d@x.org" linkNotice={null} initialType={null} initialPlan={null} />);
+    const selected = document.getElementById('fp-type-hoa_720')!;
+    expect(selected).toHaveAttribute('aria-pressed', 'true');
+    expect(selected.className).toContain('border-content');
+    expect(selected.className).not.toContain('interactive');
+  });
+
+  it('keeps every field id and button name on the question steps', () => {
+    renderAt('type');
+    expect(document.getElementById('fp-communityName')).not.toBeNull();
+    for (const id of ['condo_718', 'hoa_720', 'apartment']) expect(document.getElementById(`fp-type-${id}`)).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
+    expect(screen.getByText('Progress saves automatically')).toBeInTheDocument();
+    cleanup();
+    renderAt('place');
+    for (const id of ['fp-address', 'fp-city', 'fp-zip', 'fp-county', 'fp-unitCount']) expect(document.getElementById(id)).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
+    cleanup();
+    renderAt('trial');
+    expect(document.getElementById('fp-plan-essentials')).not.toBeNull();
+    expect(document.getElementById('fp-plan-professional')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Start free trial' })).toBeInTheDocument();
+  });
+
+  it('draws notices as alert banners with a word, not tinted boxes', async () => {
+    renderAt('place');
+    // Informational and rewritten on every keystroke: a polite status, not an alert.
+    const banner = screen.getByRole('status');
+    expect(banner).toHaveTextContent('Website required');
+    expect(banner.className).toContain('status-info');
+    expect(banner.querySelector('svg')).not.toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    cleanup();
+
+    render(<SignupFlow initialStep="email" sessionEmail={null} linkNotice="expired" initialType={null} initialPlan={null} />);
+    const warning = screen.getByRole('alert');
+    expect(warning).toHaveTextContent(/didn't work/i);
+    expect(warning.className).toContain('status-warning');
+    expect(warning.querySelector('svg')).not.toBeNull();
+    cleanup();
+
+    fetchMock.mockReturnValue(json(500, { error: { message: 'Mail is down right now.' } }));
+    render(<SignupFlow initialStep="email" sessionEmail={null} linkNotice={null} initialType={null} initialPlan={null} />);
+    setInput('Email', 'dana@sunset.org');
+    fireEvent.click(screen.getByRole('button', { name: /continue with email/i }));
+    const failure = await screen.findByRole('alert');
+    expect(failure).toHaveTextContent(/couldn't send the link/i);
+    expect(failure.className).toContain('status-danger');
+    expect(failure).toHaveTextContent('Mail is down right now.');
+  });
+
+  it('shows a failed checkout as an alert banner with the server wording', async () => {
+    saveDraft({ ...STEP_DRAFT, step: 'trial' });
+    fetchMock.mockReturnValue(json(200, { data: { signupRequestId: 'req-1', subdomain: 'bayview-towers' } }));
+    h.createCheckoutSessionMock.mockResolvedValue({ ok: false, error: 'Stripe said no.' });
+    render(<SignupFlow initialStep="type" sessionEmail="d@x.org" linkNotice={null} initialType={null} initialPlan={null} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /start free trial/i }));
+    });
+    const banner = await screen.findByRole('alert');
+    expect(banner).toHaveTextContent(/checkout didn't start/i);
+    expect(banner.className).toContain('status-danger');
+    expect(banner).toHaveTextContent('Stripe said no.');
+  });
+});
+
+describe('fix wave', () => {
+  it('titles the you step without claiming it is the last', () => {
+    saveDraft({ communityName: 'Bayview', communityType: 'condo_718', step: 'you' });
+    fetchMock.mockReturnValue(json(200, { data: { available: true, reason: 'available', message: '' } }));
+    render(<SignupFlow initialStep="type" sessionEmail="d@x.org" linkNotice={null} initialType={null} initialPlan={null} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent("Who's setting this up?");
+    expect(screen.queryByText(/last step/i)).toBeNull();
+  });
+
+  it('marks each requirement Not posted, not Needed, and states the trial length once', () => {
+    saveDraft({ communityName: 'Bayview', communityType: 'condo_718', step: 'reveal' });
+    render(<SignupFlow initialStep="type" sessionEmail="d@x.org" linkNotice={null} initialType={null} initialPlan={null} />);
+    expect(screen.getAllByText('Not posted').length).toBeGreaterThan(5);
+    expect(screen.queryByText('Needed')).toBeNull();
+    expect(screen.getByRole('button', { name: /start 30-day free trial/i })).toBeInTheDocument();
+    expect(screen.queryByText(/^30 days free$/)).toBeNull();
+  });
+
+  it('uses the shared 44/32 field on every input, with the control border', () => {
+    saveDraft({ communityName: 'Bayview', communityType: 'condo_718', manualAddress: true, step: 'place' });
+    const { container } = render(<SignupFlow initialStep="type" sessionEmail="d@x.org" linkNotice={null} initialType={null} initialPlan={null} />);
+    const inputs = Array.from(container.querySelectorAll('input'));
+    expect(inputs.length).toBeGreaterThanOrEqual(4);
+    for (const input of inputs) {
+      expect(input.className).toContain('border-edge-control');
+      expect(input.className).not.toContain('h-12');
+      expect(input.className).not.toContain('edge-strong');
+    }
+  });
+});

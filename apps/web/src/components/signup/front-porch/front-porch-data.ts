@@ -12,7 +12,6 @@ export interface CommunityTypeMeta {
   id: CommunityType;
   label: string;
   statute: string;
-  badge: string;
   desc: string;
   /** Units/parcels at which a website becomes mandatory; 0 = never. */
   threshold: number;
@@ -26,7 +25,6 @@ export const COMMUNITY_TYPES: readonly CommunityTypeMeta[] = [
     id: 'condo_718',
     label: 'Condominium',
     statute: '§718',
-    badge: '§718 Condominium',
     desc: 'Florida condominium association compliance workflows.',
     threshold: 25,
     rule: '§718.111(12)(g)',
@@ -37,7 +35,6 @@ export const COMMUNITY_TYPES: readonly CommunityTypeMeta[] = [
     id: 'hoa_720',
     label: 'HOA',
     statute: '§720',
-    badge: '§720 HOA',
     desc: 'Florida HOA transparency and owner communication workflows.',
     threshold: 100,
     rule: '§720.303(4)',
@@ -48,7 +45,6 @@ export const COMMUNITY_TYPES: readonly CommunityTypeMeta[] = [
     id: 'apartment',
     label: 'Apartment',
     statute: 'Rental',
-    badge: 'Apartment community',
     desc: 'Operational tools for rentals and lease-driven communities.',
     threshold: 0,
     rule: '',
@@ -112,18 +108,4 @@ export function portalHost(slug: string): string {
 
 export function portalUrl(slug: string): string {
   return buildCommunityUrl(slug, '/');
-}
-
-/** Card row: "1200 Brickell Bay Dr, Miami · Miami-Dade County". */
-export function formatAddressRow(a: { addressLine1?: string; city?: string; county?: string }): string | null {
-  if (!a.addressLine1?.trim()) return null;
-  return [a.addressLine1.trim(), a.city?.trim()].filter(Boolean).join(', ') + (a.county?.trim() ? ` · ${a.county.trim()} County` : '');
-}
-
-/** Card row: "48 units · website required". */
-export function formatUnitsRow(type: CommunityType | null | undefined, units: number): string | null {
-  if (!type || !Number.isFinite(units) || units <= 0) return null;
-  const { noun } = getTypeMeta(type);
-  if (type === 'apartment') return `${units} ${noun}`;
-  return `${units} ${noun} · website ${isWebsiteRequired(type, units) ? 'required' : 'optional'}`;
 }

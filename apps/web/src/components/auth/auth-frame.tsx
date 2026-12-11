@@ -27,6 +27,14 @@ export interface AuthFrameProps {
   description?: ReactNode;
   children?: ReactNode;
   aside?: ReactNode;
+  /** A step strip (or similar), between the wordmark and the `<h1>`. */
+  progress?: ReactNode;
+  /**
+   * `wide` lets the single column grow to `max-w-xl`, for pages whose content
+   * needs it (signup's type cards and the embedded checkout). Ignored when
+   * there is an `aside`.
+   */
+  width?: 'default' | 'wide';
   /** Show "Terms · Privacy". Defaults to true. */
   legal?: boolean;
 }
@@ -66,6 +74,8 @@ export function AuthFrame({
   description,
   children,
   aside,
+  progress,
+  width = 'default',
   legal = true,
 }: AuthFrameProps) {
   return (
@@ -78,11 +88,14 @@ export function AuthFrame({
         className={
           aside
             ? 'mx-auto w-full max-w-sm lg:grid lg:max-w-4xl lg:grid-cols-[24rem_minmax(0,1fr)] lg:gap-16'
-            : 'mx-auto w-full max-w-sm'
+            : width === 'wide'
+              ? 'mx-auto w-full max-w-xl'
+              : 'mx-auto w-full max-w-sm'
         }
       >
         <div className="space-y-6">
           <Wordmark branding={branding} />
+          {progress}
           <div className="space-y-2">
             <h1 className="break-words font-display text-3xl font-medium tracking-tight text-content">
               {title}

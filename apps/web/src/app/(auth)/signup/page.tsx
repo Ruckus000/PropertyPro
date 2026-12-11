@@ -1,3 +1,4 @@
+// page-template:exempt — auth frame (page-anatomy spec §10)
 import { redirect } from 'next/navigation';
 import type { CommunityType } from '@propertypro/shared';
 import { createServerClient } from '@propertypro/db/supabase/server';

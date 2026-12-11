@@ -32,7 +32,7 @@ import ResetPasswordPage from '../../src/app/auth/reset-password/page';
 import VerifyEmailPage from '../../src/app/auth/verify-email/page';
 import AcceptInvitePage from '../../src/app/auth/accept-invite/page';
 import { CheckoutMissingSession } from '../../src/components/signup/checkout-missing-session';
-import { AuthError } from '../../src/components/auth/auth-frame';
+import { AuthError, AuthFrame } from '../../src/components/auth/auth-frame';
 
 const plain = { communityName: null, logoUrl: null, cssVars: {}, hasTenantContext: false };
 
@@ -133,5 +133,28 @@ describe('AuthError warning tone', () => {
     const html = renderToStaticMarkup(<AuthError tone="warning" word="Not saved">x</AuthError>);
     expect(html).toContain('Not saved.');
     expect(html).toContain('<svg');
+  });
+});
+
+describe('AuthFrame progress and width', () => {
+  it('puts progress between the wordmark and the h1', () => {
+    const html = renderToStaticMarkup(
+      <AuthFrame title="T" progress={<ol data-testid="strip" />}>
+        <p>body</p>
+      </AuthFrame>,
+    );
+    expect(html.indexOf('PropertyPro')).toBeLessThan(html.indexOf('data-testid="strip"'));
+    expect(html.indexOf('data-testid="strip"')).toBeLessThan(html.indexOf('<h1'));
+  });
+  it('renders no progress by default', () => {
+    expect(renderToStaticMarkup(<AuthFrame title="T" />)).not.toContain('<ol');
+  });
+  it('is max-w-sm by default and max-w-xl when wide', () => {
+    const narrow = renderToStaticMarkup(<AuthFrame title="T" />);
+    expect(narrow).toContain('mx-auto w-full max-w-sm');
+    expect(narrow).not.toContain('max-w-xl');
+    const wide = renderToStaticMarkup(<AuthFrame title="T" width="wide" />);
+    expect(wide).toContain('mx-auto w-full max-w-xl');
+    expect(wide).not.toContain('max-w-sm');
   });
 });

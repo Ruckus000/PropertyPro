@@ -158,7 +158,7 @@ export function SignupAddressAutocomplete({
         aria-invalid={invalid}
         disabled={disabled}
         placeholder="123 Main St"
-        className={cn(invalid ? 'border-status-danger' : 'border-edge-strong')}
+        className={cn(invalid && 'border-status-danger')}
         onFocus={() => {
           if (suggestions.length > 0 || isLoading || hasFetchError || value.trim()) {
             setOpen(true);
