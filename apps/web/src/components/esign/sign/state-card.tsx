@@ -2,21 +2,23 @@
 
 import { useEffect, useRef, type ReactNode } from 'react';
 
-/** The page frame: one main landmark. A state change is announced by StateCard taking focus. */
+/** The page frame: one main landmark, with an optional header above it. A state change is announced by StateCard taking focus. */
 export function SigningShell({
   children,
   header,
-  footer,
+  mainClassName,
 }: {
   children: ReactNode;
   header?: ReactNode;
-  footer?: ReactNode;
+  /** Replaces the main column's default, for the signing page's document-and-margin grid. */
+  mainClassName?: string;
 }) {
   return (
     <div className="flex min-h-screen flex-col bg-surface-page">
       {header}
-      <main id="main-content" className="flex flex-1 flex-col">{children}</main>
-      {footer}
+      <main id="main-content" className={mainClassName ?? 'flex flex-1 flex-col'}>
+        {children}
+      </main>
     </div>
   );
 }

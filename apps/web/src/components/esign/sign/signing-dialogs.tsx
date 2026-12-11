@@ -1,3 +1,7 @@
+'use client';
+
+/** The two confirm dialogs: sign on paper instead, and decline to sign. */
+
 import { Button } from '@/components/ui/button';
 import {
   Dialog,

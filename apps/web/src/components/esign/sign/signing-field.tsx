@@ -54,6 +54,7 @@ export function SigningField({ field, value, crowded, boxed = false, onActivate,
       >
         <input
           type={field.type === 'date_entry' ? 'date' : 'text'}
+          id={`field-${field.id}`}
           data-field-id={field.id}
           aria-label={`${action}, ${requirement}`}
           aria-required={field.required}
@@ -82,6 +83,7 @@ export function SigningField({ field, value, crowded, boxed = false, onActivate,
   return (
     <button
       type="button"
+      id={`field-${field.id}`}
       data-field-id={field.id}
       role={isCheckbox ? 'checkbox' : undefined}
       aria-checked={isCheckbox ? filled : undefined}

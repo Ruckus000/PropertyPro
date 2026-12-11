@@ -425,7 +425,7 @@ describe('signing page', () => {
   it('keeps the footer to the counter, Next field, Decline and Finish', async () => {
     renderPage();
     await ready();
-    const footer = screen.getByRole('contentinfo');
+    const footer = document.querySelector('footer')!;
     expect(within(footer).getAllByRole('button').map((b) => b.textContent)).toEqual(['Next field', 'Decline', 'Finish']);
     expect(within(footer).queryByText(/Florida Uniform/)).not.toBeInTheDocument();
   });
@@ -845,7 +845,10 @@ describe('signing page: contacting the sender', () => {
   it('never links an address that is not a plain one', async () => {
     renderPage(context({ sender: { name: 'Pat', email: 'x@y.com?bcc=evil@z.com', isRequester: true } }));
     await ready();
-    expect(screen.queryByRole('link')).toBeNull();
+    // The field list's in-page links are fine; the address must not become one.
+    const list = screen.getByRole('list', { name: 'Fields to complete' });
+    for (const link of screen.queryAllByRole('link')) expect(list).toContainElement(link);
+    expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
   });
 
   it('tells the signer, before declining, that the reason goes to the sender, and does not claim an email afterward', async () => {
@@ -878,11 +881,11 @@ describe('signing page: phone and access (E-Sign study slice 8)', () => {
   });
 
   // C33: at 400% zoom (320x256) the pinned footer covered 43% of the window, and on a
-  // phone on its side 22%. On a short window it now sits after the consent box.
+  // phone on its side 22%. On a short window it now sits in flow after the document and margin.
   it('pins the footer only where the window has height to spare', async () => {
     renderPage();
     await ready();
-    const footer = screen.getByRole('contentinfo');
+    const footer = document.querySelector('footer')!;
     expect(footer).toHaveClass('sticky', 'bottom-0', 'short:relative');
   });
 
@@ -1047,5 +1050,119 @@ describe('signing page: phone and access (E-Sign study slice 8)', () => {
       await user.click(screen.getByRole('button', { name: 'Next field' }));
       await waitFor(() => expect(strip()).toHaveTextContent('Sign here'));
     });
+  });
+});
+
+describe('signing page margin', () => {
+  beforeEach(() => {
+    posted = [];
+    postedUrls = [];
+    postHandler = null;
+    window.sessionStorage.clear();
+    stubPdfJs();
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    __setPdfJsRuntimeImportForTests(null);
+  });
+
+  const follows = (a: Element, b: Element) =>
+    Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it('keeps the margin in order: who asked, progress, the field list, consent, then the actions', async () => {
+    renderPage();
+    await ready();
+    const who = screen.getByRole('region', { name: 'Who asked' });
+    const progress = screen.getByRole('status');
+    const list = screen.getByRole('list', { name: 'Fields to complete' });
+    const consent = screen.getByRole('region', { name: 'Consent' });
+    const finish = screen.getByRole('button', { name: 'Finish' });
+    const decline = screen.getByRole('button', { name: 'Decline' });
+    expect(who).toHaveTextContent('Pat Manager, Sunset Condos');
+    expect(who).toHaveTextContent('Please sign by Friday.');
+    expect(follows(who, list)).toBe(true);
+    const disclosure = screen.getByText('About signing electronically').closest('details')!;
+    expect(follows(list, disclosure)).toBe(true);
+    expect(follows(disclosure, consent)).toBe(true);
+    // The counter lives with the actions in the one footer block.
+    expect(progress.closest('footer')).toBe(decline.closest('footer'));
+    expect(who).toHaveClass('order-1');
+    expect(list.closest('[class*="order-3"]')).not.toBeNull();
+    expect(follows(consent, decline)).toBe(true);
+    expect(follows(decline, finish)).toBe(true);
+  });
+
+  it('lists one row per field, each a link with its word, and flips a row to Done once filled', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await ready();
+    const list = screen.getByRole('list', { name: 'Fields to complete' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows).toHaveLength(FIELDS.length);
+    for (const row of rows) {
+      expect(within(row).getByRole('link')).toBeInTheDocument();
+      expect(within(row).getByText(/^(To do|Optional)$/)).toBeInTheDocument();
+    }
+    expect(within(list).getByText('Second Signature (optional)')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Date signed/ }));
+    expect(within(list).getAllByText('Optional')).toHaveLength(2);
+    const dateRow = within(list).getByRole('link', { name: /Date signed/ });
+    expect(within(dateRow).getByText('Done')).toBeInTheDocument();
+    expect(within(list).getAllByText('Done')).toHaveLength(1);
+  });
+
+  it('moves focus to a field when its row is chosen, including one on page 2', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await ready();
+    const list = screen.getByRole('list', { name: 'Fields to complete' });
+    await user.click(within(list).getByRole('link', { name: /Owner Signature/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Owner Signature/ })).toHaveFocus());
+    await user.click(within(list).getByRole('link', { name: /I have read this/ }));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /I have read this/ })).toHaveFocus());
+  });
+
+  it('has exactly one Finish, one consent box and one progress counter', async () => {
+    renderPage();
+    await ready();
+    expect(document.querySelectorAll('#finish-signing')).toHaveLength(1);
+    expect(document.querySelectorAll('#consent-checkbox')).toHaveLength(1);
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.getAllByText('0 of 3 required fields done')).toHaveLength(1);
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+  });
+
+  it('draws the PDF as a framed page, not a card, and the consent and disclosure without boxes', async () => {
+    renderPage();
+    await ready();
+    const frame = document.querySelector('[data-testid="signing-page-frame"]')!;
+    expect(frame).not.toBeNull();
+    expect(frame.className).not.toMatch(/shadow|rounded-md|\bp-4\b/);
+    const consent = screen.getByRole('region', { name: 'Consent' });
+    expect(consent.querySelector('label')!.className).not.toMatch(/rounded|shadow|bg-surface-card/);
+    const disclosure = screen.getByText('About signing electronically').closest('details')!;
+    expect(disclosure.className).not.toMatch(/rounded|shadow|bg-surface-card|\bp-4\b/);
+    expect(disclosure.querySelector('dl')!.parentElement!.className).not.toMatch(/rounded|border|bg-surface-card|\bp-4\b/);
+    expect(screen.getByText('Please sign by Friday.').className).not.toMatch(/rounded|bg-surface-hover/);
+  });
+
+  it('starts a short sender message open and a long one closed, with the summary showing', async () => {
+    renderPage();
+    await ready();
+    expect(screen.getByText('Message from Pat Manager').closest('details')).toHaveAttribute('open');
+  });
+
+  it('starts a sender message over 300 characters closed', async () => {
+    const long = 'x'.repeat(301);
+    renderPage(context({ submission: { ...context().submission, messageBody: long } }));
+    await ready();
+    const details = screen.getByText('Message from Pat Manager').closest('details')!;
+    expect(details).not.toHaveAttribute('open');
+    expect(screen.getByText('Message from Pat Manager')).toBeVisible();
   });
 });

@@ -1,3 +1,7 @@
+'use client';
+
+/** The page header: association, the request heading (focus target), who is signing and how to reach the sender. */
+
 import type { ReactNode } from 'react';
 
 export function SigningHeader({
@@ -15,7 +19,7 @@ export function SigningHeader({
 }) {
   return (
     <header className="border-b bg-surface-card">
-      <div className="mx-auto max-w-4xl px-4 py-3">
+      <div className="mx-auto max-w-7xl px-4 py-3">
         {association && <p className="text-sm text-content-secondary">{association}</p>}
         <h1 id="signing-heading" tabIndex={-1} className="text-lg font-semibold text-content outline-none">
           {heading}

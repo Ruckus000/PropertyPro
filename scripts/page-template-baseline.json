@@ -4,6 +4,5 @@
   "apps/web/src/app/demo/[slug]/converted/page.tsx",
   "apps/web/src/app/demo/[slug]/page.tsx",
   "apps/web/src/app/demo/[slug]/upgrade/page.tsx",
-  "apps/web/src/app/public-transparency/page.tsx",
-  "apps/web/src/app/sign/[submissionExternalId]/[slug]/page.tsx"
+  "apps/web/src/app/public-transparency/page.tsx"
 ]
