@@ -15,7 +15,7 @@ import type { SeedRole } from './types';
  * migration. Divergence accepted per spec §3.4.
  */
 interface SeedStorageMapping {
-  role: 'resident' | 'property_manager';
+  role: 'resident' | 'property_manager' | 'root_manager';
   isUnitOwner: boolean;
   designation: BoardDesignation | null;
   displayTitle: string;
@@ -33,6 +33,9 @@ function mapSeedRoleToStorage(cfg: {
   }
   if (cfg.role === 'tenant') {
     return { role: 'resident', isUnitOwner: false, designation, displayTitle: boardTitle ?? 'Tenant' };
+  }
+  if (cfg.role === 'root_manager') {
+    return { role: 'root_manager', isUnitOwner: false, designation, displayTitle: boardTitle ?? 'Root Manager' };
   }
   return { role: 'property_manager', isUnitOwner: false, designation, displayTitle: boardTitle ?? 'Property Manager' };
 }

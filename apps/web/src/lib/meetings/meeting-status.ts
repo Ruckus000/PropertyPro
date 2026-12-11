@@ -40,7 +40,8 @@ export interface MeetingStatusInput {
   noticePostedAt: string | null;
   minutesApprovedAt: string | null;
   deadlines: {
-    noticePostBy: string;
+    /** Null when no notice rule governs the community (apartments). */
+    noticePostBy: string | null;
     minutesPostBy: string;
   };
 }
@@ -59,6 +60,11 @@ function startsAtMs(meeting: MeetingStatusInput): number {
 export function deriveMeetingStatus(meeting: MeetingStatusInput, now: Date): MeetingStatusKey {
   if (startsAtMs(meeting) < now.getTime()) {
     return meeting.minutesApprovedAt ? 'minutes_published' : 'minutes_owed';
+  }
+  // No notice rule, so nothing can be pending, missed or met. A stamp recorded
+  // before the rule was lifted is not a compliance claim either.
+  if (meeting.deadlines.noticePostBy === null) {
+    return 'scheduled';
   }
   if (meeting.noticePostedAt) {
     return 'noticed';
@@ -138,22 +144,24 @@ export function describeMeetingStatus(
       // Posted is not the same as posted in time. A late notice painted as
       // `compliant` told a manager a 2-hour board notice was fine, while the
       // public transparency page (`metRequirement`) said it was not.
-      const late = noticeShortfall(new Date(meeting.deadlines.noticePostBy), new Date(postedAt));
+      // `noticed` is only derived when a deadline exists.
+      const late = noticeShortfall(new Date(meeting.deadlines.noticePostBy as string), new Date(postedAt));
       return late
         ? { status, badge: 'overdue', label: `Noticed ${late.shortfallLabel} late` }
         : { status, badge: 'compliant', label: `Noticed ${formatShortDate(postedAt, timeZone)}` };
     }
+    // Both are only derived when a deadline exists, like `noticed`.
     case 'notice_missed':
       return {
         status,
         badge: 'overdue',
-        label: `Notice was due ${formatShortDate(meeting.deadlines.noticePostBy, timeZone)}`,
+        label: `Notice was due ${formatShortDate(meeting.deadlines.noticePostBy as string, timeZone)}`,
       };
     case 'notice_pending':
       return {
         status,
         badge: 'due_soon',
-        label: `Notice posts ${formatShortDate(meeting.deadlines.noticePostBy, timeZone)}`,
+        label: `Notice posts ${formatShortDate(meeting.deadlines.noticePostBy as string, timeZone)}`,
       };
     case 'scheduled':
       return { status, badge: 'draft', label: 'Scheduled' };
@@ -162,9 +170,11 @@ export function describeMeetingStatus(
 
 /**
  * `48 hours` or `14 days`, read back off the deadline the API derived rather
- * than recomputed from the meeting type — one source for the window.
+ * than recomputed from the meeting type — one source for the window. Null when
+ * there is no deadline to read.
  */
-export function noticeWindowLabel(meeting: MeetingStatusInput): string {
+export function noticeWindowLabel(meeting: MeetingStatusInput): string | null {
+  if (meeting.deadlines.noticePostBy === null) return null;
   const leadMs = startsAtMs(meeting) - new Date(meeting.deadlines.noticePostBy).getTime();
   if (leadMs <= 2 * DAY_MS) {
     return '48 hours';
@@ -286,16 +296,27 @@ export function splitSchedule<T extends MeetingStatusInput>(
   return { upcoming, past };
 }
 
+/** A meeting whose notice deadline exists. */
+export type NoticeTrackedMeeting<T extends MeetingStatusInput> = T & {
+  deadlines: T['deadlines'] & { noticePostBy: string };
+};
+
+function hasNoticeDeadline<T extends MeetingStatusInput>(meeting: T): meeting is NoticeTrackedMeeting<T> {
+  return meeting.deadlines.noticePostBy !== null;
+}
+
 /**
  * The one piece of cross-view context worth carrying: the next notice owed.
- * `null` when nothing is — an "all clear" strip is clutter nobody needed.
+ * `null` when nothing is — an "all clear" strip is clutter nobody needed. A
+ * meeting with no notice deadline (an apartment's) never owes one.
  */
 export function nextNoticeOwed<T extends MeetingStatusInput>(
   meetings: readonly T[],
   now: Date,
-): T | null {
+): NoticeTrackedMeeting<T> | null {
   const owed = splitSchedule(meetings, now)
     .upcoming.filter((meeting) => !meeting.noticePostedAt)
+    .filter(hasNoticeDeadline)
     .sort(
       (a, b) =>
         new Date(a.deadlines.noticePostBy).getTime() - new Date(b.deadlines.noticePostBy).getTime(),

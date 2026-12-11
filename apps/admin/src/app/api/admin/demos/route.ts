@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { captureException, captureMessage } from '@sentry/nextjs';
 import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
 import { ALLOWED_FONTS } from '@propertypro/theme';
-import { BOARD_DESIGNATIONS, isValidHexColor, type CommunityBranding, isDemoTemplateId, getStrategyById, getTemplateById } from '@propertypro/shared';
+import { BOARD_DESIGNATIONS, demoTestPersonaEmail, demoTestPersonasFor, isValidHexColor, type CommunityBranding, isDemoTemplateId, getStrategyById, getTemplateById } from '@propertypro/shared';
 import {
   generateDemoToken,
   encryptDemoTokenSecret,
@@ -29,6 +29,8 @@ import { HEX_COLOR, THEME_FONT } from '@/lib/validation/branding';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEMO_TRIAL_DURATION_MS = 14 * DAY_MS;
 const DEMO_GRACE_DURATION_MS = 7 * DAY_MS;
+// An internal testing demo stays open for a year, so it is not rebuilt monthly.
+const TESTING_DEMO_TRIAL_DURATION_MS = 365 * DAY_MS;
 
 const createDemoSchema = z.object({
   templateType: z.enum(['condo_718', 'hoa_720', 'apartment']),
@@ -49,6 +51,8 @@ const createDemoSchema = z.object({
     (id) => getStrategyById(id) !== undefined,
     'Invalid content strategy',
   ).optional(),
+  /** Internal testing: one password-free login per role, open for a year. */
+  forTesting: z.boolean().optional(),
 });
 
 export const GET = withAdminErrorHandler(async () => {
@@ -90,7 +94,7 @@ export const POST = withAdminErrorHandler(async (request: NextRequest) => {
     );
   }
 
-  const { templateType, prospectName, branding, externalCrmUrl, prospectNotes, publicTemplateId, mobileTemplateId, contentStrategy } = parseResult.data;
+  const { templateType, prospectName, branding, externalCrmUrl, prospectNotes, publicTemplateId, mobileTemplateId, contentStrategy, forTesting } = parseResult.data;
 
   // Validate that template IDs match the selected community type (when provided)
   if (publicTemplateId !== undefined) {
@@ -138,8 +142,17 @@ export const POST = withAdminErrorHandler(async (request: NextRequest) => {
 
   const strategy = contentStrategy !== undefined ? getStrategyById(contentStrategy) : undefined;
   const now = Date.now();
-  const trialEndsAt = new Date(now + DEMO_TRIAL_DURATION_MS);
-  const demoExpiresAt = new Date(now + DEMO_TRIAL_DURATION_MS + DEMO_GRACE_DURATION_MS);
+  const trialDurationMs = forTesting ? TESTING_DEMO_TRIAL_DURATION_MS : DEMO_TRIAL_DURATION_MS;
+  const trialEndsAt = new Date(now + trialDurationMs);
+  const demoExpiresAt = new Date(now + trialDurationMs + DEMO_GRACE_DURATION_MS);
+  const testPersonaUsers = forTesting
+    ? demoTestPersonasFor(templateType).map((persona) => ({
+        email: demoTestPersonaEmail(slug, persona.key),
+        fullName: `Test ${persona.label}`,
+        role: persona.seedRole,
+        ...(persona.designation ? { designation: persona.designation } : {}),
+      }))
+    : [];
 
   let seedResult;
   try {
@@ -163,6 +176,7 @@ export const POST = withAdminErrorHandler(async (request: NextRequest) => {
       [
         { email: residentEmail, fullName: 'Demo Resident', role: 'owner' },
         { email: boardEmail, fullName: 'Demo Board Member', role: 'property_manager', designation: BOARD_DESIGNATIONS[1] },
+        ...testPersonaUsers,
       ],
     );
   } catch (err) {

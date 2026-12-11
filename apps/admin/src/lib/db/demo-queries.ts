@@ -7,6 +7,7 @@
  */
 import { createAdminClient } from '@propertypro/db/supabase/admin';
 import { PLATFORM_LIST_LIMIT } from '@/lib/api/list-limits';
+import { allDemoTestPersonaEmails } from '@propertypro/shared';
 
 // ---------------------------------------------------------------------------
 // Row types
@@ -120,6 +121,23 @@ export async function getDemoByIdWithConversionState(id: number): Promise<{
     } as DemoInstanceRow,
     error: null,
   };
+}
+
+/**
+ * User ids of a demo's internal-testing logins (`DEMO_TEST_PERSONAS`). Their
+ * emails carry the demo's slug, so this finds only that demo's logins, and
+ * none for a prospect demo.
+ */
+export async function findDemoTestPersonaUserIds(slug: string): Promise<{
+  data: string[];
+  error: { message: string } | null;
+}> {
+  const { data, error } = await from('users')
+    .select('id')
+    .in('email', allDemoTestPersonaEmails(slug))
+    .is('deleted_at', null);
+  if (error) return { data: [], error };
+  return { data: ((data ?? []) as Array<{ id: string }>).map((row) => row.id), error: null };
 }
 
 /** Insert a new demo instance row. */

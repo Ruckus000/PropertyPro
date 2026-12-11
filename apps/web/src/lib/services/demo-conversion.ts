@@ -13,7 +13,7 @@
  */
 import { createElement } from 'react';
 import type Stripe from 'stripe';
-import { and, eq, gt, isNull, lt } from '@propertypro/db/filters';
+import { and, eq, gt, inArray, isNull, lt } from '@propertypro/db/filters';
 import {
   communities,
   demoInstances,
@@ -24,7 +24,7 @@ import {
 import { createUnscopedClient } from '@propertypro/db/unsafe';
 // AUTHZ: GoTrue admin create/ban/link for demo→paid conversion, run by provisioning after payment
 import { createAdminClient } from '@propertypro/db/supabase/admin';
-import { reactivationClears, type CommunityType } from '@propertypro/shared';
+import { allDemoTestPersonaEmails, reactivationClears, type CommunityType } from '@propertypro/shared';
 import { WelcomeEmail, sendEmail } from '@propertypro/email';
 import { getBaseUrl } from '@/lib/utils/url';
 import { emitConversionEvent } from './conversion-events';
@@ -169,6 +169,7 @@ async function banDemoUsers(demoId: number): Promise<void> {
 
   const [demo] = await db
     .select({
+      slug: demoInstances.slug,
       demoResidentUserId: demoInstances.demoResidentUserId,
       demoBoardUserId: demoInstances.demoBoardUserId,
     })
@@ -182,7 +183,12 @@ async function banDemoUsers(demoId: number): Promise<void> {
   }
 
   const admin = createAdminClient();
-  const userIds = [demo.demoResidentUserId, demo.demoBoardUserId].filter(Boolean);
+  const testPersonas = await findDemoTestPersonaUsers(demo.slug);
+  const userIds = [
+    demo.demoResidentUserId,
+    demo.demoBoardUserId,
+    ...testPersonas.map((persona) => persona.userId),
+  ].filter(Boolean);
 
   for (const userId of userIds) {
     try {
@@ -490,6 +496,7 @@ export async function findDemosEnteringGrace(
 export interface ExpiredDemoRow {
   communityId: number;
   demoInstanceId: number;
+  slug: string;
   demoResidentUserId: string | null;
   demoBoardUserId: string | null;
 }
@@ -506,6 +513,7 @@ export async function findExpiredDemos(now: Date): Promise<ExpiredDemoRow[]> {
     .select({
       communityId: communities.id,
       demoInstanceId: demoInstances.id,
+      slug: demoInstances.slug,
       demoResidentUserId: demoInstances.demoResidentUserId,
       demoBoardUserId: demoInstances.demoBoardUserId,
     })
@@ -637,6 +645,23 @@ export async function getDemoInstanceForEntry(
     )
     .limit(1);
   return rows[0] ?? null;
+}
+
+/**
+ * The internal-testing logins (`DEMO_TEST_PERSONAS`) that exist for a demo.
+ * Their emails are derived from the demo's own slug, so this returns only that
+ * demo's logins: none for a prospect demo, one per role for a testing demo.
+ * Used to offer them on the demo landing page, to sign in as one, and to ban
+ * them wherever a demo is retired, alongside the board and resident logins.
+ */
+export async function findDemoTestPersonaUsers(
+  slug: string,
+): Promise<Array<{ userId: string; email: string }>> {
+  const db = createUnscopedClient();
+  return await db
+    .select({ userId: users.id, email: users.email })
+    .from(users)
+    .where(and(inArray(users.email, allDemoTestPersonaEmails(slug)), isNull(users.deletedAt)));
 }
 
 export interface DemoInstanceForUpgrade {

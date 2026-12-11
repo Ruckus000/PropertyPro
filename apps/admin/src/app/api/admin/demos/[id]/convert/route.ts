@@ -19,6 +19,7 @@ import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
 import { getStripeClient } from '@/lib/stripe';
 import { createAdminClient } from '@propertypro/db/supabase/admin';
 import { withAdminErrorHandler } from '@/lib/api/with-error-handler';
+import { findDemoTestPersonaUserIds } from '@/lib/db/demo-queries';
 
 // ---------------------------------------------------------------------------
 // Plan validation (inlined — admin app does not import web app modules)
@@ -150,6 +151,24 @@ export const POST = withAdminErrorHandler(async (
   if (community.demo_expires_at && new Date(community.demo_expires_at) < new Date()) {
     return NextResponse.json(
       { error: { code: 'VALIDATION_ERROR', message: 'This demo has expired' } },
+      { status: 400 },
+    );
+  }
+
+  // An internal testing demo never converts: its test root manager holds the
+  // community's one root seat, so ensureFoundingUser would create no root for
+  // the paying customer and conversion would then ban the only one.
+  const { data: testPersonaUserIds, error: personaError } = await findDemoTestPersonaUserIds(slug);
+  if (personaError) {
+    captureException(personaError, { extra: { context: '[convert/POST] Test-login lookup error', slug } });
+    return NextResponse.json(
+      { error: { code: 'INTERNAL_ERROR', message: 'Failed to look up demo' } },
+      { status: 500 },
+    );
+  }
+  if (testPersonaUserIds.length > 0) {
+    return NextResponse.json(
+      { error: { code: 'VALIDATION_ERROR', message: 'An internal testing demo cannot be converted' } },
       { status: 400 },
     );
   }

@@ -18,6 +18,7 @@ import { computeDemoStatus } from '@propertypro/shared';
 import type { CommunityType } from '@propertypro/shared';
 import { SIGNUP_PLAN_OPTIONS } from '@/lib/auth/signup-schema';
 import { UpgradeForm } from './upgrade-form';
+import { findDemoTestPersonaUsers } from '@/lib/services/demo-conversion';
 
 interface UpgradePageProps {
   params: Promise<{ slug: string }>;
@@ -90,6 +91,11 @@ export default async function DemoUpgradePage({ params }: UpgradePageProps) {
     user.id === demo.demoBoardUserId;
 
   if (!isDemoUser) {
+    redirect(`/demo/${slug}`);
+  }
+
+  // An internal testing demo never converts (see the self-service-upgrade route).
+  if ((await findDemoTestPersonaUsers(slug)).length > 0) {
     redirect(`/demo/${slug}`);
   }
 

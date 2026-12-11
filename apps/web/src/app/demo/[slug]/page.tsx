@@ -20,6 +20,9 @@ import { resolveTheme, toCssVars, toFontLinks } from '@propertypro/theme';
 import { getBrandingForCommunity } from '@/lib/api/branding';
 import { resolveBrandingImageUrl } from '@/lib/branding/branding-image-url';
 import { SITE_FONT_CLASS } from '@/lib/public-site/site-font';
+import { findDemoTestPersonaUsers } from '@/lib/services/demo-conversion';
+import { formatErrorForLog } from '@propertypro/shared/observability';
+import { DEMO_TEST_PERSONAS, demoTestPersonaEmail } from '@propertypro/shared';
 
 interface DemoLandingPageProps {
   params: Promise<{ slug: string }>;
@@ -113,6 +116,20 @@ export default async function DemoLandingPage({ params }: DemoLandingPageProps) 
   const typeLabel = communityTypeLabel(instance.communityType);
   const enterPath = `/api/v1/demo/${slug}/enter`;
 
+  // An internal testing demo has one extra login per role; a prospect demo has none.
+  // A failed lookup only hides the testing buttons; the prospect entry stays.
+  const testPersonaEmails = isExpired
+    ? new Set<string>()
+    : new Set(
+        (await findDemoTestPersonaUsers(slug).catch((err: unknown) => {
+          console.warn('[demo landing] test-login lookup failed:', formatErrorForLog(err));
+          return [];
+        })).map((user) => user.email),
+      );
+  const testPersonas = DEMO_TEST_PERSONAS.filter((persona) =>
+    testPersonaEmails.has(demoTestPersonaEmail(slug, persona.key)),
+  );
+
   const entrySection = (
     <div
       className="w-full max-w-md rounded-[10px] border border-[var(--border-default)] bg-[var(--surface-card)] p-8 text-center"
@@ -170,6 +187,28 @@ export default async function DemoLandingPage({ params }: DemoLandingPageProps) 
           </button>
         </form>
       </div>
+
+      {testPersonas.length > 0 && (
+        <div className="mt-8 border-t border-[var(--border-default)] pt-6 text-left">
+          <h2 className="text-base font-semibold text-[var(--text-primary)]">Testing roles</h2>
+          <p className="mt-1 mb-3 text-sm text-[var(--text-secondary)]">
+            Internal testing demo. Sign in as any role.
+          </p>
+          <div className="space-y-2">
+            {testPersonas.map((persona) => (
+              <form key={persona.key} action={enterPath} method="POST">
+                <input type="hidden" name="role" value={persona.key} />
+                <button
+                  type="submit"
+                  className="w-full rounded-[10px] border border-[var(--border-default)] bg-transparent px-4 py-2 text-left text-base font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-primary)] focus-visible:ring-offset-2"
+                >
+                  Enter as {persona.label}
+                </button>
+              </form>
+            ))}
+          </div>
+        </div>
+      )}
 
       <p className="mt-8 text-sm text-[var(--text-tertiary)]">
         Demo prepared for <span className="font-medium">{instance.prospectName}</span>

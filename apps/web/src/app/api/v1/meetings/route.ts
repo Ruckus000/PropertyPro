@@ -308,7 +308,7 @@ function meetingResponse(
       flags: meeting,
       now: new Date(),
     }),
-    buildAssessmentStatementWarning(meeting),
+    buildAssessmentStatementWarning({ ...meeting, communityType }),
   ].filter((warning): warning is NoticeWarning => warning !== null);
   return withEnvelope(data, { warnings: warnings.length > 0 ? warnings : undefined });
 }

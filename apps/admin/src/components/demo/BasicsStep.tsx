@@ -23,6 +23,8 @@ export interface BasicsStepConfig {
   branding: BrandingValues;
   crmUrl: string;
   notes: string;
+  /** Internal testing: one password-free login per role, open for a year. */
+  forTesting: boolean;
 }
 
 interface BasicsStepProps {
@@ -337,6 +339,24 @@ export function BasicsStep({
                     'resize-none',
                   )}
                 />
+              </div>
+              <div className="flex items-start gap-2">
+                <input
+                  id="for-testing"
+                  type="checkbox"
+                  checked={config.forTesting}
+                  onChange={(e) =>
+                    onConfigChange((prev) => ({ ...prev, forTesting: e.target.checked }))
+                  }
+                  className="mt-1 h-4 w-4 accent-[var(--interactive-primary)]"
+                />
+                <label htmlFor="for-testing" className="text-sm text-[var(--text-primary)]">
+                  <span className="font-medium">Internal testing demo</span>
+                  <span className="block text-[var(--text-secondary)]">
+                    Adds a sign-in for every role (root manager, property manager, board, tenant) and
+                    keeps the demo open for a year. Not for prospects.
+                  </span>
+                </label>
               </div>
             </div>
           </AnimatedCollapsible>

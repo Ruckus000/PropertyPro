@@ -194,7 +194,10 @@ export function MeetingDetailModal({
                   tracking (D4); a reader sees the meeting itself. */}
               {canWrite ? (
                 <div className="space-y-3">
-                  <div className="text-sm font-semibold text-[var(--text-primary)]">Compliance deadlines</div>
+                  <div className="text-sm font-semibold text-[var(--text-primary)]">
+                    {/* An apartment has no notice rule, so its one deadline is a reminder, not compliance. */}
+                    {meeting.deadlines.noticePostBy === null ? 'Deadlines' : 'Compliance deadlines'}
+                  </div>
                   <div className="grid gap-3 md:grid-cols-3">
                     {[
                       { label: 'Notice post by', value: meeting.deadlines.noticePostBy },
@@ -206,6 +209,8 @@ export function MeetingDetailModal({
                           'Conservative internal reminder based on meeting date; statutory website-posting deadlines may depend on when approved minutes are created or received. Confirm with counsel.',
                       },
                     ].map(({ label, value, title }) => {
+                      // Null when no rule sets that deadline (an apartment owes no notice).
+                      if (value === null) return null;
                       const badge = deadlineEscalation(value, new Date());
                       return (
                         <div

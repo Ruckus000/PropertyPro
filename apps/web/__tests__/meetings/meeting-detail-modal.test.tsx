@@ -84,6 +84,22 @@ describe('MeetingDetailModal', () => {
     expect(screen.getByText('Notice post by')).toBeInTheDocument();
   });
 
+  it('shows an apartment meeting no notice or vote-doc deadline, only the minutes target', () => {
+    detail.current = {
+      data: { ...MEETING, deadlines: { ...MEETING.deadlines, noticePostBy: null, ownerVoteDocsBy: null } },
+      isLoading: false,
+      isError: false,
+    };
+
+    renderModal(true);
+
+    expect(screen.queryByText('Notice post by')).not.toBeInTheDocument();
+    expect(screen.queryByText('Vote docs by')).not.toBeInTheDocument();
+    expect(screen.getByText('Target post by')).toBeInTheDocument();
+    expect(screen.getByText('Deadlines')).toBeInTheDocument();
+    expect(screen.queryByText('Compliance deadlines')).not.toBeInTheDocument();
+  });
+
   it('hides the compliance deadlines from a reader, keeping time, location and documents', () => {
     detail.current = { data: MEETING, isLoading: false, isError: false };
 
