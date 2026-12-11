@@ -21,7 +21,6 @@ import { demoInstances, communities } from '@propertypro/db';
 import { eq, and, isNull } from '@propertypro/db/filters';
 import type { CommunityType } from '@propertypro/shared';
 import { retrieveCheckoutSession } from '@/lib/services/stripe-service';
-import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { BareFrame } from '@/components/shared/bare-frame';
 import { Button } from '@/components/ui/button';
 import { PollingClient } from './polling-client';
@@ -157,11 +156,10 @@ export default async function ConvertedPage({ params, searchParams }: ConvertedP
           </p>
           <section className="border-t border-edge pt-6">
             <h2 className="mb-3 text-base font-semibold text-content">Next steps</h2>
-            <ol className="space-y-3">
+            <ol className="list-decimal space-y-3 pl-5">
               {nextSteps.map((step) => (
-                <li key={step} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                  <p className="text-sm font-medium text-content">{step}</p>
-                  <StatusGlyph kind="not-started" label="Not started" />
+                <li key={step} className="text-sm font-medium text-content">
+                  {step}
                 </li>
               ))}
             </ol>

@@ -8,8 +8,9 @@
  * the parent server component will render State 4 (conversion complete)
  * instead of this polling client.
  *
- * The three steps carry a glyph and a word each, so progress is never colour
- * alone; the block is a polite live region.
+ * While polling, three steps carry a glyph and a word each, so progress is
+ * never colour alone. Only the one status line is a live region. After the
+ * timeout there is no step list: the webhook may still finish.
  */
 
 import { useEffect, useState } from 'react';
@@ -19,12 +20,10 @@ import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/sh
 const POLL_INTERVAL_MS = 5_000;
 const MAX_POLL_MS = 60_000;
 
-function Steps({ timedOut }: { timedOut: boolean }) {
+function Steps() {
   const steps: { label: string; kind: StatusGlyphKind; word: string }[] = [
-    { label: 'Payment received', kind: 'done', word: 'Done' },
-    timedOut
-      ? { label: 'Setting up your community', kind: 'attention', word: 'Taking longer' }
-      : { label: 'Setting up your community', kind: 'in-progress', word: 'In progress' },
+    { label: 'Checkout complete', kind: 'done', word: 'Done' },
+    { label: 'Setting up your community', kind: 'in-progress', word: 'In progress' },
     { label: 'Welcome email', kind: 'not-started', word: 'Not started' },
   ];
   return (
@@ -60,28 +59,26 @@ export function PollingClient() {
     return () => clearInterval(interval);
   }, [router, timedOut]);
 
+  if (timedOut) {
+    return (
+      <div>
+        <h1 className="font-display text-2xl font-medium text-content">
+          This is taking longer than expected
+        </h1>
+        <p role="status" className="mt-3 text-base text-content-secondary">
+          Check your email for login instructions. Your community will be ready shortly.
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <div role="status" aria-live="polite">
-      {timedOut ? (
-        <>
-          <h1 className="font-display text-2xl font-medium text-content">
-            This is taking longer than expected
-          </h1>
-          <p className="mt-3 text-base text-content-secondary">
-            Check your email for login instructions. Your community will be ready shortly.
-          </p>
-        </>
-      ) : (
-        <>
-          <h1 className="font-display text-2xl font-medium text-content">
-            Setting up your community…
-          </h1>
-          <p className="mt-3 text-base text-content-secondary">
-            This usually takes a few seconds. Please don&apos;t close this page.
-          </p>
-        </>
-      )}
-      <Steps timedOut={timedOut} />
+    <div>
+      <h1 className="font-display text-2xl font-medium text-content">Setting up your community…</h1>
+      <p role="status" className="mt-3 text-base text-content-secondary">
+        This usually takes a few seconds. Please don&apos;t close this page.
+      </p>
+      <Steps />
     </div>
   );
 }

@@ -48,4 +48,20 @@ describe('BareFrame', () => {
     );
     expect(container.querySelector('main > div')?.className).toContain('max-w-2xl');
   });
+
+  it('sizes the bar column like the main column for each width', () => {
+    const { container, rerender } = render(<BareFrame name="A">x</BareFrame>);
+    const bar = () => container.querySelector('header > div') as HTMLElement;
+    const col = () => container.querySelector('main > div') as HTMLElement;
+    expect(bar().className).toContain('max-w-5xl');
+    expect(col().className).toContain('max-w-5xl');
+    rerender(
+      <BareFrame name="A" width="narrow">
+        x
+      </BareFrame>,
+    );
+    expect(bar().className).toContain('max-w-2xl');
+    expect(bar().className).not.toContain('max-w-5xl');
+    expect(col().className).toContain('max-w-2xl');
+  });
 });

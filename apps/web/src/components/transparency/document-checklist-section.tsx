@@ -4,7 +4,7 @@ import type { TransparencyDocumentGroup, TransparencyDocumentStatus } from '@/li
 
 const STATUS: Record<TransparencyDocumentStatus, { kind: StatusGlyphKind; label: string }> = {
   posted: { kind: 'done', label: 'Posted' },
-  not_posted: { kind: 'overdue', label: 'Not yet posted' },
+  not_posted: { kind: 'not-started', label: 'Not yet posted' },
   not_required: { kind: 'not-started', label: 'Not required' },
 };
 

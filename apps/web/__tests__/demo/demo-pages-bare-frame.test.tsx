@@ -59,6 +59,7 @@ const mutateMock = vi.fn();
 import DemoLandingPage from '../../src/app/demo/[slug]/page';
 import ConvertedPage from '../../src/app/demo/[slug]/converted/page';
 import { PollingClient } from '../../src/app/demo/[slug]/converted/polling-client';
+import { ApiRequestError } from '../../src/lib/api/request-json';
 import { UpgradeForm } from '../../src/app/demo/[slug]/upgrade/upgrade-form';
 
 const landingRow = {
@@ -155,7 +156,7 @@ describe('UpgradeForm tiles and errors', () => {
     fireEvent.change(screen.getByLabelText(/Email address/), { target: { value: 'a@b.co' } });
     fireEvent.click(screen.getByText('Start Checkout'));
     const { onError } = mutateMock.mock.calls.at(-1)![1];
-    act(() => onError(new Error('This demo has expired')));
+    act(() => onError(new ApiRequestError('This demo has expired', { status: 410 })));
     const alert = screen.getByRole('alert');
     expect(alert.querySelector('svg')).not.toBeNull();
     expect(alert.textContent).toContain('Error');
@@ -166,7 +167,9 @@ describe('UpgradeForm tiles and errors', () => {
 describe('converted steps and frame', () => {
   it('polling client shows glyph words for each provisioning step', () => {
     render(<PollingClient />);
-    expect(screen.getByRole('status')).toBeDefined();
+    expect(screen.getByRole('status').textContent).toContain('usually takes a few seconds');
+    expect(screen.getByRole('status').querySelector('li')).toBeNull();
+    expect(screen.getByText('Checkout complete')).toBeDefined();
     expect(screen.getByText('Done')).toBeDefined();
     expect(screen.getByText('In progress')).toBeDefined();
     expect(screen.getByText('Not started')).toBeDefined();
@@ -185,5 +188,21 @@ describe('converted steps and frame', () => {
     expect(container.querySelectorAll('main')).toHaveLength(1);
     expect(container.querySelector('[class*="[var(--"]')).toBeNull();
     expect(container.querySelector('[class*="text-white"]')).toBeNull();
+  });
+});
+
+describe('polling timeout', () => {
+  it('drops the step list after 60s and keeps the copy', () => {
+    vi.useFakeTimers();
+    try {
+      render(<PollingClient />);
+      act(() => {
+        vi.advanceTimersByTime(65_000);
+      });
+      expect(screen.getByText('This is taking longer than expected')).toBeDefined();
+      expect(document.querySelector('li')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

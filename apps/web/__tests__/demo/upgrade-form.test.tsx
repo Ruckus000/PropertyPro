@@ -17,6 +17,7 @@ vi.mock('@/hooks/use-demo-self-service-upgrade', () => ({
   useDemoSelfServiceUpgrade: () => useUpgradeMock(),
 }));
 
+import { ApiRequestError } from '../../src/lib/api/request-json';
 import { UpgradeForm } from '../../src/app/demo/[slug]/upgrade/upgrade-form';
 
 const plans = [
@@ -112,7 +113,7 @@ describe('UpgradeForm', () => {
     fireEvent.click(screen.getByText('Start Checkout'));
 
     const { onError } = mutateMock.mock.calls[0]![1];
-    act(() => onError(new Error('This demo has expired')));
+    act(() => onError(new ApiRequestError('This demo has expired', { status: 410 })));
 
     expect(screen.getByRole('alert').textContent).toContain(
       'This demo has expired',
@@ -131,7 +132,7 @@ describe('UpgradeForm', () => {
     act(() => onError('weird'));
 
     expect(screen.getByRole('alert').textContent).toContain(
-      'Something went wrong. Please try again.',
+      "We couldn't start checkout. Please try again.",
     );
   });
 

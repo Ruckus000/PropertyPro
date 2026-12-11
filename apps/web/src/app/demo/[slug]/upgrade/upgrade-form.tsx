@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
+import { failureMessage } from '@/lib/api/failure-message';
 
 interface PlanOption {
   id: string;
@@ -66,11 +67,7 @@ export function UpgradeForm({
           }
         },
         onError: (err) => {
-          setError(
-            err instanceof Error
-              ? err.message
-              : 'Something went wrong. Please try again.',
-          );
+          setError(failureMessage(err, "We couldn't start checkout. Please try again."));
         },
       },
     );

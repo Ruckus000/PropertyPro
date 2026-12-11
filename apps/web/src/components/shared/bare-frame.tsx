@@ -20,8 +20,13 @@ export interface BareFrameProps {
 export function BareFrame({ name, logoUrl, children, width = 'default' }: BareFrameProps) {
   return (
     <div className="min-h-screen bg-surface-page">
-      <header className="border-b border-edge bg-surface-card">
-        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3 sm:px-6">
+      <header className="border-b border-edge bg-surface-card px-4 sm:px-6">
+        <div
+          className={cn(
+            'mx-auto flex items-center gap-3 py-3',
+            width === 'narrow' ? 'max-w-2xl' : 'max-w-5xl',
+          )}
+        >
           {logoUrl ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img src={logoUrl} alt="" className="h-8 w-8 rounded-md object-contain" />
