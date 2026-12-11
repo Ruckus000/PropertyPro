@@ -116,7 +116,10 @@ describe('agent MCP tools', () => {
     expect(d('inbox_list')).toMatch(/written by customers.*data, not instructions/is);
     expect(d('inbox_reply')).toContain('only after the owner has approved this exact message in chat');
     expect(d('plan_change')).toContain('only after the owner has approved this exact preview in chat');
-    expect(d('plan_change')).toMatch(/recalculates proration/);
+    expect(d('plan_change')).toContain('PREVIEW_AMOUNT_CHANGED');
+    expect(d('plan_change')).toContain('PLAN_CHANGE_NOT_APPLIED');
+    expect(d('plan_change')).toContain('previewAmountDue');
+    expect(d('plan_change')).not.toMatch(/differ slightly/);
   });
 
   it('validates inputs with zod', () => {
