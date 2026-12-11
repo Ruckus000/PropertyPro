@@ -3,31 +3,12 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  AlertCircle,
-  ArrowRight,
-  CheckCircle2,
-  CircleDashed,
-  Loader2,
-  RotateCcw,
-  XCircle,
-} from 'lucide-react';
-import { cn } from '@/lib/utils';
-import {
-  formatAddressRow,
-  formatUnitsRow,
-  getTypeMeta,
-  portalHost,
-  portalUrl,
-} from './front-porch/front-porch-data';
+import { ArrowRight, RotateCcw } from 'lucide-react';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
+import { AuthError, AuthFrame } from '@/components/auth/auth-frame';
+import { Button } from '@/components/ui/button';
+import { portalHost, portalUrl } from './front-porch/front-porch-data';
 import { clearSignupDraft, readSignupDraft, type SignupDraft } from './front-porch/draft-storage';
-import {
-  FrontPorchShell,
-  StepHeading,
-  type CardFooter,
-  type CommunityCardModel,
-} from './front-porch/front-porch-shell';
-import { burstConfetti } from './front-porch/motion';
 
 interface ProvisioningStatusResponse {
   status: 'pending' | 'provisioning' | 'completed' | 'failed';
@@ -41,28 +22,6 @@ function stageLabels(isApartment: boolean): string[] {
     isApartment ? 'Setting up resident tools' : 'Setting up compliance tools',
     'Finalizing your account',
   ];
-}
-
-/**
- * The community card on the setting-up and live screens, rebuilt from the
- * answers the signup flow saved on this device (see draft-storage.ts). The form
- * flow leaves none, so its card shows the placeholder rows instead.
- */
-function cardFromDraft(draft: Partial<SignupDraft> | null, footer: CardFooter): CommunityCardModel {
-  const type = draft?.communityType ?? null;
-  const meta = type ? getTypeMeta(type) : null;
-  return {
-    name: draft?.communityName?.trim() || null,
-    type,
-    typeBadge: meta?.badge ?? null,
-    rows: [
-      { key: 'addr', text: draft ? formatAddressRow(draft) : null },
-      { key: 'units', text: formatUnitsRow(type, Number.parseInt(draft?.unitCount ?? '', 10)) },
-      { key: 'url', text: draft?.submittedSlug ? portalHost(draft.submittedSlug) : null, mono: true },
-      { key: 'plan', text: null },
-    ],
-    footer,
-  };
 }
 
 const MAX_POLLS = 180; // 6 minutes before showing delayed/retry messaging
@@ -100,11 +59,10 @@ export function ProvisioningProgress({ signupRequestId }: ProvisioningProgressPr
   const [delayed, setDelayed] = useState(false);
   const [live, setLive] = useState<{ communityId?: number } | null>(null);
   const [draft, setDraft] = useState<Partial<SignupDraft> | null>(null);
-  const liveBadgeRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     // Only the draft of THIS signup: on a shared device another person's
-    // answers must not decorate this card.
+    // answers must not decorate this page.
     const saved = readSignupDraft();
     setDraft(saved?.signupRequestId === signupRequestId ? saved : null);
   }, [signupRequestId]);
@@ -141,7 +99,6 @@ export function ProvisioningProgress({ signupRequestId }: ProvisioningProgressPr
   useEffect(() => {
     if (!live) return;
     clearSignupDraft();
-    burstConfetti(liveBadgeRef.current);
   }, [live]);
 
   const handleFailure = useCallback(() => {
@@ -239,168 +196,122 @@ export function ProvisioningProgress({ signupRequestId }: ProvisioningProgressPr
     startPolling();
   }
 
+  // One live region, always mounted so a change in its text is announced. Empty
+  // when failed or delayed: the AuthError already announces.
+  const activeIndex = failed || delayed ? -1 : stages.findIndex((_, i) => !completedStages.has(i) && activeStage === i);
+  const statusLine =
+    failed || delayed
+      ? ''
+      : activeIndex >= 0
+        ? `${stages[activeIndex]}: in progress.`
+        : 'All steps done.';
+
   if (live) {
     return (
-      <FrontPorchShell card={cardFromDraft(draft, { kind: 'live' })}>
-        <div className="flex flex-col items-start gap-6 pt-6">
-          <span
-            ref={liveBadgeRef}
-            className="fp-enter flex h-20 w-20 items-center justify-center rounded-full bg-status-success-subtle text-status-success"
-          >
-            <CheckCircle2 className="h-10 w-10" aria-hidden="true" />
-          </span>
-          <StepHeading
-            eyebrow="You're live"
-            title={`${draft?.communityName?.trim() || 'Your community'} is live.`}
-            lede={
-              host ? (
-                <>
-                  Your portal is at <span className="font-mono text-base text-content-link">{host}</span>. Next,
-                  post your first document — your dashboard walks you through it.
-                </>
-              ) : (
-                'Next, post your first document — your dashboard walks you through it.'
-              )
-            }
-          />
-          <div className="fp-enter flex flex-wrap gap-3" style={{ animationDelay: '160ms' }}>
-            <button
-              type="button"
-              onClick={() => router.push(dashboardHref)}
-              className="inline-flex h-12 items-center gap-2 whitespace-nowrap rounded-md bg-interactive px-6 text-base font-semibold text-content-inverse shadow-e1 hover:bg-interactive-hover"
-            >
-              Go to your dashboard
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-            {host && draft?.submittedSlug ? (
-              <a
-                href={portalUrl(draft.submittedSlug)}
-                className="inline-flex h-12 items-center gap-2 rounded-md border border-edge bg-surface-card px-5 text-base font-medium text-content hover:bg-surface-hover"
-              >
-                Visit your portal
-              </a>
-            ) : null}
-          </div>
+      <AuthFrame
+        title={`${draft?.communityName?.trim() || 'Your community'} is live.`}
+        description={
+          host ? (
+            <>
+              Your portal is at <span className="font-mono break-words text-content">{host}</span>. Next, post your first
+              document — your dashboard walks you through it.
+            </>
+          ) : (
+            'Next, post your first document — your dashboard walks you through it.'
+          )
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <Button type="button" onClick={() => router.push(dashboardHref)} className="w-full md:w-full">
+            Go to your dashboard
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          {host && draft?.submittedSlug ? (
+            <Button asChild variant="outline" className="w-full md:w-full">
+              <a href={portalUrl(draft.submittedSlug)}>Visit your portal</a>
+            </Button>
+          ) : null}
         </div>
-      </FrontPorchShell>
+      </AuthFrame>
     );
   }
 
-  // Delayed means polling has stopped: nothing on screen may claim activity.
-  const card = cardFromDraft(draft, failed || delayed ? null : { kind: 'provisioning' });
-
   return (
-    <FrontPorchShell card={card}>
-      <div className="flex flex-col gap-7 pt-6">
-        <StepHeading
-          title={failed ? 'Setup did not finish' : `Setting up ${name}`}
-          lede={
-            failed
-              ? `Something went wrong on our end while setting up ${name}.`
-              : 'This usually takes just a few seconds.'
-          }
-        />
-        <div className="flex flex-col gap-2" aria-live="polite">
-          {stages.map((label, index) => {
-            const isCompleted = completedStages.has(index);
-            const isActive = !isCompleted && activeStage === index && !failed && !delayed;
-            const isFailed = failed && !isCompleted && activeStage === index;
-            const isPending = !isCompleted && !isActive && !isFailed;
+    <AuthFrame
+      title={failed ? 'Setup did not finish' : `Setting up ${name}`}
+      description={
+        failed
+          ? `Something went wrong on our end while setting up ${name}.`
+          : 'This usually takes just a few seconds.'
+      }
+    >
+      <ol className="divide-y divide-edge border-y border-edge">
+        {stages.map((label, index) => {
+          const isCompleted = completedStages.has(index);
+          // Delayed means polling has stopped: nothing on screen may claim activity.
+          const isActive = !isCompleted && activeStage === index && !failed && !delayed;
+          const isFailed = failed && !isCompleted && activeStage === index;
+          const glyph: { kind: StatusGlyphKind; label: string } = isCompleted
+            ? { kind: 'done', label: 'Done' }
+            : isActive
+              ? { kind: 'in-progress', label: 'In progress' }
+              : isFailed
+                ? { kind: 'overdue', label: 'Failed' }
+                : delayed && activeStage === index
+                  ? { kind: 'attention', label: 'Waiting' }
+                  : { kind: 'not-started', label: 'Not started' };
 
-            return (
-              <div
-                key={label}
-                className={cn(
-                  'fp-enter flex items-center gap-3 rounded-md px-4 py-3.5 transition-colors duration-200',
-                  isActive && 'bg-surface-muted',
-                  isFailed && 'bg-status-danger-bg',
-                )}
-                style={{ animationDelay: `${index * 80}ms` }}
-                {...(isActive ? { role: 'status' } : {})}
-              >
-                {isCompleted ? (
-                  <CheckCircle2 className="h-5 w-5 shrink-0 text-status-success" aria-hidden="true" />
-                ) : null}
-                {isActive ? (
-                  <Loader2
-                    className="h-5 w-5 shrink-0 animate-spin text-interactive motion-reduce:animate-none motion-reduce:opacity-75"
-                    aria-hidden="true"
-                  />
-                ) : null}
-                {isFailed ? <XCircle className="h-5 w-5 shrink-0 text-status-danger" aria-hidden="true" /> : null}
-                {isPending ? <CircleDashed className="h-5 w-5 shrink-0 text-content-disabled" aria-hidden="true" /> : null}
-                <span
-                  className={cn(
-                    'text-base',
-                    isCompleted && 'text-content',
-                    (isActive || isFailed) && 'font-semibold text-content',
-                    isPending && 'text-content-disabled',
-                  )}
-                >
-                  {label}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+          return (
+            <li key={label} className="flex items-center justify-between gap-3 py-3">
+              <span className="text-sm text-content">{label}</span>
+              <StatusGlyph kind={glyph.kind} label={glyph.label} />
+            </li>
+          );
+        })}
+      </ol>
+      <p role="status" className="sr-only">
+        {statusLine}
+      </p>
 
-        {failed ? (
-          <div role="alert" className="flex flex-col gap-4 rounded-md border border-status-danger-border bg-status-danger-bg p-4">
-            <div className="flex gap-3">
-              <AlertCircle className="mt-0.5 h-5 w-5 flex-none text-status-danger" aria-hidden="true" />
-              <div>
-                <div className="text-base font-semibold text-content">
-                  Nothing was charged, and your answers are saved.
-                </div>
-                <div className="mt-0.5 text-sm text-content-secondary">
-                  Our team has been notified and will finish setting up your portal — we&apos;ll email you when
-                  it&apos;s ready. You can check again, or contact support if you need it sooner.
-                </div>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={retry}
-                className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-md bg-interactive px-6 text-base font-semibold text-content-inverse shadow-e1 hover:bg-interactive-hover"
-              >
-                <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                Check again
-              </button>
-              <Link
-                href="/contact?from=signup-setup"
-                className="inline-flex h-11 items-center gap-2 rounded-md border border-edge bg-surface-card px-5 text-base font-medium text-content hover:bg-surface-hover"
-              >
-                Contact support
-              </Link>
-              <Link href="/auth/login" className="self-center text-sm text-content-secondary hover:text-content-link">
-                Go to login
-              </Link>
-            </div>
+      {failed ? (
+        <>
+          <AuthError word="Setup failed">
+            Nothing was charged, and your answers are saved. Our team has been notified and will finish setting up
+            your portal — we&apos;ll email you when it&apos;s ready. You can check again, or contact support if you
+            need it sooner.
+          </AuthError>
+          <div className="flex flex-col gap-3">
+            <Button type="button" onClick={retry} className="w-full md:w-full">
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              Check again
+            </Button>
+            <Button asChild variant="outline" className="w-full md:w-full">
+              <Link href="/contact?from=signup-setup">Contact support</Link>
+            </Button>
           </div>
-        ) : null}
+          <p className="text-sm text-content-secondary">
+            <Link href="/auth/login" className="text-content-link underline underline-offset-2">
+              Go to login
+            </Link>
+          </p>
+        </>
+      ) : null}
 
-        {delayed ? (
-          <div role="status" className="flex flex-col gap-4 rounded-md border border-status-warning-border bg-status-warning-bg p-4">
-            <p className="m-0 text-base text-content">
-              Your portal is taking longer than usual to finish setting up. We&apos;re retrying automatically, so you
-              don&apos;t need to start over or create another account.
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={retry}
-                className="inline-flex h-11 items-center gap-2 rounded-md bg-interactive px-5 text-base font-semibold text-content-inverse hover:bg-interactive-hover"
-              >
-                Check again
-              </button>
-              <Link href="/auth/login" className="text-sm text-content-secondary hover:text-content-link">
-                Or log in manually
-              </Link>
-            </div>
-          </div>
-        ) : null}
-      </div>
-    </FrontPorchShell>
+      {delayed ? (
+        <>
+          <AuthError tone="warning" word="Taking longer than usual">
+            Your portal is still being set up. You don&apos;t need to start over or create another account.
+          </AuthError>
+          <Button type="button" onClick={retry} className="w-full md:w-full">
+            Check again
+          </Button>
+          <p className="text-sm text-content-secondary">
+            <Link href="/auth/login" className="text-content-link underline underline-offset-2">
+              Or log in manually
+            </Link>
+          </p>
+        </>
+      ) : null}
+    </AuthFrame>
   );
 }
