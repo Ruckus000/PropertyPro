@@ -213,7 +213,7 @@ export function ProvisioningProgress({ signupRequestId }: ProvisioningProgressPr
         description={
           host ? (
             <>
-              Your portal is at <span className="font-mono break-all text-content">{host}</span>. Next, post your first
+              Your portal is at <span className="font-mono break-words text-content">{host}</span>. Next, post your first
               document — your dashboard walks you through it.
             </>
           ) : (
