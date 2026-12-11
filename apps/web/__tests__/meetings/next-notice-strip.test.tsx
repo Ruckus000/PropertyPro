@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MeetingListItem } from '@/hooks/use-meetings';
+import type { NoticeTrackedMeeting } from '@/lib/meetings/meeting-status';
 
 const { postNoticeMutate, toastSuccess, toastError } = vi.hoisted(() => ({
   postNoticeMutate: vi.fn(),
@@ -34,7 +35,7 @@ import { NextNoticeStrip } from '@/components/meetings/next-notice-strip';
 const NOW = new Date('2026-09-14T18:05:00.000Z');
 const TZ = 'America/New_York';
 
-const MEETING: MeetingListItem = {
+const MEETING: NoticeTrackedMeeting<MeetingListItem> = {
   id: 11,
   title: 'September Board Meeting',
   meetingType: 'board',

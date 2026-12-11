@@ -1,4 +1,4 @@
-import type { CommunityType, MeetingNoticeFlags } from '@propertypro/shared';
+import { meetingNoticeRulesApply, type CommunityType, type MeetingNoticeFlags } from '@propertypro/shared';
 import {
   calculateMinutesPostingDeadline,
   calculateNoticePostBy,
@@ -8,8 +8,14 @@ import {
 import { formatMeetingTitle } from '@/lib/utils/format-meeting-title';
 
 export interface MeetingDeadlines {
-  noticePostBy: string;
-  ownerVoteDocsBy: string;
+  /**
+   * Null when no notice rule governs the community (an apartment community:
+   * `meetingNoticeRulesApply`). Null means "nothing is owed", so every reader
+   * skips its notice tracking rather than inventing a deadline.
+   */
+  noticePostBy: string | null;
+  /** Null for the same reason: the 7-day owner-meeting rule is §718/§720 too. */
+  ownerVoteDocsBy: string | null;
   minutesPostBy: string;
 }
 
@@ -50,9 +56,12 @@ export function buildMeetingDeadlines(
   communityType: CommunityType,
   flags: MeetingNoticeFlags,
 ): MeetingDeadlines {
+  const noticeRules = meetingNoticeRulesApply(communityType);
   return {
-    noticePostBy: calculateNoticePostBy(startsAt, meetingType, communityType, flags).toISOString(),
-    ownerVoteDocsBy: calculateOwnerVoteDocsDeadline(startsAt).toISOString(),
+    noticePostBy: noticeRules
+      ? calculateNoticePostBy(startsAt, meetingType, communityType, flags).toISOString()
+      : null,
+    ownerVoteDocsBy: noticeRules ? calculateOwnerVoteDocsDeadline(startsAt).toISOString() : null,
     minutesPostBy: calculateMinutesPostingDeadline(startsAt).toISOString(),
   };
 }

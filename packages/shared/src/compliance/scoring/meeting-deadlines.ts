@@ -66,6 +66,20 @@ export const NO_MEETING_NOTICE_FLAGS: MeetingNoticeFlags = Object.freeze({
 });
 
 /**
+ * Whether Florida's meeting-notice rules govern this community's meetings.
+ *
+ * §718.112(2)(c) binds condominium associations and §720.303(2) binds HOAs. A
+ * rental apartment community is neither, so it owes no notice by any deadline
+ * and the app must not warn, track, or ask it to attest to one. This is the
+ * same line `scoreCommunityCompliance` draws for posting rules.
+ *
+ * Every caller that turns a meeting into a notice deadline asks this first.
+ */
+export function meetingNoticeRulesApply(communityType: CommunityType): boolean {
+  return communityType !== 'apartment';
+}
+
+/**
  * Lead days required for meeting notice.
  * - Board/committee: 48 hours (2 days)
  * - Annual/special/budget: 14 days (owner meetings)

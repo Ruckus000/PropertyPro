@@ -123,8 +123,11 @@ function meetingNoticeRows(
       communityType,
       meeting,
     );
+    // No notice rule (an apartment community): nothing is owed.
+    const noticePostBy = deadlines.noticePostBy;
+    if (noticePostBy === null) continue;
     // A post-by in the past is critical (D8): deadlineEscalation already says so.
-    const tier = tierOf(deadlines.noticePostBy, now);
+    const tier = tierOf(noticePostBy, now);
     if (!tier) continue;
     const window = noticeWindowLabel({
       startsAt: meeting.startsAt.toISOString(),
@@ -138,13 +141,13 @@ function meetingNoticeRows(
       tier,
       title: `Post notice for ${meeting.title}`,
       detail: `${window} before the meeting`,
-      dueAt: deadlines.noticePostBy,
+      dueAt: noticePostBy,
       action: {
         label: audience === 'manager' ? 'Post notice' : 'View',
         href: `/meetings/${meeting.id}?communityId=${communityId}`,
       },
       clock: meetingNoticeClock(
-        { noticePostBy: deadlines.noticePostBy, noticePostedAt: null },
+        { noticePostBy, noticePostedAt: null },
         now,
       ),
       basis: 'statute',

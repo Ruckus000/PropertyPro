@@ -104,7 +104,7 @@ describe('buildMeetingNoticeWarning — flagged meetings', () => {
 describe('buildAssessmentStatementWarning (§718.112(2)(c)3, §720.303(2)(c)2)', () => {
   it('warns when a special-assessment meeting has no agenda to carry the statement', () => {
     for (const agenda of [null, undefined, '', '   \n ']) {
-      expect(buildAssessmentStatementWarning({ considersSpecialAssessment: true, agenda })?.code).toBe(
+      expect(buildAssessmentStatementWarning({ communityType: 'condo_718', considersSpecialAssessment: true, agenda })?.code).toBe(
         ASSESSMENT_STATEMENT_WARNING_CODE,
       );
     }
@@ -112,8 +112,33 @@ describe('buildAssessmentStatementWarning (§718.112(2)(c)3, §720.303(2)(c)2)',
 
   it('is silent with an agenda, or when no assessment is considered', () => {
     expect(
-      buildAssessmentStatementWarning({ considersSpecialAssessment: true, agenda: 'Roof assessment: $1,200 per unit' }),
+      buildAssessmentStatementWarning({ communityType: 'condo_718', considersSpecialAssessment: true, agenda: 'Roof assessment: $1,200 per unit' }),
     ).toBeNull();
-    expect(buildAssessmentStatementWarning({ considersSpecialAssessment: false, agenda: null })).toBeNull();
+    expect(buildAssessmentStatementWarning({ communityType: 'condo_718', considersSpecialAssessment: false, agenda: null })).toBeNull();
+  });
+});
+
+describe('apartment communities owe no meeting notice', () => {
+  // A rental apartment community is not a §718 condominium or §720 HOA, so no
+  // notice rule governs its meetings. Each case pairs the apartment with the
+  // same condo input as its control, so a pass cannot come from the input
+  // simply being outside the window.
+  const startsAt = new Date(NOW.getTime() + 2 * HOUR);
+  const flags = { considersSpecialAssessment: true, considersUseRuleChange: false };
+
+  it('gives no notice-window warning for an apartment meeting the condo rule would flag', () => {
+    const args = { startsAt, meetingType: 'board' as const, flags, now: NOW };
+    expect(buildMeetingNoticeWarning({ ...args, communityType: 'condo_718' })?.code).toBe(
+      MEETING_NOTICE_WARNING_CODE,
+    );
+    expect(buildMeetingNoticeWarning({ ...args, communityType: 'apartment' })).toBeNull();
+  });
+
+  it('gives no assessment-statement warning for an apartment meeting with no agenda', () => {
+    const args = { considersSpecialAssessment: true, agenda: null };
+    expect(buildAssessmentStatementWarning({ ...args, communityType: 'hoa_720' })?.code).toBe(
+      ASSESSMENT_STATEMENT_WARNING_CODE,
+    );
+    expect(buildAssessmentStatementWarning({ ...args, communityType: 'apartment' })).toBeNull();
   });
 });

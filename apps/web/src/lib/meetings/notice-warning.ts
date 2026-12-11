@@ -17,7 +17,7 @@
  * the same function that produces the deadline the detail modal renders, so a
  * warning can never disagree with the deadline shown next to it.
  */
-import type { CommunityType, MeetingNoticeFlags } from '@propertypro/shared';
+import { meetingNoticeRulesApply, type CommunityType, type MeetingNoticeFlags } from '@propertypro/shared';
 import { noticeShortfall, type NoticeWarning } from '@/lib/compliance/notice-window';
 import {
   calculateNoticePostBy,
@@ -39,9 +39,11 @@ export const ASSESSMENT_STATEMENT_WARNING_CODE = 'assessment_statement_missing';
  * is not read: whether it says enough is the board's call.
  */
 export function buildAssessmentStatementWarning(params: {
+  communityType: CommunityType;
   considersSpecialAssessment: boolean;
   agenda?: string | null;
 }): NoticeWarning | null {
+  if (!meetingNoticeRulesApply(params.communityType)) return null;
   if (!params.considersSpecialAssessment) return null;
   if ((params.agenda ?? '').trim().length > 0) return null;
   return {
@@ -68,6 +70,8 @@ export function buildMeetingNoticeWarning(params: {
   now: Date;
 }): NoticeWarning | null {
   const { startsAt, meetingType, communityType, flags, now } = params;
+  // An apartment community owes no notice, so it has no window to miss.
+  if (!meetingNoticeRulesApply(communityType)) return null;
   const deadline = calculateNoticePostBy(startsAt, meetingType, communityType, flags);
   const shortfall = noticeShortfall(deadline, now);
   if (!shortfall) {
