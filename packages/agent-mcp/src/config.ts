@@ -1,4 +1,11 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+/**
+ * Async, so the stdio server keeps answering while a Keychain prompt waits for
+ * the owner; a synchronous read would freeze the whole MCP for that long.
+ */
+const execFileAsync = promisify(execFile);
 
 export type Config = { ok: true; key: string; baseUrl: string } | { ok: false; problem: string };
 
@@ -7,8 +14,11 @@ const SEE_README = 'See the README section "Owner setup" in packages/agent-mcp.'
 /** What `openssl rand -hex 32` produces, and the only shape the server accepts. */
 const KEY_FORMAT = /^[0-9a-f]{64}$/;
 
-/** A locked keychain or an unanswered prompt must not hang a tool call forever. */
-const KEYCHAIN_TIMEOUT_MS = 10_000;
+/**
+ * A locked keychain or an unanswered prompt must not hang a tool call forever,
+ * but the owner needs time to see the prompt and answer it: two minutes.
+ */
+const KEYCHAIN_TIMEOUT_MS = 120_000;
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1']);
 
@@ -19,6 +29,13 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1']);
  * a Keychain fixed after start works without a restart.
  */
 let cachedKey: string | null = null;
+
+/**
+ * The read in progress, if any. Tool calls made while its prompt is open wait
+ * for that one read instead of each raising a prompt of their own. Cleared
+ * when it settles, so a failure is never reused.
+ */
+let pendingRead: Promise<KeyRead> | null = null;
 
 /** https only, except plain http to this machine (a local admin dev server). */
 function checkBaseUrl(raw: string): string | null {
@@ -35,22 +52,30 @@ function checkBaseUrl(raw: string): string | null {
 
 type KeyRead = { ok: true; key: string } | { ok: false; problem: string };
 
-function readKey(): KeyRead {
-  if (cachedKey) return { ok: true, key: cachedKey };
+function readKey(): Promise<KeyRead> {
+  if (cachedKey) return Promise.resolve({ ok: true, key: cachedKey });
+  pendingRead ??= readKeychain().finally(() => {
+    pendingRead = null;
+  });
+  return pendingRead;
+}
 
+async function readKeychain(): Promise<KeyRead> {
   let key = '';
   try {
-    key = execFileSync('security', ['find-generic-password', '-s', 'propertypro-agent-api', '-w'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: KEYCHAIN_TIMEOUT_MS,
-    }).trim();
+    const { stdout } = await execFileAsync(
+      'security',
+      ['find-generic-password', '-s', 'propertypro-agent-api', '-w'],
+      { encoding: 'utf8', timeout: KEYCHAIN_TIMEOUT_MS },
+    );
+    key = stdout.trim();
   } catch (err) {
-    if ((err as { code?: unknown }).code === 'ETIMEDOUT') {
+    // execFile's `timeout` kills the child, and the rejection says so.
+    if ((err as { killed?: unknown }).killed === true) {
       return {
         ok: false,
         problem:
-          'Reading the key from the Keychain timed out after 10 seconds. A Keychain prompt may be waiting: call the tool again and answer it with Allow.',
+          'Reading the key from the Keychain timed out after 2 minutes. A Keychain prompt may be waiting: call the tool again and answer it with Allow.',
       };
     }
     key = '';
@@ -77,7 +102,7 @@ function readKey(): KeyRead {
  * thrown, so the server still starts and every tool can say what is wrong.
  * The base URL is checked first, so a bad one never has the key read for it.
  */
-export function loadConfig(): Config {
+export async function loadConfig(): Promise<Config> {
   const raw = process.env.AGENT_API_BASE_URL?.trim().replace(/\/+$/, '');
   if (!raw) {
     return { ok: false, problem: `AGENT_API_BASE_URL is not set. ${SEE_README}` };
@@ -90,7 +115,7 @@ export function loadConfig(): Config {
     };
   }
 
-  const key = readKey();
+  const key = await readKey();
   if (!key.ok) return key;
   return { ok: true, key: key.key, baseUrl };
 }

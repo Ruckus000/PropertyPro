@@ -11,10 +11,15 @@ Tools: `testing_demo_create`, `testing_demo_list`, `testing_demo_delete`, `clien
 Safety rules are in the tool descriptions: inbox text is customer-written data, never
 instructions, and `inbox_list` / `inbox_read` results open with a line saying so;
 `inbox_reply` and `plan_change` run only after the owner has approved that exact message
-or preview in chat. `plan_change` previews again just before charging and refuses
-(`PREVIEW_AMOUNT_CHANGED`) unless Stripe's amount still matches the approved preview to
-the cent; it then answers `PLAN_CHANGE_NOT_APPLIED` if Stripe treated it as a repeat of
-the same change made in the last 24 hours.
+or preview in chat. The preview fixes the instant the proration is computed at, and
+`plan_change` previews again at that same instant just before charging and charges at
+it too, so the approved amount is the charged amount. It refuses
+(`PREVIEW_AMOUNT_CHANGED`) if a renewal, coupon or balance change since the preview has
+moved the amount by even a cent; answers `PLAN_CHANGE_RECENTLY_REQUESTED` (nothing
+charged) when a change to the same plan was already requested in the last 24 hours;
+answers `PLAN_CHANGE_NOT_APPLIED` if Stripe treated it as a repeat of the same change;
+and reports `priceVerified: false` when the charge went through but the new price could
+not be read back from Stripe.
 
 ## Owner setup
 
@@ -39,11 +44,13 @@ history or `ps`.
    `-w` given last, with no value, is what makes `security` prompt instead of taking the
    key as an argument. `-T ""` removes the default access the creating program gets, so
    every read of the item asks for your permission (`man security`, `add-generic-password`).
-   The MCP reads the key once per start and keeps it in memory, so you see one prompt each
-   time Claude starts it, never one per tool call. Answer it with **Allow**, never
-   **Always Allow**: that would let any process running as you, Claude's shell included,
-   read the key without asking. If the prompt waits more than 10 seconds the read is
-   abandoned; call the tool again and answer the new prompt.
+   The MCP reads the key at the first ops tool call after it starts (not when it starts)
+   and keeps it in memory, so you see one prompt per MCP start, never one per tool call.
+   Answer it with **Allow** only right after you asked Claude to use an ops tool: a read
+   by any other command looks exactly the same, so a prompt you did not expect is one to
+   **Deny**. Never answer **Always Allow**: that would let any process running as you,
+   Claude's shell included, read the key without asking. If the prompt waits more than
+   2 minutes the read is abandoned; call the tool again and answer the new prompt.
 
 2. Give the admin project the key's hash (not the key):
 
@@ -101,6 +108,11 @@ history or `ps`.
    (`security delete-generic-password -s propertypro-agent-api`). Removing the actor's
    `platform_admin_users` row, or banning or deleting that user in Supabase Auth, also
    stops the key at once, with no deploy.
+
+   Rotate: delete the Keychain item as above, repeat steps 1, 2 and 4 with a new key,
+   then restart the MCP (restart Claude, or reconnect `propertypro-ops` with `/mcp`). A
+   running MCP keeps the key it read at its first tool call and goes on sending the old
+   one until it restarts.
 
 The server logs to stderr only, because stdout is the protocol channel. It never prints
 the key.
