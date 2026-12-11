@@ -196,6 +196,16 @@ export function ProvisioningProgress({ signupRequestId }: ProvisioningProgressPr
     startPolling();
   }
 
+  // One live region, always mounted so a change in its text is announced. Empty
+  // when failed or delayed: the AuthError already announces.
+  const activeIndex = failed || delayed ? -1 : stages.findIndex((_, i) => !completedStages.has(i) && activeStage === i);
+  const statusLine =
+    failed || delayed
+      ? ''
+      : activeIndex >= 0
+        ? `${stages[activeIndex]}: in progress.`
+        : 'All steps done.';
+
   if (live) {
     return (
       <AuthFrame
@@ -203,7 +213,7 @@ export function ProvisioningProgress({ signupRequestId }: ProvisioningProgressPr
         description={
           host ? (
             <>
-              Your portal is at <span className="font-mono text-content-link">{host}</span>. Next, post your first
+              Your portal is at <span className="font-mono break-all text-content">{host}</span>. Next, post your first
               document — your dashboard walks you through it.
             </>
           ) : (
@@ -235,7 +245,7 @@ export function ProvisioningProgress({ signupRequestId }: ProvisioningProgressPr
           : 'This usually takes just a few seconds.'
       }
     >
-      <ol className="divide-y divide-edge border-y border-edge" aria-live="polite">
+      <ol className="divide-y divide-edge border-y border-edge">
         {stages.map((label, index) => {
           const isCompleted = completedStages.has(index);
           // Delayed means polling has stopped: nothing on screen may claim activity.
@@ -247,20 +257,21 @@ export function ProvisioningProgress({ signupRequestId }: ProvisioningProgressPr
               ? { kind: 'in-progress', label: 'In progress' }
               : isFailed
                 ? { kind: 'overdue', label: 'Failed' }
-                : { kind: 'not-started', label: 'Not started' };
+                : delayed && activeStage === index
+                  ? { kind: 'attention', label: 'Waiting' }
+                  : { kind: 'not-started', label: 'Not started' };
 
           return (
-            <li
-              key={label}
-              className="flex items-center justify-between gap-3 py-3"
-              {...(isActive ? { role: 'status' } : {})}
-            >
+            <li key={label} className="flex items-center justify-between gap-3 py-3">
               <span className="text-sm text-content">{label}</span>
               <StatusGlyph kind={glyph.kind} label={glyph.label} />
             </li>
           );
         })}
       </ol>
+      <p role="status" className="sr-only">
+        {statusLine}
+      </p>
 
       {failed ? (
         <>

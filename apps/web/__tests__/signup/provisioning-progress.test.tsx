@@ -35,6 +35,7 @@ vi.mock('next/navigation', () => ({
 const { createBrowserClientMock } = vi.hoisted(() => ({ createBrowserClientMock: vi.fn() }));
 vi.mock('@/lib/supabase/client', () => ({ createBrowserClient: createBrowserClientMock }));
 
+import { portalUrl } from '../../src/components/signup/front-porch/front-porch-data';
 import { ProvisioningProgress } from '../../src/components/signup/provisioning-progress';
 
 const fetchMock = vi.fn();
@@ -192,8 +193,9 @@ describe('ProvisioningProgress — live', () => {
     await tick();
     await tick();
     expect(screen.getByText(DELAYED_TEXT)).toBeInTheDocument();
-    // No stage is a live "status" row any more; the notice itself is the alert.
-    expect(screen.queryAllByRole('status')).toHaveLength(0);
+    // The single status line is empty; the notice itself is the alert.
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.queryByText('Setting up your portal')).toBeNull();
   });
@@ -249,12 +251,13 @@ describe('ProvisioningProgress — auth frame', () => {
 
   it('shows each stage as a row with its status word', async () => {
     await renderSettingUp();
-    const rows = Array.from(screen.getByRole('list').children);
+    const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent('Creating your portal');
     expect(rows[0]).toHaveTextContent('In progress');
     expect(rows[1]).toHaveTextContent('Not started');
     expect(rows[2]).toHaveTextContent('Not started');
+    expect(screen.getByRole('status')).toHaveTextContent('Creating your portal: in progress.');
   });
 
   it('marks finished stages Done', async () => {
@@ -266,10 +269,44 @@ describe('ProvisioningProgress — auth frame', () => {
     await act(async () => {
       render(<ProvisioningProgress signupRequestId="sr-1" />);
     });
-    const rows = Array.from(screen.getByRole('list').children);
+    const rows = screen.getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent('Done');
     expect(rows[1]).toHaveTextContent('In progress');
     expect(rows[2]).toHaveTextContent('Not started');
+  });
+
+  it('delayed: the stage the server last reported reads Waiting, not Not started', async () => {
+    const seq = [
+      { ok: true, status: 200, json: async () => ({ data: { status: 'provisioning', step: 'preferences_set' } }) },
+      failure(500),
+      failure(500),
+      failure(500),
+    ];
+    fetchMock.mockImplementation(() => Promise.resolve(seq[fetchMock.mock.calls.length - 1]));
+    await act(async () => {
+      render(<ProvisioningProgress signupRequestId="sr-1" />);
+    });
+    await tick();
+    await tick();
+    await tick();
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent('Done');
+    expect(rows[1]).toHaveTextContent('Waiting');
+    expect(rows[2]).toHaveTextContent('Not started');
+  });
+
+  it('live: links to the portal only when this signup saved a slug', async () => {
+    window.localStorage.setItem(
+      'pp.signup.draft.v1',
+      JSON.stringify({ communityName: 'Bayview Towers', submittedSlug: 'bayview-towers', signupRequestId: 'sr-1' }),
+    );
+    await renderLive();
+    expect(screen.getByRole('link', { name: /visit your portal/i })).toHaveAttribute('href', portalUrl('bayview-towers'));
+    cleanup();
+    window.localStorage.clear();
+    await renderLive();
+    expect(screen.queryByRole('link', { name: /visit your portal/i })).toBeNull();
   });
 
   it('draws no tinted box, round badge or shadow in any state', async () => {
