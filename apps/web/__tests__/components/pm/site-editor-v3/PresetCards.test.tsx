@@ -89,4 +89,14 @@ describe('<PresetCards>', () => {
       'xl:grid-cols-3',
     );
   });
+
+  // Selection is ink (page-kit batch 11), never coral.
+  it('draws the selected card in ink, with the Selected badge', () => {
+    render(<PresetCards presets={SAMPLE_PRESETS} selected="bay-light" onChoose={vi.fn()} name="p" />);
+    const card = screen.getByTestId('preset-card-bay-light');
+    expect(card).toHaveClass('bg-surface-muted', 'border-content', 'ring-content');
+    expect(card.outerHTML).not.toMatch(/interactive/);
+    expect(screen.getByText('Selected')).toBeInTheDocument();
+    expect(screen.getByTestId('preset-card-midnight-coast').className).not.toMatch(/interactive/);
+  });
 });

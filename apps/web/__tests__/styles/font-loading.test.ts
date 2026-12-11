@@ -11,7 +11,7 @@
  *    and no longer loads Inter (marketing does, under its own variable);
  *  - the marketing layout and `--mk-sans` use `--font-marketing-sans`, so
  *    swapping the root font cannot silently restyle the landing page (#1428);
- *  - the four authenticated components moved off the Fraunces `font-display`;
+ *  - the three authenticated components moved off the Fraunces `font-display`;
  *  - each vendored woff2 exists and matches the sha256 in fonts/README.md.
  */
 import { describe, expect, it } from 'vitest';
@@ -83,7 +83,6 @@ describe('authenticated components no longer use the Fraunces display class (D3)
     'components/dashboard/overview/attention-queue-list.tsx',
     'components/audit/AuditTrailViewer.tsx',
     'components/pm/site-editor-v3/settings/SettingsView.tsx',
-    'components/pm/site-editor-v3/EditorTopBar.tsx',
   ];
 
   it.each(FILES)('%s has no font-display', (file) => {

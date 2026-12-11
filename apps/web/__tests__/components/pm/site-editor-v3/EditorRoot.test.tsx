@@ -1770,8 +1770,9 @@ describe('EditorRoot — the top bar names the page being edited', () => {
 
     expect(screen.getByTestId('editing-page-name')).toHaveTextContent('Amenities');
     // The heading is the route's identity and must NOT churn with the page —
-    // it is the breadcrumb trail's leaf.
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Edit website');
+    // it is the phone gate's focus target.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Sunset Condos$/);
+    expect(screen.getByText('Edit website')).toBeInTheDocument();
   });
 });
 

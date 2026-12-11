@@ -60,8 +60,8 @@ export function PhotoPicker({ photos, selectedPath, disabled = false, onSelect }
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
                 'disabled:pointer-events-none disabled:opacity-50',
                 selected
-                  ? 'border-interactive ring-2 ring-interactive'
-                  : 'border-edge hover:border-interactive',
+                  ? 'border-content ring-2 ring-content'
+                  : 'border-edge hover:border-edge-strong',
               )}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -76,7 +76,7 @@ export function PhotoPicker({ photos, selectedPath, disabled = false, onSelect }
               {selected && (
                 <span
                   aria-hidden="true"
-                  className="absolute right-1 top-1 rounded-full bg-interactive p-0.5 text-content-inverse"
+                  className="absolute right-1 top-1 rounded-full bg-content p-0.5 text-content-inverse"
                 >
                   <Check className="h-3.5 w-3.5" />
                 </span>

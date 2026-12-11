@@ -1,3 +1,4 @@
+// page-template:exempt — editor frame (page-anatomy spec §10)
 /**
  * Website editor v3 — route entry.
  *
