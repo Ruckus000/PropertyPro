@@ -5,10 +5,18 @@
  * plus the platform admin the agent acts for (`AGENT_API_ACTOR_USER_ID`).
  * Either variable unset is the kill switch: every agent route answers 503.
  *
- * Fails closed. The actor's `platform_admin_users` row is re-checked on every
- * request, so revoking that grant disables the agent without a redeploy.
+ * Fails closed. The key is exactly 64 lowercase hex characters
+ * (`openssl rand -hex 32`); any other bearer value is refused before it is
+ * hashed, so a placeholder or a guessable word can never become a working key,
+ * whatever hash was stored. The actor's `platform_admin_users` row is
+ * re-checked on every request, so revoking that grant disables the agent
+ * without a redeploy, and so is the actor's auth user: a deleted account, or
+ * one banned in Supabase Auth, is refused too.
+ *
  * A wrong key is reported to Sentry as a message carrying only the request
- * path, never key material.
+ * path, never key material, and at most once a minute per server instance:
+ * the request is unauthenticated, so an unthrottled report would let anyone
+ * spend the Sentry quota. Every wrong key is still a 401.
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 import * as Sentry from '@sentry/nextjs';
@@ -22,6 +30,13 @@ export interface AgentActor extends PlatformAdminUser {
 
 /** Merge into an audit entry's metadata so agent writes are distinguishable. */
 export const AGENT_AUDIT_METADATA = { via: 'agent_api' } as const;
+
+/** What `openssl rand -hex 32` produces. */
+const KEY_FORMAT = /^[0-9a-f]{64}$/;
+
+/** Minimum gap between two Sentry reports of a rejected key, per instance. */
+const REJECTED_KEY_REPORT_INTERVAL_MS = 60_000;
+let lastRejectedKeyReportAt = Number.NEGATIVE_INFINITY;
 
 function readBearerToken(req: Request): string | null {
   const raw = req.headers.get('authorization');
@@ -38,10 +53,14 @@ function digestMatches(expectedHex: string, token: string): boolean {
 }
 
 function rejectKey(req: Request): never {
-  Sentry.captureMessage('[agent-api] rejected key', {
-    level: 'warning',
-    extra: { path: new URL(req.url).pathname },
-  });
+  const now = Date.now();
+  if (now - lastRejectedKeyReportAt >= REJECTED_KEY_REPORT_INTERVAL_MS) {
+    lastRejectedKeyReportAt = now;
+    Sentry.captureMessage('[agent-api] rejected key', {
+      level: 'warning',
+      extra: { path: new URL(req.url).pathname },
+    });
+  }
   throw new UnauthorizedError();
 }
 
@@ -53,7 +72,8 @@ export async function requireAgentKey(req: Request): Promise<AgentActor> {
   }
 
   const token = readBearerToken(req);
-  if (!token || !digestMatches(expectedHash, token)) rejectKey(req);
+  if (!token || !KEY_FORMAT.test(token)) rejectKey(req);
+  if (!digestMatches(expectedHash, token)) rejectKey(req);
 
   const adminDb = createAdminClient();
   const { data } = await adminDb
@@ -65,10 +85,21 @@ export async function requireAgentKey(req: Request): Promise<AgentActor> {
     throw new ForbiddenError('Platform admin access required');
   }
 
+  // The console's session path refuses a banned or deleted user at getUser();
+  // this path has no session, so it asks. No user, no email, or a ban that has
+  // not yet expired: refuse, so banning the owner's account stops the key too.
   const { data: userData } = await adminDb.auth.admin.getUserById(actorId);
+  const user = userData?.user;
+  if (!user?.email) {
+    throw new ForbiddenError('Platform admin access required');
+  }
+  if (user.banned_until && Date.parse(user.banned_until) > Date.now()) {
+    throw new ForbiddenError('Platform admin access required');
+  }
+
   return {
     id: actorId,
-    email: userData?.user?.email ?? '',
+    email: user.email,
     role: 'super_admin',
     via: 'agent_api',
   };
