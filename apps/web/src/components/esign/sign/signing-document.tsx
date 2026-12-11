@@ -1,3 +1,7 @@
+'use client';
+
+/** The PDF as a white page with its fields marked, plus the Change signature and Change initials links. */
+
 import type { EsignFieldDefinition } from '@propertypro/shared';
 import { Button } from '@/components/ui/button';
 import { PdfViewer } from '@/components/pdf/pdf-viewer';
@@ -34,8 +38,8 @@ export function SigningDocument({
   onChangeInitials: () => void;
 }) {
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-6">
-      <div className="overflow-hidden rounded-md border bg-surface-card p-4 shadow-sm">
+    <div className="order-6 mx-auto w-full max-w-4xl py-6 lg:col-start-1 lg:row-start-1 lg:mx-0 lg:py-0">
+      <div data-testid="signing-page-frame" className="overflow-hidden border border-edge bg-surface-card">
         <PdfViewer
           pdfUrl={pdfUrl}
           currentPage={currentPage}

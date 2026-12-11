@@ -1,3 +1,4 @@
+// page-template:exempt — signing frame (page-anatomy spec §10)
 'use client';
 
 /**
@@ -29,8 +30,9 @@ import { SigningFooter } from '@/components/esign/sign/signing-footer';
 import {
   ElectronicSigningNotice,
   RestoredNotice,
-  SenderMessage,
+  SigningRequester,
 } from '@/components/esign/sign/signing-notices';
+import { SigningFieldList } from '@/components/esign/sign/signing-field-list';
 import { SigningDocument } from '@/components/esign/sign/signing-document';
 import { SigningConsent } from '@/components/esign/sign/signing-consent';
 import { DeclineDialog, PaperDialog } from '@/components/esign/sign/signing-dialogs';
@@ -829,15 +831,37 @@ export default function SigningPage() {
     />
   );
 
+  // One grid: the document beside a margin. Below lg the margin's wrapper dissolves
+  // (`contents`) and its sections stack above the document by `order`; from lg it is
+  // one sticky column. Every part exists once, so ids and focus targets are unique.
   return (
-    <SigningShell header={header} footer={footer}>
-      {data.submission.messageBody && (
-        <SenderMessage requesterName={requesterName} body={data.submission.messageBody} />
-      )}
+    <SigningShell
+      header={header}
+      mainClassName="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 pt-2 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-x-8 lg:py-6"
+    >
+      <div className="contents lg:sticky lg:top-0 lg:col-start-2 lg:row-start-1 lg:flex lg:max-h-screen lg:flex-col lg:overflow-y-auto">
+        <SigningRequester
+          senderName={senderName}
+          association={association}
+          requesterName={requesterName}
+          messageBody={data.submission.messageBody}
+        />
 
-      <ElectronicSigningNotice onSignOnPaper={() => setShowPaper(true)} />
+        {restored && <RestoredNotice />}
 
-      {restored && <RestoredNotice />}
+        <SigningFieldList
+          fields={fields}
+          signedValues={signedValues}
+          pageCount={pageCount}
+          onGoToField={goToField}
+        />
+
+        <SigningConsent consentRef={consentRef} checked={consentChecked} onChange={setConsentChecked} />
+
+        <ElectronicSigningNotice onSignOnPaper={() => setShowPaper(true)} />
+
+        {footer}
+      </div>
 
       <SigningDocument
         pdfUrl={data.pdfUrl}
@@ -860,8 +884,6 @@ export default function SigningPage() {
           setCapture({ mode: 'initials', fieldId: null, isChange: true });
         }}
       />
-
-      <SigningConsent consentRef={consentRef} checked={consentChecked} onChange={setConsentChecked} />
 
       {capture && (
         <SignatureCapture

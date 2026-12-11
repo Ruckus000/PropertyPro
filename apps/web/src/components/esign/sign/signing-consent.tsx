@@ -1,3 +1,7 @@
+'use client';
+
+/** The consent text in full with its checkbox: a section under a rule, with a hit area of at least 44px. */
+
 import type { Ref } from 'react';
 import { ESIGN_CONSENT_TEXT } from '@propertypro/shared';
 
@@ -11,8 +15,8 @@ export function SigningConsent({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <section className="mx-auto mb-6 w-full max-w-4xl px-4" aria-label="Consent">
-      <label className="flex cursor-pointer items-start gap-3 rounded-md border bg-surface-card p-4">
+    <section className="order-4 border-t border-edge py-4" aria-label="Consent">
+      <label className="flex min-h-11 cursor-pointer items-start gap-3">
         <input
           ref={consentRef}
           id="consent-checkbox"
