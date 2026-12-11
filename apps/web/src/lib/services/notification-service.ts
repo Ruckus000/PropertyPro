@@ -199,9 +199,14 @@ const EVENT_TO_KIND: Record<NotificationEvent['type'], NotificationKind> = {
  * A statutory notice: one Florida law requires the association to give, so a
  * mail client or provider must never be able to stop it on its own.
  *
- * - `meeting_notice` — every meeting type. Board meetings need 48 hours'
- *   notice and owner meetings 14 days (§718.112(2)(c)-(d), §720.303(2)); a
- *   special meeting is one or the other.
+ * - `meeting_notice` — every meeting type in a condominium or HOA. Board
+ *   meetings need 48 hours' notice and owner meetings 14 days
+ *   (§718.112(2)(c)-(d), §720.303(2)); a special meeting is one or the other.
+ *   Not in a rental apartment community, which neither chapter governs: its
+ *   event's `noticeRule` is `null` (`buildMeetingNoticeEmailRule`), and that
+ *   null is the test here, so the email and this classification cannot
+ *   disagree. Its meeting email follows the resident's digest choice like any
+ *   other notice.
  * - `resident_notice` / `violation` — the written notice of a violation, and
  *   with it the opportunity for a hearing, that §718.303(3)(b) and
  *   §720.305(2)(b) require before a fine or suspension.
@@ -223,10 +228,9 @@ const EVENT_TO_KIND: Record<NotificationEvent['type'], NotificationKind> = {
  * whether it is statutory — there is no default to fall through to.
  */
 const STATUTORY_EVENT_TYPES: Record<
-  Exclude<NotificationEvent['type'], 'resident_notice'>,
+  Exclude<NotificationEvent['type'], 'resident_notice' | 'meeting_notice'>,
   boolean
 > = {
-  meeting_notice: true,
   maintenance_update: false,
   compliance_alert: false,
   document_posted: false,
@@ -242,6 +246,7 @@ const STATUTORY_RESIDENT_NOTICE_TOPICS: Record<ResidentNoticeTopic, boolean> = {
 
 export function isStatutoryNotice(event: NotificationEvent): boolean {
   if (event.type === 'resident_notice') return STATUTORY_RESIDENT_NOTICE_TOPICS[event.topic];
+  if (event.type === 'meeting_notice') return event.noticeRule !== null;
   return STATUTORY_EVENT_TYPES[event.type];
 }
 
