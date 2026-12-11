@@ -117,6 +117,28 @@ describe('LoginForm', () => {
     expect(routerMock.replace).not.toHaveBeenCalled();
   });
 
+  it('draws the error with an icon, the word and the server wording', async () => {
+    signInWithPasswordMock.mockResolvedValueOnce({
+      error: new AuthApiError('Invalid login credentials', 400, 'invalid_credentials'),
+    });
+    const { container } = render(<LoginForm returnTo="/dashboard" />);
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@example.com' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'bad' } });
+    await act(async () => {
+      fireEvent.submit(container.querySelector('form') as HTMLFormElement);
+    });
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Error. Invalid login credentials');
+    expect(alert.querySelector('svg')).not.toBeNull();
+  });
+
+  it('makes the submit button full width at every size', () => {
+    render(<LoginForm returnTo="/dashboard" />);
+    const cls = screen.getByRole('button', { name: 'Sign In' }).className;
+    expect(cls).toContain('w-full');
+    expect(cls).toContain('md:w-full');
+  });
+
   it('links to forgot-password next to the password field', () => {
     render(<LoginForm returnTo="/dashboard" />);
     expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute(

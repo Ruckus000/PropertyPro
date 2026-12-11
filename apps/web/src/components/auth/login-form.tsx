@@ -3,7 +3,10 @@
 import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { AuthError } from '@/components/auth/auth-frame';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { PropertyProLoader } from '@/components/brand/property-pro-loader';
 
 interface LoginFormProps {
@@ -19,9 +22,6 @@ interface LoginFormProps {
 const ENTERING_TIMEOUT_MS = 20_000;
 
 const UNREACHABLE = "We couldn't reach the sign-in service. Please try again.";
-
-const INPUT_CLASS =
-  'h-12 w-full rounded-sm border border-edge-strong bg-surface-card px-4 text-base text-content transition-colors duration-quick placeholder:text-content-placeholder focus-visible:border-interactive focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus';
 
 export function LoginForm({ returnTo, destinationName = null }: LoginFormProps) {
   const router = useRouter();
@@ -89,21 +89,13 @@ export function LoginForm({ returnTo, destinationName = null }: LoginFormProps) 
   return (
     <>
       <form onSubmit={handleSubmit} className="space-y-5">
-        {error ? (
-          <div
-            role="alert"
-            className="flex items-start gap-3 rounded-md border border-status-danger-border bg-status-danger-bg px-4 py-3 text-sm text-status-danger"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 flex-none" aria-hidden="true" />
-            <span>{error}</span>
-          </div>
-        ) : null}
+        {error ? <AuthError>{error}</AuthError> : null}
 
         <div>
           <label htmlFor="login-email" className="mb-2 block text-sm font-medium text-content">
             Email
           </label>
-          <input
+          <Input
             id="login-email"
             type="email"
             autoComplete="email"
@@ -111,7 +103,6 @@ export function LoginForm({ returnTo, destinationName = null }: LoginFormProps) 
             placeholder="you@example.com"
             value={email}
             onChange={(event) => handleEmailChange(event.target.value)}
-            className={INPUT_CLASS}
             required
           />
         </div>
@@ -129,13 +120,13 @@ export function LoginForm({ returnTo, destinationName = null }: LoginFormProps) 
             </Link>
           </div>
           <div className="relative">
-            <input
+            <Input
               id="login-password"
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
               value={password}
               onChange={(event) => handlePasswordChange(event.target.value)}
-              className={`${INPUT_CLASS} pr-12`}
+              className="pr-12"
               required
             />
             <button
@@ -154,11 +145,7 @@ export function LoginForm({ returnTo, destinationName = null }: LoginFormProps) 
           </div>
         </div>
 
-        <button
-          type="submit"
-          disabled={busy}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-md bg-interactive px-6 text-base font-semibold text-content-inverse transition-colors duration-quick hover:bg-interactive-hover active:bg-interactive-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:bg-interactive-disabled"
-        >
+        <Button type="submit" disabled={busy} className="w-full md:w-full">
           {loading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -170,7 +157,7 @@ export function LoginForm({ returnTo, destinationName = null }: LoginFormProps) 
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </>
           )}
-        </button>
+        </Button>
       </form>
 
       {entering ? (
