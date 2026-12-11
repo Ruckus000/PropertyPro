@@ -131,7 +131,7 @@ export function createTools(load: () => Config): ToolDef[] {
     ),
     define(
       'plan_change',
-      'Change a community plan and charge or credit the customer in Stripe. Call it only after the owner has approved this exact preview in chat. Pass the token from that preview. The server previews again just before charging and refuses with PREVIEW_AMOUNT_CHANGED if Stripe now computes a different amount (proration moves with time, so a few minutes can change it by a cent): preview again and get the owner to approve the new amount. On success, previewAmountDue is the approved amount, not read back from the invoice. PLAN_CHANGE_NOT_APPLIED means Stripe treated it as a repeat of the same change made in the last 24 hours and nothing changed: tell the owner, and do not retry.',
+      'Change a community plan and charge or credit the customer in Stripe. Call it only after the owner has approved this exact preview in chat. Pass the token from that preview. The server previews again just before charging and refuses with PREVIEW_AMOUNT_CHANGED if Stripe now computes a different amount (proration moves with time, so a slow approval can change it): preview again and get the owner to approve the new amount. On success, previewAmountDue is the approved amount, not read back from the invoice. PLAN_CHANGE_NOT_APPLIED means Stripe treated it as a repeat of the same change made in the last 24 hours and nothing changed: tell the owner, and do not retry.',
       { ...planFields, previewToken: z.string().min(1).max(2048) },
       (a) => [
         'POST',

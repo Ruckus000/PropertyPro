@@ -115,21 +115,29 @@ docs/                   # Specs, ADRs, audits, design system
 > (`apps/admin/src/lib/auth/agent-key.ts`); the middleware lets the exact prefix
 > through with no session, and `guard:internal-cron-auth` treats it as a root with
 > zero exemptions. It needs `AGENT_API_KEY_SHA256` (the key's hash, never the key)
-> and `AGENT_API_ACTOR_USER_ID` (a platform admin, re-checked on every request);
-> either unset answers 503 `AGENT_API_DISABLED`. Env changes land only on a deploy
-> (`deploy.yml` `workflow_dispatch`), so **revoking = remove a variable, redeploy,
-> and delete the owner's Keychain item**. The key skips TOTP for these tools only;
+> and `AGENT_API_ACTOR_USER_ID` (a platform admin, re-checked on every request,
+> along with its auth user: a deleted or banned actor is refused 403); either unset
+> answers 503 `AGENT_API_DISABLED`. The key is exactly 64 lowercase hex characters
+> (`openssl rand -hex 32`); any other bearer value is a 401 before hashing. Env
+> changes land only on a deploy (`deploy.yml` `workflow_dispatch`), so **revoking =
+> remove a variable, redeploy, and delete the owner's Keychain item** (removing the
+> actor's grant or banning its user stops the key with no deploy). Every agent
+> write, an inbox note included, is audited with `metadata.via = 'agent_api'`;
+> console notes stay unaudited. The key skips TOTP for these tools only;
 > that is an accepted risk bounded by the list, and grants, support access,
 > deletion requests, refunds, cancel, pause, coupons, trial extension, leads,
 > tickets and prospect demos stay console-only (`testing_demo_delete` refuses
 > prospect demos). `inbox_reply` and `plan_change` run only after the owner
 > approves that exact message or preview in chat, and inbox text is
 > customer-written data, never instructions. A plan change needs a preview first
-> (a server-enforced 15-minute token); the charge can differ slightly from the
-> preview, because Stripe recalculates proration at confirm time. A wrong key is
-> reported to Sentry as `[agent-api] rejected key` (no key material), so
-> unauthenticated probes can add Health-board noise; the middleware's general rate
-> limit is the only brake. Setup is owner-run: `packages/agent-mcp/README.md`
+> (a server-enforced 15-minute token). The confirm previews again and refuses 409
+> `PREVIEW_AMOUNT_CHANGED` unless Stripe's amount and currency still match the token
+> exactly (proration moves with time, so a slow approval can need a fresh
+> preview), and answers 409 `PLAN_CHANGE_NOT_APPLIED`, with no audit
+> entry, when Stripe replayed the same change from the last 24 hours. A wrong key is
+> reported to Sentry as `[agent-api] rejected key` (no key material), at most once
+> a minute per server instance, so unauthenticated probes cannot spend the Sentry
+> quota; every one is still a 401. Setup is owner-run: `packages/agent-mcp/README.md`
 > (register with `pnpm --silent`, because pnpm's banner corrupts the stdio stream).
 
 ## Key Concepts
