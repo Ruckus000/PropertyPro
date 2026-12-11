@@ -7,7 +7,13 @@
  * maps, unnoticed, until 2026-12-01. "Successfully uploaded" is not enough either:
  * it is also printed for a PARTIAL upload. #1585 uploaded page files only, and 242
  * shared files (6.1 of 9.6 MB of browser code) had no map. So every browser file
- * that holds code must carry a debug ID that the log shows uploaded WITH a map.
+ * that holds code must carry the debug ID the plugin injects into the files it uploads.
+ *
+ * @sentry/nextjs 11 (#1608, 2026-12-06) runs Sentry's CLI in-process and no longer
+ * prints one `(sourcemap at ..., debug id ...)` line per file. Matching the log for
+ * them reported "0 of N" on every deploy from then on, with the maps in Sentry. The
+ * log can no longer say which files had a map, so a file that is tagged but whose map
+ * the plugin could not find goes unseen here.
  *
  * deploy.yml runs this on each build, with `continue-on-error`, so a gap is an
  * annotation on the run and never blocks a deploy. Annotations carry fixed text and
@@ -15,16 +21,17 @@
  *
  * Exit codes: 0 all uploaded · 1 not uploaded, or only some · 2 could not check.
  *
- * ponytail: matches the plugin's and sentry-cli's log wording and webpack's chunk
+ * ponytail: matches the plugin's log wording, the debug-ID tag and webpack's chunk
  * format. Trigger: this warns on a run whose log does show a full upload (reworded
- * by a @sentry/nextjs bump, or a move to Turbopack).
+ * by a @sentry/nextjs bump, or a move to Turbopack), or Sentry shows a tagged
+ * production file with no map.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isMainModule } from './lib/is-main-module';
 
 const RUNTIMES = ['Node.js', 'Edge', 'Client'];
-const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+const TAG = /sentry-dbid-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/;
 
 /** Next's own runtime files, directly in static/chunks, which the plugin never uploads. */
 const NEVER_UPLOADED = /^(?:framework|webpack|polyfills)[-.]/;
@@ -45,12 +52,9 @@ function isStub(src: string): boolean {
 
 const warn = (message: string) => console.log(`::warning title=Sentry source maps::${message}`);
 
-/** How many browser files hold code, and how many of those have an uploaded map. */
-function countBrowserFiles(nextDir: string, log: string): { code: number; mapped: number } {
+/** How many browser files hold code, and how many of those the plugin tagged with a debug ID. */
+function countBrowserFiles(nextDir: string): { code: number; mapped: number } {
   const chunks = join(nextDir, 'static', 'chunks');
-  const uploaded = new Set(
-    [...log.matchAll(new RegExp(`\\(sourcemap at [^()\\n]*debug id (${UUID})\\)`, 'g'))].map((m) => m[1]),
-  );
 
   let code = 0;
   let mapped = 0;
@@ -59,8 +63,7 @@ function countBrowserFiles(nextDir: string, log: string): { code: number; mapped
     const src = readFileSync(join(chunks, name), 'utf-8');
     if (isStub(src)) continue;
     code++;
-    const id = new RegExp(`sentry-dbid-(${UUID})`).exec(src)?.[1];
-    if (id && uploaded.has(id)) mapped++;
+    if (TAG.test(src)) mapped++;
   }
   return { code, mapped };
 }
@@ -93,7 +96,7 @@ export function reportSourcemapUpload(logPath: string, nextDir: string): 0 | 1 |
 
   let files = { code: 0, mapped: 0 };
   try {
-    files = countBrowserFiles(nextDir, log);
+    files = countBrowserFiles(nextDir);
   } catch {
     // Reported below: an unreadable build and one with no code both mean nothing was compared.
   }
@@ -102,7 +105,7 @@ export function reportSourcemapUpload(logPath: string, nextDir: string): 0 | 1 |
     return 2;
   }
 
-  const summary = `${files.mapped} of ${files.code} browser files with code have their map in Sentry`;
+  const summary = `${files.mapped} of ${files.code} browser files with code carry a Sentry debug ID`;
   if (files.mapped < files.code) {
     warn(`${summary}. Check widenClientFileUpload in next.config.ts.`);
     return 1;
