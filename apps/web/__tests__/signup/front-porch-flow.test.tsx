@@ -506,14 +506,18 @@ describe('auth column and step strip', () => {
 
   it('draws notices as alert banners with a word, not tinted boxes', async () => {
     renderAt('place');
-    const banner = screen.getByRole('alert');
+    // Informational and rewritten on every keystroke: a polite status, not an alert.
+    const banner = screen.getByRole('status');
     expect(banner).toHaveTextContent('Website required');
+    expect(banner.className).toContain('status-info');
     expect(banner.querySelector('svg')).not.toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
     cleanup();
 
     render(<SignupFlow initialStep="email" sessionEmail={null} linkNotice="expired" initialType={null} initialPlan={null} />);
     const warning = screen.getByRole('alert');
     expect(warning).toHaveTextContent(/didn't work/i);
+    expect(warning.className).toContain('status-warning');
     expect(warning.querySelector('svg')).not.toBeNull();
     cleanup();
 
@@ -523,6 +527,7 @@ describe('auth column and step strip', () => {
     fireEvent.click(screen.getByRole('button', { name: /continue with email/i }));
     const failure = await screen.findByRole('alert');
     expect(failure).toHaveTextContent(/couldn't send the link/i);
+    expect(failure.className).toContain('status-danger');
     expect(failure).toHaveTextContent('Mail is down right now.');
   });
 
@@ -536,6 +541,38 @@ describe('auth column and step strip', () => {
     });
     const banner = await screen.findByRole('alert');
     expect(banner).toHaveTextContent(/checkout didn't start/i);
+    expect(banner.className).toContain('status-danger');
     expect(banner).toHaveTextContent('Stripe said no.');
+  });
+});
+
+describe('fix wave', () => {
+  it('titles the you step without claiming it is the last', () => {
+    saveDraft({ communityName: 'Bayview', communityType: 'condo_718', step: 'you' });
+    fetchMock.mockReturnValue(json(200, { data: { available: true, reason: 'available', message: '' } }));
+    render(<SignupFlow initialStep="type" sessionEmail="d@x.org" linkNotice={null} initialType={null} initialPlan={null} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent("Who's setting this up?");
+    expect(screen.queryByText(/last step/i)).toBeNull();
+  });
+
+  it('marks each requirement Not posted, not Needed, and states the trial length once', () => {
+    saveDraft({ communityName: 'Bayview', communityType: 'condo_718', step: 'reveal' });
+    render(<SignupFlow initialStep="type" sessionEmail="d@x.org" linkNotice={null} initialType={null} initialPlan={null} />);
+    expect(screen.getAllByText('Not posted').length).toBeGreaterThan(5);
+    expect(screen.queryByText('Needed')).toBeNull();
+    expect(screen.getByRole('button', { name: /start 30-day free trial/i })).toBeInTheDocument();
+    expect(screen.queryByText(/^30 days free$/)).toBeNull();
+  });
+
+  it('uses the shared 44/32 field on every input, with the control border', () => {
+    saveDraft({ communityName: 'Bayview', communityType: 'condo_718', manualAddress: true, step: 'place' });
+    const { container } = render(<SignupFlow initialStep="type" sessionEmail="d@x.org" linkNotice={null} initialType={null} initialPlan={null} />);
+    const inputs = Array.from(container.querySelectorAll('input'));
+    expect(inputs.length).toBeGreaterThanOrEqual(4);
+    for (const input of inputs) {
+      expect(input.className).toContain('border-edge-control');
+      expect(input.className).not.toContain('h-12');
+      expect(input.className).not.toContain('edge-strong');
+    }
   });
 });

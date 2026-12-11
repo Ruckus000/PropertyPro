@@ -56,6 +56,6 @@ export function StepFooter({ note, cta, onNext, onBack, busy }: StepFooterProps)
 export function choiceCardClass(selected: boolean): string {
   return cn(
     'relative flex flex-col items-start gap-2 rounded-md border p-4 text-left text-content transition-colors hover:bg-surface-hover',
-    selected ? 'border-content bg-surface-subtle ring-1 ring-content' : 'border-edge-strong bg-surface-card',
+    selected ? 'border-content bg-surface-subtle ring-1 ring-content' : 'border-edge-control bg-surface-card',
   );
 }

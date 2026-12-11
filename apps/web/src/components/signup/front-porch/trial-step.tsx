@@ -19,7 +19,7 @@ import { useEffect, useRef, useState } from 'react';
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from '@stripe/react-stripe-js';
 import { Check, Lock } from 'lucide-react';
 import { PlanBadge } from '@propertypro/ui';
-import { SIGNUP_TRIAL_DAYS, type CommunityType } from '@propertypro/shared';
+import type { CommunityType } from '@propertypro/shared';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { submitSignupDetails, type SignupDetailsBody } from '@/hooks/use-email-first-signup';
 import { createCheckoutSession } from '@/lib/actions/checkout';
@@ -113,7 +113,6 @@ export function TrialStep({
 
   return (
     <div className="flex flex-col gap-6">
-      <p className="m-0 text-sm font-medium text-content-secondary">{`Free for ${SIGNUP_TRIAL_DAYS} days`}</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {plans.map((p) => {
           const selected = p.id === plan.id;
@@ -165,7 +164,7 @@ export function TrialStep({
           actionPlacement="below"
           action={
             checkout.signedOut ? (
-              <Link href="/signup" className="text-sm font-medium text-content-link hover:underline">
+              <Link href="/signup" className="inline-flex min-h-11 items-center text-sm font-medium text-content-link hover:underline md:min-h-0">
                 Get a new sign-in link
               </Link>
             ) : undefined

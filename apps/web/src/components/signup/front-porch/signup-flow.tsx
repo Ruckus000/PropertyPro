@@ -23,7 +23,6 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  CircleDashed,
   FileText,
   Info,
   Minus,
@@ -40,6 +39,8 @@ import {
 import { AuthFrame } from '@/components/auth/auth-frame';
 import { AlertBanner } from '@/components/shared/alert-banner';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { SignupAddressAutocomplete } from '@/components/signup/address-autocomplete';
 import { startEmailFirstSignup } from '@/hooks/use-email-first-signup';
 import { useSubdomainAvailability } from '@/hooks/use-subdomain-availability';
@@ -49,6 +50,7 @@ import {
   normalizeSignupSubdomain,
   type SignupPlanId,
 } from '@/lib/auth/signup-schema';
+import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { StepStrip } from '@propertypro/ui/components/shared/step-strip';
 import { cn } from '@/lib/utils';
 import {
@@ -369,7 +371,7 @@ export function SignupFlow({ initialStep, sessionEmail, linkNotice, initialType,
         return { title: `Where is ${communityName}, and how big is it?`, lede: meta?.intro };
       case 'you':
         return {
-          title: "Last step: who's setting this up?",
+          title: "Who's setting this up?",
           lede: 'Your name goes on the account, and the web address is where owners find your portal.',
         };
       case 'reveal':
@@ -414,16 +416,15 @@ export function SignupFlow({ initialStep, sessionEmail, linkNotice, initialType,
     <AuthFrame width="wide" progress={progress} title={heading.title} description={heading.lede}>
       {step === 'email' ? (
         <div className="flex flex-col gap-6">
-          <p className="m-0 text-sm font-medium text-content-secondary">{SIGNUP_TRIAL_DAYS} days free</p>
           {formError ? (
             <AlertBanner status={formError.tone} variant="subtle" title={formError.title} description={formError.message} />
           ) : null}
           <div className="flex flex-col gap-4">
             <div>
-              <label htmlFor="fp-email" className="mb-1.5 block text-sm font-medium text-content-secondary">
+              <Label htmlFor="fp-email" className="mb-1.5 block text-content-secondary">
                 Email
-              </label>
-              <input
+              </Label>
+              <Input
                 id="fp-email"
                 type="email"
                 autoComplete="email"
@@ -433,10 +434,7 @@ export function SignupFlow({ initialStep, sessionEmail, linkNotice, initialType,
                 aria-describedby={errors.email ? 'fp-email-error' : undefined}
                 onChange={(ev) => setEmail(ev.target.value)}
                 onKeyDown={onEnter}
-                className={cn(
-                  'h-12 w-full rounded-sm border bg-surface-card px-4 text-base text-content placeholder:text-content-placeholder',
-                  errors.email ? 'border-status-danger' : 'border-edge-strong',
-                )}
+                className={cn(errors.email && 'border-status-danger')}
               />
               <FieldError id="fp-email-error" message={errors.email} />
             </div>
@@ -499,10 +497,10 @@ export function SignupFlow({ initialStep, sessionEmail, linkNotice, initialType,
         <div className="flex flex-col gap-6">
           {sessionEmail ? <SignedInAs email={sessionEmail} /> : null}
           <div>
-            <label htmlFor="fp-communityName" className="mb-1.5 block text-sm font-medium text-content-secondary">
+            <Label htmlFor="fp-communityName" className="mb-1.5 block text-content-secondary">
               Community name
-            </label>
-            <input
+            </Label>
+            <Input
               id="fp-communityName"
               value={draft.communityName}
               maxLength={160}
@@ -511,10 +509,7 @@ export function SignupFlow({ initialStep, sessionEmail, linkNotice, initialType,
               aria-describedby={errors.communityName ? 'fp-communityName-error' : undefined}
               onChange={(ev) => update('communityName', ev.target.value)}
               onKeyDown={onEnter}
-              className={cn(
-                'h-12 w-full rounded-sm border bg-surface-card px-4 text-base text-content placeholder:text-content-placeholder',
-                errors.communityName ? 'border-status-danger' : 'border-edge-strong',
-              )}
+              className={cn(errors.communityName && 'border-status-danger')}
             />
             <FieldError id="fp-communityName-error" message={errors.communityName} />
           </div>
@@ -557,11 +552,11 @@ export function SignupFlow({ initialStep, sessionEmail, linkNotice, initialType,
       {step === 'place' && meta ? (
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-3">
-            <label htmlFor="fp-address" className="block text-sm font-medium text-content-secondary">
+            <Label htmlFor="fp-address" className="block text-content-secondary">
               Street address
-            </label>
+            </Label>
             {draft.manualAddress ? (
-              <input
+              <Input
                 id="fp-address"
                 autoComplete="address-line1"
                 value={draft.addressLine1}
@@ -569,10 +564,7 @@ export function SignupFlow({ initialStep, sessionEmail, linkNotice, initialType,
                 aria-invalid={Boolean(errors.address)}
                 onChange={(ev) => update('addressLine1', ev.target.value)}
                 onKeyDown={onEnter}
-                className={cn(
-                  'h-12 w-full rounded-sm border bg-surface-card px-4 text-base text-content',
-                  errors.address ? 'border-status-danger' : 'border-edge-strong',
-                )}
+                className={cn(errors.address && 'border-status-danger')}
               />
             ) : (
               <SignupAddressAutocomplete
@@ -618,20 +610,19 @@ export function SignupFlow({ initialStep, sessionEmail, linkNotice, initialType,
             {draft.manualAddress ? (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
-                  <label htmlFor="fp-city" className="mb-1.5 block text-sm font-medium text-content-secondary">City</label>
-                  <input
+                  <Label htmlFor="fp-city" className="mb-1.5 block text-content-secondary">City</Label>
+                  <Input
                     id="fp-city"
                     autoComplete="address-level2"
                     value={draft.city}
                     maxLength={100}
                     onChange={(ev) => update('city', ev.target.value)}
                     onKeyDown={onEnter}
-                    className="h-12 w-full rounded-sm border border-edge-strong bg-surface-card px-4 text-base text-content"
                   />
                 </div>
                 <div>
-                  <label htmlFor="fp-zip" className="mb-1.5 block text-sm font-medium text-content-secondary">ZIP code</label>
-                  <input
+                  <Label htmlFor="fp-zip" className="mb-1.5 block text-content-secondary">ZIP code</Label>
+                  <Input
                     id="fp-zip"
                     inputMode="numeric"
                     autoComplete="postal-code"
@@ -640,19 +631,17 @@ export function SignupFlow({ initialStep, sessionEmail, linkNotice, initialType,
                     maxLength={5}
                     onChange={(ev) => update('zipCode', ev.target.value.replace(/\D/g, ''))}
                     onKeyDown={onEnter}
-                    className="h-12 w-full rounded-sm border border-edge-strong bg-surface-card px-4 text-base text-content"
                   />
                 </div>
                 <div>
-                  <label htmlFor="fp-county" className="mb-1.5 block text-sm font-medium text-content-secondary">County</label>
-                  <input
+                  <Label htmlFor="fp-county" className="mb-1.5 block text-content-secondary">County</Label>
+                  <Input
                     id="fp-county"
                     placeholder="Miami-Dade"
                     value={draft.county}
                     maxLength={120}
                     onChange={(ev) => update('county', ev.target.value)}
                     onKeyDown={onEnter}
-                    className="h-12 w-full rounded-sm border border-edge-strong bg-surface-card px-4 text-base text-content"
                   />
                 </div>
               </div>
@@ -717,19 +706,20 @@ export function SignupFlow({ initialStep, sessionEmail, linkNotice, initialType,
             </button>
           </div>
           <div>
-            <label htmlFor="fp-unitCount" className="mb-1.5 block text-sm font-medium text-content-secondary">
+            <Label htmlFor="fp-unitCount" className="mb-1.5 block text-content-secondary">
               Number of {meta.noun}
-            </label>
+            </Label>
             <div className="flex items-center gap-2">
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="icon"
                 aria-label="Fewer"
                 onClick={() => update('unitCount', String(Math.max(1, (unitsValid ? units : 1) - 1)))}
-                className="flex h-12 w-12 items-center justify-center rounded-sm border border-edge-strong bg-surface-card text-content-secondary hover:bg-surface-hover"
               >
                 <Minus className="size-4" aria-hidden="true" />
-              </button>
-              <input
+              </Button>
+              <Input
                 id="fp-unitCount"
                 inputMode="numeric"
                 placeholder="184"
@@ -738,25 +728,24 @@ export function SignupFlow({ initialStep, sessionEmail, linkNotice, initialType,
                 aria-describedby={errors.unitCount ? 'fp-unitCount-error' : undefined}
                 onChange={(ev) => update('unitCount', ev.target.value.replace(/\D/g, '').slice(0, 5))}
                 onKeyDown={onEnter}
-                className={cn(
-                  'h-12 w-28 rounded-sm border bg-surface-card px-3 text-center text-lg font-semibold text-content',
-                  errors.unitCount ? 'border-status-danger' : 'border-edge-strong',
-                )}
+                className={cn('w-28 text-center font-semibold', errors.unitCount && 'border-status-danger')}
               />
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="icon"
                 aria-label="More"
                 onClick={() => update('unitCount', String((unitsValid ? units : 0) + 1))}
-                className="flex h-12 w-12 items-center justify-center rounded-sm border border-edge-strong bg-surface-card text-content-secondary hover:bg-surface-hover"
               >
                 <Plus className="size-4" aria-hidden="true" />
-              </button>
+              </Button>
             </div>
             <FieldError id="fp-unitCount-error" message={errors.unitCount} />
           </div>
           {unitsValid && type && !isApartment ? (
             isWebsiteRequired(type, units) ? (
               <AlertBanner
+                role="status"
                 status="info"
                 variant="subtle"
                 title="Website required"
@@ -764,6 +753,7 @@ export function SignupFlow({ initialStep, sessionEmail, linkNotice, initialType,
               />
             ) : (
               <AlertBanner
+                role="status"
                 status="neutral"
                 variant="subtle"
                 title={`Website optional at ${units} ${meta.noun}`}
@@ -777,10 +767,10 @@ export function SignupFlow({ initialStep, sessionEmail, linkNotice, initialType,
       {step === 'you' ? (
         <div className="flex flex-col gap-6">
           <div>
-            <label htmlFor="fp-primaryContactName" className="mb-1.5 block text-sm font-medium text-content-secondary">
+            <Label htmlFor="fp-primaryContactName" className="mb-1.5 block text-content-secondary">
               Your name
-            </label>
-            <input
+            </Label>
+            <Input
               id="fp-primaryContactName"
               autoComplete="name"
               placeholder="Dana Reyes"
@@ -790,19 +780,16 @@ export function SignupFlow({ initialStep, sessionEmail, linkNotice, initialType,
               aria-describedby={errors.primaryContactName ? 'fp-primaryContactName-error' : undefined}
               onChange={(ev) => update('primaryContactName', ev.target.value)}
               onKeyDown={onEnter}
-              className={cn(
-                'h-12 w-full rounded-sm border bg-surface-card px-4 text-base text-content placeholder:text-content-placeholder',
-                errors.primaryContactName ? 'border-status-danger' : 'border-edge-strong',
-              )}
+              className={cn(errors.primaryContactName && 'border-status-danger')}
             />
             <FieldError id="fp-primaryContactName-error" message={errors.primaryContactName} />
           </div>
           <div>
-            <label htmlFor="fp-slug" className="mb-1.5 block text-sm font-medium text-content-secondary">
+            <Label htmlFor="fp-slug" className="mb-1.5 block text-content-secondary">
               Web address
-            </label>
+            </Label>
             <div className="flex">
-              <input
+              <Input
                 id="fp-slug"
                 value={draft.slugDirty ? draft.slug : slugCandidate}
                 maxLength={63}
@@ -813,12 +800,9 @@ export function SignupFlow({ initialStep, sessionEmail, linkNotice, initialType,
                   setErrors((e) => ({ ...e, slug: undefined }));
                 }}
                 onKeyDown={onEnter}
-                className={cn(
-                  'h-12 min-w-0 flex-1 rounded-l-sm border border-r-0 bg-surface-card px-4 font-mono text-sm text-content',
-                  errors.slug ? 'border-status-danger' : 'border-edge-strong',
-                )}
+                className={cn('min-w-0 flex-1 rounded-r-none border-r-0 font-mono', errors.slug && 'border-status-danger')}
               />
-              <span className="flex items-center rounded-r-sm border border-edge-strong bg-surface-page px-4 font-mono text-sm text-content-secondary">
+              <span className="flex items-center rounded-r-sm border border-edge-control bg-surface-page px-4 font-mono text-sm text-content-secondary">
                 {portalHost('x').slice(1)}
               </span>
             </div>
@@ -929,10 +913,7 @@ function RequirementGroups({ items }: { items: ReturnType<typeof getComplianceTe
                   <div className="text-sm font-medium text-content">{item.title}</div>
                   <div className="text-xs text-content-secondary">{item.statuteReference}</div>
                 </div>
-                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-status-warning">
-                  <CircleDashed className="size-3" aria-hidden="true" />
-                  Needed
-                </span>
+                <StatusGlyph kind="not-started" label="Not posted" className="shrink-0 text-xs" />
               </li>
             ))}
           </ul>
