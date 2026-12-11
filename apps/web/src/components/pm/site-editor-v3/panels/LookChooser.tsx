@@ -119,7 +119,7 @@ export function LookChooser({ communityId, hideLegend = false }: LookChooserProp
                 htmlFor={inputId}
                 className={cn(
                   'relative flex min-h-11 cursor-pointer flex-col gap-0.5 rounded-[var(--radius-md)] border bg-surface-card p-3 text-left has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus',
-                  checked ? 'border-content bg-surface-muted' : 'border-edge-strong hover:bg-surface-hover',
+                  checked ? 'border-content bg-surface-muted ring-1 ring-content' : 'border-edge-strong hover:bg-surface-hover',
                 )}
               >
                 <input

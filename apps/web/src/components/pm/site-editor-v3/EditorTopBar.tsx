@@ -253,17 +253,18 @@ export function EditorTopBar({
        * truncates. `min-w-20` keeps the page's own heading readable; without it
        * the block shrank to nothing at 1280px.
        */}
-      <span className="flex min-w-20 flex-col leading-tight">
-        <p className="text-xs text-content-secondary">Edit website</p>
+      <div className="flex min-w-20 flex-col">
+        <p className="whitespace-nowrap text-xs text-content-secondary">Edit website</p>
         {/* Focusable by script only: where focus goes after the phone gate's "Switch to Simple". */}
         <h1
           id={EDITOR_HEADING_ID}
           tabIndex={-1}
-          className="min-w-0 truncate font-display text-lg font-medium leading-tight text-content focus:outline-none"
+          title={communityName}
+          className="min-w-0 truncate font-display text-lg font-medium leading-snug text-content focus:outline-none"
         >
           {communityName}
         </h1>
-      </span>
+      </div>
 
       {/*
        * Toggle buttons with `aria-pressed`, like the preview sizes below: two

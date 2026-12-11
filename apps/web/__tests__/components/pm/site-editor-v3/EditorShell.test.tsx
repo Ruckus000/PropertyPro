@@ -191,6 +191,8 @@ describe('EditorShell — composition', () => {
     // The site is the title; "Edit website" is the small line above it.
     expect(headings[0]).toHaveTextContent(/^Sunset Condos$/);
     expect(headings[0]).toHaveClass('font-display');
+    expect(headings[0]).toHaveAttribute('title', 'Sunset Condos');
+    expect(screen.getByText('Edit website')).toHaveClass('whitespace-nowrap');
     const label = screen.getByText('Edit website');
     expect(headings[0]).not.toContainElement(label);
     expect(

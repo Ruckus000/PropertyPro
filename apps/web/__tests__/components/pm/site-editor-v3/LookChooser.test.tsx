@@ -115,7 +115,7 @@ describe('LookChooser', () => {
   it('draws the chosen look in ink, with a check', () => {
     render(<LookChooser communityId={7} />);
     const chosen = radio('Palm Grove').closest('label')!;
-    expect(chosen).toHaveClass('border-content', 'bg-surface-muted');
+    expect(chosen).toHaveClass('border-content', 'bg-surface-muted', 'ring-content');
     expect(chosen.querySelector('svg')).toBeTruthy();
     expect(chosen.outerHTML).not.toMatch(/interactive/);
     expect(radio('Bayfront').closest('label')!.className).not.toMatch(/interactive/);

@@ -11,7 +11,7 @@
  *    and no longer loads Inter (marketing does, under its own variable);
  *  - the marketing layout and `--mk-sans` use `--font-marketing-sans`, so
  *    swapping the root font cannot silently restyle the landing page (#1428);
- *  - the four authenticated components moved off the Fraunces `font-display`;
+ *  - the three authenticated components moved off the Fraunces `font-display`;
  *  - each vendored woff2 exists and matches the sha256 in fonts/README.md.
  */
 import { describe, expect, it } from 'vitest';
