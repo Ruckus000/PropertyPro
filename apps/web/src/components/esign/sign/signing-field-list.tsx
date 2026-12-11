@@ -42,7 +42,11 @@ export function SigningFieldList({
                 }}
                 className="flex min-h-11 items-center gap-3 py-2 text-sm text-content hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:min-h-0"
               >
-                <StatusGlyph kind={done ? 'done' : 'not-started'} label={word} />
+                <StatusGlyph
+                  kind={done ? 'done' : 'not-started'}
+                  label={word}
+                  className="shrink-0 whitespace-nowrap"
+                />
                 <span className="min-w-0 break-words">
                   {fieldActionLabel(field)}
                   {field.required ? '' : ' (optional)'}
