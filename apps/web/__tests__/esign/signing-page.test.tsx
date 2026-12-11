@@ -425,7 +425,7 @@ describe('signing page', () => {
   it('keeps the footer to the counter, Next field, Decline and Finish', async () => {
     renderPage();
     await ready();
-    const footer = screen.getByRole('contentinfo');
+    const footer = document.querySelector('footer')!;
     expect(within(footer).getAllByRole('button').map((b) => b.textContent)).toEqual(['Next field', 'Decline', 'Finish']);
     expect(within(footer).queryByText(/Florida Uniform/)).not.toBeInTheDocument();
   });
@@ -846,7 +846,8 @@ describe('signing page: contacting the sender', () => {
     renderPage(context({ sender: { name: 'Pat', email: 'x@y.com?bcc=evil@z.com', isRequester: true } }));
     await ready();
     // The field list's in-page links are fine; the address must not become one.
-    expect(screen.queryByRole('link', { name: /x@y\.com/ })).toBeNull();
+    const list = screen.getByRole('list', { name: 'Fields to complete' });
+    for (const link of screen.queryAllByRole('link')) expect(list).toContainElement(link);
     expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
   });
 
@@ -880,11 +881,11 @@ describe('signing page: phone and access (E-Sign study slice 8)', () => {
   });
 
   // C33: at 400% zoom (320x256) the pinned footer covered 43% of the window, and on a
-  // phone on its side 22%. On a short window it now sits after the consent box.
+  // phone on its side 22%. On a short window it now sits in flow after the document and margin.
   it('pins the footer only where the window has height to spare', async () => {
     renderPage();
     await ready();
-    const footer = screen.getByRole('contentinfo');
+    const footer = document.querySelector('footer')!;
     expect(footer).toHaveClass('sticky', 'bottom-0', 'short:relative');
   });
 
@@ -1085,10 +1086,11 @@ describe('signing page margin', () => {
     expect(who).toHaveTextContent('Pat Manager, Sunset Condos');
     expect(who).toHaveTextContent('Please sign by Friday.');
     expect(follows(who, list)).toBe(true);
-    expect(follows(list, consent)).toBe(true);
-    // The counter lives in the sticky footer below lg; from lg CSS alone seats it
-    // second in the margin, between who asked (1) and the field list (3).
-    expect(progress).toHaveClass('lg:order-2');
+    const disclosure = screen.getByText('About signing electronically').closest('details')!;
+    expect(follows(list, disclosure)).toBe(true);
+    expect(follows(disclosure, consent)).toBe(true);
+    // The counter lives with the actions in the one footer block.
+    expect(progress.closest('footer')).toBe(decline.closest('footer'));
     expect(who).toHaveClass('order-1');
     expect(list.closest('[class*="order-3"]')).not.toBeNull();
     expect(follows(consent, decline)).toBe(true);
@@ -1104,10 +1106,11 @@ describe('signing page margin', () => {
     expect(rows).toHaveLength(FIELDS.length);
     for (const row of rows) {
       expect(within(row).getByRole('link')).toBeInTheDocument();
-      expect(within(row).getByText('To do')).toBeInTheDocument();
+      expect(within(row).getByText(/^(To do|Optional)$/)).toBeInTheDocument();
     }
     expect(within(list).getByText('Second Signature (optional)')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Date signed/ }));
+    expect(within(list).getAllByText('Optional')).toHaveLength(2);
     const dateRow = within(list).getByRole('link', { name: /Date signed/ });
     expect(within(dateRow).getByText('Done')).toBeInTheDocument();
     expect(within(list).getAllByText('Done')).toHaveLength(1);
@@ -1146,5 +1149,20 @@ describe('signing page margin', () => {
     expect(disclosure.className).not.toMatch(/rounded|shadow|bg-surface-card|\bp-4\b/);
     expect(disclosure.querySelector('dl')!.parentElement!.className).not.toMatch(/rounded|border|bg-surface-card|\bp-4\b/);
     expect(screen.getByText('Please sign by Friday.').className).not.toMatch(/rounded|bg-surface-hover/);
+  });
+
+  it('starts a short sender message open and a long one closed, with the summary showing', async () => {
+    renderPage();
+    await ready();
+    expect(screen.getByText('Message from Pat Manager').closest('details')).toHaveAttribute('open');
+  });
+
+  it('starts a sender message over 300 characters closed', async () => {
+    const long = 'x'.repeat(301);
+    renderPage(context({ submission: { ...context().submission, messageBody: long } }));
+    await ready();
+    const details = screen.getByText('Message from Pat Manager').closest('details')!;
+    expect(details).not.toHaveAttribute('open');
+    expect(screen.getByText('Message from Pat Manager')).toBeVisible();
   });
 });

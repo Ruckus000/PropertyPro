@@ -29,6 +29,9 @@ export function SigningRequester({
   );
 }
 
+/** A message longer than this starts closed, so the margin keeps Finish and the fields near. */
+const MESSAGE_OPEN_MAX = 300;
+
 export function SenderMessage({
   requesterName,
   body,
@@ -37,7 +40,7 @@ export function SenderMessage({
   body: string;
 }) {
   return (
-    <details open className="mt-3">
+    <details open={body.length <= MESSAGE_OPEN_MAX} className="mt-3">
       <summary className="cursor-pointer text-sm font-medium text-content-secondary">
         {requesterName ? `Message from ${requesterName}` : 'Message from the sender'}
       </summary>
@@ -48,7 +51,7 @@ export function SenderMessage({
 
 export function ElectronicSigningNotice({ onSignOnPaper }: { onSignOnPaper: () => void }) {
   return (
-    <details open className="order-5 border-t border-edge pt-2">
+    <details open className="order-4 border-t border-edge pt-2">
       <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-content md:min-h-0">
         About signing electronically
       </summary>

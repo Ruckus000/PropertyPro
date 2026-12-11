@@ -15,7 +15,7 @@ export function SigningConsent({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <section className="order-4 border-t border-edge py-4" aria-label="Consent">
+    <section className="order-5 border-t border-edge py-4" aria-label="Consent">
       <label className="flex min-h-11 cursor-pointer items-start gap-3">
         <input
           ref={consentRef}

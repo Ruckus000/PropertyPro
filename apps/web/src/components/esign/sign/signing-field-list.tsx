@@ -31,6 +31,7 @@ export function SigningFieldList({
       <ul aria-label="Fields to complete" className="mt-2 divide-y divide-edge">
         {sortFields(fields).map((field) => {
           const done = isFieldCompleted(field, signedValues[field.id]);
+          const word = done ? 'Done' : field.required ? 'To do' : 'Optional';
           return (
             <li key={field.id}>
               <a
@@ -41,7 +42,7 @@ export function SigningFieldList({
                 }}
                 className="flex min-h-11 items-center gap-3 py-2 text-sm text-content hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:min-h-0"
               >
-                <StatusGlyph kind={done ? 'done' : 'not-started'} label={done ? 'Done' : 'To do'} />
+                <StatusGlyph kind={done ? 'done' : 'not-started'} label={word} />
                 <span className="min-w-0 break-words">
                   {fieldActionLabel(field)}
                   {field.required ? '' : ' (optional)'}

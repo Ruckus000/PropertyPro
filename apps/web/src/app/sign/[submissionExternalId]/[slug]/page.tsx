@@ -833,13 +833,13 @@ export default function SigningPage() {
 
   // One grid: the document beside a margin. Below lg the margin's wrapper dissolves
   // (`contents`) and its sections stack above the document by `order`; from lg it is
-  // one sticky column. Every part exists once, so ids and focus targets are unique.
+  // a plain column with the footer sticky at its end. Every part exists once, so ids and focus targets are unique.
   return (
     <SigningShell
       header={header}
       mainClassName="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 pt-2 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-x-8 lg:py-6"
     >
-      <div className="contents lg:sticky lg:top-0 lg:col-start-2 lg:row-start-1 lg:flex lg:max-h-screen lg:flex-col lg:overflow-y-auto">
+      <div className="contents lg:col-start-2 lg:row-start-1 lg:flex lg:flex-col">
         <SigningRequester
           senderName={senderName}
           association={association}
@@ -856,9 +856,9 @@ export default function SigningPage() {
           onGoToField={goToField}
         />
 
-        <SigningConsent consentRef={consentRef} checked={consentChecked} onChange={setConsentChecked} />
-
         <ElectronicSigningNotice onSignOnPaper={() => setShowPaper(true)} />
+
+        <SigningConsent consentRef={consentRef} checked={consentChecked} onChange={setConsentChecked} />
 
         {footer}
       </div>
