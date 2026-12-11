@@ -2,7 +2,7 @@
  * Editor shell — composition, the phone gate, and the tab/panel wiring.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { EditorShell, type EditorShellProps } from '@/components/pm/site-editor-v3/EditorShell';
@@ -188,8 +188,22 @@ describe('EditorShell — composition', () => {
     renderShell();
     const headings = screen.getAllByRole('heading', { level: 1 });
     expect(headings).toHaveLength(1);
-    expect(headings[0]).toHaveTextContent('Edit website');
-    expect(screen.getByText('Sunset Condos')).toBeInTheDocument();
+    // The site is the title; "Edit website" is the small line above it.
+    expect(headings[0]).toHaveTextContent(/^Sunset Condos$/);
+    expect(headings[0]).toHaveClass('font-display');
+    const label = screen.getByText('Edit website');
+    expect(headings[0]).not.toContainElement(label);
+    expect(
+      label.compareDocumentPosition(headings[0]!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('keeps the saved stamp inside the top bar, before Preview', () => {
+    const { container } = renderShell({ status: <span data-testid="saved-stamp">Draft saved</span> });
+    const bar = container.querySelector('h1')!.closest('div.border-b') as HTMLElement;
+    const stamp = within(bar).getByTestId('saved-stamp');
+    const preview = within(bar).getByRole('button', { name: 'Preview' });
+    expect(stamp.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('renders the canvas children', () => {

@@ -1,6 +1,5 @@
 [
   "apps/web/src/app/(print)/audit-trail/print/page.tsx",
-  "apps/web/src/app/(site-editor)/pm/website-editor/page.tsx",
   "apps/web/src/app/demo/[slug]/converted/page.tsx",
   "apps/web/src/app/demo/[slug]/page.tsx",
   "apps/web/src/app/demo/[slug]/upgrade/page.tsx",

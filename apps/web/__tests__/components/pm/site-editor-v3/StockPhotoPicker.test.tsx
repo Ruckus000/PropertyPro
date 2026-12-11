@@ -148,4 +148,14 @@ describe('StockPhotoPicker', () => {
     const { baseElement } = setup({ replacing: 'gulf-sunset', inUse: ['palm-walk'] });
     expect(await axe(baseElement)).toHaveNoViolations();
   });
+
+  it('draws the selected photo and its badge in ink', async () => {
+    const user = userEvent.setup();
+    setup({ replacing: 'gulf-sunset' });
+    const seaOats = screen.getByRole('button', { name: 'Sea oats' });
+    await user.click(seaOats);
+    expect(seaOats).toHaveClass('ring-content');
+    expect(seaOats.outerHTML).not.toMatch(/interactive/);
+    expect(screen.getByRole('button', { name: 'Palm walk' }).className).not.toMatch(/interactive/);
+  });
 });

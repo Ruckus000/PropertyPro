@@ -70,8 +70,8 @@ export function PresetCards({
               disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
             } ${
               isSelected
-                ? 'border-interactive bg-interactive-subtle ring-2 ring-interactive'
-                : `border-edge bg-surface-card ${disabled ? '' : 'hover:border-interactive-hover'}`
+                ? 'border-content bg-surface-muted ring-2 ring-content'
+                : `border-edge bg-surface-card ${disabled ? '' : 'hover:border-edge-strong'}`
             }`}
           >
             <input
@@ -88,7 +88,7 @@ export function PresetCards({
               {isSelected && (
                 <span
                   aria-hidden="true"
-                  className="rounded-full bg-interactive px-2 py-0.5 text-xs font-medium text-content-inverse"
+                  className="rounded-full bg-content px-2 py-0.5 text-xs font-medium text-content-inverse"
                 >
                   Selected
                 </span>

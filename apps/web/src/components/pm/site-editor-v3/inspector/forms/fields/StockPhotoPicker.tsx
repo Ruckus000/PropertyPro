@@ -82,7 +82,7 @@ export function StockPhotoPicker({
       : taken
         ? { text: 'Already added', className: 'bg-surface-card text-content-secondary' }
         : isSelected
-          ? { text: 'Selected', className: 'bg-interactive text-content-inverse' }
+          ? { text: 'Selected', className: 'bg-content text-content-inverse' }
           : null;
     return (
       <li key={id}>
@@ -98,8 +98,8 @@ export function StockPhotoPicker({
             // A flex column, top-aligned: a <button> centres its content, so in a
             // row whose names wrap to different lengths the photos would not line up.
             'relative flex h-full w-full min-h-11 md:min-h-0 flex-col justify-start overflow-hidden rounded-md border border-edge bg-surface-card text-left',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-interactive focus-visible:ring-offset-2',
-            isSelected && 'ring-2 ring-interactive',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
+            isSelected && 'border-content bg-surface-muted ring-2 ring-content',
             taken && 'cursor-not-allowed opacity-60',
           )}
         >

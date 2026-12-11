@@ -254,15 +254,15 @@ export function EditorTopBar({
        * the block shrank to nothing at 1280px.
        */}
       <span className="flex min-w-20 flex-col leading-tight">
+        <p className="text-xs text-content-secondary">Edit website</p>
         {/* Focusable by script only: where focus goes after the phone gate's "Switch to Simple". */}
         <h1
           id={EDITOR_HEADING_ID}
           tabIndex={-1}
-          className="whitespace-nowrap font-sans text-[0.9375rem] font-semibold tracking-tight text-content focus:outline-none"
+          className="min-w-0 truncate font-display text-lg font-medium leading-tight text-content focus:outline-none"
         >
-          Edit website
+          {communityName}
         </h1>
-        <span className="truncate text-xs text-content-secondary">{communityName}</span>
       </span>
 
       {/*
