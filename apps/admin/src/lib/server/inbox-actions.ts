@@ -69,21 +69,6 @@ const UNDELIVERED_ID = /^(test|dryrun)_/;
 // without also existing in the vocabulary and the database CHECK.
 export const statusSchema = z.object({ status: z.enum(SUPPORT_THREAD_STATUSES) });
 
-/**
- * Platform support inbox — internal notes.
- *
- * POST /api/admin/inbox/[threadId]/notes
- *
- * A note shares `support_inbox_messages` with real emails so the thread
- * timeline is one index scan rather than a re-sorted UNION. What makes that
- * safe is not this handler but the database: `support_inbox_messages_kind_shape_check`
- * denies a `kind='note'` row any `from_email`, `to_emails` or `rfc_message_id`,
- * so a note is structurally unaddressable and cannot be emailed to anyone.
- *
- * Deliberately NOT audited via logAdminAction: the row already carries
- * `author_user_id` and `created_at`, so it is self-auditing, and a second write
- * would duplicate the record for no recall benefit.
- */
 export const noteSchema = z.object({ body: z.string().trim().min(1).max(10_000) });
 
 export async function sendInboxReply(
@@ -273,10 +258,27 @@ export async function setThreadStatus(
   return { status: 200, body: { ok: true, status } };
 }
 
+/**
+ * Add an internal note to a thread.
+ *
+ * A note shares `support_inbox_messages` with real emails so the thread
+ * timeline is one index scan rather than a re-sorted UNION. What makes that
+ * safe is not this handler but the database: `support_inbox_messages_kind_shape_check`
+ * denies a `kind='note'` row any `from_email`, `to_emails` or `rfc_message_id`,
+ * so a note is structurally unaddressable and cannot be emailed to anyone.
+ *
+ * A console note (no `audit`) is NOT audited via logAdminAction: the row
+ * already carries `author_user_id` and `created_at`, so it is self-auditing.
+ * An agent note IS audited (`support_thread_note_added`, `audit` spread into
+ * the metadata): its row carries the owner's id as author, so without the
+ * entry a note the agent wrote could not be told apart from one the owner
+ * wrote. The entry records that a note was added, never its text.
+ */
 export async function addThreadNote(
   actor: Actor,
   threadId: number,
   body: string,
+  audit?: Record<string, unknown>,
 ): Promise<InboxResult> {
   const detail = await getThreadDetail(threadId);
   if (!detail) return threadNotFound();
@@ -305,6 +307,17 @@ export async function addThreadNote(
     author_user_id: actor.id,
   });
   assertNoDbError(error, 'Failed to add note');
+
+  if (audit) {
+    await logAdminAction({
+      admin: actor,
+      action: 'support_thread_note_added',
+      resourceType: 'support_inbox_thread',
+      resourceId: threadId,
+      communityId: null,
+      metadata: { mailbox: detail.thread.mailbox, ...audit },
+    });
+  }
 
   return { status: 200, body: { ok: true } };
 }

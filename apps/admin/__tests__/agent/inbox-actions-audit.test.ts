@@ -27,7 +27,7 @@ vi.mock('@propertypro/db/supabase/admin', () => ({
   }),
 }));
 
-const { sendInboxReply, setThreadStatus } = await import('@/lib/server/inbox-actions');
+const { sendInboxReply, setThreadStatus, addThreadNote } = await import('@/lib/server/inbox-actions');
 
 const actor = { id: 'actor-1', email: 'agent@x.test' };
 const THREAD = {
@@ -75,6 +75,28 @@ describe('inbox actions: audit metadata', () => {
       expect(call[0].metadata.mailbox).toBe('override');
     }
     expect(logAdminActionMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('addThreadNote with an audit marker writes one support_thread_note_added entry', async () => {
+    const res = await addThreadNote(actor, 42, 'Customer asked for a call back.', { via: 'agent_api' });
+    expect(res.status).toBe(200);
+    expect(logAdminActionMock).toHaveBeenCalledTimes(1);
+    expect(logAdminActionMock).toHaveBeenCalledWith({
+      admin: actor,
+      action: 'support_thread_note_added',
+      resourceType: 'support_inbox_thread',
+      resourceId: 42,
+      communityId: null,
+      metadata: { mailbox: 'support', via: 'agent_api' },
+    });
+    // The entry records that a note was added, never what it says.
+    expect(JSON.stringify(logAdminActionMock.mock.calls)).not.toContain('call back');
+  });
+
+  it('addThreadNote without audit (the console) writes no audit entry, as before', async () => {
+    const res = await addThreadNote(actor, 42, 'Console note');
+    expect(res.status).toBe(200);
+    expect(logAdminActionMock).not.toHaveBeenCalled();
   });
 
   it('without audit the console metadata carries no via key', async () => {

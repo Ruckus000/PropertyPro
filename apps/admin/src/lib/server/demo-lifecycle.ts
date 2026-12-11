@@ -211,6 +211,10 @@ export async function createDemo(
     captureException(err, { level: 'warning', extra: { context: '[demos/POST] Failed to emit demo_created event' } });
   }
 
+  // Best effort: the demo is already seeded and live. A thrown audit failure
+  // would surface as a generic 500, and a retry (by the console or the agent)
+  // would seed a second demo, a year-long one with live logins for a testing
+  // demo. Losing the row is the smaller harm; Sentry keeps the actor and ids.
   await logAdminAction({
     admin: actor,
     action: 'demo_created',
@@ -219,6 +223,7 @@ export async function createDemo(
     communityId: seedResult.communityId,
     newValues: { slug, template_type: templateType, for_testing: Boolean(forTesting) },
     metadata: { ...audit },
+    bestEffort: true,
   });
 
   // PR #9e — JSX template site_blocks rows are no longer rendered by the

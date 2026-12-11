@@ -2,13 +2,14 @@
  * POST /api/admin/agent/inbox/[threadId]/notes — add an internal note to a thread.
  *
  * AUTHZ: requireAgentKey() — the agent API's Bearer-key gate, first line.
- * The message text is stored or sent as given; nothing here interprets it.
+ * The note text is stored as given; nothing here interprets it. Unlike a
+ * console note, it is audited (`support_thread_note_added`, `via: 'agent_api'`).
  */
 import { NextResponse, type NextRequest } from 'next/server';
 
 import { parseAdminBody } from '@/lib/api/parse-body';
 import { withAdminErrorHandler } from '@/lib/api/with-error-handler';
-import { requireAgentKey } from '@/lib/auth/agent-key';
+import { AGENT_AUDIT_METADATA, requireAgentKey } from '@/lib/auth/agent-key';
 import { noteSchema, addThreadNote } from '@/lib/server/inbox-actions';
 
 export const dynamic = 'force-dynamic';
@@ -33,7 +34,7 @@ export const POST = withAdminErrorHandler(
     const parsed = await parseAdminBody(request, noteSchema);
     if (parsed instanceof NextResponse) return parsed;
 
-    const { status, body } = await addThreadNote(actor, threadId, parsed.body);
+    const { status, body } = await addThreadNote(actor, threadId, parsed.body, AGENT_AUDIT_METADATA);
     return NextResponse.json(body, { status });
   },
 );

@@ -89,10 +89,10 @@ describe('agent inbox writes', () => {
     expect(setThreadStatus).not.toHaveBeenCalled();
   });
 
-  it('note calls the action with the actor', async () => {
+  it('note calls the action with the actor and the agent audit marker', async () => {
     const res = await note(req('POST', 'notes', { body: 'call back' }), ctx());
     expect(res.status).toBe(200);
-    expect(addThreadNote).toHaveBeenCalledWith(actor, 42, 'call back');
+    expect(addThreadNote).toHaveBeenCalledWith(actor, 42, 'call back', { via: 'agent_api' });
   });
 
   it('a bad thread id is 400', async () => {
