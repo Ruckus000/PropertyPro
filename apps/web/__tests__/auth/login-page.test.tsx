@@ -50,10 +50,20 @@ describe('login page', () => {
     expect(html).toContain('Create your account');
   });
 
-  it('has no photo panel, gradient or "Welcome back" eyebrow', async () => {
+  it('shows one decorative photo, only in the desktop margin', async () => {
     const html = await render();
-    expect(html).not.toContain('/site-looks/');
-    expect(html).not.toContain('<img');
+    const aside = html.match(/<aside[\s\S]*?<\/aside>/)?.[0] ?? '';
+    expect(aside).toMatch(/class="hidden [^"]*lg:flex/);
+    expect(aside.match(/<img\b/g)).toHaveLength(1);
+    expect(aside).toMatch(/<img[^>]*alt=""/);
+    expect(aside).toContain('who-condo');
+    // Phones get a 1px slot, so they fetch only the smallest variant.
+    expect(aside).toContain('sizes="(min-width: 1024px) 28rem, 1px"');
+    expect(html.replace(aside, '')).not.toContain('<img');
+  });
+
+  it('has no gradient or "Welcome back" eyebrow', async () => {
+    const html = await render();
     expect(html).not.toContain('bg-gradient');
     expect(html).not.toContain('Welcome back');
   });
@@ -71,7 +81,7 @@ describe('login page', () => {
     expect(html).not.toContain('min-[900px]:hidden');
   });
 
-  it('puts the text margin in an aside as plain text', async () => {
+  it('puts the margin words in the aside as plain text', async () => {
     const html = await render();
     const aside = html.match(/<aside[\s\S]*?<\/aside>/)?.[0] ?? '';
     expect(aside).toContain('Statutory documents are tracked against their posting deadlines');

@@ -1,4 +1,5 @@
 // page-template:exempt — auth frame (page-anatomy spec §10)
+import Image from 'next/image';
 import Link from 'next/link';
 import { CheckCircle2 } from 'lucide-react';
 import { AuthFrame } from '@/components/auth/auth-frame';
@@ -10,8 +11,11 @@ interface LoginPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-/** The quiet text margin beside the column from `lg` (owner decision 12). */
-function LoginMargin({ communityType }: { communityType: string }) {
+/**
+ * Words for the margin, by community type. Apartments have no statutes, board
+ * or owners, so their sentence names none.
+ */
+function MarginCopy({ communityType }: { communityType: string }) {
   if (communityType === 'apartment') {
     return (
       <p>
@@ -29,6 +33,31 @@ function LoginMargin({ communityType }: { communityType: string }) {
       </p>
       <p>Built for Florida §718 &amp; §720 associations.</p>
     </div>
+  );
+}
+
+/**
+ * The margin beside the column from `lg`: a photo that fills the column's
+ * height, then the words. The photo is decorative: the marketing site's condo
+ * tower (Unsplash License, recorded in `docs/marketing-photography.md`). The
+ * aside is hidden below `lg`, and `sizes` gives it 1px there, so a phone
+ * fetches only the smallest variant, a few hundred bytes.
+ */
+function LoginMargin({ communityType }: { communityType: string }) {
+  return (
+    <>
+      <div className="relative min-h-80 flex-1 overflow-hidden rounded-md bg-surface-muted">
+        <Image
+          src="/marketing/v1/who-condo-1100.webp"
+          alt=""
+          fill
+          priority
+          sizes="(min-width: 1024px) 28rem, 1px"
+          className="object-cover object-top"
+        />
+      </div>
+      <MarginCopy communityType={communityType} />
+    </>
   );
 }
 

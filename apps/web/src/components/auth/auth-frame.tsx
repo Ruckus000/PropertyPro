@@ -10,8 +10,9 @@ import { PropertyProMark } from '@/components/brand/property-pro-mark';
  *
  * In order: the wordmark (the community's logo and name when tenant branding is
  * present, else PropertyPro), a display-face `<h1>`, one sentence, the page's
- * content, and a legal line. `aside` is a quiet text margin beside the column
- * from `lg` (login only).
+ * content, and a legal line. `aside` is a margin beside the column from `lg`
+ * (login only): a stack that stretches to the column's height, so a photo in it
+ * can fill the space.
  */
 export interface AuthFrameBranding {
   communityName: string | null;
@@ -114,7 +115,7 @@ export function AuthFrame({
           ) : null}
         </div>
         {aside ? (
-          <aside className="hidden pt-1 text-sm text-content-secondary lg:block">{aside}</aside>
+          <aside className="hidden text-sm text-content-secondary lg:flex lg:flex-col lg:gap-4">{aside}</aside>
         ) : null}
       </div>
     </main>
