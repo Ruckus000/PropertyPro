@@ -13,20 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import {
-  ESIGN_CONSENT_TEXT,
-  ESIGN_CONSENT_VERSION,
-  ESIGN_DISCLOSURE,
-  type EsignFieldDefinition,
-} from '@propertypro/shared';
+import { ESIGN_CONSENT_VERSION, type EsignFieldDefinition } from '@propertypro/shared';
 import {
   isAlreadySignedError,
   isCodeRequiredError,
@@ -37,9 +24,16 @@ import {
   useSignOnPaper,
   type SignedCopyInfo,
 } from '@/hooks/use-esign-signing';
-import { PdfViewer } from '@/components/pdf/pdf-viewer';
-import { SigningField } from '@/components/esign/sign/signing-field';
-import { FieldPrompt } from '@/components/esign/sign/field-prompt';
+import { SigningHeader } from '@/components/esign/sign/signing-header';
+import { SigningFooter } from '@/components/esign/sign/signing-footer';
+import {
+  ElectronicSigningNotice,
+  RestoredNotice,
+  SenderMessage,
+} from '@/components/esign/sign/signing-notices';
+import { SigningDocument } from '@/components/esign/sign/signing-document';
+import { SigningConsent } from '@/components/esign/sign/signing-consent';
+import { DeclineDialog, PaperDialog } from '@/components/esign/sign/signing-dialogs';
 import { SignatureCaptureUnavailable } from '@/components/esign/signature-capture-unavailable';
 import {
   LoadingSkeleton,
@@ -48,7 +42,6 @@ import {
 } from '@/components/esign/sign/state-card';
 import {
   findMissing,
-  isCrowded,
   isFieldCompleted,
   missingFieldMessage,
   nextUnfilledField,
@@ -814,170 +807,61 @@ export default function SigningPage() {
       : `${requiredDone} of ${requiredFields.length} required fields done`;
 
   const header = (
-    <header className="border-b bg-surface-card">
-      <div className="mx-auto max-w-4xl px-4 py-3">
-        {association && <p className="text-sm text-content-secondary">{association}</p>}
-        <h1 id="signing-heading" tabIndex={-1} className="text-lg font-semibold text-content outline-none">
-          {heading}
-        </h1>
-        <p className="mt-1 text-sm text-content-secondary">
-          Signing as <span className="font-medium">{data.signer.name ?? 'Signer'}</span>
-          {' · '}
-          {data.signer.email}
-        </p>
-        <p className="mt-1 text-sm text-content-secondary">{contact}</p>
-      </div>
-    </header>
+    <SigningHeader
+      association={association}
+      heading={heading}
+      signerName={data.signer.name}
+      signerEmail={data.signer.email}
+      contact={contact}
+    />
   );
 
   const footer = (
-    // Sticky only where there is height to spare: on a short window (a phone on its
-    // side, a page zoomed to 200% or 400%) a pinned bar would cover the document,
-    // so it sits after the consent box instead. Both positions anchor the message line.
-    <footer className="sticky bottom-0 z-20 border-t bg-surface-card short:relative">
-      {message && (
-        <div className="absolute inset-x-0 bottom-full border-t border-status-warning-border bg-status-warning-bg">
-          <p role="alert" className="mx-auto max-w-4xl px-4 py-2 text-sm text-content">
-            {message}
-          </p>
-        </div>
-      )}
-      <FieldPrompt field={promptField} value={promptField ? signedValues[promptField.id] : undefined} />
-      <div className="mx-auto max-w-4xl px-4 py-2">
-        <div className="flex items-center justify-between gap-2">
-          <p role="status" aria-live="polite" className="text-sm text-content-secondary">
-            {counter}
-          </p>
-          <Button variant="ghost" size="sm" onClick={handleNextField}>
-            Next field
-          </Button>
-        </div>
-        <div className="mt-1 flex gap-3">
-          <Button
-            variant="ghost"
-            className="text-status-danger hover:bg-status-danger-bg hover:text-status-danger"
-            onClick={() => setShowDecline(true)}
-          >
-            Decline
-          </Button>
-          <Button id="finish-signing" className="flex-1" loading={submitMutation.isPending} onClick={handleFinish}>
-            {submitMutation.isPending ? 'Submitting...' : 'Finish'}
-          </Button>
-        </div>
-      </div>
-    </footer>
+    <SigningFooter
+      message={message}
+      promptField={promptField}
+      promptValue={promptField ? signedValues[promptField.id] : undefined}
+      counter={counter}
+      isSubmitting={submitMutation.isPending}
+      onNextField={handleNextField}
+      onDecline={() => setShowDecline(true)}
+      onFinish={handleFinish}
+    />
   );
 
   return (
     <SigningShell header={header} footer={footer}>
       {data.submission.messageBody && (
-        <details open className="mx-auto mt-4 w-full max-w-4xl px-4">
-          <summary className="cursor-pointer text-sm font-medium text-content-secondary">
-            {requesterName ? `Message from ${requesterName}` : 'Message from the sender'}
-          </summary>
-          <div className="mt-2 whitespace-pre-wrap rounded-md bg-surface-hover p-3 text-sm text-content-secondary">
-            {data.submission.messageBody}
-          </div>
-        </details>
+        <SenderMessage requesterName={requesterName} body={data.submission.messageBody} />
       )}
 
-      <details open className="mx-auto mt-4 w-full max-w-4xl px-4">
-        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-content md:min-h-0">
-          About signing electronically
-        </summary>
-        <div className="mt-2 rounded-md border bg-surface-card p-4 text-sm text-content-secondary">
-          <dl className="space-y-2">
-            {ESIGN_DISCLOSURE.map((item) => (
-              <div key={item.heading}>
-                <dt className="font-medium text-content">{item.heading}</dt>
-                <dd>{item.body}</dd>
-              </div>
-            ))}
-          </dl>
-          <Button variant="outline" className="mt-3" onClick={() => setShowPaper(true)}>
-            Sign on paper instead
-          </Button>
-        </div>
-      </details>
+      <ElectronicSigningNotice onSignOnPaper={() => setShowPaper(true)} />
 
-      {restored && (
-        <p role="status" className="mx-auto mt-4 w-full max-w-4xl px-4 text-sm text-content-secondary">
-          We kept what you filled in.
-        </p>
-      )}
+      {restored && <RestoredNotice />}
 
-      <div className="mx-auto w-full max-w-4xl px-4 py-6">
-        <div className="overflow-hidden rounded-md border bg-surface-card p-4 shadow-sm">
-          <PdfViewer
-            pdfUrl={data.pdfUrl}
-            currentPage={currentPage}
-            onPageChange={setCurrentPage}
-            onDocumentLoad={handleDocumentLoad}
-            scale={1}
-            fitToWidth
-          >
-            <div className="absolute inset-0">
-              {currentPageFields.map((field) => (
-                <SigningField
-                  key={field.id}
-                  field={field}
-                  value={signedValues[field.id]}
-                  crowded={isCrowded(field, currentPageFields)}
-                  boxed={data.boxedForm === true}
-                  onActivate={handleFieldActivate}
-                  onTextChange={handleTextChange}
-                />
-              ))}
-            </div>
-          </PdfViewer>
-        </div>
+      <SigningDocument
+        pdfUrl={data.pdfUrl}
+        currentPage={currentPage}
+        onPageChange={setCurrentPage}
+        onDocumentLoad={handleDocumentLoad}
+        currentPageFields={currentPageFields}
+        signedValues={signedValues}
+        boxed={data.boxedForm === true}
+        onActivate={handleFieldActivate}
+        onTextChange={handleTextChange}
+        hasCachedSignature={!!cachedSignature}
+        hasCachedInitials={!!cachedInitials}
+        onChangeSignature={() => {
+          setReturnFocusId('change-signature');
+          setCapture({ mode: 'signature', fieldId: null, isChange: true });
+        }}
+        onChangeInitials={() => {
+          setReturnFocusId('change-initials');
+          setCapture({ mode: 'initials', fieldId: null, isChange: true });
+        }}
+      />
 
-        {(cachedSignature || cachedInitials) && (
-          <p className="mt-3 flex flex-wrap items-center gap-x-4 text-sm text-content-secondary">
-            {cachedSignature && (
-              <Button
-                variant="link"
-                // The link colour, not the button coral: coral-600 is 4.28:1 on the page sand.
-                className="text-content-link"
-                data-field-id="change-signature"
-                onClick={() => {
-                  setReturnFocusId('change-signature');
-                  setCapture({ mode: 'signature', fieldId: null, isChange: true });
-                }}
-              >
-                Change signature
-              </Button>
-            )}
-            {cachedInitials && (
-              <Button
-                variant="link"
-                className="text-content-link"
-                data-field-id="change-initials"
-                onClick={() => {
-                  setReturnFocusId('change-initials');
-                  setCapture({ mode: 'initials', fieldId: null, isChange: true });
-                }}
-              >
-                Change initials
-              </Button>
-            )}
-          </p>
-        )}
-      </div>
-
-      <section className="mx-auto mb-6 w-full max-w-4xl px-4" aria-label="Consent">
-        <label className="flex cursor-pointer items-start gap-3 rounded-md border bg-surface-card p-4">
-          <input
-            ref={consentRef}
-            id="consent-checkbox"
-            type="checkbox"
-            checked={consentChecked}
-            onChange={(e) => setConsentChecked(e.target.checked)}
-            className="mt-1 h-5 w-5 rounded border-edge-strong text-interactive focus-visible:ring-2 focus-visible:ring-focus"
-          />
-          <span className="text-sm leading-relaxed text-content-secondary">{ESIGN_CONSENT_TEXT}</span>
-        </label>
-      </section>
+      <SigningConsent consentRef={consentRef} checked={consentChecked} onChange={setConsentChecked} />
 
       {capture && (
         <SignatureCapture
@@ -999,74 +883,34 @@ export default function SigningPage() {
         />
       )}
 
-      <Dialog open={showPaper} onOpenChange={setShowPaper}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Sign on paper instead?</DialogTitle>
-            <DialogDescription>
-              We will tell {association ?? 'the association'} that you want to sign on paper. This
-              electronic request then ends for everyone on it, and it cannot be signed here.
-            </DialogDescription>
-          </DialogHeader>
-          <label htmlFor="paper-note" className="text-sm font-medium text-content">
-            Note for the association (optional)
-          </label>
-          <textarea
-            id="paper-note"
-            value={paperNote}
-            onChange={(e) => setPaperNote(e.target.value)}
-            placeholder="For example, the best way to reach you"
-            className="h-24 w-full resize-none rounded-sm border border-edge-control px-3 py-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          />
-          {paperMutation.isError && (
-            <p role="alert" className="text-sm text-status-danger">
-              {describeError(paperMutation.error, 'We could not send your request.')}
-            </p>
-          )}
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setShowPaper(false)}>
-              Go back
-            </Button>
-            <Button onClick={handlePaper} loading={paperMutation.isPending}>
-              {paperMutation.isPending ? 'Sending...' : 'Sign on paper'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <PaperDialog
+        open={showPaper}
+        onOpenChange={setShowPaper}
+        association={association}
+        note={paperNote}
+        onNoteChange={setPaperNote}
+        error={
+          paperMutation.isError
+            ? describeError(paperMutation.error, 'We could not send your request.')
+            : null
+        }
+        pending={paperMutation.isPending}
+        onConfirm={handlePaper}
+      />
 
-      <Dialog open={showDecline} onOpenChange={setShowDecline}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Decline to sign?</DialogTitle>
-            <DialogDescription>
-              Your decision is recorded, and you will not be able to sign this request. Any
-              reason you give is shared with the sender and the association's managers.
-            </DialogDescription>
-          </DialogHeader>
-          <label htmlFor="decline-reason" className="text-sm font-medium text-content">
-            Reason (optional)
-          </label>
-          <textarea
-            id="decline-reason"
-            value={declineReason}
-            onChange={(e) => setDeclineReason(e.target.value)}
-            className="h-24 w-full resize-none rounded-sm border border-edge-control px-3 py-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          />
-          {declineMutation.isError && (
-            <p role="alert" className="text-sm text-status-danger">
-              {describeError(declineMutation.error, 'We could not record your decision.')}
-            </p>
-          )}
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setShowDecline(false)}>
-              Go back
-            </Button>
-            <Button variant="destructive" onClick={handleDecline} loading={declineMutation.isPending}>
-              {declineMutation.isPending ? 'Declining...' : 'Decline to sign'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DeclineDialog
+        open={showDecline}
+        onOpenChange={setShowDecline}
+        reason={declineReason}
+        onReasonChange={setDeclineReason}
+        error={
+          declineMutation.isError
+            ? describeError(declineMutation.error, 'We could not record your decision.')
+            : null
+        }
+        pending={declineMutation.isPending}
+        onConfirm={handleDecline}
+      />
     </SigningShell>
   );
 }
