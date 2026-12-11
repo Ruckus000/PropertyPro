@@ -8,7 +8,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 import { parseAdminBody } from '@/lib/api/parse-body';
 import { withAdminErrorHandler } from '@/lib/api/with-error-handler';
-import { AGENT_AUDIT_METADATA, requireAgentKey } from '@/lib/auth/agent-key';
+import { requireAgentKey } from '@/lib/auth/agent-key';
 import { noteSchema, addThreadNote } from '@/lib/server/inbox-actions';
 
 export const dynamic = 'force-dynamic';
