@@ -1,7 +1,5 @@
-'use client';
-
-import { StatusBadge, type StatusKey } from '@propertypro/ui';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Section, SectionHeader } from '@propertypro/ui/components/shared/section';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
 import type { TransparencyMeetingNotice } from '@/lib/services/transparency-service';
 import { formatInCommunityTimezone } from '@/lib/utils/format-date';
 
@@ -10,14 +8,11 @@ interface Props {
   timezone: string;
 }
 
-function statusForMeeting(value: boolean | null): StatusKey {
-  if (value == null) return 'neutral';
-  return value ? 'completed' : 'overdue';
-}
-
-function statusLabel(value: boolean | null): string {
-  if (value == null) return 'Not recorded';
-  return value ? 'Requirement met' : 'Requirement missed';
+function statusFor(value: boolean | null): { kind: StatusGlyphKind; label: string } {
+  if (value == null) return { kind: 'not-started', label: 'Not recorded' };
+  return value
+    ? { kind: 'done', label: 'Requirement met' }
+    : { kind: 'overdue', label: 'Requirement missed' };
 }
 
 function formatLeadTime(value: number | null, required: number): string {
@@ -30,16 +25,15 @@ function formatLeadTime(value: number | null, required: number): string {
 
 export function MeetingNoticeTable({ meetings, timezone }: Props) {
   return (
-    <Card className="border-edge bg-surface-card">
-      <CardHeader className="flex-row items-center justify-between space-y-0">
-        <div className="flex flex-col">
-          <CardTitle>Meeting Notice History</CardTitle>
-          <CardDescription>Last 12 months tracked in PropertyPro</CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent>
+    <Section aria-labelledby="transparency-meetings">
+      <SectionHeader
+        id="transparency-meetings"
+        title="Meeting Compliance Records"
+        description="Meeting notice history, last 12 months tracked in PropertyPro"
+      />
+      <div className="px-4 py-3">
         {meetings.length === 0 ? (
-          <p className="rounded-md border border-edge bg-surface-page p-3 text-sm text-content-secondary">
+          <p className="text-sm text-content-secondary">
             No meeting notices have been recorded in PropertyPro for the last 12 months.
           </p>
         ) : (
@@ -68,10 +62,7 @@ export function MeetingNoticeTable({ meetings, timezone }: Props) {
                       </td>
                       <td className="py-3 pr-3">{formatLeadTime(meeting.leadTimeHours, meeting.requiredLeadTimeHours)}</td>
                       <td className="py-3">
-                        <div className="flex items-center gap-2">
-                          <StatusBadge status={statusForMeeting(meeting.metRequirement)} showLabel={false} />
-                          <span>{statusLabel(meeting.metRequirement)}</span>
-                        </div>
+                        <StatusGlyph {...statusFor(meeting.metRequirement)} />
                       </td>
                     </tr>
                   ))}
@@ -79,9 +70,9 @@ export function MeetingNoticeTable({ meetings, timezone }: Props) {
               </table>
             </div>
 
-            <div className="space-y-3 sm:hidden">
+            <div className="divide-y divide-edge sm:hidden">
               {meetings.map((meeting) => (
-                <article key={`mobile-${meeting.id}`} className="rounded-md border border-edge p-3">
+                <article key={`mobile-${meeting.id}`} className="py-3 first:pt-0">
                   <h3 className="text-sm font-semibold text-content">{meeting.title}</h3>
                   <p className="text-xs uppercase tracking-wide text-content-tertiary">{meeting.meetingType}</p>
                   <dl className="mt-2 space-y-1 text-sm text-content-secondary">
@@ -98,16 +89,13 @@ export function MeetingNoticeTable({ meetings, timezone }: Props) {
                       <dd className="inline">{formatLeadTime(meeting.leadTimeHours, meeting.requiredLeadTimeHours)}</dd>
                     </div>
                   </dl>
-                  <div className="mt-2 flex items-center gap-2 text-sm font-medium text-content-secondary">
-                    <StatusBadge status={statusForMeeting(meeting.metRequirement)} showLabel={false} />
-                    <span>{statusLabel(meeting.metRequirement)}</span>
-                  </div>
+                  <StatusGlyph className="mt-2" {...statusFor(meeting.metRequirement)} />
                 </article>
               ))}
             </div>
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </Section>
   );
 }

@@ -23,6 +23,10 @@ vi.mock('@propertypro/db/unsafe', () => ({
 }));
 vi.mock('@/lib/api/branding', () => ({
   getCommunityPublicInfo: getCommunityPublicInfoMock,
+  getBrandingForCommunity: async () => null,
+}));
+vi.mock('@/lib/branding/branding-image-url', () => ({
+  resolveBrandingImageUrl: async () => null,
 }));
 // Real module: exercises the real resolveLifecycleState + getFeaturesForCommunity.
 vi.mock('@propertypro/shared', async (orig) => ({ ...(await orig<any>()) }));

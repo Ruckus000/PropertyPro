@@ -1,7 +1,7 @@
 'use client';
 
 import { Badge } from '@propertypro/ui';
-import { Card, CardContent } from '@/components/ui/card';
+import { BareFrame } from '@/components/shared/bare-frame';
 import type { TransparencyPageData } from '@/lib/services/transparency-service';
 import { ScopeNotice } from './scope-notice';
 import { DocumentChecklistSection } from './document-checklist-section';
@@ -12,6 +12,8 @@ import { TransparencyFooter } from './transparency-footer';
 
 interface Props {
   data: TransparencyPageData;
+  /** The community's logo from its branding, when it has one. */
+  logoUrl?: string | null;
 }
 
 function communityTypeLabel(value: string): string {
@@ -20,7 +22,7 @@ function communityTypeLabel(value: string): string {
   return 'Community';
 }
 
-export function TransparencyPage({ data }: Props) {
+export function TransparencyPage({ data, logoUrl }: Props) {
   const cityState = [data.community.city, data.community.state].filter(Boolean).join(', ');
 
   const jsonLd = {
@@ -36,60 +38,51 @@ export function TransparencyPage({ data }: Props) {
   };
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-6 py-12 print:max-w-none print:px-0 print:py-0">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
-      />
+    <BareFrame name={data.community.name} logoUrl={logoUrl}>
+      <div className="space-y-6">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
+        />
 
-      <header className="space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-content-link">Compliance Transparency</p>
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-semibold text-content sm:text-4xl">{data.community.name}</h1>
-          <Badge variant="info" size="md">{communityTypeLabel(data.community.communityType)}</Badge>
-        </div>
-        <p className="text-sm text-content-secondary">{cityState || 'Florida'} community records published by association opt-in.</p>
-      </header>
+        <header className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-display text-3xl font-medium text-content sm:text-4xl">
+              Compliance transparency
+            </h1>
+            <Badge variant="info" size="md">{communityTypeLabel(data.community.communityType)}</Badge>
+          </div>
+          <p className="text-sm text-content-secondary">
+            {cityState || 'Florida'} community records published by association opt-in.
+          </p>
+        </header>
 
-      <ScopeNotice />
+        <ScopeNotice />
 
-      <section className="space-y-3">
-        <h2 className="text-xl font-semibold text-content">Document Posting Status</h2>
         <DocumentChecklistSection groups={data.documents} />
-      </section>
 
-      <section className="space-y-3">
-        <h2 className="text-xl font-semibold text-content">Meeting Compliance Records</h2>
         <MeetingNoticeTable meetings={data.meetingNotices.meetings} timezone={data.community.timezone} />
-      </section>
 
-      <section className="space-y-3">
-        <h2 className="text-xl font-semibold text-content">Minutes Tracking</h2>
         <MinutesAvailabilityGrid
           months={data.minutesAvailability.months}
           monthsWithMinutes={data.minutesAvailability.monthsWithMinutes}
         />
-      </section>
 
-      <section className="space-y-3">
-        <h2 className="text-xl font-semibold text-content">Access Controls</h2>
         <PortalStatusSection
           passwordProtected={data.portalStatus.passwordProtected}
           individualCredentials={data.portalStatus.individualCredentials}
         />
-      </section>
 
-      <Card className="hidden print:block print:border-black print:bg-surface-card">
-        <CardContent>
-          <p className="text-sm font-semibold">Printed from PropertyPro Transparency Page</p>
-          <p className="text-xs">Printed at {new Date().toLocaleString('en-US')}</p>
-        </CardContent>
-      </Card>
+        <div className="hidden border-t border-edge-strong pt-3 print:block">
+          <p className="text-sm font-semibold text-content">Printed from PropertyPro Transparency Page</p>
+          <p className="text-xs text-content-secondary">Printed at {new Date().toLocaleString('en-US')}</p>
+        </div>
 
-      <TransparencyFooter
-        communityType={communityTypeLabel(data.community.communityType)}
-        generatedAt={data.metadata.generatedAt}
-      />
-    </main>
+        <TransparencyFooter
+          communityType={communityTypeLabel(data.community.communityType)}
+          generatedAt={data.metadata.generatedAt}
+        />
+      </div>
+    </BareFrame>
   );
 }
