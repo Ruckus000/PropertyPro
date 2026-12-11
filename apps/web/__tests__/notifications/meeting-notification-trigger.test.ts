@@ -11,7 +11,7 @@
  * Tests here only verify notification side-effects on the happy path.
  * HTTP error status code assertions (401, 403, etc.) belong in meetings/route.test.ts.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mock queueNotification before importing the route
 const queueNotificationMock = vi.hoisted(() => vi.fn());
@@ -77,6 +77,7 @@ vi.mock('@propertypro/shared', async (importOriginal) => ({
 
 vi.mock('@/lib/db/access-control', () => ({
   requirePermission: vi.fn(), // no-op: this test focuses on notification side-effects, not RBAC
+  requireBoardDesignation: vi.fn(),
 }));
 
 vi.mock('@/lib/api/error-handler', () => ({
@@ -114,11 +115,17 @@ vi.mock('@/lib/api/zod/error-formatter', () => ({
   formatZodErrors: (e: unknown) => [],
 }));
 
-vi.mock('@/lib/utils/meeting-calculator', () => ({
-  calculateMinutesPostingDeadline: () => new Date(),
-  calculateNoticePostBy: () => new Date(),
-  calculateOwnerVoteDocsDeadline: () => new Date(),
-}));
+vi.mock('@/lib/utils/meeting-calculator', async () => {
+  // The notice email's lead time and on-time test come from these two; keep the
+  // real rule (importActual bypasses the empty `@propertypro/shared` mock).
+  const shared = await vi.importActual<typeof import('@propertypro/shared')>('@propertypro/shared');
+  return {
+    calculateMinutesPostingDeadline: () => new Date(),
+    calculateNoticePostBy: shared.calculateNoticePostBy,
+    calculateOwnerVoteDocsDeadline: () => new Date(),
+    getNoticeLeadDays: shared.getNoticeLeadDays,
+  };
+});
 
 vi.mock('@/lib/middleware/subscription-guard', () => ({
   requireActiveSubscriptionForMutation: vi.fn().mockResolvedValue(undefined),
@@ -196,6 +203,65 @@ describe('meeting creation triggers notification', () => {
       'all',
       'user-1',
     );
+  });
+
+  describe('the notice rule the email may state, by community type', () => {
+    // 2026-04-01 12:00 UTC: every meeting below is in the future.
+    const NOW = new Date('2026-04-01T12:00:00.000Z');
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(NOW);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    async function createAs(
+      communityType: 'condo_718' | 'hoa_720' | 'apartment',
+      body: Record<string, unknown>,
+    ) {
+      // Same manager the outer beforeEach set up, in a community of this type.
+      const manager = await requireCommunityMembershipMock.getMockImplementation()!();
+      requireCommunityMembershipMock.mockResolvedValue({ ...manager, communityType });
+      const request = new Request('http://localhost:3000/api/v1/meetings', {
+        method: 'POST',
+        body: JSON.stringify({ communityId: 5, title: 'Meeting', location: 'Clubhouse', ...body }),
+        headers: { 'Content-Type': 'application/json' },
+      });
+      await POST(request as unknown as import('next/server').NextRequest);
+      expect(queueNotificationMock).toHaveBeenCalledTimes(1);
+      return queueNotificationMock.mock.calls[0]?.[1] as { noticeRule: unknown };
+    }
+
+    it('condo annual meeting: §718.112(2)(d), 14 days, given in time', async () => {
+      const event = await createAs('condo_718', { meetingType: 'annual', startsAt: '2026-04-20T19:00:00.000Z' });
+      expect(event.noticeRule).toEqual({ statute: '§718.112(2)(d)', leadDays: 14, givenInTime: true });
+    });
+
+    it('condo board meeting: §718.112(2)(c), 48 hours', async () => {
+      const event = await createAs('condo_718', { meetingType: 'board', startsAt: '2026-04-05T19:00:00.000Z' });
+      expect(event.noticeRule).toEqual({ statute: '§718.112(2)(c)', leadDays: 2, givenInTime: true });
+    });
+
+    it('HOA board meeting that considers a special assessment: §720.303(2), 14 days, created inside its window', async () => {
+      const event = await createAs('hoa_720', {
+        meetingType: 'board',
+        startsAt: '2026-04-10T19:00:00.000Z',
+        considersSpecialAssessment: true,
+      });
+      expect(event.noticeRule).toEqual({ statute: '§720.303(2)', leadDays: 14, givenInTime: false });
+    });
+
+    it('HOA annual meeting: §720.306(5)', async () => {
+      const event = await createAs('hoa_720', { meetingType: 'annual', startsAt: '2026-04-20T19:00:00.000Z' });
+      expect(event.noticeRule).toEqual({ statute: '§720.306(5)', leadDays: 14, givenInTime: true });
+    });
+
+    it('apartment: no notice rule at all', async () => {
+      const event = await createAs('apartment', { meetingType: 'annual', startsAt: '2026-04-20T19:00:00.000Z' });
+      expect(event.noticeRule).toBeNull();
+    });
   });
 
   it('does not call queueNotification for update action', async () => {

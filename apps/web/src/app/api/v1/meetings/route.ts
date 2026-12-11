@@ -28,6 +28,7 @@ import {
   buildMeetingNoticeWarning,
 } from '@/lib/meetings/notice-warning';
 import { MEETING_AGENDA_MAX_LENGTH } from '@/lib/meetings/agenda';
+import { buildMeetingNoticeEmailRule } from '@/lib/meetings/notice-email-rule';
 import type { NoticeWarning } from '@/lib/compliance/notice-window';
 import { createNotificationsForEvent, queueNotification } from '@/lib/services/notification-service';
 import {
@@ -398,6 +399,13 @@ async function handleCreate(
         }),
         location,
         meetingType: emailMeetingType,
+        noticeRule: buildMeetingNoticeEmailRule({
+          startsAt: startsAtDate,
+          meetingType,
+          communityType,
+          flags: { considersSpecialAssessment, considersUseRuleChange },
+          now: new Date(),
+        }),
         sourceType: 'meeting',
         sourceId: String(createdMeeting.id),
       },

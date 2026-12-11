@@ -407,6 +407,7 @@ describe('notification-service', () => {
         meetingTime: '7:00 PM EST',
         location: 'Clubhouse',
         meetingType: 'owner',
+        noticeRule: { statute: '§718.112(2)(d)', leadDays: 14, givenInTime: true },
       };
 
       const count = await sendNotification(COMMUNITY_ID, event, 'all', 'actor-1');
@@ -420,6 +421,35 @@ describe('notification-service', () => {
           unsubscribeUrl: expect.any(String),
         }),
       );
+    });
+
+    it.each([
+      ['condo', { statute: '§718.112(2)(c)', leadDays: 14, givenInTime: false }],
+      ['apartment', null],
+    ] as const)('hands the %s notice rule to the meeting email unchanged', async (_label, noticeRule) => {
+      setupMock(
+        [{ userId: 'u-owner', role: 'resident', isAdmin: false, isUnitOwner: true, displayTitle: 'Owner' }],
+        [{ id: 'u-owner', email: 'owner@example.com', fullName: 'Owner', deletedAt: null }],
+        [],
+      );
+
+      await sendNotification(
+        COMMUNITY_ID,
+        {
+          type: 'meeting_notice',
+          meetingTitle: 'Board Meeting',
+          meetingDate: 'March 15, 2026',
+          meetingTime: '7:00 PM EST',
+          location: 'Clubhouse',
+          meetingType: 'board',
+          noticeRule,
+        },
+        'all',
+        'actor-1',
+      );
+
+      const react = sendEmailMock.mock.calls[0]?.[0]?.react as { props: { noticeRule: unknown } };
+      expect(react.props.noticeRule).toEqual(noticeRule);
     });
 
     it('sends maintenance update emails', async () => {
@@ -749,6 +779,7 @@ describe('notification-service', () => {
         meetingTime: '7:00 PM EST',
         location: 'Clubhouse',
         meetingType: 'board',
+        noticeRule: { statute: '§718.112(2)(c)', leadDays: 2, givenInTime: true },
       };
 
       const count = await sendNotification(COMMUNITY_ID, event, 'all', 'actor-1');
@@ -817,6 +848,7 @@ describe('notification-service', () => {
         meetingTime: '7:00 PM EST',
         location: 'Clubhouse',
         meetingType: 'board',
+        noticeRule: { statute: '§718.112(2)(c)', leadDays: 2, givenInTime: true },
         sourceType: 'meeting',
         sourceId: 'meeting-1',
       };
@@ -869,6 +901,7 @@ describe('notification-service', () => {
         meetingTime: '7:00 PM EST',
         location: 'Clubhouse',
         meetingType: 'board',
+        noticeRule: { statute: '§718.112(2)(c)', leadDays: 2, givenInTime: true },
       };
 
       await sendNotification(COMMUNITY_ID, event, 'all', 'actor-1');
@@ -921,6 +954,7 @@ describe('notification-service', () => {
         meetingTime: '7:00 PM EST',
         location: 'Clubhouse',
         meetingType: 'board',
+        noticeRule: { statute: '§718.112(2)(c)', leadDays: 2, givenInTime: true },
       };
 
       await sendNotification(COMMUNITY_ID, event, 'all');
@@ -958,6 +992,7 @@ describe('notification-service', () => {
         meetingTime: '7:00 PM EST',
         location: 'Clubhouse',
         meetingType: 'board',
+        noticeRule: { statute: '§718.112(2)(c)', leadDays: 2, givenInTime: true },
       };
 
       const count = await sendNotification(COMMUNITY_ID, event, 'all');
@@ -992,6 +1027,7 @@ describe('notification-service', () => {
       meetingTime: '7:00 PM EST',
       location: 'Clubhouse',
       meetingType: 'board',
+      noticeRule: { statute: '§718.112(2)(c)', leadDays: 2, givenInTime: true },
       sourceType: 'meeting',
       sourceId: 'meeting-1',
     };

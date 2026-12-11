@@ -452,6 +452,7 @@ describe('POST /api/v1/meetings — create', () => {
         meetingTime: '6:00 PM EST',
         location: 'Clubhouse',
         meetingType: 'owner',
+        noticeRule: { statute: '§718.112(2)(d)', leadDays: 14, givenInTime: true },
         sourceType: 'meeting',
         sourceId: '7',
       },

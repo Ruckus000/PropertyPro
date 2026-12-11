@@ -170,10 +170,10 @@ export const FIXTURES: Record<string, TemplateFixture> = {
     accent: 'coral',
     sender: 'association',
     minimal: () => (
-      <E.MeetingNoticeEmail branding={association} recipientName="Marisol" meetingTitle="2027 budget adoption meeting" meetingDate="Thursday, October 2, 2026" meetingTime="6:30 PM EDT" location="Club room, 2nd floor" meetingType="owner" />
+      <E.MeetingNoticeEmail branding={association} recipientName="Marisol" meetingTitle="2027 budget adoption meeting" meetingDate="Thursday, October 2, 2026" meetingTime="6:30 PM EDT" location="Club room, 2nd floor" meetingType="owner" noticeRule={{ statute: '§718.112(2)(e)', leadDays: 14, givenInTime: true }} />
     ),
     rich: () => (
-      <E.MeetingNoticeEmail branding={bulk} recipientName="Marisol" meetingTitle="2027 budget adoption meeting" meetingDate="Thursday, October 2, 2026" meetingTime="6:30 PM EDT" location="Club room, 2nd floor" agendaUrl={url('agenda/1')} meetingType="owner" />
+      <E.MeetingNoticeEmail branding={bulk} recipientName="Marisol" meetingTitle="2027 budget adoption meeting" meetingDate="Thursday, October 2, 2026" meetingTime="6:30 PM EDT" location="Club room, 2nd floor" agendaUrl={url('agenda/1')} meetingType="owner" noticeRule={{ statute: '§718.112(2)(e)', leadDays: 14, givenInTime: true }} />
     ),
   },
   'calendar-event-reminder-email': {
