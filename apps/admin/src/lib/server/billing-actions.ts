@@ -495,6 +495,41 @@ export interface PlanChangePreview {
 }
 
 /**
+ * The proration invoice `changePlan` would raise for `target` right now, as
+ * Stripe computes it. Read-only.
+ *
+ * `invoices.createPreview` with the same item swap and the same
+ * `proration_behavior: 'always_invoice'` that `changePlan` sends. The preview
+ * route and the agent confirm both call this, so the amount the owner approved
+ * and the amount re-checked just before the charge come from one request shape.
+ */
+export async function previewProrationInvoice(
+  target: Pick<PlanTarget, 'subscriptionId' | 'itemId' | 'targetPriceId'>,
+): Promise<{ amountDue: number; currency: string }> {
+  const stripe = getStripeClient();
+  const invoice = await stripe.invoices.createPreview({
+    subscription: target.subscriptionId,
+    subscription_details: {
+      items: [{ id: target.itemId, price: target.targetPriceId }],
+      proration_behavior: 'always_invoice',
+    },
+  });
+  return { amountDue: invoice.amount_due, currency: invoice.currency };
+}
+
+/**
+ * The subscription's live price id, from a fresh retrieve. Read-only.
+ *
+ * Used after `changePlan` to learn whether Stripe actually moved the price:
+ * a repeated idempotency key (§2) returns the stored response and changes
+ * nothing, and the response alone cannot tell the two apart.
+ */
+export async function readSubscriptionPriceId(subscriptionId: string): Promise<string | null> {
+  const state = await retrieveSubscriptionState(subscriptionId);
+  return state.priceId;
+}
+
+/**
  * Ask Stripe what `changePlan` would invoice right now, without changing anything.
  *
  * `invoices.createPreview` with the same item swap and the same
@@ -509,13 +544,7 @@ export async function previewPlanChange(
   const target = await resolvePlanTarget(communityId, planId);
   const stripe = getStripeClient();
 
-  const invoice = await stripe.invoices.createPreview({
-    subscription: target.subscriptionId,
-    subscription_details: {
-      items: [{ id: target.itemId, price: target.targetPriceId }],
-      proration_behavior: 'always_invoice',
-    },
-  });
+  const invoice = await previewProrationInvoice(target);
 
   const price = await stripe.prices.retrieve(target.targetPriceId);
   if (price.unit_amount === null) {
@@ -533,7 +562,7 @@ export async function previewPlanChange(
     currentPlan: target.currentPlan,
     newPlan: planId,
     interval: target.interval,
-    amountDueNow: invoice.amount_due,
+    amountDueNow: invoice.amountDue,
     currency: invoice.currency,
     newRecurringAmount: price.unit_amount,
     subscriptionId: target.subscriptionId,

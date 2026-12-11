@@ -42,6 +42,12 @@ const h = vi.hoisted(() => {
     },
   }));
 
+  /**
+   * The subscription's live price, as Stripe holds it. `update` moves it unless
+   * `replayUpdate` is set, which models Stripe answering a repeated idempotency
+   * key with the stored response and changing nothing.
+   */
+  const stripeState = { priceId: 'price_ess_m', replayUpdate: false };
   const subscriptionsRetrieve = vi.fn(async (_id: string, _params?: unknown) => ({
     id: 'sub_1',
     status: 'active',
@@ -50,18 +56,23 @@ const h = vi.hoisted(() => {
     pause_collection: null,
     discounts: [],
     items: {
-      data: [{ id: 'si_1', price: { id: 'price_ess_m', recurring: { interval: 'month' } } }],
+      data: [{ id: 'si_1', price: { id: stripeState.priceId, recurring: { interval: 'month' } } }],
     },
   }));
   const subscriptionsUpdate = vi.fn(
-    async (_id: string, _params: unknown, _options?: { idempotencyKey: string }) => ({
-      id: 'sub_1',
-    }),
+    async (
+      _id: string,
+      params: { items?: Array<{ price?: string }> },
+      _options?: { idempotencyKey: string },
+    ) => {
+      const next = params.items?.[0]?.price;
+      if (!stripeState.replayUpdate && next) stripeState.priceId = next;
+      return { id: 'sub_1' };
+    },
   );
-  const invoicesCreatePreview = vi.fn(async (_params: unknown) => ({
-    amount_due: 4200,
-    currency: 'usd',
-  }));
+  /** What Stripe's preview invoice answers; a test moves it to model drift. */
+  const previewInvoice = { amount_due: 4200, currency: 'usd' };
+  const invoicesCreatePreview = vi.fn(async (_params: unknown) => ({ ...previewInvoice }));
   const pricesRetrieve = vi.fn(async (id: string) => ({ id, unit_amount: 19900 }));
 
   const getStripeClient = vi.fn(() => ({
@@ -72,6 +83,8 @@ const h = vi.hoisted(() => {
 
   return {
     fixtures,
+    stripeState,
+    previewInvoice,
     createAdminClient,
     getStripeClient,
     subscriptionsRetrieve,
@@ -153,6 +166,10 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   h.fixtures.communities = { data: { ...COMMUNITY }, error: null };
+  h.stripeState.priceId = 'price_ess_m';
+  h.stripeState.replayUpdate = false;
+  h.previewInvoice.amount_due = 4200;
+  h.previewInvoice.currency = 'usd';
   h.requireAgentKey.mockResolvedValue(actor);
   h.logAdminAction.mockResolvedValue(undefined);
   process.env.AGENT_API_KEY_SHA256 = KEY;
@@ -251,6 +268,64 @@ describe('POST plan-change (confirm)', () => {
       newValues: { plan: 'professional', priceId: 'price_pro_m', interval: 'month' },
       metadata: { via: 'agent_api', previewAmountDue: 4200, currency: 'usd' },
     });
+  });
+
+  it('re-previews with Stripe before charging and reports the figure as the PREVIEWED amount', async () => {
+    const res = await confirm({ communityId: 1, planId: 'professional', previewToken: token() });
+
+    expect(h.invoicesCreatePreview).toHaveBeenCalledTimes(1);
+    expect(h.invoicesCreatePreview).toHaveBeenCalledWith({
+      subscription: 'sub_1',
+      subscription_details: {
+        items: [{ id: 'si_1', price: 'price_pro_m' }],
+        proration_behavior: 'always_invoice',
+      },
+    });
+    // The re-preview runs before the one Stripe write.
+    expect(h.invoicesCreatePreview.mock.invocationCallOrder[0]!).toBeLessThan(
+      h.subscriptionsUpdate.mock.invocationCallOrder[0]!,
+    );
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data).toEqual({
+      after: { plan: 'professional', priceId: 'price_pro_m', interval: 'month' },
+      previewAmountDue: 4200,
+      currency: 'usd',
+    });
+    expect(data).not.toHaveProperty('amountDue');
+  });
+
+  it.each([
+    ['one cent more', { amount_due: 4201, currency: 'usd' }],
+    ['one cent less', { amount_due: 4199, currency: 'usd' }],
+    ['a different currency', { amount_due: 4200, currency: 'eur' }],
+  ])(
+    'refuses with 409 PREVIEW_AMOUNT_CHANGED when Stripe now computes %s, and never charges',
+    async (_name, now) => {
+      h.previewInvoice.amount_due = now.amount_due;
+      h.previewInvoice.currency = now.currency;
+      const res = await confirm({ communityId: 1, planId: 'professional', previewToken: token() });
+
+      expect(changePlan).not.toHaveBeenCalled();
+      expect(h.subscriptionsUpdate).not.toHaveBeenCalled();
+      expect(res.status).toBe(409);
+      expect((await res.json()).error.code).toBe('PREVIEW_AMOUNT_CHANGED');
+      expect(h.logAdminAction).not.toHaveBeenCalled();
+    },
+  );
+
+  it('answers 409 PLAN_CHANGE_NOT_APPLIED and audits nothing when Stripe replays an earlier change', async () => {
+    h.stripeState.replayUpdate = true;
+    const res = await confirm({ communityId: 1, planId: 'professional', previewToken: token() });
+
+    expect(changePlan).toHaveBeenCalledTimes(1);
+    expect(res.status).toBe(409);
+    const { error } = await res.json();
+    expect(error.code).toBe('PLAN_CHANGE_NOT_APPLIED');
+    expect(error.message).toBe(
+      'Stripe treated this as a repeat of a change made in the last 24 hours; nothing changed.',
+    );
+    expect(h.logAdminAction).not.toHaveBeenCalled();
   });
 
   it('never records the token in the audit entry', async () => {
