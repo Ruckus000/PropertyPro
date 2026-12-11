@@ -28,16 +28,24 @@ import {
  * app that holds the service-role key.
  */
 describe('the roots it scans', () => {
-  it('covers both apps that open an internal prefix in middleware', () => {
+  it('covers every prefix a middleware opens past the session gate', () => {
     expect(INTERNAL_ROOTS.map((r) => r.dir)).toEqual([
       'apps/web/src/app/api/v1/internal',
       'apps/admin/src/app/api/admin/internal',
+      'apps/admin/src/app/api/admin/agent',
     ]);
   });
 
   it('exempts nothing on the console, which holds the service-role key', () => {
-    const admin = INTERNAL_ROOTS.find((r) => r.dir.startsWith('apps/admin'));
-    expect(admin?.exemptions).toEqual([]);
+    for (const admin of INTERNAL_ROOTS.filter((r) => r.dir.startsWith('apps/admin'))) {
+      expect(admin.exemptions).toEqual([]);
+    }
+  });
+
+  it('the agent root requires requireAgentKey, the cron roots requireCronSecret', () => {
+    const calls = Object.fromEntries(INTERNAL_ROOTS.map((r) => [r.dir, r.requiredCall]));
+    expect(calls['apps/admin/src/app/api/admin/agent']).toBe('requireAgentKey');
+    expect(calls['apps/admin/src/app/api/admin/internal']).toBe('requireCronSecret');
   });
 
   it('every exemption carries a reason', () => {
@@ -65,6 +73,7 @@ describe('scanRoot', () => {
         dir: 'apps/admin/src/app/api/admin/internal-renamed',
         urlPrefix: '/api/admin/internal-renamed/',
         middleware: 'apps/admin/src/middleware.ts',
+        requiredCall: 'requireCronSecret',
         exemptions: [],
       }),
     ).toThrow(CannotCheckError);
@@ -77,6 +86,7 @@ describe('scanRoot', () => {
         dir: 'apps/admin/src/lib/pwa',
         urlPrefix: '/api/admin/internal/',
         middleware: 'apps/admin/src/middleware.ts',
+        requiredCall: 'requireCronSecret',
         exemptions: [],
       }),
     ).toThrow(CannotCheckError);
@@ -87,6 +97,7 @@ describe('scanRoot', () => {
       dir: 'apps/admin/src/app/api/admin/internal',
       urlPrefix: '/api/admin/internal/',
       middleware: 'apps/admin/src/middleware.ts',
+      requiredCall: 'requireCronSecret',
       exemptions: [{ file: 'apps/admin/src/app/api/admin/internal/gone/route.ts', reason: 'x'.repeat(30) }],
     });
     expect(violations).toHaveLength(1);
@@ -113,6 +124,7 @@ describe('scanRoot over an injected root', () => {
     dir: relativeDir,
     urlPrefix: '/api/admin/internal/',
     middleware: 'apps/admin/src/middleware.ts',
+    requiredCall: 'requireCronSecret',
     exemptions: [],
   });
 
@@ -200,6 +212,40 @@ describe('scanRoot over an injected root', () => {
 
     const { violations } = scanRoot(rootAt(dir), base);
     expect(violations).toHaveLength(1);
+  });
+});
+
+describe('a root with requiredCall requireAgentKey', () => {
+  let base: string;
+  beforeEach(() => {
+    base = mkdtempSync(join(tmpdir(), 'agent-key-auth-'));
+    mkdirSync(join(base, 'agent', 'x'), { recursive: true });
+  });
+  afterEach(() => {
+    rmSync(base, { recursive: true, force: true });
+  });
+  const root = {
+    dir: 'agent',
+    urlPrefix: '/api/admin/agent/',
+    middleware: 'apps/admin/src/middleware.ts',
+    requiredCall: 'requireAgentKey',
+    exemptions: [],
+  };
+
+  it('fails a route that calls only requireCronSecret', () => {
+    writeFileSync(join(base, 'agent', 'x', 'route.ts'), 'requireCronSecret(req, s);\n');
+    const { violations } = scanRoot(root, base);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]!.message).toContain('No requireAgentKey(...) call');
+  });
+
+  it('passes a route that calls requireAgentKey', () => {
+    writeFileSync(join(base, 'agent', 'x', 'route.ts'), 'await requireAgentKey(req);\n');
+    expect(scanRoot(root, base).violations).toEqual([]);
+  });
+
+  it('REFUSES when the agent root directory is missing', () => {
+    expect(() => scanRoot({ ...root, dir: 'missing' }, base)).toThrow(CannotCheckError);
   });
 });
 

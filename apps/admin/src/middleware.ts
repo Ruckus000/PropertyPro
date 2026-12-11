@@ -240,6 +240,23 @@ function isInternalCronPath(pathname: string): boolean {
   return pathname.startsWith(INTERNAL_CRON_PREFIX);
 }
 
+/**
+ * The agent API prefix: key-authenticated routes with no browser session.
+ *
+ * Same argument as `INTERNAL_CRON_PREFIX`. The trailing slash is the whole of
+ * the tightness: `/api/admin/agent` and `/api/admin/agentx` do not match and
+ * keep requiring a session. Safety comes from the guard, not from this function:
+ * every route handler under `apps/admin/src/app/api/admin/agent/` must call
+ * `requireAgentKey`, which fails closed, and `pnpm guard:internal-cron-auth`
+ * scans that root (with `requiredCall: 'requireAgentKey'`) and fails the build
+ * if one stops. No method filter, for the reason given above.
+ */
+const AGENT_API_PREFIX = '/api/admin/agent/';
+
+function isAgentApiPath(pathname: string): boolean {
+  return pathname.startsWith(AGENT_API_PREFIX);
+}
+
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 function isApiRoute(pathname: string): boolean {
@@ -366,11 +383,12 @@ async function handleRequest(request: NextRequest): Promise<Response> {
 
   // 5. Allow public paths, and the scheduled-job prefix, through (no admin
   //    session check). The internal routes authenticate themselves with the
-  //    cron bearer — see `isInternalCronPath`.
+  //    cron bearer — see `isInternalCronPath`. The agent API authenticates with
+  //    its key — see `isAgentApiPath`.
   //
   //    It sits AFTER the rate limiter on purpose: an unauthenticated,
   //    session-less POST is exactly the surface that should stay throttled.
-  if (isPublicPath(pathname) || isInternalCronPath(pathname)) {
+  if (isPublicPath(pathname) || isInternalCronPath(pathname) || isAgentApiPath(pathname)) {
     return buildForwardedResponse(response, cleanHeaders, requestId);
   }
 

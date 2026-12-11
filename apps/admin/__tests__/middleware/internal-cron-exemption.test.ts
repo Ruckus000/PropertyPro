@@ -90,3 +90,27 @@ describe('admin middleware — /api/admin/internal/ exemption', () => {
     expect(res.status).toBe(307);
   });
 });
+
+describe('admin middleware — /api/admin/agent/ exemption', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    middlewareUser = null;
+  });
+
+  it('lets a session-less request under the prefix reach its route', async () => {
+    const { middleware } = await import('@/middleware');
+    for (const method of ['GET', 'POST']) {
+      const res = await middleware(request('/api/admin/agent/health', method));
+      expect(res.status, method).not.toBe(307);
+    }
+  });
+
+  it('does NOT exempt a sibling that merely shares the prefix string', async () => {
+    const { middleware } = await import('@/middleware');
+    for (const path of ['/api/admin/agentx', '/api/admin/agent']) {
+      const res = await middleware(request(path));
+      expect(res.status, `${path} must still require a session`).toBe(307);
+      expect(res.headers.get('location') ?? '').toContain('/auth/login');
+    }
+  });
+});

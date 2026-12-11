@@ -21,6 +21,7 @@
  * which price row was looked up measure something rather than trusting a
  * chainable that returns a fixture no matter what it was asked.
  */
+import Stripe from 'stripe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => {
@@ -287,6 +288,36 @@ describe('changePlan', () => {
     );
   });
 
+  it('sends the console exactly the params it always sent: no proration_date key at all', async () => {
+    await changePlan(1, { planId: 'professional' });
+
+    const [id, params, options] = h.subscriptionsUpdate.mock.calls.at(-1)!;
+    expect(id).toBe('sub_1');
+    // The console request must be byte-for-byte what it was before prorationDate
+    // existed: the exact key list (an `undefined`-valued key counts) and the
+    // serialised values in order.
+    expect(Object.keys(params)).toEqual(['items', 'proration_behavior']);
+    expect(JSON.stringify(params)).toBe(
+      JSON.stringify({
+        items: [{ id: 'si_1', price: 'price_pro_m' }],
+        proration_behavior: 'always_invoice',
+      }),
+    );
+    expect(options).toEqual({ idempotencyKey: 'admin:change-plan:sub_1:price_pro_m' });
+  });
+
+  it('adds proration_date when one is given, and keeps the same idempotency key', async () => {
+    await changePlan(1, { planId: 'professional', prorationDate: 1_789_000_000 });
+
+    const [, params, options] = h.subscriptionsUpdate.mock.calls.at(-1)!;
+    expect(params).toStrictEqual({
+      items: [{ id: 'si_1', price: 'price_pro_m' }],
+      proration_behavior: 'always_invoice',
+      proration_date: 1_789_000_000,
+    });
+    expect(options).toEqual({ idempotencyKey: 'admin:change-plan:sub_1:price_pro_m' });
+  });
+
   it('keeps ONE key across a bucket boundary, because a duplicate here invoices', async () => {
     await changePlan(1, { planId: 'professional' });
     const first = h.subscriptionsUpdate.mock.calls.at(-1)![2];
@@ -370,6 +401,47 @@ describe('changePlan', () => {
       /Community not found/,
     );
     expect(stripeWriteCallCount()).toBe(0);
+  });
+
+  // A console change to the same price inside 24 hours of an agent change sends
+  // no proration_date under the agent's key; Stripe refuses it and applies nothing.
+  it('answers a reused key with different params as 409 PLAN_CHANGE_RECENTLY_REQUESTED, not a 500', async () => {
+    h.subscriptionsUpdate.mockRejectedValueOnce(
+      new Stripe.errors.StripeIdempotencyError({
+        type: 'idempotency_error',
+        message: 'Keys for idempotent requests can only be used with the same parameters they were first used with.',
+        statusCode: 400,
+      }),
+    );
+
+    const error = await changePlan(1, { planId: 'professional' }).catch((e: unknown) => e);
+
+    expect(error).toMatchObject({
+      statusCode: 409,
+      code: 'PLAN_CHANGE_RECENTLY_REQUESTED',
+      message: 'A change to this plan was requested in the last 24 hours; nothing was charged.',
+    });
+  });
+
+  // A 409 means another attempt with this key is still running and may yet charge:
+  // it must not become "nothing was charged".
+  it('leaves a 409 idempotency error (key still in use) unchanged', async () => {
+    const inUse = new Stripe.errors.StripeIdempotencyError({
+      type: 'idempotency_error',
+      code: 'idempotency_key_in_use',
+      message: 'There is currently another in-progress request using this Idempotent Key.',
+      statusCode: 409,
+    });
+    h.subscriptionsUpdate.mockRejectedValueOnce(inUse);
+
+    await expect(changePlan(1, { planId: 'professional' })).rejects.toBe(inUse);
+  });
+
+  it('leaves any other Stripe error on the write unchanged (control)', async () => {
+    const declined = new Stripe.errors.StripeCardError({ type: 'card_error', message: 'Your card was declined.' });
+    h.subscriptionsUpdate.mockRejectedValueOnce(declined);
+
+    await expect(changePlan(1, { planId: 'professional' })).rejects.toBe(declined);
   });
 });
 

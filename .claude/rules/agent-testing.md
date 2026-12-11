@@ -171,6 +171,11 @@ year (`TESTING_DEMO_TRIAL_DURATION_MS`, `apps/admin/src/app/api/admin/demos/rout
 Make one per community type you need to test. Retire it with the demo's Delete
 button, which bans every login it has.
 
+The `propertypro-ops` MCP can also create, list and retire testing demos with
+`testing_demo_create` / `testing_demo_list` / `testing_demo_delete` (agent API, no
+TOTP). `testing_demo_delete` refuses prospect demos, so it can only retire one made
+for testing.
+
 **Using it:** open the demo's link (`/demo/<slug>`, as the admin console's demo
 list shows it) in the browser pane.
 Under **Testing roles**, a button signs in as each role (`DEMO_TEST_PERSONAS`,
