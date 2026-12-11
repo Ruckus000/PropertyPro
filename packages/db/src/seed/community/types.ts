@@ -21,8 +21,11 @@ export interface SeedUserConfig {
   email: string;
   fullName: string;
   phone?: string;
-  /** v3 seed input vocabulary — 'owner'/'tenant' resolve to resident; 'property_manager' is the uniform manager role. */
-  role: 'owner' | 'tenant' | 'property_manager';
+  /**
+   * v3 seed input vocabulary — 'owner'/'tenant' resolve to resident; 'property_manager' is the
+   * uniform manager role; 'root_manager' is stored as itself (at most one per community).
+   */
+  role: 'owner' | 'tenant' | 'property_manager' | 'root_manager';
   /** Optional board marker (role-v3 §3.2). BOARD_DESIGNATIONS[0]=president, [1]=member. */
   designation?: BoardDesignation;
 }

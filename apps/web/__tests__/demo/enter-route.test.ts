@@ -12,7 +12,9 @@ const {
   createDemoSessionMock,
   emitConversionEventMock,
   fillDemoCommunitySiteMock,
+  findDemoTestPersonaUsersMock,
 } = vi.hoisted(() => ({
+  findDemoTestPersonaUsersMock: vi.fn(),
   getDemoInstanceForEntryMock: vi.fn(),
   createDemoSessionMock: vi.fn(),
   emitConversionEventMock: vi.fn(),
@@ -21,6 +23,7 @@ const {
 
 vi.mock('@/lib/services/demo-conversion', () => ({
   getDemoInstanceForEntry: getDemoInstanceForEntryMock,
+  findDemoTestPersonaUsers: findDemoTestPersonaUsersMock,
 }));
 vi.mock('@/lib/services/demo-session', () => ({
   createDemoSession: createDemoSessionMock,
@@ -45,7 +48,7 @@ const INSTANCE = {
   demoExpiresAt: new Date('2099-06-01'),
 };
 
-function enter(role: 'board' | 'resident' = 'board') {
+function enter(role: string = 'board') {
   const request = new NextRequest('http://localhost:3000/api/v1/demo/demo-harbor/enter', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -61,6 +64,7 @@ describe('POST /api/v1/demo/[slug]/enter', () => {
     createDemoSessionMock.mockResolvedValue({ ok: true, cookies: [] });
     emitConversionEventMock.mockResolvedValue(undefined);
     fillDemoCommunitySiteMock.mockResolvedValue(undefined);
+    findDemoTestPersonaUsersMock.mockResolvedValue([]);
   });
 
   it("fills the demo's website with its suggested look before it signs the visitor in", async () => {
@@ -102,5 +106,46 @@ describe('POST /api/v1/demo/[slug]/enter', () => {
 
     expect(response.status).toBe(404);
     expect(fillDemoCommunitySiteMock).not.toHaveBeenCalled();
+  });
+
+  describe('internal testing roles', () => {
+    const ROOT_EMAIL = 'demo-root-manager@demo-harbor.getpropertypro.com';
+
+    it("signs in as the testing demo's login for that role and lands on the dashboard", async () => {
+      findDemoTestPersonaUsersMock.mockResolvedValue([{ userId: 'root-1', email: ROOT_EMAIL }]);
+
+      const response = await enter('root-manager');
+
+      expect(response.status).toBe(303);
+      expect(findDemoTestPersonaUsersMock).toHaveBeenCalledWith('demo-harbor');
+      expect(createDemoSessionMock).toHaveBeenCalledWith(ROOT_EMAIL);
+      expect(response.headers.get('location')).toContain('/dashboard?communityId=42');
+      // Testing sign-ins are not prospect activity.
+      expect(emitConversionEventMock).not.toHaveBeenCalled();
+    });
+
+    it('refuses a role whose login this demo does not have, as a prospect demo has none', async () => {
+      const response = await enter('root-manager');
+
+      expect(response.status).toBe(404);
+      expect(createDemoSessionMock).not.toHaveBeenCalled();
+    });
+
+    it('refuses a role that is not a demo or testing role', async () => {
+      const response = await enter('super_admin');
+
+      expect(response.status).toBe(400);
+      expect(findDemoTestPersonaUsersMock).not.toHaveBeenCalled();
+      expect(createDemoSessionMock).not.toHaveBeenCalled();
+    });
+
+    it('still signs a prospect in as the board login and records the entry', async () => {
+      const response = await enter('board');
+
+      expect(createDemoSessionMock).toHaveBeenCalledWith(INSTANCE.demoBoardEmail);
+      expect(findDemoTestPersonaUsersMock).not.toHaveBeenCalled();
+      expect(emitConversionEventMock).toHaveBeenCalledTimes(1);
+      expect(response.headers.get('location')).toContain('/dashboard?communityId=42');
+    });
   });
 });

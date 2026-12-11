@@ -4,12 +4,14 @@ const requirePlatformAdmin = vi.fn();
 const getDemoByIdWithConversionState = vi.fn();
 const softDeleteDemo = vi.fn();
 const updateUserById = vi.fn();
+const findDemoTestPersonaUserIds = vi.fn();
 
 vi.mock('@/lib/auth/platform-admin', () => ({
   requirePlatformAdmin: (...args: unknown[]) => requirePlatformAdmin(...args),
 }));
 
 vi.mock('@/lib/db/demo-queries', () => ({
+  findDemoTestPersonaUserIds: (...args: unknown[]) => findDemoTestPersonaUserIds(...args),
   getDemoById: vi.fn(),
   getDemoByIdWithConversionState: (...args: unknown[]) =>
     getDemoByIdWithConversionState(...args),
@@ -77,6 +79,8 @@ describe('DELETE /api/admin/demos/[id]', () => {
     requirePlatformAdmin.mockResolvedValue(undefined);
     updateUserById.mockResolvedValue({ data: {}, error: null });
     softDeleteDemo.mockResolvedValue({ error: null });
+    findDemoTestPersonaUserIds.mockReset();
+    findDemoTestPersonaUserIds.mockResolvedValue({ data: [], error: null });
   });
 
   afterEach(() => {
@@ -123,6 +127,42 @@ describe('DELETE /api/admin/demos/[id]', () => {
       resourceId: 42,
       communityId: 99,
       metadata: { soft_deleted: true, banned_auth_user_count: 2, ban_failed_user_ids: [] },
+    });
+  });
+
+  it('also bans an internal testing demo\'s per-role logins', async () => {
+    getDemoByIdWithConversionState.mockResolvedValue({
+      data: { ...baseDemo, is_converted: false },
+      error: null,
+    });
+    findDemoTestPersonaUserIds.mockResolvedValue({ data: ['root-uuid', 'renter-uuid'], error: null });
+
+    const response = await callDelete(42);
+
+    expect(response.status).toBe(200);
+    expect(findDemoTestPersonaUserIds).toHaveBeenCalledWith('demo-sunset');
+    expect(updateUserById).toHaveBeenCalledWith('root-uuid', { ban_duration: '876600h' });
+    expect(updateUserById).toHaveBeenCalledWith('renter-uuid', { ban_duration: '876600h' });
+    expect(logAdminAction.mock.calls[0]![0]).toMatchObject({
+      metadata: { banned_auth_user_count: 4, ban_failed_user_ids: [] },
+    });
+  });
+
+  it('reports a failed test-login lookup as a failed ban, after the audit entry', async () => {
+    getDemoByIdWithConversionState.mockResolvedValue({
+      data: { ...baseDemo, is_converted: false },
+      error: null,
+    });
+    findDemoTestPersonaUserIds.mockResolvedValue({ data: [], error: { message: 'timeout' } });
+
+    const response = await callDelete(42);
+
+    expect(response.status).toBe(500);
+    expect((await response.json()).error.code).toBe('DEMO_USER_BAN_FAILED');
+    // The board and resident logins are still banned, and the delete is recorded.
+    expect(updateUserById).toHaveBeenCalledTimes(2);
+    expect(logAdminAction.mock.calls[0]![0]).toMatchObject({
+      metadata: { test_persona_lookup_failed: true },
     });
   });
 

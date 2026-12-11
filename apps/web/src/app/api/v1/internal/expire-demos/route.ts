@@ -4,11 +4,13 @@ import { requireCronSecret } from '@/lib/api/cron-auth';
 import { bulkEmitConversionEvents, emitConversionEvent } from '@/lib/services/conversion-events';
 import {
   banDemoAuthUser,
+  findDemoTestPersonaUsers,
   findDemosEnteringGrace,
   findExpiredDemos,
   softDeleteExpiredDemo,
 } from '@/lib/services/demo-conversion';
 import { withCronJob } from '@/lib/cron/with-cron-job';
+import { formatErrorForLog } from '@propertypro/shared/observability';
 
 const handler = withErrorHandler(async (req: NextRequest) => {
   requireCronSecret(req, process.env.DEMO_EXPIRY_CRON_SECRET, process.env.CRON_SECRET);
@@ -43,6 +45,21 @@ const handler = withErrorHandler(async (req: NextRequest) => {
   let banFailures = 0;
 
   for (const row of expired) {
+    // Look up the demo's internal-testing logins BEFORE retiring it: once it is
+    // soft-deleted this query no longer finds the demo, so a lookup that failed
+    // after the delete would leave those logins live with no retry. Failing
+    // here skips the demo; the next run finds it again.
+    let testPersonas: Array<{ userId: string }>;
+    try {
+      testPersonas = await findDemoTestPersonaUsers(row.slug);
+    } catch (err) {
+      banFailures++;
+      console.warn(
+        `[expire-demos] skipped community ${row.communityId}: test-login lookup failed: ${formatErrorForLog(err)}`,
+      );
+      continue;
+    }
+
     const deleted = await softDeleteExpiredDemo({
       communityId: row.communityId,
       demoInstanceId: row.demoInstanceId,
@@ -55,8 +72,12 @@ const handler = withErrorHandler(async (req: NextRequest) => {
       continue;
     }
 
-    // Ban demo auth users
-    const userIds = [row.demoResidentUserId, row.demoBoardUserId].filter(Boolean);
+    // Ban demo auth users: board, resident, and any internal-testing logins
+    const userIds = [
+      row.demoResidentUserId,
+      row.demoBoardUserId,
+      ...testPersonas.map((persona) => persona.userId),
+    ].filter(Boolean);
     for (const userId of userIds) {
       const result = await banDemoAuthUser(userId!);
       if (result.ok) {

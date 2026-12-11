@@ -75,21 +75,29 @@ type Recorded = { table: unknown; values: unknown };
  *
  * Select call order across handleDemoConversion:
  *   1. banDemoUsers: select demo instance        → limit → [demo]
+ *      banDemoUsers: its test-persona logins     → awaited where → personaRows
  *   2. ensureFoundingUser: existing root_manager → limit → []   (none yet)
  *   3. ensureFoundingUser: existing user by email → limit → []   (none yet)
  *   4. sendFoundingUserWelcome: community name   → limit → [community]
  */
-function buildDb(): { inserts: Recorded[] } {
+function buildDb(
+  personaRows: Array<{ userId: string; email: string }> = [],
+): { inserts: Recorded[] } {
   const inserts: Recorded[] = [];
   const selectQueue: unknown[][] = [
-    [{ demoResidentUserId: 'res-1', demoBoardUserId: 'board-1' }], // banDemoUsers
+    [{ slug: 'demo-qa-abc123', demoResidentUserId: 'res-1', demoBoardUserId: 'board-1' }], // banDemoUsers
     [],                                                            // existing root_manager → none
     [],                                                            // existing user → none
     [{ name: 'Sunset Condos' }],                                   // welcome email: community name
   ];
 
   const limitMock = vi.fn(() => Promise.resolve(selectQueue.shift() ?? []));
-  const whereMock = vi.fn(() => ({ limit: limitMock }));
+  // A `where` awaited without `.limit()` is the test-persona lookup.
+  const whereMock = vi.fn(() => ({
+    limit: limitMock,
+    then: (resolve: (rows: unknown) => unknown, reject: (e: unknown) => unknown) =>
+      Promise.resolve(personaRows).then(resolve, reject),
+  }));
   const fromMock = vi.fn(() => ({ where: whereMock }));
   const selectMock = vi.fn(() => ({ from: fromMock }));
 
@@ -168,6 +176,18 @@ describe('demo-conversion prerequisites', () => {
         loginUrl: 'https://app.example/auth/reset-password?token_hash=th_1&type=recovery',
         actionLabel: 'Choose your password',
       });
+    });
+
+    it('bans an internal testing demo\'s per-role logins with its board and resident', async () => {
+      buildDb([{ userId: 'root-1', email: 'demo-root-manager@demo-qa-abc123.getpropertypro.com' }]);
+
+      await handleDemoConversion(SESSION, 'evt_010', 1_700_000_000);
+
+      const updateUserById = createAdminClientMock.mock.results[0]!.value.auth.admin.updateUserById;
+      const banned = updateUserById.mock.calls
+        .filter(([, attrs]: [string, { ban_duration?: string }]) => attrs.ban_duration === '876600h')
+        .map(([id]: [string]) => id);
+      expect(banned).toEqual(['res-1', 'board-1', 'root-1']);
     });
 
     it('still completes the conversion when the welcome email fails', async () => {
