@@ -33,8 +33,9 @@
  * over the record pass `bestEffort: true`, which downgrades to a Sentry
  * capture naming the actor and the target by id. Today that is the file upload,
  * a deletion-request recovery that has already committed (a 500 there
- * would read as "not recovered"), and `demo_created` (a 500 after seeding
- * invites a retry that seeds a second demo).
+ * would read as "not recovered"), `demo_created` (a 500 after seeding
+ * invites a retry that seeds a second demo), and an agent-written
+ * `support_thread_note_added` (a 500 after the insert invites a duplicate note).
  *
  * Call this AFTER the mutation succeeds, so a failed mutation is never recorded
  * as done. The one exception is the demo hard-delete, which destroys the

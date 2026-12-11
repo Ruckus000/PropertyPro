@@ -272,7 +272,8 @@ export async function setThreadStatus(
  * An agent note IS audited (`support_thread_note_added`, `audit` spread into
  * the metadata): its row carries the owner's id as author, so without the
  * entry a note the agent wrote could not be told apart from one the owner
- * wrote. The entry records that a note was added, never its text.
+ * wrote. The entry records that a note was added, never its text. It is
+ * best-effort, because the note is already in the thread when it is written.
  */
 export async function addThreadNote(
   actor: Actor,
@@ -316,6 +317,9 @@ export async function addThreadNote(
       resourceId: threadId,
       communityId: null,
       metadata: { mailbox: detail.thread.mailbox, ...audit },
+      // The note is already inserted: a 500 here would invite a retry that
+      // adds the same note twice. A failed write goes to Sentry instead.
+      bestEffort: true,
     });
   }
 

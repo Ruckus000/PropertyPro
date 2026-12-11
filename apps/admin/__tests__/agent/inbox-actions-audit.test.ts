@@ -77,10 +77,12 @@ describe('inbox actions: audit metadata', () => {
     expect(logAdminActionMock).toHaveBeenCalledTimes(2);
   });
 
-  it('addThreadNote with an audit marker writes one support_thread_note_added entry', async () => {
+  it('addThreadNote with an audit marker writes one best-effort support_thread_note_added entry', async () => {
     const res = await addThreadNote(actor, 42, 'Customer asked for a call back.', { via: 'agent_api' });
     expect(res.status).toBe(200);
     expect(logAdminActionMock).toHaveBeenCalledTimes(1);
+    // Best-effort: the note is already inserted, so a failed audit write must
+    // not turn into a 500 that invites the agent to add the note again.
     expect(logAdminActionMock).toHaveBeenCalledWith({
       admin: actor,
       action: 'support_thread_note_added',
@@ -88,6 +90,7 @@ describe('inbox actions: audit metadata', () => {
       resourceId: 42,
       communityId: null,
       metadata: { mailbox: 'support', via: 'agent_api' },
+      bestEffort: true,
     });
     // The entry records that a note was added, never what it says.
     expect(JSON.stringify(logAdminActionMock.mock.calls)).not.toContain('call back');
