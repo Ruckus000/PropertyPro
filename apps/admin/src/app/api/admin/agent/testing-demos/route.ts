@@ -25,9 +25,9 @@ const bodySchema = z.object({
 
 // Same defaults as the console's new-demo page.
 const DEFAULT_BRANDING = {
-  primaryColor: '#C2533A',
-  secondaryColor: '#6B7280',
-  accentColor: '#F7DCD2',
+  primaryColor: '#C2533A', // design-tokens:exempt — brand colour a seeded demo community is created with (product data, not UI styling); mirrors the console wizard defaults
+  secondaryColor: '#6B7280', // design-tokens:exempt — brand colour a seeded demo community is created with (product data, not UI styling); mirrors the console wizard defaults
+  accentColor: '#F7DCD2', // design-tokens:exempt — brand colour a seeded demo community is created with (product data, not UI styling); mirrors the console wizard defaults
   fontHeading: 'Inter',
   fontBody: 'Inter',
 };
