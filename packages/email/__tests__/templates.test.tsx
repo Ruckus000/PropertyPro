@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { render } from "@react-email/components";
+import type { ComponentProps } from "react";
 import {
   InvitationEmail,
   PasswordResetEmail,
@@ -256,8 +257,14 @@ describe("PasswordResetEmail", () => {
 // ---------------------------------------------------------------------------
 
 describe("MeetingNoticeEmail", () => {
-  it("renders without errors", async () => {
-    const html = await render(
+  const CONDO_BOARD = { statute: "§718.112(2)(c)", leadDays: 2, givenInTime: true };
+  const CONDO_OWNER = { statute: "§718.112(2)(d)", leadDays: 14, givenInTime: true };
+  const HOA_BOARD = { statute: "§720.303(2)", leadDays: 2, givenInTime: true };
+
+  function renderNotice(
+    overrides: Partial<ComponentProps<typeof MeetingNoticeEmail>> = {},
+  ) {
+    return render(
       <MeetingNoticeEmail
         branding={branding}
         recipientName="Jane Doe"
@@ -266,132 +273,83 @@ describe("MeetingNoticeEmail", () => {
         meetingTime="7:00 PM EST"
         location="Community Clubhouse"
         meetingType="owner"
+        noticeRule={CONDO_OWNER}
+        {...overrides}
       />,
     );
-    expect(html).toBeTruthy();
+  }
+
+  it("renders without errors", async () => {
+    expect(await renderNotice()).toBeTruthy();
   });
 
   it("contains meeting title", async () => {
-    const html = await render(
-      <MeetingNoticeEmail
-        branding={branding}
-        recipientName="Jane Doe"
-        meetingTitle="Annual Budget Meeting"
-        meetingDate="March 15, 2026"
-        meetingTime="7:00 PM EST"
-        location="Community Clubhouse"
-        meetingType="owner"
-      />,
-    );
-    expect(html).toContain("Annual Budget Meeting");
+    expect(await renderNotice()).toContain("Annual Budget Meeting");
   });
 
   it("contains meeting date and time", async () => {
-    const html = await render(
-      <MeetingNoticeEmail
-        branding={branding}
-        recipientName="Jane Doe"
-        meetingTitle="Annual Budget Meeting"
-        meetingDate="March 15, 2026"
-        meetingTime="7:00 PM EST"
-        location="Community Clubhouse"
-        meetingType="owner"
-      />,
-    );
+    const html = await renderNotice();
     expect(html).toContain("March 15, 2026");
     expect(html).toContain("7:00 PM EST");
   });
 
   it("contains location", async () => {
-    const html = await render(
-      <MeetingNoticeEmail
-        branding={branding}
-        recipientName="Jane Doe"
-        meetingTitle="Annual Budget Meeting"
-        meetingDate="March 15, 2026"
-        meetingTime="7:00 PM EST"
-        location="Community Clubhouse"
-        meetingType="owner"
-      />,
-    );
-    expect(html).toContain("Community Clubhouse");
+    expect(await renderNotice()).toContain("Community Clubhouse");
   });
 
-  it("shows 14-day notice for owner meetings (Florida §718)", async () => {
-    const html = await render(
-      <MeetingNoticeEmail
-        branding={branding}
-        recipientName="Jane Doe"
-        meetingTitle="Annual Budget Meeting"
-        meetingDate="March 15, 2026"
-        meetingTime="7:00 PM EST"
-        location="Community Clubhouse"
-        meetingType="owner"
-      />,
+  it("condo: cites the statute it is given and claims its 14-day window when given in time", async () => {
+    const html = await renderNotice();
+    expect(html).toContain(
+      "Per Florida Statute §718.112(2)(d), this notice is provided at least 14 days before the meeting as required by law.",
     );
-    expect(html).toContain("14 days");
+    expect(html).toContain("Meeting notice · §718.112(2)(d)");
+    expect(html).toContain("Official meeting notice");
   });
 
-  it("shows 48-hour notice for board meetings (Florida §718)", async () => {
-    const html = await render(
-      <MeetingNoticeEmail
-        branding={branding}
-        recipientName="Jane Doe"
-        meetingTitle="Board Meeting"
-        meetingDate="March 15, 2026"
-        meetingTime="7:00 PM EST"
-        location="Community Clubhouse"
-        meetingType="board"
-      />,
-    );
-    expect(html).toContain("48 hours");
+  it("condo board meeting: 48 hours under §718.112(2)(c)", async () => {
+    const html = await renderNotice({ meetingType: "board", noticeRule: CONDO_BOARD });
+    expect(html).toContain("Per Florida Statute §718.112(2)(c), this notice is provided at least 48 hours");
   });
 
-  it("includes Florida Statute reference", async () => {
-    const html = await render(
-      <MeetingNoticeEmail
-        branding={branding}
-        recipientName="Jane Doe"
-        meetingTitle="Board Meeting"
-        meetingDate="March 15, 2026"
-        meetingTime="7:00 PM EST"
-        location="Community Clubhouse"
-        meetingType="board"
-      />,
-    );
-    expect(html).toContain("Florida Statute §718");
+  it("board meeting that considers a special assessment: the window comes from the rule, not the meeting type", async () => {
+    const html = await renderNotice({ meetingType: "board", noticeRule: { ...CONDO_BOARD, leadDays: 14 } });
+    expect(html).toContain("at least 14 days before the meeting");
+    expect(html).not.toContain("48 hours");
+  });
+
+  it("HOA: cites chapter 720, never §718", async () => {
+    const html = await renderNotice({ meetingType: "board", noticeRule: HOA_BOARD });
+    expect(html).toContain("Per Florida Statute §720.303(2), this notice is provided at least 48 hours");
+    expect(html).toContain("Meeting notice · §720.303(2)");
+    expect(html).not.toContain("§718");
+  });
+
+  it("apartment: no statute, no notice window and no official-notice framing", async () => {
+    const html = await renderNotice({ noticeRule: null });
+    expect(html).toContain("Annual Budget Meeting");
+    expect(html).not.toContain("§");
+    expect(html).not.toContain("Florida Statute");
+    expect(html).not.toContain("required by law");
+    expect(html).not.toContain("14 days");
+    expect(html).not.toContain("Official meeting notice");
+    expect(html).not.toContain("an official notice");
+  });
+
+  it("given inside its window: names the period without claiming it was met", async () => {
+    const html = await renderNotice({ noticeRule: { ...CONDO_OWNER, givenInTime: false } });
+    expect(html).toContain("Florida Statute §718.112(2)(d) sets the notice period for this meeting at 14 days.");
+    expect(html).not.toContain("this notice is provided at least");
+    expect(html).not.toContain("required by law");
   });
 
   it("includes agenda link when provided", async () => {
-    const html = await render(
-      <MeetingNoticeEmail
-        branding={branding}
-        recipientName="Jane Doe"
-        meetingTitle="Board Meeting"
-        meetingDate="March 15, 2026"
-        meetingTime="7:00 PM EST"
-        location="Community Clubhouse"
-        meetingType="board"
-        agendaUrl="https://example.com/agenda/123"
-      />,
-    );
+    const html = await renderNotice({ meetingType: "board", noticeRule: CONDO_BOARD, agendaUrl: "https://example.com/agenda/123" });
     expect(html).toContain("https://example.com/agenda/123");
     expect(html).toContain("View meeting agenda");
   });
 
   it("omits agenda link when not provided", async () => {
-    const html = await render(
-      <MeetingNoticeEmail
-        branding={branding}
-        recipientName="Jane Doe"
-        meetingTitle="Board Meeting"
-        meetingDate="March 15, 2026"
-        meetingTime="7:00 PM EST"
-        location="Community Clubhouse"
-        meetingType="board"
-      />,
-    );
-    expect(html).not.toContain("View meeting agenda");
+    expect(await renderNotice({ meetingType: "board", noticeRule: CONDO_BOARD })).not.toContain("View meeting agenda");
   });
 });
 

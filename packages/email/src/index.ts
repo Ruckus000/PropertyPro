@@ -20,7 +20,7 @@ export { PasswordResetEmail } from "./templates/password-reset-email";
 export type { PasswordResetEmailProps, EmailRequestDetails } from "./templates/password-reset-email";
 
 export { MeetingNoticeEmail } from "./templates/meeting-notice-email";
-export type { MeetingNoticeEmailProps } from "./templates/meeting-notice-email";
+export type { MeetingNoticeEmailProps, MeetingNoticeRule } from "./templates/meeting-notice-email";
 
 export { ComplianceAlertEmail } from "./templates/compliance-alert-email";
 export type { ComplianceAlertEmailProps, ComplianceAlertItem, ComplianceItemStatus } from "./templates/compliance-alert-email";

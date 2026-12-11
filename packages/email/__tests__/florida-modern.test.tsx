@@ -322,6 +322,7 @@ describe('line breaks survive Outlook desktop', () => {
           meetingTime="6:00 PM"
           location={'Clubhouse, 2nd floor\n455 Ocean Drive'}
           meetingType="board"
+          noticeRule={{ statute: '§720.303(2)', leadDays: 2, givenInTime: true }}
         />
       ),
       /Clubhouse, 2nd floor<br\/?>455 Ocean Drive/,

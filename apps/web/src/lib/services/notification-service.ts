@@ -30,7 +30,7 @@ import {
   sendBulkEmail,
   type SendEmailOptions,
 } from '@propertypro/email';
-import type { CommunityBranding } from '@propertypro/email';
+import type { CommunityBranding, MeetingNoticeRule } from '@propertypro/email';
 import { operationsHubHref } from '@/lib/operations/routes';
 import {
   RESIDENT_NOTICE_TOPICS,
@@ -91,6 +91,12 @@ export interface MeetingNoticeEvent {
   meetingTime: string;
   location: string;
   meetingType: 'board' | 'owner' | 'special';
+  /**
+   * The statute, lead time and timeliness the email may state, or `null` for a
+   * community no notice statute governs. Build it with
+   * `buildMeetingNoticeEmailRule` (`@/lib/meetings/notice-email-rule`).
+   */
+  noticeRule: MeetingNoticeRule | null;
   agendaUrl?: string;
   sourceType?: 'meeting';
   sourceId?: string;
@@ -643,6 +649,7 @@ function renderEmailForEvent(
           meetingTime: event.meetingTime,
           location: event.location,
           meetingType: event.meetingType,
+          noticeRule: event.noticeRule,
           agendaUrl: event.agendaUrl,
         }),
       };
