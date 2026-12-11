@@ -1,3 +1,4 @@
+// page-template:exempt — bare frame (page-anatomy spec §10)
 /**
  * Public demo landing page.
  *
@@ -23,6 +24,8 @@ import { SITE_FONT_CLASS } from '@/lib/public-site/site-font';
 import { findDemoTestPersonaUsers } from '@/lib/services/demo-conversion';
 import { formatErrorForLog } from '@propertypro/shared/observability';
 import { DEMO_TEST_PERSONAS, demoTestPersonaEmail } from '@propertypro/shared';
+import { BareFrame } from '@/components/shared/bare-frame';
+import { Button } from '@/components/ui/button';
 
 interface DemoLandingPageProps {
   params: Promise<{ slug: string }>;
@@ -131,42 +134,23 @@ export default async function DemoLandingPage({ params }: DemoLandingPageProps) 
   );
 
   const entrySection = (
-    <div
-      className="w-full max-w-md rounded-[10px] border border-[var(--border-default)] bg-[var(--surface-card)] p-8 text-center"
-      style={{ boxShadow: 'var(--elevation-e0)' }}
-    >
-      {logoUrl ? (
-        <img
-          src={logoUrl}
-          alt={`${instance.communityName} logo`}
-          className="mx-auto mb-6 h-14 w-auto object-contain"
-        />
-      ) : (
-        <div className="mx-auto mb-6 h-14 w-14 rounded-full bg-[var(--surface-subtle)] flex items-center justify-center">
-          <span className="text-2xl font-bold text-[var(--text-tertiary)]" aria-hidden="true">
-            {instance.communityName.charAt(0).toUpperCase()}
-          </span>
-        </div>
-      )}
+    <div>
+      <h1 className="font-display text-2xl font-medium text-content">Your interactive demo</h1>
 
-      <h1 className="text-2xl font-semibold text-[var(--text-primary)] mb-2">
-        {instance.communityName}
-      </h1>
-
-      <span className="inline-block rounded-full px-3 py-1 text-sm font-medium bg-[var(--surface-subtle)] text-[var(--text-secondary)] mb-6">
+      <span className="mt-3 inline-block rounded-full bg-surface-subtle px-3 py-1 text-sm font-medium text-content-secondary">
         {typeLabel}
       </span>
 
-      <p className="text-base text-[var(--text-secondary)] mb-8">
+      <p className="mt-4 text-base text-content-secondary">
         Welcome to your interactive demo. Choose how you&apos;d like to explore the platform.
       </p>
 
-      <div className="space-y-3">
+      <div className="mt-6 space-y-3">
         <form action={enterPath} method="POST">
           <input type="hidden" name="role" value="board" />
           <button
             type="submit"
-            className="w-full rounded-[10px] px-4 py-3 text-base font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+            className="min-h-11 w-full rounded-md px-4 py-3 text-base font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 md:min-h-0"
             style={{
               backgroundColor: primaryColor,
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -179,38 +163,32 @@ export default async function DemoLandingPage({ params }: DemoLandingPageProps) 
 
         <form action={enterPath} method="POST">
           <input type="hidden" name="role" value="resident" />
-          <button
-            type="submit"
-            className="w-full rounded-[10px] border border-[var(--border-default)] bg-transparent px-4 py-3 text-base font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-primary)] focus-visible:ring-offset-2"
-          >
+          <Button type="submit" variant="outline" size="lg" className="w-full">
             Enter as Resident
-          </button>
+          </Button>
         </form>
       </div>
 
       {testPersonas.length > 0 && (
-        <div className="mt-8 border-t border-[var(--border-default)] pt-6 text-left">
-          <h2 className="text-base font-semibold text-[var(--text-primary)]">Testing roles</h2>
-          <p className="mt-1 mb-3 text-sm text-[var(--text-secondary)]">
+        <section className="mt-8 border-t border-edge pt-6">
+          <h2 className="text-base font-semibold text-content">Testing roles</h2>
+          <p className="mb-3 mt-1 text-sm text-content-secondary">
             Internal testing demo. Sign in as any role.
           </p>
           <div className="space-y-2">
             {testPersonas.map((persona) => (
               <form key={persona.key} action={enterPath} method="POST">
                 <input type="hidden" name="role" value={persona.key} />
-                <button
-                  type="submit"
-                  className="w-full rounded-[10px] border border-[var(--border-default)] bg-transparent px-4 py-2 text-left text-base font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-primary)] focus-visible:ring-offset-2"
-                >
+                <Button type="submit" variant="outline" size="lg" className="w-full justify-start">
                   Enter as {persona.label}
-                </button>
+                </Button>
               </form>
             ))}
           </div>
-        </div>
+        </section>
       )}
 
-      <p className="mt-8 text-sm text-[var(--text-tertiary)]">
+      <p className="mt-8 border-t border-edge pt-6 text-sm text-content-tertiary">
         Demo prepared for <span className="font-medium">{instance.prospectName}</span>
       </p>
     </div>
@@ -218,43 +196,31 @@ export default async function DemoLandingPage({ params }: DemoLandingPageProps) 
 
   if (isExpired) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-[var(--surface-page)] px-4">
-        <div
-          className="w-full max-w-md rounded-[10px] border border-[var(--border-default)] bg-[var(--surface-card)] p-8 text-center"
-          style={{ boxShadow: 'var(--elevation-e0)' }}
-        >
-          {logoUrl && (
-            <img
-              src={logoUrl}
-              alt={`${instance.communityName} logo`}
-              className="mx-auto mb-6 h-12 w-auto object-contain"
-            />
-          )}
-          <h1 className="text-xl font-semibold text-[var(--text-primary)] mb-3">
-            This demo has expired
-          </h1>
-          <p className="text-base text-[var(--text-secondary)]">
-            The demo for <strong>{instance.communityName}</strong> is no longer available.
-            Contact your PropertyPro representative for a new demo link.
-          </p>
-        </div>
-      </main>
+      <BareFrame name={instance.communityName} logoUrl={logoUrl} width="narrow">
+        <h1 className="font-display text-2xl font-medium text-content">This demo has expired</h1>
+        <p className="mt-3 text-base text-content-secondary">
+          The demo for <strong>{instance.communityName}</strong> is no longer available.
+          Contact your PropertyPro representative for a new demo link.
+        </p>
+      </BareFrame>
     );
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-[var(--surface-page)] px-4">
+    <>
       {fontLinks.map((href) => (
         // eslint-disable-next-line @next/next/no-page-custom-font
         <link key={href} rel="stylesheet" href={href} />
       ))}
       {/* Branded text falls back to Inter, as the public site does: a wrapper,
           because the element below carries `font-body` (see site-font.ts). */}
-      <div className={`${SITE_FONT_CLASS} w-full`}>
-        <div style={cssVars} className="font-body w-full flex justify-center">
-          {entrySection}
+      <div className={SITE_FONT_CLASS}>
+        <div style={cssVars} className="font-body">
+          <BareFrame name={instance.communityName} logoUrl={logoUrl} width="narrow">
+            {entrySection}
+          </BareFrame>
         </div>
       </div>
-    </main>
+    </>
   );
 }

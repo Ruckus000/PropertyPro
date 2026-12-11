@@ -1,3 +1,4 @@
+// page-template:exempt — bare frame (page-anatomy spec §10)
 /**
  * Post-conversion success page — 4-state server component.
  *
@@ -13,12 +14,16 @@
 export const dynamic = 'force-dynamic';
 
 import { notFound } from 'next/navigation';
+import { Check, XCircle } from 'lucide-react';
 // AUTHZ: Demo lifecycle — cross-tenant fixture setup before tenant binding.
 import { createUnscopedClient } from '@propertypro/db/unsafe';
 import { demoInstances, communities } from '@propertypro/db';
 import { eq, and, isNull } from '@propertypro/db/filters';
 import type { CommunityType } from '@propertypro/shared';
 import { retrieveCheckoutSession } from '@/lib/services/stripe-service';
+import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
+import { BareFrame } from '@/components/shared/bare-frame';
+import { Button } from '@/components/ui/button';
 import { PollingClient } from './polling-client';
 
 interface ConvertedPageProps {
@@ -104,38 +109,27 @@ export default async function ConvertedPage({ params, searchParams }: ConvertedP
   // Demo still has is_demo=true but Stripe session is complete
   if (demo.isDemo && stripeSession && sessionValid && stripeSession.status === 'complete') {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[var(--surface-page)] px-4">
-        <div className="w-full max-w-md rounded-lg border border-[var(--border-default)] bg-[var(--surface-card)] p-8 shadow-sm">
-          <PollingClient />
-        </div>
-      </main>
+      <BareFrame name={demo.communityName} width="narrow">
+        <PollingClient />
+      </BareFrame>
     );
   }
 
   // State 3: Checkout terminal failure
   if (demo.isDemo && stripeSession && sessionValid && (stripeSession.status === 'expired' || stripeSession.status === 'open')) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[var(--surface-page)] px-4">
-        <div className="w-full max-w-md rounded-lg border border-[var(--border-default)] bg-[var(--surface-card)] p-8 text-center shadow-sm">
-          <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-[var(--status-danger-bg)]">
-            <svg className="h-8 w-8 text-[var(--status-danger)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </div>
-          <h1 className="mb-3 text-2xl font-semibold text-[var(--text-primary)]">
-            Checkout was not completed
-          </h1>
-          <p className="mb-6 text-base text-[var(--text-secondary)]">
-            Your checkout session expired or was canceled. You can try again anytime.
-          </p>
-          <a
-            href={`/demo/${slug}/upgrade`}
-            className="inline-flex h-10 items-center justify-center rounded-[10px] bg-[var(--interactive-primary)] px-6 text-sm font-semibold text-white transition-colors hover:bg-[var(--interactive-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-primary)] focus-visible:ring-offset-2"
-          >
-            Try Again
-          </a>
+      <BareFrame name={demo.communityName} width="narrow">
+        <div className="mb-4 flex size-12 items-center justify-center rounded-full bg-status-danger-bg">
+          <XCircle className="size-6 text-status-danger" aria-hidden="true" />
         </div>
-      </main>
+        <h1 className="font-display text-2xl font-medium text-content">Checkout was not completed</h1>
+        <p className="mb-6 mt-3 text-base text-content-secondary">
+          Your checkout session expired or was canceled. You can try again anytime.
+        </p>
+        <Button asChild size="lg">
+          <a href={`/demo/${slug}/upgrade`}>Try Again</a>
+        </Button>
+      </BareFrame>
     );
   }
 
@@ -147,63 +141,47 @@ export default async function ConvertedPage({ params, searchParams }: ConvertedP
   const nextSteps = getNextSteps(demo.communityType);
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--surface-page)] px-4">
-      <div className="w-full max-w-md rounded-lg border border-[var(--border-default)] bg-[var(--surface-card)] p-8 text-center shadow-sm">
-        {/* Checkmark Icon */}
-        <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-[var(--status-success-bg)]">
-          <svg
-            className="h-8 w-8 text-[var(--status-success)]"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            aria-hidden="true"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-          </svg>
-        </div>
-
-        <h1 className="mb-3 text-2xl font-semibold text-[var(--text-primary)]">
-          {isConverted ? 'Your community is now live' : 'Thank you'}
-        </h1>
-
-        {isPersonalized ? (
-          <>
-            <p className="mb-8 text-base text-[var(--text-secondary)]">
-              We sent a welcome email to <strong className="font-semibold text-[var(--text-primary)]">{customerEmail}</strong>
-            </p>
-            <div className="space-y-4 text-left">
-              {nextSteps.map((step, i) => (
-                <div key={i} className="flex gap-3">
-                  <span className="inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[var(--status-brand-bg)] text-sm font-medium text-[var(--status-brand)]">
-                    {i + 1}
-                  </span>
-                  <p className="text-sm font-medium text-[var(--text-primary)]">{step}</p>
-                </div>
-              ))}
-            </div>
-            <a
-              href="/auth/login"
-              className="mt-8 inline-flex h-10 items-center justify-center rounded-[10px] bg-[var(--interactive-primary)] px-6 text-sm font-semibold text-white transition-colors hover:bg-[var(--interactive-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-primary)] focus-visible:ring-offset-2"
-            >
-              Go to Your Community
-            </a>
-          </>
-        ) : (
-          <>
-            <p className="mb-8 text-base text-[var(--text-secondary)]">
-              {isConverted
-                ? 'Check your email for login instructions.'
-                : 'Your checkout is being processed. Check your email for login instructions.'}
-            </p>
-            <a
-              href="/auth/login"
-              className="inline-flex h-10 items-center justify-center rounded-[10px] bg-[var(--interactive-primary)] px-6 text-sm font-semibold text-white transition-colors hover:bg-[var(--interactive-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-primary)] focus-visible:ring-offset-2"
-            >
-              Go to Login
-            </a>
-          </>
-        )}
+    <BareFrame name={demo.communityName} width="narrow">
+      <div className="mb-4 flex size-12 items-center justify-center rounded-full bg-status-success-bg">
+        <Check className="size-6 text-status-success" aria-hidden="true" />
       </div>
-    </main>
+
+      <h1 className="font-display text-2xl font-medium text-content">
+        {isConverted ? 'Your community is now live' : 'Thank you'}
+      </h1>
+
+      {isPersonalized ? (
+        <>
+          <p className="mb-6 mt-3 text-base text-content-secondary">
+            We sent a welcome email to <strong className="font-semibold text-content">{customerEmail}</strong>
+          </p>
+          <section className="border-t border-edge pt-6">
+            <h2 className="mb-3 text-base font-semibold text-content">Next steps</h2>
+            <ol className="space-y-3">
+              {nextSteps.map((step) => (
+                <li key={step} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                  <p className="text-sm font-medium text-content">{step}</p>
+                  <StatusGlyph kind="not-started" label="Not started" />
+                </li>
+              ))}
+            </ol>
+          </section>
+          <Button asChild size="lg" className="mt-8">
+            <a href="/auth/login">Go to Your Community</a>
+          </Button>
+        </>
+      ) : (
+        <>
+          <p className="mb-8 mt-3 text-base text-content-secondary">
+            {isConverted
+              ? 'Check your email for login instructions.'
+              : 'Your checkout is being processed. Check your email for login instructions.'}
+          </p>
+          <Button asChild size="lg">
+            <a href="/auth/login">Go to Login</a>
+          </Button>
+        </>
+      )}
+    </BareFrame>
   );
 }

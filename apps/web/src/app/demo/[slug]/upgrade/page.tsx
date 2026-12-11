@@ -1,3 +1,4 @@
+// page-template:exempt — bare frame (page-anatomy spec §10)
 /**
  * Demo self-service upgrade page.
  *
@@ -17,6 +18,7 @@ import { createServerClient } from '@/lib/supabase/server';
 import { computeDemoStatus } from '@propertypro/shared';
 import type { CommunityType } from '@propertypro/shared';
 import { SIGNUP_PLAN_OPTIONS } from '@/lib/auth/signup-schema';
+import { BareFrame } from '@/components/shared/bare-frame';
 import { UpgradeForm } from './upgrade-form';
 import { findDemoTestPersonaUsers } from '@/lib/services/demo-conversion';
 
@@ -103,29 +105,23 @@ export default async function DemoUpgradePage({ params }: UpgradePageProps) {
   const plans = SIGNUP_PLAN_OPTIONS[communityType];
 
   return (
-    <main className="flex min-h-screen items-start justify-center bg-[var(--surface-page)] px-4 py-12 sm:py-16">
-      <div className="w-full max-w-[640px]">
-        <div className="mb-8 text-center">
-          <h1 className="text-2xl font-bold text-[var(--text-primary)]">
-            {demo.communityName}
-          </h1>
-          <p className="mt-2 text-base text-[var(--text-secondary)]">
-            Choose your plan to get started
-          </p>
-        </div>
-
-        <UpgradeForm
-          slug={slug}
-          communityName={demo.communityName}
-          communityType={communityType}
-          plans={plans.map((p) => ({
-            id: p.id,
-            label: p.label,
-            monthlyPriceUsd: p.monthlyPriceUsd,
-            description: p.description,
-          }))}
-        />
+    <BareFrame name={demo.communityName} width="narrow">
+      <div className="mb-8">
+        <h1 className="font-display text-2xl font-medium text-content">Choose your plan</h1>
+        <p className="mt-2 text-base text-content-secondary">Pick a plan to get started.</p>
       </div>
-    </main>
+
+      <UpgradeForm
+        slug={slug}
+        communityName={demo.communityName}
+        communityType={communityType}
+        plans={plans.map((p) => ({
+          id: p.id,
+          label: p.label,
+          monthlyPriceUsd: p.monthlyPriceUsd,
+          description: p.description,
+        }))}
+      />
+    </BareFrame>
   );
 }

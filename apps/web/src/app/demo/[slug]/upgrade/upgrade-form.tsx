@@ -8,9 +8,13 @@
  */
 
 import { useState } from 'react';
-import { Check, Loader2 } from 'lucide-react';
+import { Check, XCircle } from 'lucide-react';
 import type { CommunityType } from '@propertypro/shared';
 import { useDemoSelfServiceUpgrade } from '@/hooks/use-demo-self-service-upgrade';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 
 interface PlanOption {
   id: string;
@@ -74,7 +78,8 @@ export function UpgradeForm({
 
   return (
     <form onSubmit={handleSubmit}>
-      {/* Plan cards */}
+      {/* Plan tiles: a choice row. Selected is ink with the word "Selected"
+          (never colour alone); coral stays on the submit button. */}
       <div className={plans.length === 1 ? 'space-y-4' : 'grid gap-4 sm:grid-cols-2'}>
         {plans.map((plan) => {
           const isSelected = selectedPlan === plan.id;
@@ -83,94 +88,79 @@ export function UpgradeForm({
               key={plan.id}
               type="button"
               onClick={() => setSelectedPlan(plan.id)}
-              className={`relative w-full rounded-[10px] border-2 p-5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-primary)] focus-visible:ring-offset-2 ${
+              className={cn(
+                'w-full rounded-md border p-5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
                 isSelected
-                  ? 'border-[var(--interactive-primary)] bg-[var(--surface-card)]'
-                  : 'border-[var(--border-default)] bg-[var(--surface-card)] hover:border-[var(--border-strong)]'
-              }`}
+                  ? 'border-content bg-surface-muted ring-1 ring-content'
+                  : 'border-edge hover:border-edge-strong',
+              )}
               aria-pressed={isSelected}
             >
-              {isSelected && (
-                <div className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--interactive-primary)]">
-                  <Check size={12} className="text-white" aria-hidden="true" />
-                </div>
-              )}
-              <div className="text-lg font-semibold text-[var(--text-primary)]">
-                {plan.label}
+              <div className="flex items-start justify-between gap-2">
+                <div className="text-lg font-semibold text-content">{plan.label}</div>
+                {isSelected && (
+                  <span className="inline-flex items-center gap-1 text-sm font-medium text-content">
+                    <Check className="size-4" aria-hidden="true" />
+                    Selected
+                  </span>
+                )}
               </div>
-              <div className="mt-1 text-2xl font-bold text-[var(--text-primary)]">
+              <div className="mt-1 text-2xl font-bold text-content">
                 ${plan.monthlyPriceUsd}
-                <span className="text-sm font-normal text-[var(--text-secondary)]">/mo</span>
+                <span className="text-sm font-normal text-content-secondary">/mo</span>
               </div>
-              <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                {plan.description}
-              </p>
+              <p className="mt-2 text-sm text-content-secondary">{plan.description}</p>
             </button>
           );
         })}
       </div>
 
-      {/* Checkout details — shown when plan is selected */}
+      {/* Checkout details: a section under a rule, shown once a plan is chosen */}
       {selectedPlan && (
-        <div className="mt-6 space-y-4 rounded-[10px] border border-[var(--border-default)] bg-[var(--surface-card)] p-5">
-          <div>
-            <label
-              htmlFor="customer-email"
-              className="mb-1 block text-sm font-medium text-[var(--text-primary)]"
-            >
-              Email address <span className="text-[var(--status-danger)]">*</span>
-            </label>
-            <input
+        <section className="mt-6 space-y-4 border-t border-edge pt-6">
+          <div className="space-y-1">
+            <Label htmlFor="customer-email">
+              Email address <span className="text-status-danger">*</span>
+            </Label>
+            <Input
               id="customer-email"
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@company.com"
-              className="h-10 w-full rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-card)] px-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--interactive-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-primary)]/20"
             />
           </div>
 
-          <div>
-            <label
-              htmlFor="customer-name"
-              className="mb-1 block text-sm font-medium text-[var(--text-primary)]"
-            >
-              Organization name
-            </label>
-            <input
+          <div className="space-y-1">
+            <Label htmlFor="customer-name">Organization name</Label>
+            <Input
               id="customer-name"
               type="text"
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
-              className="h-10 w-full rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-card)] px-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--interactive-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-primary)]/20"
             />
           </div>
 
           {error && (
-            <div
-              role="alert"
-              className="rounded-[6px] border border-[var(--status-danger)]/20 bg-[var(--status-danger-bg)] px-3 py-2 text-sm text-[var(--status-danger)]"
-            >
-              {error}
+            <div role="alert" className="flex items-start gap-2 text-sm text-status-danger">
+              <XCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              <p>
+                <span className="font-medium">Error.</span> {error}
+              </p>
             </div>
           )}
 
-          <button
+          <Button
             type="submit"
-            disabled={isSubmitting || !email.trim()}
-            className="flex h-10 w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--interactive-primary)] text-sm font-semibold text-white transition-colors hover:bg-[var(--interactive-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-primary)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+            size="lg"
+            className="w-full"
+            loading={isSubmitting}
+            disabled={!email.trim()}
           >
-            {isSubmitting ? (
-              <>
-                <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-                Starting checkout…
-              </>
-            ) : (
-              'Start Checkout'
-            )}
-          </button>
-        </div>
+            {isSubmitting ? 'Starting checkout…' : 'Start Checkout'}
+          </Button>
+        </section>
       )}
     </form>
   );
