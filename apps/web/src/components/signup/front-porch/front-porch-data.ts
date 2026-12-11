@@ -113,17 +113,3 @@ export function portalHost(slug: string): string {
 export function portalUrl(slug: string): string {
   return buildCommunityUrl(slug, '/');
 }
-
-/** Card row: "1200 Brickell Bay Dr, Miami · Miami-Dade County". */
-export function formatAddressRow(a: { addressLine1?: string; city?: string; county?: string }): string | null {
-  if (!a.addressLine1?.trim()) return null;
-  return [a.addressLine1.trim(), a.city?.trim()].filter(Boolean).join(', ') + (a.county?.trim() ? ` · ${a.county.trim()} County` : '');
-}
-
-/** Card row: "48 units · website required". */
-export function formatUnitsRow(type: CommunityType | null | undefined, units: number): string | null {
-  if (!type || !Number.isFinite(units) || units <= 0) return null;
-  const { noun } = getTypeMeta(type);
-  if (type === 'apartment') return `${units} ${noun}`;
-  return `${units} ${noun} · website ${isWebsiteRequired(type, units) ? 'required' : 'optional'}`;
-}

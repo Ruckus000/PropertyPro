@@ -17,17 +17,16 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from '@stripe/react-stripe-js';
-import { ArrowLeft, ArrowRight, Check, Loader2, Lock } from 'lucide-react';
+import { Check, Lock } from 'lucide-react';
 import { PlanBadge } from '@propertypro/ui';
 import { SIGNUP_TRIAL_DAYS, type CommunityType } from '@propertypro/shared';
+import { AlertBanner } from '@/components/shared/alert-banner';
 import { submitSignupDetails, type SignupDetailsBody } from '@/hooks/use-email-first-signup';
 import { createCheckoutSession } from '@/lib/actions/checkout';
 import { ApiRequestError } from '@/lib/api/request-json';
 import type { SignupPlanId, SignupPlanOption } from '@/lib/auth/signup-schema';
 import { getStripePromise } from '@/lib/stripe/browser';
-import { cn } from '@/lib/utils';
-import { StepHeading } from './front-porch-shell';
-import { flyTo } from './motion';
+import { StepFooter, choiceCardClass } from './step-parts';
 
 export type SignupDetailsPayload = Omit<SignupDetailsBody, 'planKey' | 'termsAccepted'>;
 
@@ -113,18 +112,9 @@ export function TrialStep({
   const stripe = getStripePromise();
 
   return (
-    <div className="flex flex-col gap-7">
-      <StepHeading
-        eyebrow={`Free for ${SIGNUP_TRIAL_DAYS} days`}
-        title="Start your free trial"
-        lede={
-          <>
-            Choose a plan. You won&apos;t be charged until{' '}
-            <strong className="font-semibold text-content">{trialEnd.long}</strong>, and you can cancel anytime before then.
-          </>
-        }
-      />
-      <div className="fp-enter grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3" style={{ animationDelay: '60ms' }}>
+    <div className="flex flex-col gap-6">
+      <p className="m-0 text-sm font-medium text-content-secondary">{`Free for ${SIGNUP_TRIAL_DAYS} days`}</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {plans.map((p) => {
           const selected = p.id === plan.id;
           return (
@@ -134,15 +124,11 @@ export function TrialStep({
               type="button"
               aria-pressed={selected}
               disabled={checkout.kind === 'loading'}
-              onClick={(ev) => {
+              onClick={() => {
                 if (p.id === plan.id) return;
-                flyTo(ev.currentTarget, 'plan', p.label);
                 onSelectPlan(p.id);
               }}
-              className={cn(
-                'relative flex flex-col items-start gap-2 rounded-md border p-5 text-left text-content transition-colors hover:shadow-e1',
-                selected ? 'border-interactive bg-interactive-subtle' : 'border-edge bg-surface-card',
-              )}
+              className={choiceCardClass(selected)}
             >
               <span className="flex items-center gap-2">
                 <span className="text-lg font-semibold">{p.label}</span>
@@ -153,17 +139,13 @@ export function TrialStep({
                 <span className="text-sm text-content-secondary"> /month after trial</span>
               </span>
               <span className="text-sm text-content-secondary">{p.description}</span>
-              {selected ? (
-                <span className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full bg-interactive text-content-inverse">
-                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                </span>
-              ) : null}
+              {selected ? <Check className="absolute right-3 top-3 size-4 text-content" aria-hidden="true" /> : null}
             </button>
           );
         })}
       </div>
 
-      <div className="fp-enter flex flex-col gap-2 rounded-md border border-edge bg-surface-subtle p-4" style={{ animationDelay: '120ms' }}>
+      <div className="flex flex-col gap-2 border-y border-edge py-3">
         <div className="flex justify-between text-base">
           <span>Due today</span>
           <strong className="font-semibold">$0.00</strong>
@@ -175,82 +157,65 @@ export function TrialStep({
       </div>
 
       {checkout.kind === 'error' ? (
-        <div role="alert" className="rounded-md border border-status-danger-border bg-status-danger-bg px-4 py-3 text-sm text-content">
-          {checkout.message}
-          {checkout.signedOut ? (
-            <>
-              {' '}
-              <Link href="/signup" className="font-medium text-content-link hover:underline">
+        <AlertBanner
+          status="danger"
+          variant="subtle"
+          title="Checkout didn't start"
+          description={checkout.message}
+          actionPlacement="below"
+          action={
+            checkout.signedOut ? (
+              <Link href="/signup" className="text-sm font-medium text-content-link hover:underline">
                 Get a new sign-in link
               </Link>
-            </>
-          ) : null}
-        </div>
+            ) : undefined
+          }
+        />
       ) : null}
 
       {checkout.kind === 'ready' && stripe ? (
-        <div className="fp-enter" data-testid="embedded-checkout">
+        <div data-testid="embedded-checkout">
           {/* key: a new client secret is a new session; the provider cannot swap it. */}
           <EmbeddedCheckoutProvider key={checkout.clientSecret} stripe={stripe} options={{ clientSecret: checkout.clientSecret }}>
             <EmbeddedCheckout />
           </EmbeddedCheckoutProvider>
           <div className="mt-2 flex items-center gap-2 text-xs text-content-tertiary">
-            <Lock className="h-3 w-3" aria-hidden="true" />
+            <Lock className="size-3" aria-hidden="true" />
             Processed securely by Stripe. PropertyPro never sees your full card number.
           </div>
         </div>
       ) : null}
 
       {checkout.kind === 'ready' && !stripe ? (
-        <div role="alert" className="rounded-md border border-status-danger-border bg-status-danger-bg px-4 py-3 text-sm text-content">
-          Payment system is temporarily unavailable. Please try again shortly.
-        </div>
+        <AlertBanner
+          status="danger"
+          variant="subtle"
+          title="Payment is unavailable"
+          description="Payment system is temporarily unavailable. Please try again shortly."
+        />
       ) : null}
 
       {checkout.kind !== 'ready' ? (
-        <div className="flex flex-col gap-3">
+        <>
           <p className="m-0 text-sm text-content-tertiary">
             By starting your trial, you agree to the{' '}
             <Link href="/legal/terms" target="_blank" rel="noreferrer" className="text-content-link hover:underline">Terms of Service</Link>{' '}
             and{' '}
             <Link href="/legal/privacy" target="_blank" rel="noreferrer" className="text-content-link hover:underline">Privacy Policy</Link>.
           </p>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={onBack}
-              className="inline-flex h-12 items-center gap-2 rounded-md px-4 text-base font-medium text-content-secondary hover:bg-surface-hover"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Back
-            </button>
-            <button
-              type="button"
-              disabled={checkout.kind === 'loading'}
-              onClick={() => {
-                started.current = true;
-                void start(plan.id);
-              }}
-              className="inline-flex h-12 items-center gap-2 whitespace-nowrap rounded-md bg-interactive px-6 text-base font-semibold text-content-inverse shadow-e1 transition-colors hover:bg-interactive-hover active:bg-interactive-active disabled:bg-interactive-disabled"
-            >
-              {checkout.kind === 'loading' ? (
-                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-              ) : null}
-              Start free trial
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-          <p className="m-0 text-sm text-content-tertiary">Cancel anytime before {trialEnd.short}.</p>
-        </div>
+          <StepFooter
+            note={`Cancel anytime before ${trialEnd.short}.`}
+            cta="Start free trial"
+            busy={checkout.kind === 'loading'}
+            onBack={onBack}
+            onNext={() => {
+              started.current = true;
+              void start(plan.id);
+            }}
+          />
+        </>
       ) : (
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex h-12 items-center gap-2 self-start rounded-md px-4 text-base font-medium text-content-secondary hover:bg-surface-hover"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back
-        </button>
+        <StepFooter onBack={onBack} cta={null} />
       )}
     </div>
   );
