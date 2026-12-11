@@ -99,6 +99,7 @@ import {
   sendNotification,
   resolveRecipients,
 } from '../../src/lib/services/notification-service';
+import { buildMeetingNoticeEmailRule } from '../../src/lib/meetings/notice-email-rule';
 import type {
   MeetingNoticeEvent,
   MaintenanceUpdateEvent,
@@ -1096,6 +1097,75 @@ describe('notification-service', () => {
 
       expect(enqueueDigestItemsMock).not.toHaveBeenCalled();
       expect(sendEmailMock).toHaveBeenCalledTimes(1);
+    });
+
+    // Whether a meeting notice is statutory follows the community type, through
+    // the same `noticeRule` the email is rendered from: chapter 718 and 720
+    // govern condos and HOAs; nothing governs a rental apartment's meeting.
+    describe('meeting notices by community type', () => {
+      const meetingFor = (communityType: CommunityType): MeetingNoticeEvent => ({
+        ...boardMeeting,
+        noticeRule: buildMeetingNoticeEmailRule({
+          startsAt: new Date('2026-03-15T23:00:00Z'),
+          meetingType: 'board',
+          communityType,
+          flags: { considersSpecialAssessment: false, considersUseRuleChange: false },
+          now: new Date('2026-03-01T12:00:00Z'),
+        }),
+      });
+      const statutoryTypes = ['condo_718', 'hoa_720'] as const;
+
+      it('is statutory for a condo and an HOA, and not for an apartment', () => {
+        expect(isStatutoryNotice(meetingFor('condo_718'))).toBe(true);
+        expect(isStatutoryNotice(meetingFor('hoa_720'))).toBe(true);
+        expect(isStatutoryNotice(meetingFor('apartment'))).toBe(false);
+      });
+
+      for (const communityType of statutoryTypes) {
+        it(`${communityType}: a digest reader still gets the meeting notice on its own`, async () => {
+          setupMock(ownerOnly, ownerUser, prefs({ emailFrequency: 'weekly_digest' }));
+
+          await sendNotification(COMMUNITY_ID, meetingFor(communityType), 'all', 'actor-1');
+
+          expect(enqueueDigestItemsMock).not.toHaveBeenCalled();
+          expect(sendEmailMock).toHaveBeenCalledTimes(1);
+        });
+      }
+
+      it('apartment: a digest reader gets the meeting in their digest, not a separate email', async () => {
+        setupMock(ownerOnly, ownerUser, prefs({ emailFrequency: 'weekly_digest' }));
+
+        await sendNotification(COMMUNITY_ID, meetingFor('apartment'), 'all', 'actor-1');
+
+        expect(sendEmailMock).not.toHaveBeenCalled();
+        expect(enqueueDigestItemsMock).toHaveBeenCalledWith([
+          expect.objectContaining({
+            userId: 'u-owner',
+            frequency: 'weekly_digest',
+            sourceType: 'meeting',
+            sourceId: 'meeting-1',
+            eventType: 'meeting_notice',
+            eventTitle: 'Board Meeting',
+          }),
+        ]);
+      });
+
+      // The `notifications` topic never offers one-click (its opt-out also
+      // stops statutory notices elsewhere), so an apartment meeting email gets
+      // exactly the unsubscribe headers a maintenance email gets.
+      it('apartment: an immediate reader gets the same unsubscribe headers as any non-statutory email', async () => {
+        setupMock(ownerOnly, ownerUser, []);
+        await sendNotification(COMMUNITY_ID, meetingFor('apartment'), 'all', 'actor-1');
+        setupMock(ownerOnly, ownerUser, []);
+        await sendNotification(COMMUNITY_ID, maintenance, 'all', 'actor-1');
+
+        const headers = sendEmailMock.mock.calls.map((call) => {
+          const payload = call[0] as { oneClickUnsubscribe?: boolean; unsubscribeUrl: string };
+          return { oneClick: payload.oneClickUnsubscribe, url: payload.unsubscribeUrl };
+        });
+        expect(headers).toHaveLength(2);
+        expect(headers[0]).toEqual(headers[1]);
+      });
     });
 
     // A maintenance email's unsubscribe would set email_frequency to 'never',
