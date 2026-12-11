@@ -28,16 +28,24 @@ import {
  * app that holds the service-role key.
  */
 describe('the roots it scans', () => {
-  it('covers both apps that open an internal prefix in middleware', () => {
+  it('covers every prefix a middleware opens past the session gate', () => {
     expect(INTERNAL_ROOTS.map((r) => r.dir)).toEqual([
       'apps/web/src/app/api/v1/internal',
       'apps/admin/src/app/api/admin/internal',
+      'apps/admin/src/app/api/admin/agent',
     ]);
   });
 
   it('exempts nothing on the console, which holds the service-role key', () => {
-    const admin = INTERNAL_ROOTS.find((r) => r.dir.startsWith('apps/admin'));
-    expect(admin?.exemptions).toEqual([]);
+    for (const admin of INTERNAL_ROOTS.filter((r) => r.dir.startsWith('apps/admin'))) {
+      expect(admin.exemptions).toEqual([]);
+    }
+  });
+
+  it('the agent root requires requireAgentKey, the cron roots requireCronSecret', () => {
+    const calls = Object.fromEntries(INTERNAL_ROOTS.map((r) => [r.dir, r.requiredCall]));
+    expect(calls['apps/admin/src/app/api/admin/agent']).toBe('requireAgentKey');
+    expect(calls['apps/admin/src/app/api/admin/internal']).toBe('requireCronSecret');
   });
 
   it('every exemption carries a reason', () => {
