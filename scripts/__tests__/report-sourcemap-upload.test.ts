@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,8 +34,6 @@ const browserFile = (name: string, n: number, modules = CODE) => {
       `"use strict";(self.webpackChunk_N_E=self.webpackChunk_N_E||[]).push([[${n}],${modules},e=>{e.O(0,[1],()=>e(1))}]);`,
   );
 };
-const withMap = (n: number) => `    ~/${id(n)}-3.js (sourcemap at ${id(n)}-3.js.map, debug id ${id(n)})`;
-const withoutMap = (n: number) => `    ~/${id(n)}-3.js (no sourcemap found, debug id ${id(n)})`;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'sourcemap-upload-'));
@@ -50,10 +48,12 @@ afterEach(() => {
 });
 
 describe('reportSourcemapUpload', () => {
-  it('passes (0) when every runtime uploaded and every browser file has its map, with or without a Turbo prefix and colours', () => {
+  // @sentry/nextjs 11 prints no per-file lines. The report said "0 of 380" on every
+  // deploy from 2026-12-06, with the maps in Sentry.
+  it('passes (0) when every runtime uploaded and every browser file is tagged, with or without a Turbo prefix and colours', () => {
     browserFile('app/page-a.js', 1);
     browserFile('83512.b.js', 2);
-    const lines = [...ALL_OK, withMap(1), withMap(2)];
+    const lines = [...ALL_OK];
     expect(run(lines)).toBe(0);
     expect(run(lines.map((l) => `\u001b[34m@propertypro/web:build: \u001b[0m${l}`))).toBe(0);
     expect(output()).toContain('2 of 2 browser files');
@@ -90,16 +90,11 @@ describe('reportSourcemapUpload', () => {
 
   // #1585 uploaded page files only. Its report said "uploaded" while 242 shared
   // files, 6.1 MB of the 9.6 MB of browser code, had no map.
-  it('warns (1) and counts the browser files whose map was not uploaded', () => {
+  it('warns (1) and counts the browser files the plugin left untagged', () => {
     browserFile('app/page-a.js', 1);
-    browserFile('83512.b.js', 2);
-    expect(run([...ALL_OK, withMap(1)])).toBe(1);
+    writeFileSync(join(out, 'static/chunks/83512.b.js'), `(self.webpackChunk_N_E=[]).push([[2],${CODE}]);`);
+    expect(run([...ALL_OK])).toBe(1);
     expect(output()).toMatch(/^::warning .*1 of 2 browser files.*widenClientFileUpload/m);
-  });
-
-  it('does not count a file that was uploaded without a map', () => {
-    browserFile('83512.b.js', 2);
-    expect(run([...ALL_OK, withoutMap(2)])).toBe(1);
   });
 
   it.each([
@@ -108,33 +103,35 @@ describe('reportSourcemapUpload', () => {
     ['several empty modules', '{90951:()=>{},12:()=>{}}'],
   ])('does not expect a map for a stub holding %s', (_what, modules) => {
     browserFile('app/page-a.js', 1);
-    browserFile('app/api/x/route-a.js', 2, modules);
-    expect(run([...ALL_OK, withMap(1), withoutMap(2)])).toBe(0);
+    writeFileSync(join(out, 'static/chunks/app/x.js'), `.push([[2],${modules},e=>{}]);`);
+    expect(run([...ALL_OK])).toBe(0);
     expect(output()).toContain('1 of 1 browser files');
   });
 
-  it('still expects a map when one module in the file has code', () => {
-    browserFile('app/page-a.js', 1, '{90951:()=>{},2:(e,t)=>{t.x=1}}');
-    expect(run([...ALL_OK, withoutMap(1)])).toBe(1);
+  it('still expects a tag when one module in the file has code', () => {
+    mkdirSync(join(out, 'static/chunks/app'), { recursive: true });
+    writeFileSync(join(out, 'static/chunks/app/page-a.js'), `.push([[1],{90951:()=>{},2:(e,t)=>{t.x=1}}]);`);
+    expect(run([...ALL_OK])).toBe(1);
   });
 
   it.each(['framework-d6d43b.js', 'framework.d6d43b.js', 'webpack-f28b7f.js', 'polyfills-42372e.js'])(
     "does not expect a map for Next's own %s, which the plugin never uploads",
     (name) => {
       browserFile('app/page-a.js', 1);
-      browserFile(name, 2);
-      expect(run([...ALL_OK, withMap(1)])).toBe(0);
+      writeFileSync(join(out, 'static/chunks', name), `(self.webpackChunk_N_E=[]).push([[2],${CODE}]);`);
+      expect(run([...ALL_OK])).toBe(0);
     },
   );
 
-  it('expects a map when an empty module list is followed by one with code', () => {
-    browserFile('app/page-a.js', 1, '{}');
-    appendFileSync(join(out, 'static/chunks/app/page-a.js'), `x.push([[2],${CODE}]);`);
-    expect(run([...ALL_OK, withoutMap(1)])).toBe(1);
+  it('expects a tag when an empty module list is followed by one with code', () => {
+    mkdirSync(join(out, 'static/chunks/app'), { recursive: true });
+    writeFileSync(join(out, 'static/chunks/app/page-a.js'), `.push([[1],{}]);x.push([[2],${CODE}]);`);
+    expect(run([...ALL_OK])).toBe(1);
   });
 
-  it("expects a map for our own nested file named like one of Next's", () => {
-    browserFile('app/webpack-notes.js', 1);
+  it("expects a tag for our own nested file named like one of Next's", () => {
+    mkdirSync(join(out, 'static/chunks/app'), { recursive: true });
+    writeFileSync(join(out, 'static/chunks/app/webpack-notes.js'), `.push([[1],${CODE}]);`);
     expect(run([...ALL_OK])).toBe(1);
   });
 
@@ -142,14 +139,14 @@ describe('reportSourcemapUpload', () => {
     browserFile('app/page-a.js', 1);
     writeFileSync(join(out, 'static/chunks/app/b.js'), '.push([['.repeat(80_000));
     const started = performance.now();
-    run([...ALL_OK, withMap(1)]);
+    run([...ALL_OK]);
     expect(performance.now() - started).toBeLessThan(2_000);
   });
 
   it('counts a file the plugin never tagged, which Sentry could never match', () => {
     browserFile('app/page-a.js', 1);
     writeFileSync(join(out, 'static/chunks/app/layout-b.js'), `(self.webpackChunk_N_E=[]).push([[2],${CODE}]);`);
-    expect(run([...ALL_OK, withMap(1)])).toBe(1);
+    expect(run([...ALL_OK])).toBe(1);
   });
 
   it('REFUSES (2) when there are no browser files to compare with the log', () => {
