@@ -8,6 +8,12 @@
  * Handles both HTML form submissions (application/x-www-form-urlencoded)
  * and JSON bodies to support both the landing page forms and direct API calls.
  *
+ * An internal testing demo (admin "Internal testing demo") also accepts a
+ * test-persona key from `DEMO_TEST_PERSONAS` — root manager, property
+ * manager, board president, board member, tenant — and signs in as that
+ * demo's login for it. A key whose login the demo does not have is a 404, so a
+ * prospect demo still admits only board and resident.
+ *
  * Security model: Slug knowledge grants access. This is by design — demo
  * links are meant to be shareable with prospects. The demo community contains
  * only synthetic seed data, and slugs include 6 random hex characters
@@ -21,18 +27,24 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { createDemoSession } from '@/lib/services/demo-session';
 import { emitConversionEvent } from '@/lib/services/conversion-events';
-import { getDemoInstanceForEntry } from '@/lib/services/demo-conversion';
+import { findDemoTestPersonaUsers, getDemoInstanceForEntry } from '@/lib/services/demo-conversion';
+import { DEMO_TEST_PERSONAS, demoTestPersonaEmail } from '@propertypro/shared';
 import { fillDemoCommunitySite } from '@/lib/services/site-look-service';
 import { withErrorHandler } from '@/lib/api/error-handler';
 import { AppError, BadRequestError, NotFoundError } from '@/lib/api/errors';
 
+const TEST_PERSONA_KEYS = DEMO_TEST_PERSONAS.map((persona) => persona.key);
+
 const RoleSchema = z.object({
-  role: z.enum(['board', 'resident']),
+  role: z.string().refine(
+    (role) => role === 'board' || role === 'resident' || TEST_PERSONA_KEYS.includes(role),
+    'Unknown role',
+  ),
 });
 
 type RouteParams = { params: Promise<{ slug: string }> };
 
-async function parseRole(request: Request): Promise<{ role: 'board' | 'resident' } | null> {
+async function parseRole(request: Request): Promise<{ role: string } | null> {
   const contentType = request.headers.get('content-type') ?? '';
 
   if (contentType.includes('application/x-www-form-urlencoded')) {
@@ -63,7 +75,7 @@ export const POST = withErrorHandler(async (request: NextRequest, context: Route
   // 1. Parse and validate role from request body
   const parsed = await parseRole(request);
   if (!parsed) {
-    throw new BadRequestError('Invalid request. Role must be "board" or "resident".');
+    throw new BadRequestError('Invalid request. Role must be "board", "resident" or a test role.');
   }
   const { role } = parsed;
 
@@ -90,8 +102,23 @@ export const POST = withErrorHandler(async (request: NextRequest, context: Route
   }
   await fillDemoCommunitySite(communityId);
 
-  // 4. Determine target email based on role
-  const email = role === 'board' ? instance.demoBoardEmail : instance.demoResidentEmail;
+  // 4. Determine target email based on role. A test-persona key must name a
+  // login this demo actually has; a prospect demo has none.
+  let email: string | null;
+  let targetUserId: string | null;
+  const isTestPersona = role !== 'board' && role !== 'resident';
+  if (isTestPersona) {
+    const wanted = demoTestPersonaEmail(slug, role);
+    const persona = (await findDemoTestPersonaUsers(slug)).find((user) => user.email === wanted);
+    if (!persona) {
+      throw new NotFoundError('Not found.');
+    }
+    email = persona.email;
+    targetUserId = persona.userId;
+  } else {
+    email = role === 'board' ? instance.demoBoardEmail : instance.demoResidentEmail;
+    targetUserId = role === 'board' ? instance.demoBoardUserId : instance.demoResidentUserId;
+  }
 
   if (!email) {
     console.error(`[demo/enter] Missing email for role "${role}" on slug "${slug}"`);
@@ -105,24 +132,27 @@ export const POST = withErrorHandler(async (request: NextRequest, context: Route
     throw new AppError('Failed to create demo session.', 500, 'INTERNAL_ERROR');
   }
 
-  // 6. Emit demo_entered conversion event (awaited best-effort)
-  const targetUserId = role === 'board' ? instance.demoBoardUserId : instance.demoResidentUserId;
-  const requestId = crypto.randomUUID();
-  await emitConversionEvent({
-    demoId: instance.id,
-    communityId,
-    eventType: 'demo_entered',
-    source: 'web_app',
-    dedupeKey: `demo:${instance.id}:entered:${targetUserId}:${requestId}`,
-    userId: targetUserId,
-    metadata: { role },
-  });
+  // 6. Emit demo_entered conversion event (awaited best-effort). Internal
+  // testing sign-ins are not prospect activity, so they emit nothing.
+  if (!isTestPersona) {
+    const requestId = crypto.randomUUID();
+    await emitConversionEvent({
+      demoId: instance.id,
+      communityId,
+      eventType: 'demo_entered',
+      source: 'web_app',
+      dedupeKey: `demo:${instance.id}:entered:${targetUserId}:${requestId}`,
+      userId: targetUserId,
+      metadata: { role },
+    });
+  }
 
-  // 7. Redirect to the appropriate portal with session cookies
+  // 7. Redirect to the appropriate portal with session cookies. Test personas
+  // land in the web app, where every role's pages are.
   const redirectPath =
-    role === 'board'
-      ? `/dashboard?communityId=${communityId}`
-      : `/mobile?communityId=${communityId}`;
+    role === 'resident'
+      ? `/mobile?communityId=${communityId}`
+      : `/dashboard?communityId=${communityId}`;
 
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
   const redirectUrl = new URL(redirectPath, baseUrl).toString();

@@ -14,7 +14,9 @@ const {
   mockDbSet,
   mockDbReturning,
   mockUpdateUserById,
+  mockFindTestPersonas,
 } = vi.hoisted(() => ({
+  mockFindTestPersonas: vi.fn(),
   mockDbSelect: vi.fn(),
   mockDbFrom: vi.fn(),
   mockDbInnerJoin: vi.fn(),
@@ -48,6 +50,13 @@ vi.mock('@propertypro/db', () => ({
     demoBoardUserId: 'demoInstances.demoBoardUserId',
     deletedAt: 'demoInstances.deletedAt',
   },
+}));
+
+// The internal-testing login lookup is its own query; every other export of
+// the service runs for real against the mocked client.
+vi.mock('@/lib/services/demo-conversion', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/services/demo-conversion')>()),
+  findDemoTestPersonaUsers: mockFindTestPersonas,
 }));
 
 vi.mock('@/lib/services/conversion-events', () => ({
@@ -194,6 +203,7 @@ describe('expire-demos cron route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.DEMO_EXPIRY_CRON_SECRET = 'test-demo-secret';
+    mockFindTestPersonas.mockResolvedValue([]);
   });
 
   it('returns 401 for missing bearer token', async () => {
@@ -276,6 +286,41 @@ describe('expire-demos cron route', () => {
     expect(mockUpdateUserById).toHaveBeenCalledTimes(2);
     expect(mockUpdateUserById).toHaveBeenCalledWith('user-aaa', { ban_duration: '876600h' });
     expect(mockUpdateUserById).toHaveBeenCalledWith('user-bbb', { ban_duration: '876600h' });
+  });
+
+  it('also bans an internal testing demo\'s per-role logins', async () => {
+    buildMocks(
+      [{ communityId: 42, demoInstanceId: 101, slug: 'demo-qa-abc123', demoResidentUserId: 'user-aaa', demoBoardUserId: 'user-bbb' }],
+      'success',
+    );
+    mockFindTestPersonas.mockResolvedValue([
+      { userId: 'user-root', email: 'demo-root-manager@demo-qa-abc123.getpropertypro.com' },
+      { userId: 'user-renter', email: 'demo-renter@demo-qa-abc123.getpropertypro.com' },
+    ]);
+
+    const res = await POST(makeRequest('test-demo-secret'));
+    expect(res.status).toBe(200);
+
+    expect(mockFindTestPersonas).toHaveBeenCalledWith('demo-qa-abc123');
+    expect(mockUpdateUserById).toHaveBeenCalledTimes(4);
+    expect(mockUpdateUserById).toHaveBeenCalledWith('user-root', { ban_duration: '876600h' });
+    expect(mockUpdateUserById).toHaveBeenCalledWith('user-renter', { ban_duration: '876600h' });
+  });
+
+  it('leaves a demo whose test-login lookup failed for the next run, and reports it', async () => {
+    buildMocks(
+      [{ communityId: 42, demoInstanceId: 101, slug: 'demo-qa-abc123', demoResidentUserId: 'user-aaa', demoBoardUserId: 'user-bbb' }],
+      'success',
+    );
+    mockFindTestPersonas.mockRejectedValue(new Error('connection reset'));
+
+    const res = await POST(makeRequest('test-demo-secret'));
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { data: { expired: number; failed: number } };
+    // Not retired, so the next run finds it again and bans every login then.
+    expect(mockDbUpdate).not.toHaveBeenCalled();
+    expect(mockUpdateUserById).not.toHaveBeenCalled();
+    expect(json.data).toMatchObject({ expired: 0, failed: 1 });
   });
 
   // Onboarding audit F9: a demo that converted after the cron found it is a

@@ -249,6 +249,17 @@ describeDb('seeded residents are linked to a unit (integration)', () => {
     }
   }, 60_000);
 
+  // An internal testing demo seeds a root manager (packages/shared
+  // DEMO_TEST_PERSONAS). It must be stored as itself, unit-less, and be
+  // accepted by the one-root-per-community index.
+  it('stores a root_manager seed role as root_manager with no unit', async () => {
+    const rootUserId = userIdOf(condo, condoUsers[1]!.email);
+    await seed.seedRoles([{ communityId: condo.communityId, userId: rootUserId, role: 'root_manager' }]);
+
+    const row = (await rolesOf(condo.communityId)).find((r) => r.userId === rootUserId);
+    expect(row).toMatchObject({ role: 'root_manager', unitId: null });
+  }, 60_000);
+
   // Last, so it covers every request the seeds above made.
   it('only used the Supabase endpoints the double implements', () => {
     expect(double.unexpected).toEqual([]);

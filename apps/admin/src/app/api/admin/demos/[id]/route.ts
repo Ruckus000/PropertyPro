@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
 import { createAdminClient } from '@propertypro/db/supabase/admin';
 import {
+  findDemoTestPersonaUserIds,
   getDemoById,
   getDemoByIdWithConversionState,
   softDeleteDemo,
@@ -100,8 +101,16 @@ export const DELETE = withAdminErrorHandler(async (_request: Request, context: R
   // 4. Ban the demo logins (876600h, the cron's value). updateUserById reports
   // failure in its return value rather than throwing, so it is read, not
   // caught. A user that no longer exists cannot sign in, so 404 is fine.
+  // An internal testing demo also has one login per role; ban those too. A
+  // failed lookup is reported as a failed ban, after the audit entry, so a
+  // retry (safe, see below) reaches them.
+  const { data: testPersonaUserIds, error: personaError } = await findDemoTestPersonaUserIds(demo.slug);
   const supabase = createAdminClient();
-  const userIds = [demo.demo_resident_user_id, demo.demo_board_user_id].filter(Boolean) as string[];
+  const userIds = [
+    demo.demo_resident_user_id,
+    demo.demo_board_user_id,
+    ...testPersonaUserIds,
+  ].filter(Boolean) as string[];
   const banFailures: string[] = [];
   for (const userId of userIds) {
     const { error } = await supabase.auth.admin.updateUserById(userId, { ban_duration: '876600h' });
@@ -127,10 +136,11 @@ export const DELETE = withAdminErrorHandler(async (_request: Request, context: R
       soft_deleted: true,
       banned_auth_user_count: userIds.length - banFailures.length,
       ban_failed_user_ids: banFailures,
+      ...(personaError ? { test_persona_lookup_failed: true } : {}),
     },
   });
 
-  if (banFailures.length > 0) {
+  if (banFailures.length > 0 || personaError) {
     // Retrying is safe: the soft delete is idempotent and the ban is re-applied.
     return NextResponse.json(
       {

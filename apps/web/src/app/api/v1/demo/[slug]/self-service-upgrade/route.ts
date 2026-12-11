@@ -22,7 +22,7 @@ import { resolveStripePrice } from '@/lib/services/stripe-service';
 import { isPlanAvailableForCommunityType } from '@/lib/auth/signup-schema';
 import { emitConversionEvent } from '@/lib/services/conversion-events';
 import { createServerClient } from '@/lib/supabase/server';
-import { getDemoInstanceForUpgrade } from '@/lib/services/demo-conversion';
+import { findDemoTestPersonaUsers, getDemoInstanceForUpgrade } from '@/lib/services/demo-conversion';
 import { demoSelfServiceUpgradePostContract } from './contract';
 
 export const POST = withErrorHandler(
@@ -54,6 +54,14 @@ export const POST = withErrorHandler(
     if (!demo.isDemo) {
       throw new ValidationError('This demo has already been converted', {
         slug: 'Community is no longer a demo',
+      });
+    }
+
+    // An internal testing demo never converts: its test root manager holds the
+    // community's one root seat, so the paying customer would get no root.
+    if ((await findDemoTestPersonaUsers(slug)).length > 0) {
+      throw new ValidationError('An internal testing demo cannot be upgraded', {
+        slug: 'Internal testing demo',
       });
     }
 

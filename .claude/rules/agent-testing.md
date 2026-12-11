@@ -157,3 +157,54 @@ preview_eval: fetch('/dev/agent-login?as=owner', { headers: { 'Accept': 'applica
 ```
 
 </important>
+
+## Testing on production (internal testing demo)
+
+`/dev/agent-login` exists only in development. On the live site, sign in through
+an **internal testing demo**: a demo community with synthetic data and one
+password-free login per role. Agents may not type production passwords, so this
+is the way to test signed-in features on production.
+
+**Making one (the owner does this; the admin console needs TOTP):** admin console
+→ Demos → New demo → Optional → tick **Internal testing demo**. It is open for a
+year (`TESTING_DEMO_TRIAL_DURATION_MS`, `apps/admin/src/app/api/admin/demos/route.ts`).
+Make one per community type you need to test. Retire it with the demo's Delete
+button, which bans every login it has.
+
+**Using it:** open the demo's link (`/demo/<slug>`, as the admin console's demo
+list shows it) in the browser pane.
+Under **Testing roles**, a button signs in as each role (`DEMO_TEST_PERSONAS`,
+`packages/shared/src/demo/test-personas.ts`):
+
+| Button | Stored role | Condo / HOA | Apartment |
+|---|---|---|---|
+| Root Manager | `root_manager` | yes | yes |
+| Property Manager | `property_manager` | yes | yes |
+| Board President (owner) | `resident`, owner, `board_president` seat | yes | no |
+| Board Member (owner) | `resident`, owner, `board_member` seat | yes | no |
+| Tenant | `resident`, not owner | yes (no unit) | yes (with lease and unit) |
+
+The two prospect buttons stay above them: **Board Member** is a property manager
+with a board seat, and **Resident** is an owner that lands on `/mobile`. To switch
+role, go back to the demo link and pick another button.
+
+**What to know before acting there:**
+- **The link is the credential.** Anyone holding it can sign in as the root
+  manager of that demo. Never put a slug in the repo, a PR, an issue or a
+  commit: the GitHub repo is public.
+- **The data is synthetic, but the site is production.** Emails a manager sends
+  to the demo's own logins go nowhere (no MX for `*.getpropertypro.com`), but an
+  invite or message to a real address is delivered. Stripe is in **live** mode:
+  never complete a checkout. The test root manager can open one from Billing
+  (`/api/v1/subscribe` has no demo check), and can request the demo community's
+  deletion.
+- **A testing demo never converts to a paying customer.** The demo upgrade page,
+  its checkout route and the admin console's Convert all refuse it, because its
+  test root manager holds the community's one root seat and the customer would
+  get none.
+- A condo or HOA test tenant has no unit, because only apartment demos seed
+  leases. Unit-scoped tenant features show their no-unit state there.
+- Native `window.confirm()` is auto-cancelled in the browser pane, so a delete
+  behind one silently does nothing.
+- Demo communities have no plan set, and the plan guard lets an empty plan
+  through, so every feature is available and no plan gate can be tested there.

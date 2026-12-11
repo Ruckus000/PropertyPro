@@ -10,7 +10,9 @@ const {
   resolveStripePriceMock,
   emitConversionEventMock,
   checkoutCreateMock,
+  findDemoTestPersonaUsersMock,
 } = vi.hoisted(() => ({
+  findDemoTestPersonaUsersMock: vi.fn(),
   getUserMock: vi.fn(),
   getDemoInstanceForUpgradeMock: vi.fn(),
   resolveStripePriceMock: vi.fn(),
@@ -26,6 +28,7 @@ vi.mock('@/lib/supabase/server', () => ({
 
 vi.mock('@/lib/services/demo-conversion', () => ({
   getDemoInstanceForUpgrade: getDemoInstanceForUpgradeMock,
+  findDemoTestPersonaUsers: findDemoTestPersonaUsersMock,
 }));
 
 vi.mock('@/lib/services/stripe-service', () => ({
@@ -85,6 +88,21 @@ describe('POST /api/v1/demo/[slug]/self-service-upgrade', () => {
       url: 'https://checkout.stripe.test/session',
     });
     emitConversionEventMock.mockResolvedValue(undefined);
+    findDemoTestPersonaUsersMock.mockResolvedValue([]);
+  });
+
+  // Its test root manager holds the one root seat: converting would leave the
+  // paying customer with no root (ensureFoundingUser skips) and a banned one.
+  it('refuses to start checkout for an internal testing demo', async () => {
+    findDemoTestPersonaUsersMock.mockResolvedValue([
+      { userId: 'root-1', email: 'demo-root-manager@sunset-condos.getpropertypro.com' },
+    ]);
+    const res = await POST(buildRequest('sunset-condos', VALID_BODY), {
+      params: Promise.resolve({ slug: 'sunset-condos' }),
+    });
+    expect(res.status).toBe(400);
+    expect(findDemoTestPersonaUsersMock).toHaveBeenCalledWith('sunset-condos');
+    expect(checkoutCreateMock).not.toHaveBeenCalled();
   });
 
   it('returns canonical checkout URL for authorized demo user', async () => {

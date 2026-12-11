@@ -165,6 +165,7 @@ export * from './reauth';
 export * from './support-access';
 export * from './public-site-url';
 export * from './demo/lifecycle';
+export * from './demo/test-personas';
 export * from './constants/subscription-statuses';
 export * from './constants/legal';
 export * from './auth/password-policy';

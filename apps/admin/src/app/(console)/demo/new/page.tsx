@@ -54,6 +54,7 @@ function getInitialConfig(communityType: CommunityType = 'condo_718') {
     },
     crmUrl: '',
     notes: '',
+    forTesting: false,
   };
 }
 
@@ -209,6 +210,7 @@ export default function DemoNewPage() {
           contentStrategy: config.contentStrategy,
           externalCrmUrl: config.crmUrl || undefined,
           prospectNotes: config.notes || undefined,
+          ...(config.forTesting ? { forTesting: true } : {}),
         }),
       });
       const json = await res.json();
