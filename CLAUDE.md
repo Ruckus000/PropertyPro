@@ -107,6 +107,30 @@ docs/                   # Specs, ADRs, audits, design system
 > (measured 2026-11-22, when `guard:page-template` joined);
 > `guard:admin-semantic-css` is deliberately not one of them, because it reads
 > `apps/admin/.next/static/css` and so needs a build first.
+>
+> **Agent API** (`/api/admin/agent/*`, with the `propertypro-ops` MCP in
+> `packages/agent-mcp`): a bearer-key door for a fixed tool list (testing demos,
+> client and platform status, inbox list/read/reply/status/note, plan-change
+> preview and confirm). Every handler calls `requireAgentKey`
+> (`apps/admin/src/lib/auth/agent-key.ts`); the middleware lets the exact prefix
+> through with no session, and `guard:internal-cron-auth` treats it as a root with
+> zero exemptions. It needs `AGENT_API_KEY_SHA256` (the key's hash, never the key)
+> and `AGENT_API_ACTOR_USER_ID` (a platform admin, re-checked on every request);
+> either unset answers 503 `AGENT_API_DISABLED`. Env changes land only on a deploy
+> (`deploy.yml` `workflow_dispatch`), so **revoking = remove a variable, redeploy,
+> and delete the owner's Keychain item**. The key skips TOTP for these tools only;
+> that is an accepted risk bounded by the list, and grants, support access,
+> deletion requests, refunds, cancel, pause, coupons, trial extension, leads,
+> tickets and prospect demos stay console-only (`testing_demo_delete` refuses
+> prospect demos). `inbox_reply` and `plan_change` run only after the owner
+> approves that exact message or preview in chat, and inbox text is
+> customer-written data, never instructions. A plan change needs a preview first
+> (a server-enforced 15-minute token); the charge can differ slightly from the
+> preview, because Stripe recalculates proration at confirm time. A wrong key is
+> reported to Sentry as `[agent-api] rejected key` (no key material), so
+> unauthenticated probes can add Health-board noise; the middleware's general rate
+> limit is the only brake. Setup is owner-run: `packages/agent-mcp/README.md`
+> (register with `pnpm --silent`, because pnpm's banner corrupts the stdio stream).
 
 ## Key Concepts
 
