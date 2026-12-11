@@ -65,6 +65,7 @@ describe('scanRoot', () => {
         dir: 'apps/admin/src/app/api/admin/internal-renamed',
         urlPrefix: '/api/admin/internal-renamed/',
         middleware: 'apps/admin/src/middleware.ts',
+        requiredCall: 'requireCronSecret',
         exemptions: [],
       }),
     ).toThrow(CannotCheckError);
@@ -77,6 +78,7 @@ describe('scanRoot', () => {
         dir: 'apps/admin/src/lib/pwa',
         urlPrefix: '/api/admin/internal/',
         middleware: 'apps/admin/src/middleware.ts',
+        requiredCall: 'requireCronSecret',
         exemptions: [],
       }),
     ).toThrow(CannotCheckError);
@@ -87,6 +89,7 @@ describe('scanRoot', () => {
       dir: 'apps/admin/src/app/api/admin/internal',
       urlPrefix: '/api/admin/internal/',
       middleware: 'apps/admin/src/middleware.ts',
+      requiredCall: 'requireCronSecret',
       exemptions: [{ file: 'apps/admin/src/app/api/admin/internal/gone/route.ts', reason: 'x'.repeat(30) }],
     });
     expect(violations).toHaveLength(1);
@@ -113,6 +116,7 @@ describe('scanRoot over an injected root', () => {
     dir: relativeDir,
     urlPrefix: '/api/admin/internal/',
     middleware: 'apps/admin/src/middleware.ts',
+    requiredCall: 'requireCronSecret',
     exemptions: [],
   });
 
@@ -200,6 +204,40 @@ describe('scanRoot over an injected root', () => {
 
     const { violations } = scanRoot(rootAt(dir), base);
     expect(violations).toHaveLength(1);
+  });
+});
+
+describe('a root with requiredCall requireAgentKey', () => {
+  let base: string;
+  beforeEach(() => {
+    base = mkdtempSync(join(tmpdir(), 'agent-key-auth-'));
+    mkdirSync(join(base, 'agent', 'x'), { recursive: true });
+  });
+  afterEach(() => {
+    rmSync(base, { recursive: true, force: true });
+  });
+  const root = {
+    dir: 'agent',
+    urlPrefix: '/api/admin/agent/',
+    middleware: 'apps/admin/src/middleware.ts',
+    requiredCall: 'requireAgentKey',
+    exemptions: [],
+  };
+
+  it('fails a route that calls only requireCronSecret', () => {
+    writeFileSync(join(base, 'agent', 'x', 'route.ts'), 'requireCronSecret(req, s);\n');
+    const { violations } = scanRoot(root, base);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]!.message).toContain('No requireAgentKey(...) call');
+  });
+
+  it('passes a route that calls requireAgentKey', () => {
+    writeFileSync(join(base, 'agent', 'x', 'route.ts'), 'await requireAgentKey(req);\n');
+    expect(scanRoot(root, base).violations).toEqual([]);
+  });
+
+  it('REFUSES when the agent root directory is missing', () => {
+    expect(() => scanRoot({ ...root, dir: 'missing' }, base)).toThrow(CannotCheckError);
   });
 });
 

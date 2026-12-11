@@ -21,7 +21,8 @@
  * The prefix rules are only safe while the invariant below holds, so it is
  * enforced here rather than left to review:
  *
- *   Every route handler under an internal root must call `requireCronSecret(...)`.
+ *   Every route handler under an internal root must call that root's `requiredCall`
+ *   (`requireCronSecret(...)` for the cron roots, `requireAgentKey(...)` for the agent API).
  *
  * "Route handler" is every filename Next's App Router accepts — `route.ts`,
  * `.tsx`, `.js`, `.jsx`, `.mts`, `.mjs` (`ROUTE_FILENAME`). Matching the literal
@@ -72,6 +73,11 @@ export interface InternalRoot {
   urlPrefix: string;
   /** Which middleware file opened it — named in the violation message. */
   middleware: string;
+  /**
+   * The gate every route handler under this root must call: `requireCronSecret`
+   * for the scheduled-job roots, `requireAgentKey` for the agent API.
+   */
+  requiredCall: string;
   exemptions: ReadonlyArray<RootExemption>;
 }
 
@@ -87,6 +93,7 @@ export const INTERNAL_ROOTS: ReadonlyArray<InternalRoot> = [
     dir: 'apps/web/src/app/api/v1/internal',
     urlPrefix: '/api/v1/internal/',
     middleware: 'apps/web/src/lib/middleware/token-auth-routes.ts',
+    requiredCall: 'requireCronSecret',
     exemptions: [
       {
         file: 'apps/web/src/app/api/v1/internal/cron-health/route.ts',
@@ -115,6 +122,7 @@ export const INTERNAL_ROOTS: ReadonlyArray<InternalRoot> = [
     dir: 'apps/admin/src/app/api/admin/internal',
     urlPrefix: '/api/admin/internal/',
     middleware: 'apps/admin/src/middleware.ts',
+    requiredCall: 'requireCronSecret',
     exemptions: [],
   },
 ];
@@ -173,8 +181,12 @@ export function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 }
 
+export function callsRequiredCall(source: string, name: string): boolean {
+  return new RegExp(`\\b${name}\\s*\\(`).test(stripComments(source));
+}
+
 export function callsRequireCronSecret(source: string): boolean {
-  return /\brequireCronSecret\s*\(/.test(stripComments(source));
+  return callsRequiredCall(source, 'requireCronSecret');
 }
 
 /**
@@ -230,13 +242,13 @@ export function scanRoot(
       seenExemptions.add(rel);
       continue;
     }
-    if (!callsRequireCronSecret(readFileSync(file, 'utf-8'))) {
+    if (!callsRequiredCall(readFileSync(file, 'utf-8'), root.requiredCall)) {
       violations.push({
         file: rel,
         message:
-          `No requireCronSecret(...) call. ${root.middleware} lets requests under ` +
+          `No ${root.requiredCall}(...) call. ${root.middleware} lets requests under ` +
           `${root.urlPrefix} past the session gate, so this route is PUBLIC. Add ` +
-          'requireCronSecret(req, process.env.<X>_CRON_SECRET ?? process.env.CRON_SECRET), ' +
+          `${root.requiredCall}(req, ...), ` +
           'or add an entry to this root\'s `exemptions` in this guard with a reason.',
       });
     }
