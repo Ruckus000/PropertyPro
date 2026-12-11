@@ -36,4 +36,15 @@ describe('ForgotPasswordForm', () => {
       expect(screen.queryByTestId('forgot-password-error')).toBeNull();
     });
   });
+
+  it('shows a failure as an icon, the word Error and the message', async () => {
+    const { container } = render(<ForgotPasswordForm />);
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'bad' } });
+    fireEvent.submit(container.querySelector('form') as HTMLFormElement);
+
+    const err = await screen.findByTestId('forgot-password-error');
+    expect(err).toHaveAttribute('role', 'alert');
+    expect(err).toHaveTextContent(/Error\./);
+    expect(err.querySelector('svg')).not.toBeNull();
+  });
 });

@@ -11,6 +11,10 @@ import { updatePasswordAction } from '@/lib/auth/actions';
 import { createBrowserClient } from '@propertypro/db/supabase/client';
 import { PasswordStrengthIndicator } from '@/components/auth/password-strength-indicator';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { AuthError } from '@/components/auth/auth-frame';
+import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 
 export function ResetPasswordForm() {
   const router = useRouter();
@@ -177,7 +181,7 @@ export function ResetPasswordForm() {
     if (showManualFallback) {
       return (
         <div data-testid="reset-password-manual-fallback">
-          <h2 className="mb-1 text-xl font-semibold text-content">Enter your reset token</h2>
+          <h2 className="mb-1 text-lg font-medium text-content">Enter your reset token</h2>
           <p className="mb-4 text-sm text-content-secondary">
             Paste the token from your reset email below. It looks like a long string of characters at
             the end of the link after <code className="font-mono text-xs">token_hash=</code>.
@@ -200,19 +204,11 @@ export function ResetPasswordForm() {
               />
             </div>
 
-            {manualTokenError && (
-              <p className="text-sm text-status-danger" role="alert">
-                {manualTokenError}
-              </p>
-            )}
+            {manualTokenError && <AuthError>{manualTokenError}</AuthError>}
 
-            <button
-              type="submit"
-              disabled={manualTokenLoading}
-              className="w-full rounded-md bg-interactive px-4 py-2 text-sm font-medium text-content-inverse hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50"
-            >
+            <Button type="submit" disabled={manualTokenLoading} className="w-full md:w-full">
               {manualTokenLoading ? 'Verifying...' : 'Verify token'}
-            </button>
+            </Button>
 
             <button
               type="button"
@@ -227,9 +223,10 @@ export function ResetPasswordForm() {
     }
 
     return (
-      <div className="text-center" data-testid="reset-password-expired">
-        <h2 className="mb-2 text-xl font-semibold text-content">Invalid or expired link</h2>
-        <p className="mb-4 text-content-secondary">
+      <div className="space-y-3" data-testid="reset-password-expired" role="alert">
+        <StatusGlyph kind="attention" label="Link expired" />
+        <h2 className="text-lg font-medium text-content">Invalid or expired link</h2>
+        <p className="text-sm text-content-secondary">
           This password reset link has expired or is invalid. Please request a new one.
         </p>
         <div className="space-y-3">
@@ -253,7 +250,7 @@ export function ResetPasswordForm() {
           <div>
             <a
               href="/auth/forgot-password"
-              className="inline-block text-sm text-content-link underline hover:text-content"
+              className={cn(buttonVariants(), 'w-full md:w-full')}
             >
               Request new reset link
             </a>
@@ -319,19 +316,11 @@ export function ResetPasswordForm() {
         />
       </div>
 
-      {error && (
-        <p className="text-sm text-status-danger" role="alert" data-testid="reset-password-error">
-          {error}
-        </p>
-      )}
+      {error && <AuthError testId="reset-password-error">{error}</AuthError>}
 
-      <button
-        type="submit"
-        disabled={loading}
-        className="w-full rounded-md bg-interactive px-4 py-2 text-sm font-medium text-content-inverse hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50"
-      >
+      <Button type="submit" disabled={loading} className="w-full md:w-full">
         {loading ? 'Updating...' : 'Set new password'}
-      </button>
+      </Button>
     </form>
   );
 }

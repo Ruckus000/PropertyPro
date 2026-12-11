@@ -1,4 +1,6 @@
+// page-template:exempt — auth frame (page-anatomy spec §10)
 import type { Metadata } from 'next';
+import { AuthFrame } from '@/components/auth/auth-frame';
 import { ResetPasswordForm } from '@/components/auth/reset-password-form';
 import { resolveAuthPageBranding } from '@/lib/auth/resolve-auth-page-branding';
 
@@ -11,29 +13,12 @@ export default async function ResetPasswordPage() {
   const branding = await resolveAuthPageBranding();
 
   return (
-    <>
-      <main
-        className="flex min-h-screen items-center justify-center bg-surface-page px-4 py-12"
-        style={branding.cssVars as React.CSSProperties}
-      >
-        <div className="w-full max-w-sm space-y-6">
-          <div className="text-center">
-            {branding.logoUrl && (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={branding.logoUrl}
-                alt={branding.communityName ?? 'Community logo'}
-                className="mx-auto mb-4 h-16 w-16 rounded-lg object-contain"
-              />
-            )}
-            <h1 className="text-2xl font-bold text-content">Set new password</h1>
-            <p className="mt-2 text-sm text-content-secondary">
-              Enter your new password below.
-            </p>
-          </div>
-          <ResetPasswordForm />
-        </div>
-      </main>
-    </>
+    <AuthFrame
+      branding={branding}
+      title="Set new password"
+      description="Enter your new password below."
+    >
+      <ResetPasswordForm />
+    </AuthFrame>
   );
 }
