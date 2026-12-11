@@ -105,6 +105,8 @@ export function findNextStatutoryDeadline(args: {
       communityType,
       meeting,
     );
+    // No notice rule (an apartment community): nothing is owed.
+    if (noticePostBy === null) continue;
     const postByMs = new Date(noticePostBy).getTime();
     const item = {
       kind: 'meeting_notice' as const,

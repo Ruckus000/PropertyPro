@@ -131,14 +131,14 @@ const PAST_OWED: MeetingListItem = {
   },
 };
 
-function renderShell(overrides: Partial<{ canWrite: boolean }> = {}) {
+function renderShell(overrides: Partial<{ canWrite: boolean; communityType: 'condo_718' | 'apartment' }> = {}) {
   return render(
     <MeetingsPageShell
       communityId={3}
       userId="user-1"
       role="property_manager"
       timezone="America/New_York"
-      communityType="condo_718"
+      communityType={overrides.communityType ?? 'condo_718'}
       canWrite={overrides.canWrite ?? true}
     />,
   );
@@ -477,5 +477,40 @@ describe('MeetingsPageShell — the view tabs have real panels', () => {
 
     await screen.findByRole('heading', { level: 2, name: 'Run meetings residents can follow' });
     expect(screen.queryByRole('tabpanel')).not.toBeInTheDocument();
+  });
+});
+
+describe('MeetingsPageShell — apartment community (no notice rule)', () => {
+  it('the setup guide offers every meeting type with no notice groups and no Post the notice step', async () => {
+    meetingsData = [];
+    renderShell({ communityType: 'apartment' });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Run meetings residents can follow' })).toBeTruthy();
+    for (const type of ['Board', 'Committee', 'Annual', 'Special', 'Budget']) {
+      expect(screen.getByRole('button', { name: `Schedule: ${type} meeting` })).toBeTruthy();
+    }
+    expect(screen.queryByText(/notice/i)).toBeNull();
+  });
+
+  it('the condo guide keeps its notice groups (control)', async () => {
+    meetingsData = [];
+    renderShell();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Run meetings residents can follow' })).toBeTruthy();
+    expect(screen.getAllByText(/48 hours’ notice/).length).toBeGreaterThan(0);
+  });
+
+  it('a resident with no meetings is not promised notices', async () => {
+    meetingsData = [];
+    renderShell({ communityType: 'apartment', canWrite: false });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Meetings appear here' })).toBeTruthy();
+    expect(screen.queryByText(/its notice/)).toBeNull();
+  });
+
+  it('carries no next-notice strip for apartment meetings', () => {
+    meetingsData = [UPCOMING_BOARD, UPCOMING_ANNUAL].map((m) => ({
+      ...m,
+      deadlines: { ...m.deadlines, noticePostBy: null, ownerVoteDocsBy: null },
+    }));
+    renderShell({ communityType: 'apartment' });
+    expect(screen.queryByRole('region', { name: 'Next notice owed' })).not.toBeInTheDocument();
   });
 });

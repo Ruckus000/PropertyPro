@@ -19,11 +19,13 @@ import {
   deadlineLevel,
   meetingNoticeClock,
   noticeWindowLabel,
+  type NoticeTrackedMeeting,
 } from '@/lib/meetings/meeting-status';
 
 interface NextNoticeStripProps {
   communityId: number;
-  meeting: MeetingListItem;
+  /** Only a meeting with a notice deadline: `nextNoticeOwed` never returns another. */
+  meeting: NoticeTrackedMeeting<MeetingListItem>;
   now: Date;
   timeZone: string;
   canWrite: boolean;

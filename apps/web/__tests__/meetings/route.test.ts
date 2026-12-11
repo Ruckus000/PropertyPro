@@ -629,6 +629,24 @@ describe('meetings route', () => {
       expect(json.warnings?.map((w) => w.code)).toEqual(['notice_window_missed']);
     });
 
+    it('an apartment community gets no notice deadline and no warnings for the same meeting', async () => {
+      // Same request as the special-assessment case above, which warns twice
+      // for a condo. An apartment community owes no meeting notice.
+      requireCommunityMembershipMock.mockResolvedValue({
+        // The beforeEach default, read without recording a call on the mock.
+        ...((await requireCommunityMembershipMock.getMockImplementation()!()) as Record<string, unknown>),
+        communityType: 'apartment',
+      });
+      mockClient({ considersSpecialAssessment: true, considersUseRuleChange: false, agenda: null });
+      const response = await post({ ...createBody, considersSpecialAssessment: true });
+      const json = (await response.json()) as { data: { deadlines: { noticePostBy: string | null; ownerVoteDocsBy: string | null } } };
+
+      expect(response.status).toBe(200);
+      expect(json.data.deadlines.noticePostBy).toBeNull();
+      expect(json.data.deadlines.ownerVoteDocsBy).toBeNull();
+      expect(json).not.toHaveProperty('warnings');
+    });
+
     it('update sets the use-rule flag and audits the real old value', async () => {
       const { updateMock } = mockClient({ considersSpecialAssessment: false, considersUseRuleChange: false, agenda: null });
       await post({ action: 'update', id: 99, considersUseRuleChange: true });

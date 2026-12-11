@@ -69,8 +69,10 @@ vi.mock('@propertypro/db', () => ({
   meetingDocuments: meetingDocumentsTableMock,
 }));
 
-vi.mock('@propertypro/shared', () => ({
-  // meetings route imports CommunityType (type only) — no runtime values needed
+vi.mock('@propertypro/shared', async (importOriginal) => ({
+  // The meeting serializer and warnings ask whether notice rules apply; keep
+  // the real answer so this test still exercises a condo's notice path.
+  meetingNoticeRulesApply: (await importOriginal<typeof import('@propertypro/shared')>()).meetingNoticeRulesApply,
 }));
 
 vi.mock('@/lib/db/access-control', () => ({

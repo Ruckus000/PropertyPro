@@ -187,3 +187,12 @@ describe('findNextStatutoryDeadline agrees with the dashboard and Compliance pag
     expect([...kinds].sort()).toEqual(['meeting_notice', 'record']);
   });
 });
+
+describe('findNextStatutoryDeadline — apartment community', () => {
+  it('names no meeting notice for an apartment, where a condo names an overdue one', () => {
+    const meetings = [ownerMeetingWithPostBy(2, -3)];
+    const args = { checklist: [], meetings, now: NOW };
+    expect(findNextStatutoryDeadline({ ...args, communityType: 'condo_718' }).item?.kind).toBe('meeting_notice');
+    expect(findNextStatutoryDeadline({ ...args, communityType: 'apartment' }).item).toBeNull();
+  });
+});

@@ -42,6 +42,12 @@ interface MeetingScheduleProps {
   isError: boolean;
   onRetry: () => void;
   canWrite: boolean;
+  /**
+   * Whether a notice rule governs these meetings (`meetingNoticeRulesApply`).
+   * An apartment community has none, so it gets no Notice window column and
+   * no notice status.
+   */
+  tracksNotice: boolean;
   onOpenMeeting: (meetingId: number) => void;
   onCreateMeeting: () => void;
 }
@@ -105,6 +111,7 @@ export function MeetingSchedule({
   isError,
   onRetry,
   canWrite,
+  tracksNotice,
   onOpenMeeting,
   onCreateMeeting,
 }: MeetingScheduleProps) {
@@ -165,7 +172,7 @@ export function MeetingSchedule({
             <TableHead className="hidden md:table-cell">When</TableHead>
             {canWrite ? (
               <>
-                <TableHead className="hidden lg:table-cell">Notice window</TableHead>
+                {tracksNotice ? <TableHead className="hidden lg:table-cell">Notice window</TableHead> : null}
                 <TableHead>Status</TableHead>
               </>
             ) : null}
@@ -176,14 +183,18 @@ export function MeetingSchedule({
             const isUpcoming = new Date(meeting.startsAt).getTime() >= now.getTime();
             const endsAt = resolveEndsAt(new Date(meeting.startsAt), meeting.endsAt);
             const { noticePostBy } = meeting.deadlines;
-            const noticeClock = meetingNoticeClock(
-              { noticePostBy, noticePostedAt: meeting.noticePostedAt },
-              now,
-            );
+            // Null when no notice rule governs this meeting: nothing to track.
+            const notice =
+              tracksNotice && noticePostBy !== null
+                ? {
+                    postBy: noticePostBy,
+                    clock: meetingNoticeClock({ noticePostBy, noticePostedAt: meeting.noticePostedAt }, now),
+                  }
+                : null;
             // How late a held meeting's notice went up; null when it was not.
             const heldLate =
-              !isUpcoming && meeting.noticePostedAt
-                ? noticeShortfall(new Date(noticePostBy), new Date(meeting.noticePostedAt))
+              notice && !isUpcoming && meeting.noticePostedAt
+                ? noticeShortfall(new Date(notice.postBy), new Date(meeting.noticePostedAt))
                 : null;
             return (
               <TableRow key={meeting.id}>
@@ -215,7 +226,7 @@ export function MeetingSchedule({
                       Notice posted {heldLate.shortfallLabel} late
                     </div>
                   ) : null}
-                  {canWrite && !isUpcoming && !meeting.noticePostedAt ? (
+                  {canWrite && notice && !isUpcoming && !meeting.noticePostedAt ? (
                     <div className="text-xs text-content-tertiary lg:hidden">No notice on record</div>
                   ) : null}
                 </TableCell>
@@ -227,37 +238,43 @@ export function MeetingSchedule({
                 </TableCell>
                 {canWrite ? (
                   <>
-                    <TableCell className="hidden lg:table-cell">
-                      {noticeWindowLabel(meeting)}
-                      <div className="text-xs text-content-tertiary">
-                        {!isUpcoming && timeLeftShows(noticeClock) && noticeClock.state === 'met_late' ? (
-                          <TimeLeft
-                            short
-                            clock={noticeClock}
-                            level={deadlineLevel(noticeClock, now)}
-                            basis="statute"
-                            now={now}
-                            timeZone={timeZone}
-                          />
-                        ) : meeting.noticePostedAt ? (
-                          `posted ${formatShortDate(meeting.noticePostedAt, timeZone)} · ${formatTime(meeting.noticePostedAt, timeZone)}`
-                        ) : !isUpcoming ? (
-                          'No notice on record'
-                        ) : (
-                          `post by ${formatShortDate(noticePostBy, timeZone)} · ${formatTime(noticePostBy, timeZone)}`
-                        )}
-                      </div>
-                    </TableCell>
+                    {tracksNotice ? (
+                      <TableCell className="hidden lg:table-cell">
+                        {notice ? (
+                          <>
+                            {noticeWindowLabel(meeting)}
+                            <div className="text-xs text-content-tertiary">
+                              {!isUpcoming && timeLeftShows(notice.clock) && notice.clock.state === 'met_late' ? (
+                                <TimeLeft
+                                  short
+                                  clock={notice.clock}
+                                  level={deadlineLevel(notice.clock, now)}
+                                  basis="statute"
+                                  now={now}
+                                  timeZone={timeZone}
+                                />
+                              ) : meeting.noticePostedAt ? (
+                                `posted ${formatShortDate(meeting.noticePostedAt, timeZone)} · ${formatTime(meeting.noticePostedAt, timeZone)}`
+                              ) : !isUpcoming ? (
+                                'No notice on record'
+                              ) : (
+                                `post by ${formatShortDate(notice.postBy, timeZone)} · ${formatTime(notice.postBy, timeZone)}`
+                              )}
+                            </div>
+                          </>
+                        ) : null}
+                      </TableCell>
+                    ) : null}
                     <TableCell>
-                      {isUpcoming ? (
+                      {isUpcoming && notice ? (
                         // One urgency signal per row, in the one cell shown at
                         // every width: the chip while notice is owed or was late,
                         // "Noticed" only for a notice posted in time.
-                        timeLeftShows(noticeClock) ? (
+                        timeLeftShows(notice.clock) ? (
                           <TimeLeft
                             short
-                            clock={noticeClock}
-                            level={deadlineLevel(noticeClock, now)}
+                            clock={notice.clock}
+                            level={deadlineLevel(notice.clock, now)}
                             basis="statute"
                             now={now}
                             timeZone={timeZone}

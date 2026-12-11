@@ -102,6 +102,7 @@ function renderSchedule(
       isError={false}
       onRetry={onRetry}
       canWrite
+      tracksNotice
       onOpenMeeting={onOpenMeeting}
       onCreateMeeting={onCreateMeeting}
       {...overrides}
@@ -398,5 +399,39 @@ describe('MeetingSchedule — a held meeting’s late notice below lg', () => {
     const row = await pastRow(LATE_MINUTES_OWED, { canWrite: false });
 
     expect(within(row).queryByText(/late/)).not.toBeInTheDocument();
+  });
+});
+
+describe('MeetingSchedule — apartment community (no notice rule)', () => {
+  // The API sends a null notice deadline for an apartment community, and the
+  // page passes tracksNotice={false}. Same meetings, notice stripped.
+  const apartment = (m: MeetingListItem): MeetingListItem => ({
+    ...m,
+    noticePostedAt: null,
+    deadlines: { ...m.deadlines, noticePostBy: null, ownerVoteDocsBy: null },
+  });
+
+  it('drops the Notice window column and reads an upcoming meeting as Scheduled', () => {
+    renderSchedule({ tracksNotice: false, meetings: [SEPTEMBER_BOARD, AUGUST_BOARD].map(apartment) });
+
+    expect(screen.queryByRole('columnheader', { name: 'Notice window' })).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Status' })).toBeInTheDocument();
+    const row = within(screen.getAllByRole('row')[1]!);
+    expect(row.getByRole('button', { name: 'September Board Meeting' })).toBeInTheDocument();
+    expect(row.getByText('Scheduled')).toBeInTheDocument();
+    expect(row.queryByText(/post by/)).not.toBeInTheDocument();
+    expect(row.queryByText(/Due in/)).not.toBeInTheDocument();
+  });
+
+  it('says nothing about a missing notice on a held apartment meeting', async () => {
+    const user = userEvent.setup();
+    renderSchedule({ tracksNotice: false, meetings: [SEPTEMBER_BOARD, AUGUST_BOARD].map(apartment) });
+    await user.click(screen.getByRole('button', { name: 'Past 1' }));
+
+    const row = within(screen.getAllByRole('row')[1]!);
+    expect(row.getByRole('button', { name: 'August Board Meeting' })).toBeInTheDocument();
+    expect(row.queryByText('No notice on record')).not.toBeInTheDocument();
+    // The minutes reminder is not a notice rule and stays.
+    expect(row.getByText(/Minutes due/)).toBeInTheDocument();
   });
 });

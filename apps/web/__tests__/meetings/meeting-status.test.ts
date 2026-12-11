@@ -9,6 +9,8 @@
  * a label can never disagree with the deadline shown beside it.
  */
 import { describe, expect, it } from 'vitest';
+import { NO_MEETING_NOTICE_FLAGS } from '@propertypro/shared';
+import { buildMeetingDeadlines } from '@/lib/meetings/meeting-response';
 import {
   deadlineEscalation,
   deriveMeetingStatus,
@@ -210,5 +212,46 @@ describe('schedule helpers', () => {
 
   it('minutesOwedCount counts past meetings without approved minutes', () => {
     expect(minutesOwedCount(all, NOW)).toBe(1);
+  });
+});
+
+describe('apartment meetings: no notice deadline', () => {
+  // buildMeetingDeadlines is what the API serialises; an apartment community
+  // gets null where a condo gets a statutory post-by.
+  const startsAt = new Date(NOW.getTime() + 3 * DAY);
+
+  it('derives null notice and vote-doc deadlines for an apartment, and real ones for a condo', () => {
+    const apartment = buildMeetingDeadlines(startsAt, 'annual', 'apartment', NO_MEETING_NOTICE_FLAGS);
+    const condo = buildMeetingDeadlines(startsAt, 'annual', 'condo_718', NO_MEETING_NOTICE_FLAGS);
+    expect(apartment.noticePostBy).toBeNull();
+    expect(apartment.ownerVoteDocsBy).toBeNull();
+    expect(condo.noticePostBy).toBe(new Date(startsAt.getTime() - 14 * DAY).toISOString());
+    // Minutes are not a notice rule; both keep that reminder.
+    expect(apartment.minutesPostBy).toBe(condo.minutesPostBy);
+  });
+
+  function apartmentMeeting(startOffset: number, extra: { id?: number; noticePostedAt?: string | null } = {}) {
+    const m = meeting(startOffset, 2 * DAY, extra);
+    return { ...m, deadlines: { ...m.deadlines, noticePostBy: null } };
+  }
+
+  it('reads an upcoming apartment meeting as Scheduled, never notice owed or missed', () => {
+    // Starts in an hour: a condo board meeting this close has missed its notice.
+    const soon = apartmentMeeting(HOUR);
+    expect(deriveMeetingStatus(meeting(HOUR, 2 * DAY), NOW)).toBe('notice_missed');
+    expect(deriveMeetingStatus(soon, NOW)).toBe('scheduled');
+    expect(describeMeetingStatus(soon, NOW, TZ)).toMatchObject({ badge: 'draft', label: 'Scheduled' });
+    expect(noticeWindowLabel(soon)).toBeNull();
+  });
+
+  it('never picks an apartment meeting as the next notice owed', () => {
+    expect(nextNoticeOwed([apartmentMeeting(HOUR, { id: 7 })], NOW)).toBeNull();
+    expect(nextNoticeOwed([apartmentMeeting(HOUR, { id: 7 }), meeting(5 * DAY, 2 * DAY, { id: 8 })], NOW)?.id).toBe(8);
+  });
+
+  it('reads an apartment meeting with an old notice stamp as Scheduled, not as notice met', () => {
+    const posted = apartmentMeeting(DAY, { noticePostedAt: iso(-HOUR) });
+    expect(deriveMeetingStatus(meeting(DAY, 2 * DAY, { noticePostedAt: iso(-HOUR) }), NOW)).toBe('noticed');
+    expect(describeMeetingStatus(posted, NOW, TZ)).toMatchObject({ badge: 'draft', label: 'Scheduled' });
   });
 });

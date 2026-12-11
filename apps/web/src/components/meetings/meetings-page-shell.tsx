@@ -21,7 +21,7 @@ import { NextNoticeStrip } from '@/components/meetings/next-notice-strip';
 import { useCalendarEvents, useMeetings } from '@/hooks/use-meetings';
 import { getCalendarEventDateKey } from '@/lib/calendar/event-types';
 import { minutesOwedCount, nextNoticeOwed } from '@/lib/meetings/meeting-status';
-import type { CommunityRole, CommunityType } from '@propertypro/shared';
+import { meetingNoticeRulesApply, type CommunityRole, type CommunityType } from '@propertypro/shared';
 
 // The first-run guide and waiting state render only before any meeting exists.
 const MeetingsSetup = dynamic(() => import('./meetings-empty').then((m) => m.MeetingsSetup), {
@@ -110,6 +110,8 @@ export function MeetingsPageShell({
   }, [linkedMeetingParam, pathname, router, searchParams]);
 
   const now = new Date();
+  // An apartment community owes no meeting notice, so nothing here tracks one.
+  const tracksNotice = meetingNoticeRulesApply(communityType);
 
   // Every meeting, for the schedule, the minutes list, the tab count and the
   // notice strip — none of which is bounded by the month on screen.
@@ -244,13 +246,14 @@ export function MeetingsPageShell({
         <div className="flex flex-col gap-5">
           {firstRun && canWrite ? (
             <MeetingsSetup
+              tracksNotice={tracksNotice}
               onSchedule={(type) => {
                 setCreateType(type);
                 setShowCreateForm(true);
               }}
             />
           ) : null}
-          {firstRun && !canWrite ? <MeetingsWaiting communityId={communityId} /> : null}
+          {firstRun && !canWrite ? <MeetingsWaiting communityId={communityId} tracksNotice={tracksNotice} /> : null}
 
           {owedUnknown && view === 'calendar' ? (
             <Section>
@@ -290,6 +293,7 @@ export function MeetingsPageShell({
                   isError={meetingsQuery.isError}
                   onRetry={() => meetingsQuery.refetch()}
                   canWrite={canWrite}
+                  tracksNotice={tracksNotice}
                   onOpenMeeting={setActiveMeetingId}
                   onCreateMeeting={() => setShowCreateForm(true)}
                 />

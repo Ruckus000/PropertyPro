@@ -208,6 +208,12 @@ describe('buildAttentionQueue', () => {
     );
   });
 
+  it('an apartment community gets no notice rows, even for a meeting a condo would flag critical', () => {
+    const meetings30d = [meeting({ id: 1, startsAt: inDays(1) })];
+    expect(build({ meetings30d }).map((i) => i.kind)).toEqual(['meeting_notice']);
+    expect(build({ meetings30d, communityType: 'apartment' })).toEqual([]);
+  });
+
   it('missed notice window is critical', () => {
     const [row] = build({ meetings30d: [meeting({ id: 1, startsAt: inDays(1) })] });
     expect(row).toMatchObject({ kind: 'meeting_notice', tier: 'critical' });
