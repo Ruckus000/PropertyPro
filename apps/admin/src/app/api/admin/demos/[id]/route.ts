@@ -7,18 +7,14 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
-import { createAdminClient } from '@propertypro/db/supabase/admin';
 import {
-  findDemoTestPersonaUserIds,
   getDemoById,
-  getDemoByIdWithConversionState,
-  softDeleteDemo,
   updateDemo,
   sanitizeDemoRow,
 } from '@/lib/db/demo-queries';
 import { withAdminErrorHandler } from '@/lib/api/with-error-handler';
 import { assertNoDbError } from '@/lib/api/assert-no-db-error';
-import { logAdminAction } from '@/lib/audit/log-admin-action';
+import { retireDemo } from '@/lib/server/demo-lifecycle';
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -62,98 +58,8 @@ export const DELETE = withAdminErrorHandler(async (_request: Request, context: R
     );
   }
 
-  // 1. Look up the demo instance with conversion state
-  const { data: demo, error: fetchError } = await getDemoByIdWithConversionState(id);
-  if (fetchError || !demo) {
-    return NextResponse.json(
-      { error: { code: 'NOT_FOUND', message: 'Demo not found' } },
-      { status: 404 },
-    );
-  }
-
-  // 2. Refuse to delete a demo whose community has been converted to a real
-  // customer. The community row still references this demo via
-  // seeded_community_id, and retiring it would take a paying customer offline.
-  if (demo.is_converted) {
-    return NextResponse.json(
-      {
-        error: {
-          code: 'DEMO_ALREADY_CONVERTED',
-          message:
-            'This demo has been converted to a customer community. Delete the demo_instances row directly without cascading the community.',
-        },
-      },
-      { status: 409 },
-    );
-  }
-
-  // 3. Retire it the way the expire-demos cron does. This used to hard-delete
-  // the auth users first (errors swallowed), then the community and demo row
-  // (errors discarded) — and conversion_events' NO ACTION FKs block both
-  // deletes, so every attempt left a live demo whose logins were gone.
-  const { error: softDeleteError } = await softDeleteDemo(
-    id,
-    demo.seeded_community_id,
-    new Date().toISOString(),
-  );
-  assertNoDbError(softDeleteError, 'Failed to delete demo instance');
-
-  // 4. Ban the demo logins (876600h, the cron's value). updateUserById reports
-  // failure in its return value rather than throwing, so it is read, not
-  // caught. A user that no longer exists cannot sign in, so 404 is fine.
-  // An internal testing demo also has one login per role; ban those too. A
-  // failed lookup is reported as a failed ban, after the audit entry, so a
-  // retry (safe, see below) reaches them.
-  const { data: testPersonaUserIds, error: personaError } = await findDemoTestPersonaUserIds(demo.slug);
-  const supabase = createAdminClient();
-  const userIds = [
-    demo.demo_resident_user_id,
-    demo.demo_board_user_id,
-    ...testPersonaUserIds,
-  ].filter(Boolean) as string[];
-  const banFailures: string[] = [];
-  for (const userId of userIds) {
-    const { error } = await supabase.auth.admin.updateUserById(userId, { ban_duration: '876600h' });
-    if (error && error.status !== 404) banFailures.push(userId);
-  }
-
-  // The community and demo rows survive (soft-deleted), so this entry keeps a
-  // live community_id. Logged even when a ban failed: the soft delete DID
-  // happen, and an admin who never retries must still leave a record.
-  await logAdminAction({
-    admin,
-    action: 'demo_deleted',
-    resourceType: 'demo_instance',
-    resourceId: id,
-    communityId: demo.seeded_community_id ?? null,
-    oldValues: {
-      slug: demo.slug,
-      seeded_community_id: demo.seeded_community_id,
-      demo_resident_user_id: demo.demo_resident_user_id,
-      demo_board_user_id: demo.demo_board_user_id,
-    },
-    metadata: {
-      soft_deleted: true,
-      banned_auth_user_count: userIds.length - banFailures.length,
-      ban_failed_user_ids: banFailures,
-      ...(personaError ? { test_persona_lookup_failed: true } : {}),
-    },
-  });
-
-  if (banFailures.length > 0 || personaError) {
-    // Retrying is safe: the soft delete is idempotent and the ban is re-applied.
-    return NextResponse.json(
-      {
-        error: {
-          code: 'DEMO_USER_BAN_FAILED',
-          message: 'The demo was removed, but its logins could not all be disabled. Try again.',
-        },
-      },
-      { status: 500 },
-    );
-  }
-
-  return NextResponse.json({ success: true });
+  const { status, body } = await retireDemo(admin, id);
+  return NextResponse.json(body, { status });
 });
 
 export const PATCH = withAdminErrorHandler(async (request: Request, context: RouteContext) => {

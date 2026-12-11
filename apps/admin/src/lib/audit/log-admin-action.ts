@@ -31,9 +31,11 @@
  * grant is worse than a failed one — if we cannot write the audit entry, the
  * caller should not report success. Callers that genuinely prefer availability
  * over the record pass `bestEffort: true`, which downgrades to a Sentry
- * capture naming the actor and the target by id. Today that is the file upload
- * and a deletion-request recovery that has already committed (a 500 there
- * would read as "not recovered").
+ * capture naming the actor and the target by id. Today that is the file upload,
+ * a deletion-request recovery that has already committed (a 500 there
+ * would read as "not recovered"), `demo_created` (a 500 after seeding
+ * invites a retry that seeds a second demo), and an agent-written
+ * `support_thread_note_added` (a 500 after the insert invites a duplicate note).
  *
  * Call this AFTER the mutation succeeds, so a failed mutation is never recorded
  * as done. The one exception is the demo hard-delete, which destroys the
@@ -58,6 +60,7 @@ export type AdminAuditAction =
   // Branding (a REAL community — the demo equivalents are below)
   | 'community_branding_changed'
   // Demo lifecycle
+  | 'demo_created'
   | 'demo_deleted'
   | 'demo_community_changed'
   | 'demo_branding_changed'
@@ -82,12 +85,15 @@ export type AdminAuditAction =
   //
   // A reply is outbound communication to an external party under a
   // PropertyPro address, so it is audited without exception. A status change
-  // is the triage trail. Internal notes are deliberately NOT logged here: the
-  // note row already carries author_user_id and created_at, so it is
-  // self-auditing, and a second write would duplicate the record for no
-  // recall benefit.
+  // is the triage trail. Internal notes written in the console are
+  // deliberately NOT logged here: the note row already carries author_user_id
+  // and created_at, so it is self-auditing. A note written through the agent
+  // API IS logged (`support_thread_note_added`, metadata `via: 'agent_api'`),
+  // because its row names the owner as author and nothing else would show
+  // the agent wrote it.
   | 'support_thread_replied'
   | 'support_thread_status_changed'
+  | 'support_thread_note_added'
   // Hard delete. The cascade also destroys the thread's internal notes, whose
   // rows are their own audit trail — so this entry is the last record that the
   // conversation existed. It carries the address and counts, never content.

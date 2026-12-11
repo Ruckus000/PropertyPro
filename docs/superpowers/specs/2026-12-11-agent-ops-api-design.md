@@ -218,11 +218,14 @@ All JSON, all under `/api/admin/agent/`. Each MCP tool maps to one route.
 
 ### The MCP
 
-- Lives in the repo at `tools/agent-mcp/` (a workspace package), stdio, built on
-  the official MCP TypeScript SDK. No secrets in the repo.
-- Reads the key at start from the Keychain
-  (`security find-generic-password -s propertypro-agent-api -w`), and the base
-  URL from `AGENT_API_BASE_URL` (defaults to the production admin origin).
+- Lives in the repo at `packages/agent-mcp/` (a workspace package; the workspace
+  only covers `apps/*` and `packages/*`), stdio, built on the official MCP
+  TypeScript SDK. No secrets in the repo.
+- Reads the key from the Keychain at the first tool call, once per process
+  (`security find-generic-password -s propertypro-agent-api -w`; the item is
+  created with `-T ""`, so each read prompts). The base URL comes from
+  `AGENT_API_BASE_URL`, which is required and must be https (loopback excepted);
+  there is no default, so no admin origin is committed to the public repo.
 - Registered in the owner's **user-level** Claude Code config, not the repo's
   `.mcp.json`, so the public repo carries no machine-specific setup. A README in
   the package gives the exact commands, for the owner to run.

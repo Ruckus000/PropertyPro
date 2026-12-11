@@ -144,6 +144,7 @@ export const ADMIN_GATE_HELPERS: ReadonlyArray<GateHelper> = [
   { name: 'requirePlatformAdmin', file: 'apps/admin/src/lib/auth/platform-admin.ts' },
   { name: 'requireCronSecret', file: 'apps/admin/src/lib/api/cron-auth.ts' },
   { name: 'billingActionRoute', file: 'apps/admin/src/lib/api/billing-action-route.ts' },
+  { name: 'requireAgentKey', file: 'apps/admin/src/lib/auth/agent-key.ts' },
 ];
 
 export interface ScanTarget {

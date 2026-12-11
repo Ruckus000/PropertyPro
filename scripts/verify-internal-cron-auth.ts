@@ -1,8 +1,10 @@
 /**
- * Internal Cron Auth Guard
+ * Internal Route Auth Guard (cron secrets and the agent API key)
  *
- * Two apps now let scheduled-job routes past their session gate with a single
- * prefix rule, and this guard is what keeps that safe in both.
+ * Two apps now let machine-called routes past their session gate with a single
+ * prefix rule each, and this guard is what keeps that safe in both. Each root
+ * names the call its routes must make: `requireCronSecret` for the scheduled-job
+ * roots, `requireAgentKey` for the agent API (`/api/admin/agent/`).
  *
  * **apps/web** — `apps/web/src/middleware.ts` lets ANY `GET`/`HEAD`/`POST`
  * under `/api/v1/internal/` past the session gate; the rule itself is in
@@ -12,7 +14,8 @@
  * middleware 401'd before the route ran, and four routes had no entry at all.
  *
  * **apps/admin** — `apps/admin/src/middleware.ts` does the same for
- * `/api/admin/internal/` (wave 4, the push-dispatch cron). The stakes are
+ * `/api/admin/internal/` (wave 4, the push-dispatch cron) and for
+ * `/api/admin/agent/` (the key-authenticated agent API). The stakes are
  * higher there than in web: the console holds the service-role key, and its own
  * middleware comment refuses prefix matching for `/api/health` for exactly this
  * reason. The exemption is only defensible because this guard covers the
@@ -21,19 +24,22 @@
  * The prefix rules are only safe while the invariant below holds, so it is
  * enforced here rather than left to review:
  *
- *   Every route handler under an internal root must call `requireCronSecret(...)`.
+ *   Every route handler under an internal root must call that root's `requiredCall`
+ *   (`requireCronSecret(...)` for the cron roots, `requireAgentKey(...)` for the agent API).
  *
  * "Route handler" is every filename Next's App Router accepts — `route.ts`,
  * `.tsx`, `.js`, `.jsx`, `.mts`, `.mjs` (`ROUTE_FILENAME`). Matching the literal
  * string `route.ts` left five of those routed, exempted by the middleware prefix
  * and invisible here.
  *
- * `requireCronSecret` (`apps/web/src/lib/api/cron-auth.ts`, and admin's
- * deliberate copy at `apps/admin/src/lib/api/cron-auth.ts`) fails closed — a
- * missing, short, or wrong Bearer token throws `UnauthorizedError` — so a route
- * that calls it can never be reached unauthenticated even though middleware
- * waved it through. A route that FORGETS to call it would be fully public.
- * That is the regression this guard exists to make impossible.
+ * Each required call fails closed. `requireCronSecret`
+ * (`apps/web/src/lib/api/cron-auth.ts`, and admin's deliberate copy at
+ * `apps/admin/src/lib/api/cron-auth.ts`) and `requireAgentKey`
+ * (`apps/admin/src/lib/auth/agent-key.ts`) each throw on a missing or wrong
+ * Bearer token (and `requireAgentKey` also when the API is not configured), so a
+ * route that calls its root's gate can never be reached unauthenticated even
+ * though middleware waved it through. A route that FORGETS to call it would be
+ * fully public. That is the regression this guard exists to make impossible.
  *
  * Deliberate exceptions are listed per root in `exemptions` and must carry a
  * reason.
@@ -72,6 +78,11 @@ export interface InternalRoot {
   urlPrefix: string;
   /** Which middleware file opened it — named in the violation message. */
   middleware: string;
+  /**
+   * The gate every route handler under this root must call: `requireCronSecret`
+   * for the scheduled-job roots, `requireAgentKey` for the agent API.
+   */
+  requiredCall: string;
   exemptions: ReadonlyArray<RootExemption>;
 }
 
@@ -87,6 +98,7 @@ export const INTERNAL_ROOTS: ReadonlyArray<InternalRoot> = [
     dir: 'apps/web/src/app/api/v1/internal',
     urlPrefix: '/api/v1/internal/',
     middleware: 'apps/web/src/lib/middleware/token-auth-routes.ts',
+    requiredCall: 'requireCronSecret',
     exemptions: [
       {
         file: 'apps/web/src/app/api/v1/internal/cron-health/route.ts',
@@ -115,6 +127,16 @@ export const INTERNAL_ROOTS: ReadonlyArray<InternalRoot> = [
     dir: 'apps/admin/src/app/api/admin/internal',
     urlPrefix: '/api/admin/internal/',
     middleware: 'apps/admin/src/middleware.ts',
+    requiredCall: 'requireCronSecret',
+    exemptions: [],
+  },
+  {
+    // The key-authenticated agent API. Zero exemptions for the same reason as
+    // the admin cron root: the console holds the service-role key.
+    dir: 'apps/admin/src/app/api/admin/agent',
+    urlPrefix: '/api/admin/agent/',
+    middleware: 'apps/admin/src/middleware.ts',
+    requiredCall: 'requireAgentKey',
     exemptions: [],
   },
 ];
@@ -173,8 +195,12 @@ export function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 }
 
+export function callsRequiredCall(source: string, name: string): boolean {
+  return new RegExp(`\\b${name}\\s*\\(`).test(stripComments(source));
+}
+
 export function callsRequireCronSecret(source: string): boolean {
-  return /\brequireCronSecret\s*\(/.test(stripComments(source));
+  return callsRequiredCall(source, 'requireCronSecret');
 }
 
 /**
@@ -230,14 +256,16 @@ export function scanRoot(
       seenExemptions.add(rel);
       continue;
     }
-    if (!callsRequireCronSecret(readFileSync(file, 'utf-8'))) {
+    if (!callsRequiredCall(readFileSync(file, 'utf-8'), root.requiredCall)) {
       violations.push({
         file: rel,
         message:
-          `No requireCronSecret(...) call. ${root.middleware} lets requests under ` +
+          `No ${root.requiredCall}(...) call. ${root.middleware} lets requests under ` +
           `${root.urlPrefix} past the session gate, so this route is PUBLIC. Add ` +
-          'requireCronSecret(req, process.env.<X>_CRON_SECRET ?? process.env.CRON_SECRET), ' +
-          'or add an entry to this root\'s `exemptions` in this guard with a reason.',
+          (root.requiredCall === 'requireCronSecret'
+            ? 'requireCronSecret(req, process.env.<X>_CRON_SECRET ?? process.env.CRON_SECRET)'
+            : `${root.requiredCall}(req)`) +
+          ', or add an entry to this root\'s `exemptions` in this guard with a reason.',
       });
     }
   }
@@ -299,7 +327,7 @@ function main(): void {
     process.exit(1);
   }
 
-  console.log('\n✅ Every internal route requires a cron secret.');
+  console.log('\n✅ Every internal route calls the gate its root requires.');
 }
 
 // ESM main-detection via the shared helper (symlink- and encoding-safe).

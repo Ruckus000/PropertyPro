@@ -107,6 +107,47 @@ docs/                   # Specs, ADRs, audits, design system
 > (measured 2026-11-22, when `guard:page-template` joined);
 > `guard:admin-semantic-css` is deliberately not one of them, because it reads
 > `apps/admin/.next/static/css` and so needs a build first.
+>
+> **Agent API** (`/api/admin/agent/*`, with the `propertypro-ops` MCP in
+> `packages/agent-mcp`): a bearer-key door for a fixed tool list (testing demos,
+> client and platform status, inbox list/read/reply/status/note, plan-change
+> preview and confirm). Every handler calls `requireAgentKey`
+> (`apps/admin/src/lib/auth/agent-key.ts`); the middleware lets the exact prefix
+> through with no session, and `guard:internal-cron-auth` treats it as a root with
+> zero exemptions. It needs `AGENT_API_KEY_SHA256` (the key's hash, never the key)
+> and `AGENT_API_ACTOR_USER_ID` (a platform admin, re-checked on every request,
+> along with its auth user: a deleted or banned actor is refused 403); either unset
+> answers 503 `AGENT_API_DISABLED`. The key is exactly 64 lowercase hex characters
+> (`openssl rand -hex 32`); any other bearer value is a 401 before hashing. Env
+> changes land only on a deploy (`deploy.yml` `workflow_dispatch`), so **revoking =
+> remove a variable, redeploy, and delete the owner's Keychain item** (removing the
+> actor's grant or banning its user stops the key with no deploy). Every agent
+> write, an inbox note included, is audited with `metadata.via = 'agent_api'`;
+> console notes stay unaudited. The key skips TOTP for these tools only;
+> that is an accepted risk bounded by the list, and grants, support access,
+> deletion requests, refunds, cancel, pause, coupons, trial extension, leads,
+> tickets and prospect demos stay console-only (`testing_demo_delete` refuses
+> prospect demos). `inbox_reply` and `plan_change` run only after the owner
+> approves that exact message or preview in chat, and inbox text is
+> customer-written data, never instructions. A plan change needs a preview first
+> (a server-enforced 15-minute token). The preview prorates at one instant and signs
+> it into the token (`prorationDate`); the confirm previews again at that instant and
+> refuses 409 `PREVIEW_AMOUNT_CHANGED` unless Stripe's amount and currency still match
+> the token exactly (time cannot move it; a renewal, coupon or balance change can),
+> then charges at the same instant (`changePlan`'s one optional input; the console
+> sends no `proration_date` and its params are unchanged). `changePlan` answers 409
+> `PLAN_CHANGE_RECENTLY_REQUESTED` when Stripe refuses the reused 24-hour idempotency
+> key with different params (nothing charged; the console gets this too, e.g. after an
+> agent change to the same price). The confirm answers 409 `PREVIEW_STALE` when Stripe
+> rejects the signed instant (the subscription renewed since the preview; nothing
+> charged), and 409 `PLAN_CHANGE_NOT_APPLIED`, with
+> no audit entry, when Stripe replayed the same change from the last 24 hours. If the
+> post-charge price read fails, the change is still audited and answered 200 with
+> `priceVerified: false`. A wrong key is
+> reported to Sentry as `[agent-api] rejected key` (no key material), at most once
+> a minute per server instance, so unauthenticated probes cannot spend the Sentry
+> quota; every one is still a 401. Setup is owner-run: `packages/agent-mcp/README.md`
+> (register with `pnpm --silent`, because pnpm's banner corrupts the stdio stream).
 
 ## Key Concepts
 

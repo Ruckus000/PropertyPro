@@ -14,18 +14,11 @@
  * would duplicate the record for no recall benefit.
  */
 import { NextResponse, type NextRequest } from 'next/server';
-import { createHash, randomUUID } from 'node:crypto';
-import { z } from 'zod';
 
-import { createAdminTypedClient } from '@propertypro/db/supabase/admin';
-
-import { assertNoDbError } from '@/lib/api/assert-no-db-error';
 import { parseAdminBody } from '@/lib/api/parse-body';
 import { withAdminErrorHandler } from '@/lib/api/with-error-handler';
 import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
-import { getThreadDetail } from '@/lib/server/inbox';
-
-const noteSchema = z.object({ body: z.string().trim().min(1).max(10_000) });
+import { noteSchema, addThreadNote } from '@/lib/server/inbox-actions';
 
 interface RouteParams {
   params: Promise<{ threadId: string }>;
@@ -47,39 +40,7 @@ export const POST = withAdminErrorHandler(
     const parsed = await parseAdminBody(request, noteSchema);
     if (parsed instanceof NextResponse) return parsed;
 
-    const detail = await getThreadDetail(threadId);
-    if (!detail) {
-      return NextResponse.json(
-        { error: { code: 'NOT_FOUND', message: 'Thread not found' } },
-        { status: 404 },
-      );
-    }
-
-    const db = createAdminTypedClient();
-    const { error } = await db.from('support_inbox_messages').insert({
-      thread_id: threadId,
-      kind: 'note',
-      direction: 'internal',
-      // A note is never a duplicate of anything, so the fence just needs to be
-      // unique; a random component is the honest way to say that.
-      dedupe_key: createHash('sha256').update(`note\n${threadId}\n${randomUUID()}`).digest('hex'),
-      rfc_message_id: null,
-      in_reply_to: null,
-      references_ids: null,
-      delivered_to: null,
-      from_email: null,
-      from_name: null,
-      to_emails: null,
-      cc_emails: null,
-      subject: null,
-      text_body: parsed.body,
-      html_body: null,
-      sent_at: null,
-      provider_message_id: null,
-      author_user_id: admin.id,
-    });
-    assertNoDbError(error, 'Failed to add note');
-
-    return NextResponse.json({ ok: true });
+    const { status, body } = await addThreadNote(admin, threadId, parsed.body);
+    return NextResponse.json(body, { status });
   },
 );
