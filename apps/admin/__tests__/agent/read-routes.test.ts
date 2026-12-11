@@ -83,6 +83,16 @@ describe('agent read routes: success', () => {
     expect((await res.json()).data).toEqual({ services: [] });
   });
 
+  it('health probes the admin app at ADMIN_APP_ORIGIN', async () => {
+    vi.stubEnv('ADMIN_APP_ORIGIN', 'https://admin.example.com');
+    try {
+      await getHealth(req('/api/admin/agent/health'));
+      expect(getHealthReport).toHaveBeenCalledWith({ adminOrigin: 'https://admin.example.com' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('inbox passes the mailbox and status filters through', async () => {
     const res = await getInbox(req('/api/admin/agent/inbox?mailbox=support&status=open'));
     expect(res.status).toBe(200);
