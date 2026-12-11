@@ -58,6 +58,7 @@ export type AdminAuditAction =
   // Branding (a REAL community — the demo equivalents are below)
   | 'community_branding_changed'
   // Demo lifecycle
+  | 'demo_created'
   | 'demo_deleted'
   | 'demo_community_changed'
   | 'demo_branding_changed'

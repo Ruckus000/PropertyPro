@@ -30,6 +30,11 @@ vi.mock('@/lib/db/demo-queries', () => ({
 }));
 vi.mock('@/lib/server/demos', () => ({ getDemoListData: vi.fn() }));
 vi.mock('@/lib/site-template/compile-template', () => ({ compileDemoTemplate: vi.fn() }));
+const logAdminAction = vi.fn(async (..._args: unknown[]) => {});
+vi.mock('@/lib/audit/log-admin-action', () => ({
+  logAdminAction: (...args: unknown[]) => logAdminAction(...args),
+  AdminAuditLogError: class AdminAuditLogError extends Error {},
+}));
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: vi.fn() }));
 
 const BODY = {
@@ -75,6 +80,20 @@ describe('POST /api/admin/demos', () => {
     expect(users.map((u) => u.email.split('@')[0])).toEqual(['demo-resident', 'demo-board']);
     const days = (config.demoExpiresAt.getTime() - Date.now()) / DAY_MS;
     expect(Math.round(days)).toBe(21);
+  });
+
+  it('records a demo_created audit entry for the new demo and its community', async () => {
+    requirePlatformAdmin.mockResolvedValue({ id: 'admin-1', email: 'a@x.test' });
+    await callPost(BODY);
+
+    expect(logAdminAction).toHaveBeenCalledTimes(1);
+    expect(logAdminAction.mock.calls[0]![0]).toMatchObject({
+      admin: { id: 'admin-1', email: 'a@x.test' },
+      action: 'demo_created',
+      resourceType: 'demo_instance',
+      resourceId: 7,
+      communityId: 99,
+    });
   });
 
   it('adds one login per role for an internal testing demo, open for a year', async () => {
