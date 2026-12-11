@@ -21,10 +21,14 @@
  *      figure. Cents are real money, so there is no tolerance;
  *   6. `changePlan` with that same `prorationDate`, so Stripe charges at the
  *      instant that was previewed, under the unchanged 24-hour idempotency key.
- *      The key leaves the date out, so a second agent change to the same price
- *      inside 24 hours sends different params under the same key: Stripe
- *      refuses it with an `idempotency_error` and charges nothing, answered
- *      here as 409 `PLAN_CHANGE_RECENTLY_REQUESTED`, never a 500;
+ *      `changePlan` answers a reused key with different params as 409
+ *      `PLAN_CHANGE_RECENTLY_REQUESTED` (nothing charged). If Stripe refuses
+ *      the pinned instant itself (a renewal since the preview moved the
+ *      billing period), either here or in step 5, it is a 400
+ *      `invalid_request_error`, nothing is charged, and the answer is 409
+ *      `PREVIEW_STALE`: preview again. Only a 400: Stripe's 409 means another
+ *      attempt with the same key is still running and may still charge, so it
+ *      stays a 500 that claims nothing;
  *   7. a fresh read of the subscription's price. If it is not the target,
  *      Stripe replayed an earlier identical change (§2 of `billing-actions`)
  *      and changed nothing: 409 `PLAN_CHANGE_NOT_APPLIED`, and no audit entry,
@@ -58,14 +62,6 @@ import {
 } from '@/lib/server/billing-actions';
 
 export const dynamic = 'force-dynamic';
-
-/**
- * stripe-node throws `StripeIdempotencyError` for an API error of type
- * `idempotency_error`; its `rawType` is that API type (stripe@20 `Error.js`).
- */
-function isStripeIdempotencyError(err: unknown): boolean {
-  return (err as { rawType?: unknown } | null)?.rawType === 'idempotency_error';
-}
 
 /** A short, secret-free name for why the post-charge read failed. */
 function errorCodeOf(err: unknown): string {
@@ -107,24 +103,26 @@ export const POST = withAdminErrorHandler(async (request: NextRequest) => {
     throw new AppError('The subscription is already on this plan.', 409, 'ALREADY_ON_PLAN');
   }
 
-  const now = await previewProrationInvoice(target, preview.prorationDate);
-  if (now.amountDue !== preview.amountDue || now.currency !== preview.currency) {
-    throw new AppError(
-      'Stripe now computes a different amount for this change than the one previewed. Preview it again and approve the new amount.',
-      409,
-      'PREVIEW_AMOUNT_CHANGED',
-    );
-  }
-
   let result: Awaited<ReturnType<typeof changePlan>>;
   try {
+    const now = await previewProrationInvoice(target, preview.prorationDate);
+    if (now.amountDue !== preview.amountDue || now.currency !== preview.currency) {
+      throw new AppError(
+        'Stripe now computes a different amount for this change than the one previewed. Preview it again and approve the new amount.',
+        409,
+        'PREVIEW_AMOUNT_CHANGED',
+      );
+    }
     result = await changePlan(communityId, { planId, prorationDate: preview.prorationDate });
   } catch (err) {
-    if (isStripeIdempotencyError(err)) {
+    // Stripe rejects a proration_date outside the current period (it renewed since the preview) with a 400, which charges nothing.
+    // Only 400: a 409 (another attempt with this key still running) may yet charge, so it must not be told "nothing was charged".
+    const stripeErr = err as { rawType?: unknown; statusCode?: unknown } | null;
+    if (stripeErr?.rawType === 'invalid_request_error' && stripeErr.statusCode === 400) {
       throw new AppError(
-        'A change to this plan was requested in the last 24 hours; nothing was charged.',
+        'The subscription changed since this preview (for example, it renewed), so Stripe refused it. Nothing was charged. Preview it again.',
         409,
-        'PLAN_CHANGE_RECENTLY_REQUESTED',
+        'PREVIEW_STALE',
       );
     }
     throw err;

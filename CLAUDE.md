@@ -135,9 +135,12 @@ docs/                   # Specs, ADRs, audits, design system
 > refuses 409 `PREVIEW_AMOUNT_CHANGED` unless Stripe's amount and currency still match
 > the token exactly (time cannot move it; a renewal, coupon or balance change can),
 > then charges at the same instant (`changePlan`'s one optional input; the console
-> sends no `proration_date` and its params are unchanged). It answers 409
+> sends no `proration_date` and its params are unchanged). `changePlan` answers 409
 > `PLAN_CHANGE_RECENTLY_REQUESTED` when Stripe refuses the reused 24-hour idempotency
-> key with different params (nothing charged), and 409 `PLAN_CHANGE_NOT_APPLIED`, with
+> key with different params (nothing charged; the console gets this too, e.g. after an
+> agent change to the same price). The confirm answers 409 `PREVIEW_STALE` when Stripe
+> rejects the signed instant (the subscription renewed since the preview; nothing
+> charged), and 409 `PLAN_CHANGE_NOT_APPLIED`, with
 > no audit entry, when Stripe replayed the same change from the last 24 hours. If the
 > post-charge price read fails, the change is still audited and answered 200 with
 > `priceVerified: false`. A wrong key is

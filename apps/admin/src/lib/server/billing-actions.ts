@@ -421,9 +421,10 @@ async function resolvePriceId(
  * the instant its preview prorated at, so Stripe charges exactly the amount the
  * owner approved. When it is absent (the console) the params are exactly what
  * they always were, with no `proration_date` key. The idempotency key does not
- * include it, so a second agent change to the same price inside 24 hours
- * reuses the key with different params and Stripe refuses it with an
- * `idempotency_error` rather than charging; the agent route maps that to a 409.
+ * include it, so a second change to the same price inside 24 hours whose params
+ * differ (agent then agent, or agent then console) reuses the key, and Stripe
+ * refuses it with an `idempotency_error`, charging nothing. That is answered
+ * here, for both callers, as 409 `PLAN_CHANGE_RECENTLY_REQUESTED`.
  */
 export async function changePlan(
   communityId: number,
@@ -436,17 +437,30 @@ export async function changePlan(
   const priceId = await resolvePriceId(input.planId, community.community_type, item.interval);
 
   const stripe = getStripeClient();
-  await stripe.subscriptions.update(
-    subscriptionId,
-    {
-      items: [{ id: item.itemId, price: priceId }],
-      proration_behavior: 'always_invoice',
-      ...(input.prorationDate === undefined ? {} : { proration_date: input.prorationDate }),
-    },
-    // NO window — see §2. A duplicate here raises a second proration invoice,
-    // so the key must stay identical for Stripe's full 24-hour replay period.
-    { idempotencyKey: `admin:change-plan:${subscriptionId}:${priceId}` },
-  );
+  try {
+    await stripe.subscriptions.update(
+      subscriptionId,
+      {
+        items: [{ id: item.itemId, price: priceId }],
+        proration_behavior: 'always_invoice',
+        ...(input.prorationDate === undefined ? {} : { proration_date: input.prorationDate }),
+      },
+      // NO window — see §2. A duplicate here raises a second proration invoice,
+      // so the key must stay identical for Stripe's full 24-hour replay period.
+      { idempotencyKey: `admin:change-plan:${subscriptionId}:${priceId}` },
+    );
+  } catch (err) {
+    // Same key, different params is a 400 and applied nothing. A 409 means the first attempt may still be charging, so it stays an error that claims nothing.
+    const stripeErr = err as { rawType?: unknown; statusCode?: unknown } | null;
+    if (stripeErr?.rawType === 'idempotency_error' && stripeErr.statusCode === 400) {
+      throw new AppError(
+        'A change to this plan was requested in the last 24 hours; nothing was charged.',
+        409,
+        'PLAN_CHANGE_RECENTLY_REQUESTED',
+      );
+    }
+    throw err;
+  }
 
   invalidateBillingCache();
 

@@ -119,6 +119,7 @@ describe('agent MCP tools', () => {
     expect(d('plan_change')).toContain('PREVIEW_AMOUNT_CHANGED');
     expect(d('plan_change')).toContain('PLAN_CHANGE_NOT_APPLIED');
     expect(d('plan_change')).toContain('PLAN_CHANGE_RECENTLY_REQUESTED');
+    expect(d('plan_change')).toContain('PREVIEW_STALE');
     expect(d('plan_change')).toContain('priceVerified');
     // Proration is pinned to the preview's instant, so time alone cannot move it.
     expect(d('plan_change')).not.toMatch(/proration moves with time/);

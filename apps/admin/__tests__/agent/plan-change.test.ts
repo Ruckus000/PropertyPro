@@ -285,6 +285,16 @@ describe('POST plan-change/preview', () => {
   });
 });
 
+/** Stripe's answer to a proration_date outside the subscription's current period. */
+function stale(): Error {
+  return new Stripe.errors.StripeInvalidRequestError({
+    type: 'invalid_request_error',
+    message: 'proration_date must be within the current subscription period.',
+    param: 'proration_date',
+    statusCode: 400,
+  });
+}
+
 describe('POST plan-change (confirm)', () => {
   it('with a valid token, changes the plan once and writes one agent audit entry', async () => {
     const res = await confirm({ communityId: 1, planId: 'professional', previewToken: token() });
@@ -390,6 +400,7 @@ describe('POST plan-change (confirm)', () => {
     h.stripeState.updateError = new Stripe.errors.StripeIdempotencyError({
       type: 'idempotency_error',
       message: 'Keys for idempotent requests can only be used with the same parameters they were first used with.',
+      statusCode: 400,
     });
     const res = await confirm({ communityId: 1, planId: 'professional', previewToken: token() });
 
@@ -400,6 +411,49 @@ describe('POST plan-change (confirm)', () => {
     expect(error.message).toBe(
       'A change to this plan was requested in the last 24 hours; nothing was charged.',
     );
+    expect(h.logAdminAction).not.toHaveBeenCalled();
+  });
+
+  // A renewal between preview and confirm puts the signed proration_date outside
+  // the current period; Stripe rejects the request, so nothing is charged.
+  it.each([
+    ['the re-preview', () => { h.invoicesCreatePreview.mockRejectedValueOnce(stale()); }],
+    ['the charge', () => { h.stripeState.updateError = stale(); }],
+  ])('answers 409 PREVIEW_STALE, never 500, when Stripe rejects the pinned instant at %s', async (_where, arrange) => {
+    arrange();
+    const res = await confirm({ communityId: 1, planId: 'professional', previewToken: token() });
+
+    expect(h.stripeState.updated).toBe(false);
+    expect(res.status).toBe(409);
+    const { error } = await res.json();
+    expect(error.code).toBe('PREVIEW_STALE');
+    expect(error.message).toBe(
+      'The subscription changed since this preview (for example, it renewed), so Stripe refused it. Nothing was charged. Preview it again.',
+    );
+    expect(h.logAdminAction).not.toHaveBeenCalled();
+  });
+
+  it('leaves a 409 on the charge (another attempt with this key still running) a 500 that claims nothing, unaudited', async () => {
+    h.stripeState.updateError = new Stripe.errors.StripeInvalidRequestError({
+      type: 'invalid_request_error',
+      code: 'idempotency_key_in_use',
+      message: 'There is currently another in-progress request using this Idempotent Key.',
+      statusCode: 409,
+    });
+    const res = await confirm({ communityId: 1, planId: 'professional', previewToken: token() });
+
+    expect(res.status).toBe(500);
+    expect((await res.json()).error.code).not.toMatch(/PREVIEW_STALE|PLAN_CHANGE_RECENTLY_REQUESTED/);
+  });
+
+  it('leaves a Stripe outage on the re-preview a 500 (control for the stale-preview mapping)', async () => {
+    h.invoicesCreatePreview.mockRejectedValueOnce(
+      new Stripe.errors.StripeAPIError({ type: 'api_error', message: "Something went wrong on Stripe's end." }),
+    );
+    const res = await confirm({ communityId: 1, planId: 'professional', previewToken: token() });
+
+    expect(h.subscriptionsUpdate).not.toHaveBeenCalled();
+    expect(res.status).toBe(500);
     expect(h.logAdminAction).not.toHaveBeenCalled();
   });
 

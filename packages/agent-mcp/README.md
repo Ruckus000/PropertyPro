@@ -17,6 +17,8 @@ it too, so the approved amount is the charged amount. It refuses
 (`PREVIEW_AMOUNT_CHANGED`) if a renewal, coupon or balance change since the preview has
 moved the amount by even a cent; answers `PLAN_CHANGE_RECENTLY_REQUESTED` (nothing
 charged) when a change to the same plan was already requested in the last 24 hours;
+answers `PREVIEW_STALE` (nothing charged; preview again) if the subscription renewed
+since the preview;
 answers `PLAN_CHANGE_NOT_APPLIED` if Stripe treated it as a repeat of the same change;
 and reports `priceVerified: false` when the charge went through but the new price could
 not be read back from Stripe.

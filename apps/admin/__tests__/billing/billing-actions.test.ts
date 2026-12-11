@@ -21,6 +21,7 @@
  * which price row was looked up measure something rather than trusting a
  * chainable that returns a fixture no matter what it was asked.
  */
+import Stripe from 'stripe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => {
@@ -400,6 +401,47 @@ describe('changePlan', () => {
       /Community not found/,
     );
     expect(stripeWriteCallCount()).toBe(0);
+  });
+
+  // A console change to the same price inside 24 hours of an agent change sends
+  // no proration_date under the agent's key; Stripe refuses it and applies nothing.
+  it('answers a reused key with different params as 409 PLAN_CHANGE_RECENTLY_REQUESTED, not a 500', async () => {
+    h.subscriptionsUpdate.mockRejectedValueOnce(
+      new Stripe.errors.StripeIdempotencyError({
+        type: 'idempotency_error',
+        message: 'Keys for idempotent requests can only be used with the same parameters they were first used with.',
+        statusCode: 400,
+      }),
+    );
+
+    const error = await changePlan(1, { planId: 'professional' }).catch((e: unknown) => e);
+
+    expect(error).toMatchObject({
+      statusCode: 409,
+      code: 'PLAN_CHANGE_RECENTLY_REQUESTED',
+      message: 'A change to this plan was requested in the last 24 hours; nothing was charged.',
+    });
+  });
+
+  // A 409 means another attempt with this key is still running and may yet charge:
+  // it must not become "nothing was charged".
+  it('leaves a 409 idempotency error (key still in use) unchanged', async () => {
+    const inUse = new Stripe.errors.StripeIdempotencyError({
+      type: 'idempotency_error',
+      code: 'idempotency_key_in_use',
+      message: 'There is currently another in-progress request using this Idempotent Key.',
+      statusCode: 409,
+    });
+    h.subscriptionsUpdate.mockRejectedValueOnce(inUse);
+
+    await expect(changePlan(1, { planId: 'professional' })).rejects.toBe(inUse);
+  });
+
+  it('leaves any other Stripe error on the write unchanged (control)', async () => {
+    const declined = new Stripe.errors.StripeCardError({ type: 'card_error', message: 'Your card was declined.' });
+    h.subscriptionsUpdate.mockRejectedValueOnce(declined);
+
+    await expect(changePlan(1, { planId: 'professional' })).rejects.toBe(declined);
   });
 });
 
