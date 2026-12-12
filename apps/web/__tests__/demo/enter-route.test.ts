@@ -4,7 +4,7 @@
  * What the fill does is site-look-service.test.ts and
  * new-community-look.integration.test.ts.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const {
@@ -146,6 +146,61 @@ describe('POST /api/v1/demo/[slug]/enter', () => {
       expect(findDemoTestPersonaUsersMock).not.toHaveBeenCalled();
       expect(emitConversionEventMock).toHaveBeenCalledTimes(1);
       expect(response.headers.get('location')).toContain('/dashboard?communityId=42');
+    });
+  });
+
+  describe('redirect host', () => {
+    // The page is served from www while NEXT_PUBLIC_APP_URL names the bare
+    // domain. The CSP's `form-action 'self'` blocks a redirect to another host,
+    // so the Location must stay on the host the form was posted to.
+    const PAGE_ORIGIN = 'https://www.getpropertypro.com';
+
+    function enterOnWww(role: string) {
+      const request = new NextRequest(`${PAGE_ORIGIN}/api/v1/demo/demo-harbor/enter`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ role }).toString(),
+      });
+      return POST(request, { params: Promise.resolve({ slug: 'demo-harbor' }) });
+    }
+
+    beforeEach(() => {
+      vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://getpropertypro.com');
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it('sends the board login to the dashboard on the same host', async () => {
+      const response = await enterOnWww('board');
+
+      expect(response.status).toBe(303);
+      const location = new URL(response.headers.get('location') ?? '');
+      expect(location.origin).toBe(PAGE_ORIGIN);
+      expect(`${location.pathname}${location.search}`).toBe('/dashboard?communityId=42');
+    });
+
+    it('sends the resident login to the mobile app on the same host', async () => {
+      const response = await enterOnWww('resident');
+
+      expect(response.status).toBe(303);
+      const location = new URL(response.headers.get('location') ?? '');
+      expect(location.origin).toBe(PAGE_ORIGIN);
+      expect(`${location.pathname}${location.search}`).toBe('/mobile?communityId=42');
+    });
+
+    it('sends a testing role to the dashboard on the same host', async () => {
+      findDemoTestPersonaUsersMock.mockResolvedValue([
+        { userId: 'root-1', email: 'demo-root-manager@demo-harbor.getpropertypro.com' },
+      ]);
+
+      const response = await enterOnWww('root-manager');
+
+      expect(response.status).toBe(303);
+      const location = new URL(response.headers.get('location') ?? '');
+      expect(location.origin).toBe(PAGE_ORIGIN);
+      expect(`${location.pathname}${location.search}`).toBe('/dashboard?communityId=42');
     });
   });
 });
