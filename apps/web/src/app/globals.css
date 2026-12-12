@@ -40,6 +40,68 @@ h1 {
   font-family: var(--font-display, "Fraunces", Georgia, serif);
 }
 
+/* Print-only elements (the shell's running head) never show on screen. */
+[data-print-only] {
+  display: none;
+}
+
+/* One stylesheet for every page. Chrome carries data-print-hide; the toaster is
+   sonner's own and takes no attribute, so it is named here. The shell pins itself
+   to the window height with overflow hidden, and <main> scrolls inside it: without
+   the height/overflow release below, a long page prints only its first screen. */
+@media print {
+  [data-print-hide],
+  [data-sonner-toaster] {
+    display: none !important;
+  }
+
+  [data-print-only] {
+    display: block;
+  }
+
+  [data-app-shell],
+  [data-print-flow],
+  #main-content {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  [data-page-grid] {
+    display: block !important;
+  }
+
+  a {
+    color: var(--text-primary) !important;
+    text-decoration: underline;
+  }
+
+  [data-status-badge] {
+    background: none !important;
+    border-color: transparent !important;
+    color: var(--text-primary) !important;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  /* Chromium does not paint buttons when it repeats a header group on pages 2+,
+     which left only the plain-text column (sort controls are buttons). */
+  thead th button {
+    all: unset;
+    display: inline;
+  }
+
+  tr {
+    break-inside: avoid;
+  }
+
+  thead th {
+    border-bottom: 1px solid var(--text-primary);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

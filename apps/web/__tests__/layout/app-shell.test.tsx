@@ -77,7 +77,10 @@ vi.mock('@/components/layout/app-sidebar', () => ({
 }));
 vi.mock('@/components/layout/profile-menu', () => ({ ProfileMenu: () => null }));
 vi.mock('@/components/notifications/notification-bell', () => ({ NotificationBell: () => null }));
-vi.mock('@/components/layout/shell-breadcrumbs', () => ({ ShellBreadcrumbs: () => null }));
+vi.mock('@/components/layout/shell-breadcrumbs', () => ({
+  ShellBreadcrumbs: () => <span data-testid="crumbs" />,
+  readPageTitle: () => undefined,
+}));
 vi.mock('@/components/help/help-widget-provider', () => ({
   HelpWidgetProvider: ({ children, available }: { children: React.ReactNode; available?: boolean }) => (
     <>
@@ -96,9 +99,9 @@ vi.mock('@/components/help/help-docs-modal', () => ({
   ),
 }));
 vi.mock('@/components/shared/page-header-help-button', () => ({ PageHeaderHelpButton: () => null }));
-vi.mock('@/components/banners/free-access-banner', () => ({ FreeAccessBanner: () => null }));
+vi.mock('@/components/banners/free-access-banner', () => ({ FreeAccessBanner: () => <span data-testid="free-banner" /> }));
 vi.mock('@/components/billing/subscription-billing-banners', () => ({
-  SubscriptionBillingBanners: () => null,
+  SubscriptionBillingBanners: () => <span data-testid="billing-banners" />,
 }));
 vi.mock('@/components/demo/DemoTrialBanner', () => ({ DemoTrialBanner: () => null }));
 vi.mock('@/components/command-palette', () => ({ CommandPalette: () => null }));
@@ -127,6 +130,7 @@ interface ShellOpts {
   isUnitOwner?: boolean;
   designation?: string | null;
   subscriptionStatus?: string | null;
+  freeAccessExpiresAt?: Date | null;
 }
 
 function shellElement({
@@ -136,6 +140,7 @@ function shellElement({
   isUnitOwner,
   designation,
   subscriptionStatus,
+  freeAccessExpiresAt,
 }: ShellOpts = {}) {
   return (
     <AppShell
@@ -145,6 +150,7 @@ function shellElement({
       isUnitOwner={isUnitOwner}
       designation={designation}
       subscriptionStatus={subscriptionStatus}
+      freeAccessExpiresAt={freeAccessExpiresAt}
       features={withCommunity ? getFeaturesForCommunity(type) : null}
       resourceAccess={null}
       initialNav={null}
@@ -221,7 +227,7 @@ describe('AppShell: the desktop sidebar', () => {
 
   it('the bar names the community on a phone, and carries the menu and collapse buttons', () => {
     renderShell();
-    expect(screen.getByText('Sunset Condos')).toHaveClass('md:hidden');
+    expect(screen.getByText('Sunset Condos', { selector: 'header span' })).toHaveClass('md:hidden');
     expect(menuButton()).toHaveClass('xl:hidden');
     expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toHaveClass('hidden', 'xl:flex');
     expect(screen.getAllByRole('button', { name: /^Search documents/ })).toHaveLength(1);
@@ -527,5 +533,36 @@ describe('AppShell: the drawer', () => {
       mq.set(false);
       expect(drawer()).not.toBeNull();
     });
+  });
+});
+
+describe('AppShell: print', () => {
+  it('marks the sidebar, the top bar and the drawer as chrome that does not print', async () => {
+    renderShell();
+    expect(screen.getByTestId('desktop-sidebar').parentElement).toHaveAttribute('data-print-hide');
+    expect(document.querySelector('header')).toHaveAttribute('data-print-hide');
+    await userEvent.click(menuButton());
+    expect(drawer()).toHaveAttribute('data-print-hide');
+  });
+
+  it('renders the print-only running head at the top of the content, with the community', () => {
+    renderShell();
+    const head = document.querySelector('#main-content [data-print-only]');
+    expect(head).not.toBeNull();
+    expect(head).toHaveTextContent('Sunset Condos');
+  });
+
+  it('keeps the shell and main flagged so print can let them grow', () => {
+    renderShell();
+    expect(document.querySelector('[data-app-shell]')).not.toBeNull();
+    expect(document.querySelector('#main-content')).not.toBeNull();
+  });
+
+  it('does not print the breadcrumb trail, the billing banners or the free-access banner', () => {
+    renderShell({ freeAccessExpiresAt: new Date('2027-01-01') });
+    const hidden = (testId: string) => screen.getByTestId(testId).closest('[data-print-hide]');
+    expect(hidden('crumbs')).not.toBeNull();
+    expect(hidden('billing-banners')).not.toBeNull();
+    expect(hidden('free-banner')).not.toBeNull();
   });
 });

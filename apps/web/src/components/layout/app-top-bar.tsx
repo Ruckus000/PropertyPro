@@ -64,7 +64,7 @@ export function AppTopBar({
       : (communityName ?? 'PropertyPro');
 
   return (
-    <header className="flex h-[3.75rem] shrink-0 items-center border-b border-edge-strong bg-surface-card px-2 md:gap-3 md:px-6">
+    <header data-print-hide className="flex h-[3.75rem] shrink-0 items-center border-b border-edge-strong bg-surface-card px-2 md:gap-3 md:px-6">
       <button
         type="button"
         ref={collapseButtonRef}

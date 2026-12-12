@@ -43,7 +43,7 @@ export function PageContainer({
 }: PageContainerProps) {
   return (
     <div
-      className={cn('mx-auto w-full py-5', PAGE_GUTTER_X, WIDTHS[width], className)}
+      className={cn('mx-auto w-full py-5 print:max-w-none print:px-0 print:py-0', PAGE_GUTTER_X, WIDTHS[width], className)}
       {...props}
     >
       {children}

@@ -35,6 +35,11 @@ beforeEach(() => {
 });
 
 describe('PageHeaderHelpButton', () => {
+  it('does not print', () => {
+    renderWith(true);
+    expect(screen.getByRole('button', { name: 'Open help for this page' })).toHaveAttribute('data-print-hide');
+  });
+
   it('renders with a provider and a community, with no env var', () => {
     renderWith(true);
     expect(screen.getByRole('button', { name: 'Open help for this page' })).toBeInTheDocument();

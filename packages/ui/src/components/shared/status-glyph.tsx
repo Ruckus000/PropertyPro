@@ -73,7 +73,7 @@ export function StatusGlyph({ kind, label, hideLabel, className }: StatusGlyphPr
         strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="size-4 shrink-0"
+        className="size-4 shrink-0 print:hidden"
       >
         <Shape kind={kind} />
       </svg>

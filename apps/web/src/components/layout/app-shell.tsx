@@ -32,6 +32,7 @@ import { isPmPortfolioPath } from './nav-config';
 import { showsNextDeadline } from './sidebar-model';
 import { useNextDeadlineFreshness } from '@/hooks/use-next-deadline';
 import { PageContainer, PAGE_GUTTER_X } from './page-container';
+import { PrintRunningHead } from './print-running-head';
 import { ShellBreadcrumbs } from './shell-breadcrumbs';
 import { PageAsOfProvider } from './page-as-of';
 import type { NavState } from './nav-cookie';
@@ -253,10 +254,10 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
   };
 
   return (
-    <div data-app-shell className="flex h-screen overflow-hidden bg-surface-page">
+    <div data-app-shell data-print-flow className="flex h-screen overflow-hidden bg-surface-page">
       {showDeadline && community ? <NextDeadlineFreshness communityId={community.id} pathname={pathname} /> : null}
       {/* The desktop sidebar: one instance, from 768px up. */}
-      <div className="hidden md:block">
+      <div data-print-hide className="hidden md:block">
         <AppSidebar {...sidebarProps} />
       </div>
 
@@ -264,6 +265,7 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetContent
           side="left"
+          data-print-hide
           aria-describedby={undefined}
           className="w-[18rem] max-w-[calc(100vw-3rem)] gap-0 p-0 sm:max-w-[calc(100vw-3rem)] [&>button]:hidden"
           onCloseAutoFocus={(event) => {
@@ -289,7 +291,7 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
       </Sheet>
 
       {/* Main content area — inert only while the drawer is open */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden" inert={mobileOpen || undefined}>
+      <div data-print-flow className="flex min-w-0 flex-1 flex-col overflow-hidden" inert={mobileOpen || undefined}>
         <AppTopBar
           userName={user?.fullName ?? null}
           userEmail={user?.email ?? null}
@@ -304,7 +306,10 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
           collapseButtonRef={collapseButtonRef}
           deadline={showDeadline && community ? <LazyNextDeadline variant="bar" communityId={community.id} /> : undefined}
         />
-        <ShellBreadcrumbs role={role} community={community} features={features} />
+        <div data-print-hide>
+          <ShellBreadcrumbs role={role} community={community} features={features} />
+        </div>
+        <div data-print-hide>
         <SubscriptionBillingBanners
           role={role}
           communityId={community?.id ?? null}
@@ -314,16 +319,19 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
           freeAccessExpiresAt={freeAccessExpiresAt ?? null}
           isDemo={isDemo ?? false}
         />
+        </div>
         {freeAccessExpiresAt && (
-          <div className={`${PAGE_GUTTER_X} pt-4`}>
+          <div data-print-hide className={`${PAGE_GUTTER_X} pt-4`}>
             <FreeAccessBanner expiresAt={freeAccessExpiresAt} />
           </div>
         )}
         <main
           id="main-content"
+          data-print-flow
           className="flex-1 overflow-y-auto"
         >
           <PageContainer className="relative">
+            <PrintRunningHead communityName={community?.name ?? null} timeZone={community?.timezone ?? null} />
             {children}
           </PageContainer>
         </main>
