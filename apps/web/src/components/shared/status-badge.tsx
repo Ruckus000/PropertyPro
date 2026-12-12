@@ -88,6 +88,7 @@ export function StatusBadge({
 
   return (
     <span
+      data-status-badge=""
       className={cn(
         "inline-flex items-center rounded-full font-medium",
         sizeClasses[size],

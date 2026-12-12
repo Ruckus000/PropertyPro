@@ -73,11 +73,11 @@ export function StatusGlyph({ kind, label, hideLabel, className }: StatusGlyphPr
         strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="size-4 shrink-0"
+        className="size-4 shrink-0 print:hidden"
       >
         <Shape kind={kind} />
       </svg>
-      <span className={hideLabel ? "sr-only" : "text-sm text-content"}>{label}</span>
+      <span className={hideLabel ? "sr-only print:not-sr-only print:text-sm print:text-content" : "text-sm text-content"}>{label}</span>
     </span>
   );
 }

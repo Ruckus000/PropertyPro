@@ -123,4 +123,31 @@ describe('audit print page gates', () => {
     );
     expect(html).not.toContain('Maria Lopez linked');
   });
+
+  it('puts the head inside the table header so it repeats on every page, above an ink-ruled column row', async () => {
+    buildMock.mockResolvedValue({
+      entries: [
+        {
+          id: 1, userId: 'user-1', communityId: 7, action: 'link_document',
+          resourceType: 'compliance_checklist_item', resourceId: '6', oldValues: null,
+          newValues: { documentId: 13 }, metadata: { linkedBy: 'auto_match' }, createdAt: '2026-11-01T14:02:41.000Z',
+        },
+      ],
+      users: { 'user-1': 'Maria Lopez' },
+      resources: { 'compliance_checklist_item:6': { name: 'Annual Budget' } },
+      truncated: false,
+      scopeLabel: null,
+    });
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const html = renderToStaticMarkup(await AuditPrintPage({ searchParams: Promise.resolve({ communityId: '7' }) }));
+    const thead = /<thead>(.*?)<\/thead>/s.exec(html)![1]!;
+    const rows = thead.split('</tr>').filter((r) => r.includes('<tr'));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('colSpan="3"');
+    expect(rows[0]).toContain('Audit record');
+    expect(rows[0]).toContain('Sunset Condos');
+    expect(rows[0]).toMatch(/Printed /);
+    expect(rows[1]!.match(/<th /g)).toHaveLength(3);
+    expect(rows[1]).toMatch(/^<tr class="[^"]*border-content/);
+  });
 });

@@ -16,6 +16,12 @@ describe('StatusGlyph', () => {
     const { container } = render(<StatusGlyph kind="in-progress" label="In progress" />);
     expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
+  it('prints as its word alone: the shape is hidden in print and a hidden label shows', () => {
+    const { container, rerender } = render(<StatusGlyph kind="overdue" label="Overdue" />);
+    expect(container.querySelector('svg')).toHaveClass('print:hidden');
+    rerender(<StatusGlyph kind="done" label="Posted" hideLabel />);
+    expect(screen.getByText('Posted')).toHaveClass('print:not-sr-only');
+  });
   it('requires a label', () => {
     // @ts-expect-error label is required: status is never a glyph alone
     render(<StatusGlyph kind="done" />);

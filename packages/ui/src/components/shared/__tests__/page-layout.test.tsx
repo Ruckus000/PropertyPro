@@ -101,4 +101,8 @@ describe('PageLayout focus template', () => {
     render(<PageLayout template="focus" header={null}><div data-testid="a">a</div><div>b</div></PageLayout>);
     expect(screen.getByTestId('a').parentElement).toHaveClass('mx-auto', 'max-w-2xl', 'flex', 'flex-col', 'gap-5');
   });
+  it('does not print the side panel', () => {
+    const { container } = render(<PageLayout template="list" header={null} panel={{ template: 'list', glance: 'g', shortcuts: 's' }}>x</PageLayout>);
+    expect(container.querySelector('aside')).toHaveAttribute('data-print-hide');
+  });
 });

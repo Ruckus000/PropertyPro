@@ -94,7 +94,7 @@ export function PanelRegions({
   table?: boolean;
 }) {
   return (
-    <aside aria-label={label} className={table ? ASIDE_TABLE : ASIDE_ROWS}>
+    <aside aria-label={label} data-print-hide className={table ? ASIDE_TABLE : ASIDE_ROWS}>
       {regions.map((r) => (
         <section key={r.heading} className={table ? REGION_TABLE : REGION_ROWS}>
           <h2 className="text-xs font-medium text-content-secondary">{r.heading}</h2>

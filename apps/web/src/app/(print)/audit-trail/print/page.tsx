@@ -1,3 +1,4 @@
+// page-template:exempt — print frame (page-anatomy spec §10)
 /**
  * Printable audit record: everything that happened to one person or item (or
  * the whole community, for a period), oldest first, laid out for paper or PDF.
@@ -22,6 +23,7 @@ import { requirePageCommunityMembership as requireCommunityMembership } from '@/
 import { AuditQueryError, parseAuditQuery, periodStartDate } from '@/lib/audit/audit-query';
 import { AUDIT_VIEW_PHRASES, periodLabel } from '@/lib/audit/audit-catalog';
 import { describeAuditEvent, formatDateTime, knownUserName, type DescribeContext } from '@/lib/audit/describe-event';
+import { formatDeadlineStamp } from '@/lib/meetings/meeting-status';
 import { AUDIT_PRINT_MAX_ENTRIES, buildAuditPrintRecord } from '@/lib/services/audit-trail-service';
 import { AuditPrintActions } from '@/components/audit/AuditPrintActions';
 
@@ -101,26 +103,37 @@ export default async function AuditPrintPage({ searchParams }: PageProps) {
   const routine = described.filter((x) => x.d.routine);
   const where = [membership.city, membership.state].filter(Boolean).join(', ');
 
+  // The head sits inside each table's <thead>, so a printed record repeats it on every page.
+  // The stamp is the same style as the shell's running head (print-running-head.tsx).
+  const head = (
+    <div className="flex flex-wrap items-start justify-between gap-4 pb-4 text-left font-normal">
+      <div>
+        <h1 className="font-display text-3xl text-content">Audit record: {subject}</h1>
+        <p className="mt-1 text-base text-content-secondary">
+          {membership.communityName}
+          {where && ` · ${where}`}
+        </p>
+      </div>
+      <p className="text-right text-sm text-content-secondary">
+        Printed {formatDeadlineStamp(new Date(), timeZone)}
+        <br />
+        by {generatedBy}
+      </p>
+    </div>
+  );
+  const headRow = (
+    <tr>
+      <td colSpan={3} className="p-0">
+        {head}
+      </td>
+    </tr>
+  );
+
   return (
     <main className="mx-auto max-w-3xl bg-surface-card px-6 py-10 text-content print:max-w-none print:px-0 print:py-0">
       <AuditPrintActions backHref={backHref} />
 
-      <header className="border-b-2 border-content pb-4">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="font-display text-3xl">Audit record: {subject}</h1>
-            <p className="mt-1 text-base text-content-secondary">
-              {membership.communityName}
-              {where && ` · ${where}`}
-            </p>
-          </div>
-          <p className="text-right text-sm text-content-secondary">
-            Generated {formatDateTime(new Date().toISOString(), timeZone)}
-            <br />
-            by {generatedBy}
-          </p>
-        </div>
-      </header>
+      {main.length === 0 && routine.length === 0 && <header className="border-b-2 border-content pb-4">{head}</header>}
 
       <section className="mt-4 space-y-1 text-sm text-content-secondary">
         <p>
@@ -145,7 +158,8 @@ export default async function AuditPrintPage({ searchParams }: PageProps) {
       ) : (
         <table className="mt-6 w-full border-collapse text-sm">
           <thead>
-            <tr className="border-b border-edge-strong text-left text-content-tertiary">
+            {headRow}
+            <tr className="border-b-2 border-content text-left text-content-tertiary">
               <th scope="col" className="w-20 py-2 pr-3 font-medium">Record</th>
               <th scope="col" className="w-44 py-2 pr-3 font-medium">When</th>
               <th scope="col" className="py-2 font-medium">What happened</th>
@@ -191,7 +205,8 @@ export default async function AuditPrintPage({ searchParams }: PageProps) {
           </p>
           <table className="mt-4 w-full border-collapse text-sm">
             <thead>
-              <tr className="border-b border-edge-strong text-left text-content-tertiary">
+              {headRow}
+              <tr className="border-b-2 border-content text-left text-content-tertiary">
                 <th scope="col" className="w-20 py-2 pr-3 font-medium">Record</th>
                 <th scope="col" className="w-44 py-2 pr-3 font-medium">When</th>
                 <th scope="col" className="py-2 font-medium">What happened</th>
