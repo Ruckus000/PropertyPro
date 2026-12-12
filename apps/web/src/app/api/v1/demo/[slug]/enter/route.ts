@@ -154,8 +154,11 @@ export const POST = withErrorHandler(async (request: NextRequest, context: Route
       ? `/mobile?communityId=${communityId}`
       : `/dashboard?communityId=${communityId}`;
 
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
-  const redirectUrl = new URL(redirectPath, baseUrl).toString();
+  // Redirect on the host the form was posted to, never NEXT_PUBLIC_APP_URL.
+  // The CSP's `form-action 'self'` also governs the redirect after a form POST,
+  // so a Location on another host (the bare domain, when the page is served
+  // from www) is blocked and the Enter button appears to do nothing.
+  const redirectUrl = new URL(redirectPath, request.url).toString();
 
   const response = NextResponse.redirect(redirectUrl, { status: 303 });
   response.headers.set('Cache-Control', 'no-store');
