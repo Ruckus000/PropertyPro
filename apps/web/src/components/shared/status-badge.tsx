@@ -101,7 +101,7 @@ export function StatusBadge({
     >
       <Icon
         size={iconSizes[size]}
-        className="shrink-0"
+        className="shrink-0 print:hidden"
         aria-hidden="true"
       />
       <span>{displayLabel}</span>

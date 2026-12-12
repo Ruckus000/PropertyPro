@@ -105,4 +105,8 @@ describe('PageLayout focus template', () => {
     const { container } = render(<PageLayout template="list" header={null} panel={{ template: 'list', glance: 'g', shortcuts: 's' }}>x</PageLayout>);
     expect(container.querySelector('aside')).toHaveAttribute('data-print-hide');
   });
+  it('does not print the settings menu column', () => {
+    const { container } = render(<PageLayout template="settings" header={null} menu={<nav aria-label="Sections">m</nav>}>x</PageLayout>);
+    expect(container.querySelector('nav')!.parentElement).toHaveAttribute('data-print-hide');
+  });
 });

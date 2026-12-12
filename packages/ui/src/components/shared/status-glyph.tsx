@@ -77,7 +77,7 @@ export function StatusGlyph({ kind, label, hideLabel, className }: StatusGlyphPr
       >
         <Shape kind={kind} />
       </svg>
-      <span className={hideLabel ? "sr-only print:not-sr-only print:text-sm print:text-content" : "text-sm text-content"}>{label}</span>
+      <span className={hideLabel ? "sr-only" : "text-sm text-content"}>{label}</span>
     </span>
   );
 }

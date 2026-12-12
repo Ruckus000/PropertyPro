@@ -40,7 +40,9 @@ describe('@media print in globals.css', () => {
     expect(block).toMatch(/\[data-app-shell\][^{}]*\{[^}]*height: auto !important/);
     expect(block).toMatch(/\[data-app-shell\][^{}]*\{[^}]*overflow: visible !important/);
     expect(block).toMatch(/#main-content[^{}]*\{[^}]*overflow: visible !important/);
-    expect(block).toMatch(/\[data-print-flow\]|#main-content[^{}]*\{[^}]*height: auto !important/);
+    expect(block).toMatch(
+      /\[data-app-shell\], \[data-print-flow\], #main-content \{ display: block !important; height: auto !important; overflow: visible !important;? \}/,
+    );
   });
 
   it('repeats table headers, keeps rows whole and rules the header in ink', () => {

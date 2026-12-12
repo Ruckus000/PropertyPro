@@ -146,8 +146,27 @@ describe('audit print page gates', () => {
     expect(rows[0]).toContain('colSpan="3"');
     expect(rows[0]).toContain('Audit record');
     expect(rows[0]).toContain('Sunset Condos');
-    expect(rows[0]).toMatch(/Printed /);
+    expect(rows[0]).toMatch(/Generated /);
+    expect(rows[0]).not.toMatch(/Printed /);
+    expect(rows[0]).toContain('Showing: ');
+    expect(rows[0]!.indexOf('Generated')).toBeLessThan(rows[0]!.indexOf('Showing: '));
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1);
     expect(rows[1]!.match(/<th /g)).toHaveLength(3);
     expect(rows[1]).toMatch(/^<tr class="[^"]*border-content/);
+  });
+
+  it('has exactly one h1 even with an appendix table', async () => {
+    const e = (id: number, action: string) => ({
+      id, userId: 'user-1', communityId: 7, action, resourceType: 'document', resourceId: '1',
+      oldValues: null, newValues: null, metadata: null, createdAt: '2026-11-01T14:02:41.000Z',
+    });
+    buildMock.mockResolvedValue({
+      entries: [e(1, 'create'), e(2, 'document_accessed')],
+      users: { 'user-1': 'Maria Lopez' }, resources: {}, truncated: false, scopeLabel: null,
+    });
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const html = renderToStaticMarkup(await AuditPrintPage({ searchParams: Promise.resolve({ communityId: '7' }) }));
+    expect(html.match(/<thead>/g)).toHaveLength(2);
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1);
   });
 });

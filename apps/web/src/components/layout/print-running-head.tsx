@@ -9,11 +9,13 @@
  * the shell's content is not a table. (The audit record prints its head inside
  * its `<thead>`, so there it repeats.)
  *
- * The title is read from the page's `<h1>` on `beforeprint`, because pages own
+ * The title is read on `beforeprint` (`readPageTitle`, as the breadcrumb trail does), because pages own
  * their titles and the shell does not know them; `document.title` is the
  * fallback. The stamp is taken at the same moment, in the community's zone.
  */
 import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { readPageTitle } from './shell-breadcrumbs';
 import { formatDeadlineStamp } from '@/lib/meetings/meeting-status';
 
 interface PrintRunningHeadProps {
@@ -28,9 +30,14 @@ export function PrintRunningHead({ communityName, timeZone }: PrintRunningHeadPr
 
   useEffect(() => {
     const onBeforePrint = () => {
-      const h1 = document.querySelector('h1')?.textContent?.trim();
-      setTitle(h1 || document.title);
-      setStamp(formatDeadlineStamp(new Date(), timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone));
+      // flushSync: a state update in a native listener otherwise renders in a later
+      // task, after the browser has already taken the print layout (blank or stale head).
+      const nextTitle = readPageTitle() || document.title;
+      const nextStamp = formatDeadlineStamp(new Date(), timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+      flushSync(() => {
+        setTitle(nextTitle);
+        setStamp(nextStamp);
+      });
     };
     window.addEventListener('beforeprint', onBeforePrint);
     return () => window.removeEventListener('beforeprint', onBeforePrint);

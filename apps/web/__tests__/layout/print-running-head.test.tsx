@@ -35,4 +35,17 @@ describe('PrintRunningHead', () => {
     });
     expect(container).toHaveTextContent('Fallback title');
   });
+
+  it('has the text in the DOM synchronously inside beforeprint, with no act() around it', () => {
+    document.body.insertAdjacentHTML('beforeend', '<div data-page-header><h1 id="t">Violations</h1></div>');
+    const { container } = render(<PrintRunningHead communityName="Sunset Condos" timeZone="America/New_York" />);
+    let seen = '';
+    window.addEventListener('beforeprint', () => {
+      seen = container.textContent ?? '';
+    });
+    // Registered after the component's own listener, so it sees the DOM the browser would print.
+    window.dispatchEvent(new Event('beforeprint'));
+    expect(seen).toContain('Violations');
+    expect(seen).toContain('Printed ');
+  });
 });

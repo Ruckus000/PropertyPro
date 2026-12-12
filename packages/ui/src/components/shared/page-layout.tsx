@@ -81,7 +81,7 @@ export function PageLayout({
               menu ? "cq-lg:grid-cols-[13rem_minmax(0,1fr)]" : null,
             )}
           >
-            {menu ? <div className="cq-lg:sticky cq-lg:top-6 cq-lg:self-start">{menu}</div> : null}
+            {menu ? <div data-print-hide className="cq-lg:sticky cq-lg:top-6 cq-lg:self-start">{menu}</div> : null}
             <div className="flex min-w-0 max-w-3xl flex-col gap-5">{children}</div>
           </div>
         </div>

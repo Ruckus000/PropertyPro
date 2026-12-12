@@ -86,11 +86,18 @@ h1 {
     display: table-header-group;
   }
 
+  /* Chromium does not paint buttons when it repeats a header group on pages 2+,
+     which left only the plain-text column (sort controls are buttons). */
+  thead th button {
+    all: unset;
+    display: inline;
+  }
+
   tr {
     break-inside: avoid;
   }
 
-  th {
+  thead th {
     border-bottom: 1px solid var(--text-primary);
   }
 }

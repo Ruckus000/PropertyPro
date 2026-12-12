@@ -58,7 +58,7 @@ const HIDE_PATHS = new Set(['/select-community', '/welcome']);
  * <h1> that isn't inside a portaled overlay (dialog / aria-hidden), for pages
  * that render a custom header without PageHeader (e.g. help articles).
  */
-function readPageTitle(): string | undefined {
+export function readPageTitle(): string | undefined {
   const pageHeaderTitle = document.querySelector('[data-page-header] h1')?.textContent?.trim();
   if (pageHeaderTitle) return pageHeaderTitle;
 

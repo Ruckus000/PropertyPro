@@ -35,6 +35,7 @@ export function PageHeaderHelpButton() {
       variant="ghost"
       size="sm"
       onClick={widget.toggle}
+      data-print-hide
       aria-label="Open help for this page"
       title="Open help for this page (?)"
       // Touch target: the Button primitive is 44px below `md` and ghost+sm is

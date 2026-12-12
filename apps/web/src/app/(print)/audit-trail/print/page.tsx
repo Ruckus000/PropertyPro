@@ -104,27 +104,54 @@ export default async function AuditPrintPage({ searchParams }: PageProps) {
   const where = [membership.city, membership.state].filter(Boolean).join(', ');
 
   // The head sits inside each table's <thead>, so a printed record repeats it on every page.
-  // The stamp is the same style as the shell's running head (print-running-head.tsx).
-  const head = (
-    <div className="flex flex-wrap items-start justify-between gap-4 pb-4 text-left font-normal">
-      <div>
-        <h1 className="font-display text-3xl text-content">Audit record: {subject}</h1>
-        <p className="mt-1 text-base text-content-secondary">
-          {membership.communityName}
-          {where && ` · ${where}`}
-        </p>
-      </div>
-      <p className="text-right text-sm text-content-secondary">
-        Printed {formatDeadlineStamp(new Date(), timeZone)}
-        <br />
-        by {generatedBy}
+  // The stamp is the same style as the shell's running head (print-running-head.tsx), but it
+  // is taken at server render, not at print time, so it says "Generated".
+  const summary = (
+    <div className="space-y-1 pt-3 text-left text-sm font-normal text-content-secondary">
+      <p>
+        Showing: {AUDIT_VIEW_PHRASES[query.view]}, {periodLabel(query.period).toLowerCase()}.{' '}
+        {record.entries.length.toLocaleString('en-US')} {record.entries.length === 1 ? 'entry' : 'entries'}, oldest
+        first.
       </p>
+      <p>
+        Each entry was recorded when the action happened and cannot be edited or deleted. Each record number matches an
+        entry in the association’s audit trail.
+      </p>
+      {record.truncated && (
+        <p className="font-medium text-status-warning">
+          This history is longer than {AUDIT_PRINT_MAX_ENTRIES.toLocaleString('en-US')} entries, so only the most recent{' '}
+          {AUDIT_PRINT_MAX_ENTRIES.toLocaleString('en-US')} are included. Choose a shorter period to print the rest.
+        </p>
+      )}
     </div>
   );
-  const headRow = (
+  const makeHead = (asHeading: boolean, withSummary: boolean) => (
+    <div className="pb-4 text-left font-normal">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          {asHeading ? (
+            <h1 className="font-display text-3xl text-content">Audit record: {subject}</h1>
+          ) : (
+            <p className="font-display text-3xl text-content">Audit record: {subject}</p>
+          )}
+          <p className="mt-1 text-base text-content-secondary">
+            {membership.communityName}
+            {where && ` · ${where}`}
+          </p>
+        </div>
+        <p className="text-right text-sm text-content-secondary">
+          Generated {formatDeadlineStamp(new Date(), timeZone)}
+          <br />
+          by {generatedBy}
+        </p>
+      </div>
+      {withSummary && summary}
+    </div>
+  );
+  const headRow = (asHeading: boolean, withSummary: boolean) => (
     <tr>
       <td colSpan={3} className="p-0">
-        {head}
+        {makeHead(asHeading, withSummary)}
       </td>
     </tr>
   );
@@ -133,32 +160,16 @@ export default async function AuditPrintPage({ searchParams }: PageProps) {
     <main className="mx-auto max-w-3xl bg-surface-card px-6 py-10 text-content print:max-w-none print:px-0 print:py-0">
       <AuditPrintActions backHref={backHref} />
 
-      {main.length === 0 && routine.length === 0 && <header className="border-b-2 border-content pb-4">{head}</header>}
-
-      <section className="mt-4 space-y-1 text-sm text-content-secondary">
-        <p>
-          Showing: {AUDIT_VIEW_PHRASES[query.view]}, {periodLabel(query.period).toLowerCase()}.{' '}
-          {record.entries.length.toLocaleString('en-US')} {record.entries.length === 1 ? 'entry' : 'entries'}, oldest
-          first.
-        </p>
-        <p>
-          Each entry was recorded when the action happened and cannot be edited or deleted. Each record number matches an
-          entry in the association’s audit trail.
-        </p>
-        {record.truncated && (
-          <p className="font-medium text-status-warning">
-            This history is longer than {AUDIT_PRINT_MAX_ENTRIES.toLocaleString('en-US')} entries, so only the most recent{' '}
-            {AUDIT_PRINT_MAX_ENTRIES.toLocaleString('en-US')} are included. Choose a shorter period to print the rest.
-          </p>
-        )}
-      </section>
+      {main.length === 0 && routine.length === 0 && (
+        <header className="border-b-2 border-content">{makeHead(true, true)}</header>
+      )}
 
       {main.length === 0 && routine.length === 0 ? (
         <p className="mt-8 text-base text-content-secondary">Nothing was recorded for this selection.</p>
       ) : (
         <table className="mt-6 w-full border-collapse text-sm">
           <thead>
-            {headRow}
+            {headRow(true, true)}
             <tr className="border-b-2 border-content text-left text-content-tertiary">
               <th scope="col" className="w-20 py-2 pr-3 font-medium">Record</th>
               <th scope="col" className="w-44 py-2 pr-3 font-medium">When</th>
@@ -205,7 +216,7 @@ export default async function AuditPrintPage({ searchParams }: PageProps) {
           </p>
           <table className="mt-4 w-full border-collapse text-sm">
             <thead>
-              {headRow}
+              {headRow(false, false)}
               <tr className="border-b-2 border-content text-left text-content-tertiary">
                 <th scope="col" className="w-20 py-2 pr-3 font-medium">Record</th>
                 <th scope="col" className="w-44 py-2 pr-3 font-medium">When</th>

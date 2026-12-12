@@ -306,7 +306,10 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
           collapseButtonRef={collapseButtonRef}
           deadline={showDeadline && community ? <LazyNextDeadline variant="bar" communityId={community.id} /> : undefined}
         />
-        <ShellBreadcrumbs role={role} community={community} features={features} />
+        <div data-print-hide>
+          <ShellBreadcrumbs role={role} community={community} features={features} />
+        </div>
+        <div data-print-hide>
         <SubscriptionBillingBanners
           role={role}
           communityId={community?.id ?? null}
@@ -316,8 +319,9 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
           freeAccessExpiresAt={freeAccessExpiresAt ?? null}
           isDemo={isDemo ?? false}
         />
+        </div>
         {freeAccessExpiresAt && (
-          <div className={`${PAGE_GUTTER_X} pt-4`}>
+          <div data-print-hide className={`${PAGE_GUTTER_X} pt-4`}>
             <FreeAccessBanner expiresAt={freeAccessExpiresAt} />
           </div>
         )}
