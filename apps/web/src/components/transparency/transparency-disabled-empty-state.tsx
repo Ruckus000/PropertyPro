@@ -1,20 +1,23 @@
+import { BareFrame } from '@/components/shared/bare-frame';
+
 interface TransparencyDisabledEmptyStateProps {
   communityName: string;
+  logoUrl?: string | null;
 }
 
 export function TransparencyDisabledEmptyState({
   communityName,
+  logoUrl,
 }: TransparencyDisabledEmptyStateProps) {
   return (
-    <main className="mx-auto flex min-h-[50vh] max-w-lg flex-col items-center justify-center px-6 py-16 text-center">
-      <p className="text-xs font-semibold uppercase tracking-wide text-content-link">
-        Compliance Transparency
-      </p>
-      <h1 className="mt-3 text-2xl font-semibold text-content">{communityName}</h1>
-      <p className="mt-4 text-sm text-content-secondary">
-        This community has not published a public transparency page yet. Association administrators
-        can enable it from their PropertyPro dashboard when ready.
-      </p>
-    </main>
+    <BareFrame name={communityName} logoUrl={logoUrl} width="narrow">
+      <div className="py-12 text-center">
+        <h1 className="font-display text-2xl font-medium text-content">Compliance transparency</h1>
+        <p className="mt-4 text-sm text-content-secondary">
+          This community has not published a public transparency page yet. Association administrators
+          can enable it from their PropertyPro dashboard when ready.
+        </p>
+      </div>
+    </BareFrame>
   );
 }

@@ -1,3 +1,4 @@
+// page-template:exempt — bare frame (page-anatomy spec §10)
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 // AUTHZ: Host-native public transparency page; community ID injected by middleware before tenant context exists.
@@ -9,6 +10,8 @@ import type { Metadata } from 'next';
 import { TransparencyPage } from '@/components/transparency/transparency-page';
 import { TransparencyDisabledEmptyState } from '@/components/transparency/transparency-disabled-empty-state';
 import { getTransparencyPageData } from '@/lib/services/transparency-service';
+import { resolveBrandingImageUrl } from '@/lib/branding/branding-image-url';
+import { BareFrame } from '@/components/shared/bare-frame';
 import { UrgentNoticeBanner } from '@/components/public-site/UrgentNoticeBanner';
 import { resolveTimezone } from '@/lib/utils/timezone';
 
@@ -73,9 +76,9 @@ export default async function PublicTransparencyHostPage() {
   const communityId = await resolveCommunityId();
   if (!communityId) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center px-6">
-        <p className="text-content-secondary">Community not found.</p>
-      </div>
+      <BareFrame name="PropertyPro" width="narrow">
+        <p className="py-12 text-center text-content-secondary">Community not found.</p>
+      </BareFrame>
     );
   }
 
@@ -113,11 +116,14 @@ export default async function PublicTransparencyHostPage() {
   // here explicitly. It belongs on both: a resident checking the statutory
   // transparency page during a storm is exactly the reader an urgent notice is
   // for, and "every page of the public site" has to include this one.
+  const branding = await getBrandingForCommunity(community.id);
+  const logoUrl = await resolveBrandingImageUrl(community.id, branding?.logoPath);
+
   if (!communityRow.transparencyEnabled) {
     return (
       <>
         <UrgentNoticeBanner notice={community} />
-        <TransparencyDisabledEmptyState communityName={community.name} />
+        <TransparencyDisabledEmptyState communityName={community.name} logoUrl={logoUrl} />
       </>
     );
   }
@@ -138,7 +144,7 @@ export default async function PublicTransparencyHostPage() {
   return (
     <>
       <UrgentNoticeBanner notice={community} />
-      <TransparencyPage data={data} />
+      <TransparencyPage data={data} logoUrl={logoUrl} />
     </>
   );
 }

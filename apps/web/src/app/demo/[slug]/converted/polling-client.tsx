@@ -7,14 +7,36 @@
  * When the server re-renders and the demo is no longer is_demo=true,
  * the parent server component will render State 4 (conversion complete)
  * instead of this polling client.
+ *
+ * While polling, three steps carry a glyph and a word each, so progress is
+ * never colour alone. Only the one status line is a live region. After the
+ * timeout there is no step list: the webhook may still finish.
  */
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
+import { StatusGlyph, type StatusGlyphKind } from '@propertypro/ui/components/shared/status-glyph';
 
 const POLL_INTERVAL_MS = 5_000;
 const MAX_POLL_MS = 60_000;
+
+function Steps() {
+  const steps: { label: string; kind: StatusGlyphKind; word: string }[] = [
+    { label: 'Checkout complete', kind: 'done', word: 'Done' },
+    { label: 'Setting up your community', kind: 'in-progress', word: 'In progress' },
+    { label: 'Welcome email', kind: 'not-started', word: 'Not started' },
+  ];
+  return (
+    <ol className="mt-6 space-y-3 border-t border-edge pt-6">
+      {steps.map((step) => (
+        <li key={step.label} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <span className="text-sm font-medium text-content">{step.label}</span>
+          <StatusGlyph kind={step.kind} label={step.word} />
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 export function PollingClient() {
   const router = useRouter();
@@ -39,16 +61,11 @@ export function PollingClient() {
 
   if (timedOut) {
     return (
-      <div className="text-center">
-        <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-[var(--status-warning-bg)]">
-          <svg className="h-8 w-8 text-[var(--status-warning)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        </div>
-        <h1 className="mb-3 text-2xl font-semibold text-[var(--text-primary)]">
+      <div>
+        <h1 className="font-display text-2xl font-medium text-content">
           This is taking longer than expected
         </h1>
-        <p className="text-base text-[var(--text-secondary)]">
+        <p role="status" className="mt-3 text-base text-content-secondary">
           Check your email for login instructions. Your community will be ready shortly.
         </p>
       </div>
@@ -56,16 +73,12 @@ export function PollingClient() {
   }
 
   return (
-    <div className="text-center">
-      <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-[var(--status-brand-bg)]">
-        <Loader2 className="h-8 w-8 animate-spin text-[var(--status-brand)]" aria-hidden="true" />
-      </div>
-      <h1 className="mb-3 text-2xl font-semibold text-[var(--text-primary)]">
-        Setting up your community…
-      </h1>
-      <p className="text-base text-[var(--text-secondary)]">
-        This usually takes a few seconds. Please don't close this page.
+    <div>
+      <h1 className="font-display text-2xl font-medium text-content">Setting up your community…</h1>
+      <p role="status" className="mt-3 text-base text-content-secondary">
+        This usually takes a few seconds. Please don&apos;t close this page.
       </p>
+      <Steps />
     </div>
   );
 }
