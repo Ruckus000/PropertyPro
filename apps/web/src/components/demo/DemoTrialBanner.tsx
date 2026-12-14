@@ -28,6 +28,11 @@ export interface DemoTrialBannerProps {
   demoExpiresAt: Date | null;
   /** Community type — determines available upgrade plans. */
   communityType: CommunityType;
+  /**
+   * An internal testing demo never converts (the upgrade page and its checkout
+   * refuse it), so no Upgrade or Subscribe Now link is drawn.
+   */
+  isTestingDemo?: boolean;
 }
 
 const ROLE_LABELS: Record<'board' | 'resident', string> = {
@@ -62,6 +67,7 @@ export function DemoTrialBanner({
   trialEndsAt,
   demoExpiresAt,
   communityType,
+  isTestingDemo = false,
 }: DemoTrialBannerProps) {
   if (!isDemoMode) return null;
   if (status === 'converted' || status === 'expired') return null;
@@ -93,12 +99,14 @@ export function DemoTrialBanner({
           <span className="hidden text-xs text-[var(--red-200)] sm:inline">
             {daysText} until lockout
           </span>
-          <a
-            href={upgradePath}
-            className="rounded-md bg-white px-3 py-1 text-xs font-semibold text-[var(--red-900)] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--red-900)]"
-          >
-            Subscribe Now
-          </a>
+          {!isTestingDemo && (
+            <a
+              href={upgradePath}
+              className="rounded-md bg-white px-3 py-1 text-xs font-semibold text-[var(--red-900)] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--red-900)]"
+            >
+              Subscribe Now
+            </a>
+          )}
         </div>
       </div>
     );
@@ -169,12 +177,14 @@ export function DemoTrialBanner({
             <span className="text-xs text-white/70">{daysText}</span>
           </>
         )}
-        <a
-          href={upgradePath}
-          className="rounded-md bg-[var(--blue-500)] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--blue-400)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue-300)] focus-visible:ring-offset-2 focus-visible:ring-offset-black"
-        >
-          Upgrade
-        </a>
+        {!isTestingDemo && (
+          <a
+            href={upgradePath}
+            className="rounded-md bg-[var(--blue-500)] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--blue-400)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue-300)] focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+          >
+            Upgrade
+          </a>
+        )}
       </div>
     </div>
   );
