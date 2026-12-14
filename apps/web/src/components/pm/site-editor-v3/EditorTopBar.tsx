@@ -236,14 +236,14 @@ export function EditorTopBar({
   const advanced = mode === 'advanced';
   return (
     <div className="flex h-[60px] shrink-0 items-center gap-2 border-b border-edge bg-surface-card px-2 md:gap-2.5 md:px-3 xl:gap-3">
-      {/* The editor has no breadcrumb trail, so the way back is its first control. Its word shows from 1280px; below that the bar has no room for it. */}
+      {/* The editor has no breadcrumb trail, so the way back is its first control. In Advanced its word shows from 1280px; below that the bar has no room. */}
       <Link
         href={`/pm/website?communityId=${communityId}`}
         aria-label="Back to Website"
         className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-md)] pl-1.5 pr-2.5 text-sm font-medium text-content hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:h-9"
       >
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-        <span className="hidden xl:inline">Website</span>
+        <span className={advanced ? 'hidden xl:inline' : 'hidden sm:inline'}>Website</span>
       </Link>
 
       <span aria-hidden="true" className="h-7 w-px shrink-0 bg-edge" />

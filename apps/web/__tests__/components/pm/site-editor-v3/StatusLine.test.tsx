@@ -27,6 +27,14 @@ describe('StatusLine', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Draft saved · 3:42 PM');
   });
 
+  // Advanced's bar fits the words only from 1920px; Simple's from 1280px.
+  it('shows the saved words from 1920px, or from 1280px when the bar is roomy', () => {
+    const { rerender } = render(<StatusLine status="saved" lastSavedAt={SAVED_AT} timeZone="UTC" />);
+    expect(screen.getByText('Draft saved · 3:42 PM')).toHaveClass('sr-only', 'min-[1920px]:not-sr-only');
+    rerender(<StatusLine status="saved" lastSavedAt={SAVED_AT} timeZone="UTC" roomy />);
+    expect(screen.getByText('Draft saved · 3:42 PM')).toHaveClass('sr-only', 'xl:not-sr-only');
+  });
+
   it('still shows the last save when it returns to idle', () => {
     render(<StatusLine status="idle" lastSavedAt={SAVED_AT} timeZone="UTC" />);
     expect(screen.getByRole('status')).toHaveTextContent('Draft saved · 3:42 PM');

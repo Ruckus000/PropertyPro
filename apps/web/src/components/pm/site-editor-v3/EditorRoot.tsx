@@ -111,10 +111,11 @@ import { RequiredSectionsProvider, useRequiredSections } from './required-sectio
 import { RequirementsPill } from './RequirementsPill';
 
 /** Bridges the active inspector form's save state into the top bar. */
-function AutosaveStatusLine() {
+function AutosaveStatusLine({ roomy }: { roomy: boolean }) {
   const { status, lastSavedAt, error, onRetry } = useAutosaveStatus();
   return (
     <StatusLine
+      roomy={roomy}
       status={status}
       lastSavedAt={lastSavedAt}
       error={error}
@@ -364,11 +365,11 @@ export function EditorRoot({
   // v4 device preview. Session-only: a PM who checks the phone layout and
   // reloads should come back to the full-width canvas they edit on.
   const [device, setDevice] = useState<PreviewDevice>('desktop');
-  // The size switcher shows from `lg` up. Below it (an iPad turned to portrait)
-  // the canvas is full width, whatever size was picked: a phone-width frame
-  // with no switcher to undo it would leave the PM stuck.
-  const belowLg = useMediaQuery('(max-width: 1023px)');
-  const effectiveDevice: PreviewDevice = belowLg ? 'desktop' : device;
+  // The size switcher shows from `xl` up (EditorTopBar). Below it the canvas is
+  // full width, whatever size was picked: a phone-width frame with no switcher
+  // to undo it would leave the PM stuck.
+  const belowXl = useMediaQuery('(max-width: 1279px)');
+  const effectiveDevice: PreviewDevice = belowXl ? 'desktop' : device;
 
   // Which page the editor is editing. `null` until the PM picks one, at which
   // point the server seed's home page stands in — `initialPages` is home-first,
@@ -1135,7 +1136,7 @@ export function EditorRoot({
         // Driven by whichever inspector form is open. StatusLine renders
         // nothing while idle with no prior save, so this stays invisible until
         // the PM actually edits something.
-        status={<AutosaveStatusLine />}
+        status={<AutosaveStatusLine roomy={mode === 'simple'} />}
         // The only thing on screen saying the work in progress is about to be
         // deleted, or that the pages could not be read.
         banner={

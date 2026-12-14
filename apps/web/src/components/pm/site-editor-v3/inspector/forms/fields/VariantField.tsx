@@ -43,8 +43,8 @@ export function VariantField({ idPrefix, value, onChange }: VariantFieldProps) {
               htmlFor={id}
               className={
                 isSelected
-                  ? 'flex-1 cursor-pointer rounded-sm bg-surface-card px-3 py-1.5 text-center text-sm font-medium text-content shadow-e1 focus-within:ring-2 focus-within:ring-interactive'
-                  : 'flex-1 cursor-pointer rounded-sm px-3 py-1.5 text-center text-sm text-content-secondary hover:text-content focus-within:ring-2 focus-within:ring-interactive'
+                  ? 'flex-1 cursor-pointer rounded-sm bg-surface-card px-3 py-1.5 text-center text-sm font-medium text-content shadow-e1 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus'
+                  : 'flex-1 cursor-pointer rounded-sm px-3 py-1.5 text-center text-sm text-content-secondary hover:text-content has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus'
               }
             >
               <input
