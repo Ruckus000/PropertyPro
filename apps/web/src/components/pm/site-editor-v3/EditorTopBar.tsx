@@ -235,15 +235,15 @@ export function EditorTopBar({
 }: EditorTopBarProps) {
   const advanced = mode === 'advanced';
   return (
-    <div className="flex h-[60px] shrink-0 items-center gap-2 border-b border-edge bg-surface-card px-2 md:gap-3 md:px-3">
-      {/* The editor has no breadcrumb trail, so the way back is its first control. */}
+    <div className="flex h-[60px] shrink-0 items-center gap-2 border-b border-edge bg-surface-card px-2 md:gap-2.5 md:px-3 xl:gap-3">
+      {/* The editor has no breadcrumb trail, so the way back is its first control. Its word shows from 1280px; below that the bar has no room for it. */}
       <Link
         href={`/pm/website?communityId=${communityId}`}
         aria-label="Back to Website"
         className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-md)] pl-1.5 pr-2.5 text-sm font-medium text-content hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:h-9"
       >
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-        <span className="hidden sm:inline">Website</span>
+        <span className="hidden xl:inline">Website</span>
       </Link>
 
       <span aria-hidden="true" className="h-7 w-px shrink-0 bg-edge" />
@@ -306,9 +306,9 @@ export function EditorTopBar({
           <span aria-hidden="true" className="h-7 w-px shrink-0 bg-edge" />
           {/*
            * Buttons with `aria-current`, the design's own markup: the two areas
-           * are places, not a tab set. Labels hide below 1280px (icon plus
-           * accessible name only) so Publish keeps its room on an iPad — the
-           * rule Preview already follows.
+           * are places, not a tab set. Labels hide below 1536px (icon plus
+           * accessible name only): at 1280 they pushed Publish past the edge
+           * once the records chip, requirements pill and save stamp showed.
            */}
           <nav aria-label="Website areas" className="shrink-0">
             <div className="flex gap-0.5 rounded-[var(--radius-md)] bg-surface-muted p-0.5">
@@ -333,7 +333,7 @@ export function EditorTopBar({
                     )}
                   >
                     <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-                    <span className="hidden xl:inline">{label}</span>
+                    <span className="hidden 2xl:inline">{label}</span>
                   </button>
                 );
               })}
@@ -367,16 +367,16 @@ export function EditorTopBar({
          * Tab and Enter, which a three-item control does not need arrow-key
          * roving for. `aria-pressed` carries which width is showing.
          *
-         * From 1024px only. With the rail gone, Help and the missing-records
-         * link joined this bar, and below 1024px there is no room for them and
-         * these three without pushing Publish off the screen. A screen that
-         * narrow is already about a tablet's width, so the canvas there shows
-         * roughly what the tablet size would.
+         * From 1280px only. With the rail gone, Help and the missing-records
+         * link joined this bar, and below 1280px there is no room for them and
+         * these three without pushing Publish off the screen (measured with the
+         * records chip, requirements pill and save stamp all showing). A window
+         * that narrow already shows roughly what the tablet size would.
          */}
         <div
           role="group"
           aria-label="Preview size"
-          className="hidden shrink-0 gap-0.5 rounded-[var(--radius-md)] bg-surface-muted p-0.5 lg:flex"
+          className="hidden shrink-0 gap-0.5 rounded-[var(--radius-md)] bg-surface-muted p-0.5 xl:flex"
         >
           {DEVICES.map(({ id, label, icon: Icon }) => {
             const active = id === device;
@@ -408,10 +408,12 @@ export function EditorTopBar({
        * squeezed — below its own content — while the community name kept its
        * full width, so at iPad widths Publish was laid out past the right edge
        * of the screen. The name block and the page picker (both truncating, each
-       * with a floor) give way now; measured at 768–1920px with a long name and
-       * page name, the record chips loaded, in both views.
+       * with a floor) give way now. Each label in the bar appears only from the
+       * width where it fits beside the others: measured 2026-12-13 at 1024–2560px
+       * with the records chip, requirements pill, save stamp and a change count
+       * all showing. Below 1024px Advanced does not fit (about 200px over at 768).
        */}
-      <div className="ml-auto flex shrink-0 items-center gap-2.5">
+      <div className="ml-auto flex shrink-0 items-center gap-2 xl:gap-2.5">
         {records}
         {requirements}
         {status}
@@ -437,13 +439,13 @@ export function EditorTopBar({
             onClick={onPreview}
             disabled={!canPreview}
             title={canPreview ? 'Preview' : previewDisabledReason}
-            // Icon-only below 1024px (the v4 design's rule) so Publish stays on an
-            // iPad screen; the name is constant so the button never loses it.
+            // Icon-only below 1536px, as Help is, so Publish stays on screen; the
+            // name is constant so the button never loses it.
             aria-label="Preview"
-            className="px-3 lg:px-4"
+            className="px-3 2xl:px-4"
           >
             <Eye className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden lg:inline">Preview</span>
+            <span className="hidden 2xl:inline">Preview</span>
           </Button>
         ) : null}
         <Button

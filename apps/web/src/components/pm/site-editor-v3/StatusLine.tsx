@@ -85,10 +85,10 @@ export function StatusLine({
   }
 
   const savedText = `Draft saved · ${formatSavedAt(lastSavedAt, timeZone)}`;
-  // Below 1280px the top bar cannot fit this line beside the page picker, the
-  // device toggle and the requirements pill: it wrapped onto three lines and
-  // pushed Publish off an iPad screen. So it collapses to its check mark — the
-  // v4 design's rule — while staying in the accessibility tree (sr-only, not
+  // Below 1920px the top bar cannot fit this line beside the page picker, the
+  // device toggle, the records chip and the requirements pill: it pushed
+  // Publish off the screen (measured 2026-12-13, with every label the bar shows). So it collapses to its check mark — the v4
+  // design's rule — while staying in the accessibility tree (sr-only, not
   // hidden) and readable on hover. Saving and error states keep their words:
   // those are the ones a PM must not miss.
   return (
@@ -99,7 +99,7 @@ export function StatusLine({
       className={cn(base, 'shrink-0 whitespace-nowrap text-content-secondary')}
     >
       <Check className="h-3.5 w-3.5 shrink-0 text-status-success" aria-hidden="true" />
-      <span className="sr-only xl:not-sr-only">{savedText}</span>
+      <span className="sr-only min-[1920px]:not-sr-only">{savedText}</span>
     </p>
   );
 }
