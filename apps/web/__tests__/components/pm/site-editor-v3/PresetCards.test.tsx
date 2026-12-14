@@ -99,4 +99,13 @@ describe('<PresetCards>', () => {
     expect(screen.getByText('Selected')).toBeInTheDocument();
     expect(screen.getByTestId('preset-card-midnight-coast').className).not.toMatch(/interactive/);
   });
+
+  // The radio is sr-only, so the card must show where keyboard focus is.
+  it('rings a card when its radio has keyboard focus', () => {
+    render(<PresetCards presets={SAMPLE_PRESETS} selected="bay-light" onChoose={vi.fn()} name="p" />);
+    expect(screen.getByTestId('preset-card-midnight-coast')).toHaveClass(
+      'has-[:focus-visible]:ring-2',
+      'has-[:focus-visible]:ring-focus',
+    );
+  });
 });

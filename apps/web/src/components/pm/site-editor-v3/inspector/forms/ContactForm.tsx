@@ -122,7 +122,7 @@ export function ContactForm({ communityId, blockOrder, content }: BlockFormProps
           type="checkbox"
           id={boardId}
           checked={draft.showBoard}
-          className="h-4 w-4 rounded-sm border-edge text-interactive focus-visible:ring-2 focus-visible:ring-interactive"
+          className="h-4 w-4 rounded-sm border-edge accent-interactive focus-visible:ring-2 focus-visible:ring-focus"
           onChange={(event) =>
             setDraft((prev) => ({ ...prev, showBoard: event.target.checked }))
           }
@@ -137,7 +137,7 @@ export function ContactForm({ communityId, blockOrder, content }: BlockFormProps
           type="checkbox"
           id={managementId}
           checked={draft.showManagement}
-          className="h-4 w-4 rounded-sm border-edge text-interactive focus-visible:ring-2 focus-visible:ring-interactive"
+          className="h-4 w-4 rounded-sm border-edge accent-interactive focus-visible:ring-2 focus-visible:ring-focus"
           onChange={(event) =>
             setDraft((prev) => ({ ...prev, showManagement: event.target.checked }))
           }

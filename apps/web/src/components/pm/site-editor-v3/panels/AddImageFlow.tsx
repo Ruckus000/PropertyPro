@@ -306,7 +306,7 @@ export function AddImageFlow({
           id={decorativeId}
           checked={decorative}
           disabled={busy}
-          className="h-4 w-4 rounded-sm border-edge text-interactive focus-visible:ring-2 focus-visible:ring-interactive"
+          className="h-4 w-4 rounded-sm border-edge accent-interactive focus-visible:ring-2 focus-visible:ring-focus"
           onChange={(event) => {
             setDecorative(event.target.checked);
             if (event.target.checked) setAlt('');

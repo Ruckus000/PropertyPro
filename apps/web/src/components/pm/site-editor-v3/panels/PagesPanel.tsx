@@ -1153,7 +1153,7 @@ export function PagesPanel({
                 className={cn(
                   'flex min-h-11 w-full min-w-0 items-center gap-1 rounded-md border px-1 py-1 transition-colors duration-quick',
                   selected
-                    ? 'border-interactive bg-interactive-subtle'
+                    ? 'border-content bg-surface-muted'
                     : 'border-edge-subtle bg-surface-card hover:bg-surface-hover',
                 )}
               >
