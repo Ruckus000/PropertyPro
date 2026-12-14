@@ -406,7 +406,7 @@ vi.mock('sonner', () => ({
   },
 }));
 
-// The shell asks `(max-width: 767px)`: false = desktop. True would render the
+// The shell asks `(max-width: 1023px)`: false = desktop. True would render the
 // phone gate and there would be no top bar to assert on.
 // `belowLg` answers the editor's own `(max-width: 1279px)`, where the preview
 // size switcher is hidden; every other query reads `narrow`.

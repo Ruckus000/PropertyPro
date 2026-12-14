@@ -30,7 +30,8 @@ export interface PhoneGateProps {
 }
 
 /**
- * Shown instead of Advanced mode below 768px.
+ * Shown instead of Advanced mode below 1024px: on a phone, and on a tablet held
+ * upright, where Advanced's top bar does not fit.
  *
  * A three-column canvas editor does not work on a phone, and a gate is more
  * honest than a layout that technically renders and cannot be used. Simple
@@ -87,8 +88,9 @@ export function PhoneGate({
       </span>
       <h1 className="text-lg font-semibold text-content">Advanced editing needs a bigger screen</h1>
       <p className="max-w-[34ch] text-base leading-relaxed text-content-secondary">
-        Pages and sections are edited on a laptop or tablet. On your phone you can change the
-        welcome and the look in Simple, post an urgent notice, or view your site.
+        Pages and sections are edited on a wider screen: a laptop, or a tablet turned sideways.
+        Here you can change the welcome and the look in Simple, post an urgent notice, or view
+        your site.
       </p>
       <Button type="button" onClick={onSwitchToSimple}>
         Switch to Simple

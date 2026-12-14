@@ -199,7 +199,7 @@ export interface EditorTopBarProps extends EditorTopBarPageProps {
  * overview. It is the only `<h1>` on the route.
  *
  * Simple mode shows only what Simple needs: no area switch, page picker or
- * Preview (its preview is on the page). Below 768px only Simple exists, so the
+ * Preview (its preview is on the page). Below 1024px only Simple exists, so the
  * mode switch is hidden there too.
  *
  * Publish is disabled with an explanatory title rather than hidden when there
@@ -269,13 +269,13 @@ export function EditorTopBar({
       {/*
        * Toggle buttons with `aria-pressed`, like the preview sizes below: two
        * modes of one screen, not places and not a tab set (Advanced holds its
-       * own area switch, and tablists must not nest). From 768px only: a phone
+       * own area switch, and tablists must not nest). From 1024px only: below it
        * has room for Simple alone.
        */}
       <div
         role="group"
         aria-label="Editing mode"
-        className="hidden shrink-0 gap-0.5 rounded-[var(--radius-md)] bg-surface-muted p-0.5 md:flex"
+        className="hidden shrink-0 gap-0.5 rounded-[var(--radius-md)] bg-surface-muted p-0.5 lg:flex"
       >
         {MODES.map(({ id, label }) => {
           const active = id === mode;
@@ -411,7 +411,8 @@ export function EditorTopBar({
        * with a floor) give way now. Each label in the bar appears only from the
        * width where it fits beside the others: measured 2026-12-13 at 1024–2560px
        * with the records chip, requirements pill, save stamp and a change count
-       * all showing. Below 1024px Advanced does not fit (about 200px over at 768).
+       * all showing. Below 1024px Advanced does not fit (about 200px over at 768),
+       * so EditorShell shows the gate there instead.
        */}
       <div className="ml-auto flex shrink-0 items-center gap-2 xl:gap-2.5">
         {records}
