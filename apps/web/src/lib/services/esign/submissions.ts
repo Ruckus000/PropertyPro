@@ -214,7 +214,12 @@ export async function createSubmission(
         resourceType: 'esign_submission',
         resourceId: String(row.id),
         newValues: { ...row, signerCount: records.length },
-        metadata: { requestId: requestId ?? null },
+        // Who agreed to the starter terms, and to which words, is this row's userId
+        // and this version.
+        metadata: {
+          requestId: requestId ?? null,
+          ...(input.starter ? { starterTermsVersion: input.starter.termsVersion } : {}),
+        },
       });
 
       return { submission: row, signerRecords: records };

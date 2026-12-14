@@ -3,7 +3,7 @@
  * `POST /api/v1/esign/starters/[key]/preview`.
  *
  * The form is drawn by the real renderer; the community row, the storage
- * upload and the request write are stubbed. What is pinned: the attorney gate,
+ * upload and the request write are stubbed. What is pinned: the terms agreement,
  * the server drawing the PDF from the community's own row, the one-resident
  * rule, limits refused before anything is stored, a file taken back when the
  * send fails, and the record of which form and which words went out.
@@ -92,7 +92,7 @@ vi.mock('@/lib/services/esign/starter-render', async () => {
   return {
     ...actual,
     renderStarterForCommunity: (...args: Parameters<typeof actual.renderStarterForCommunity>) => {
-      renderedReferences.push(args[4]);
+      renderedReferences.push(args[3]);
       return actual.renderStarterForCommunity(...args);
     },
   };
@@ -103,6 +103,7 @@ import { externalIdForRequestKey } from '../../src/lib/esign/request-id';
 import { POST as PREVIEW } from '../../src/app/api/v1/esign/starters/[key]/preview/route';
 import { wordingFingerprint } from '../../src/lib/esign/starters/fingerprint';
 import { STARTER_FORMS } from '../../src/lib/esign/starters/definitions';
+import { STARTER_TERMS_VERSION } from '../../src/lib/esign/starters/terms';
 
 const COMMUNITY_ID = 7;
 const STORED_PATH = `communities/${COMMUNITY_ID}/esign-starters/0f0f.pdf`;
@@ -126,6 +127,7 @@ function post(url: string, body: unknown) {
 
 const RULES = {
   key: 'rules-receipt',
+  termsAccepted: STARTER_TERMS_VERSION,
   unit: ' 304 ',
   details: {
     documents: JSON.stringify([['Declaration of condominium', 'March 2025'], ['Bylaws', '']]),
@@ -146,7 +148,7 @@ const sendBody = (overrides: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   requireAuthenticatedUserIdMock.mockResolvedValue('manager-1');
-  requireCommunityMembershipMock.mockResolvedValue(membership(true));
+  requireCommunityMembershipMock.mockResolvedValue(membership(false));
   requireEsignSendMock.mockResolvedValue(undefined);
   assertNotDemoGraceMock.mockResolvedValue(undefined);
   findReplayedSubmissionMock.mockResolvedValue(null);
@@ -182,7 +184,7 @@ describe('POST /api/v1/esign/submissions with a starter form', () => {
       code: 'RR-1',
       communityType: 'condo_718',
       fingerprint: wordingFingerprint(rules, 'condo_718'),
-      draft: true,
+      termsVersion: STARTER_TERMS_VERSION,
       unit: '304',
       details: RULES.details,
     });
@@ -216,18 +218,28 @@ describe('POST /api/v1/esign/submissions with a starter form', () => {
     expect(input.messageBody.startsWith('Welcome home.\n\nThe form, as text:')).toBe(true);
   });
 
-  it("refuses a form waiting for an attorney's review in a real community, before anything is stored", async () => {
-    requireCommunityMembershipMock.mockResolvedValue(membership(false));
-    const response = await SEND(post('/api/v1/esign/submissions', sendBody()));
-    expect(response.status).toBe(422);
-    expect((await response.json()).error.message).toContain("waiting for an attorney's review");
+  it('sends in a real community and in a demo alike: there is no attorney gate', async () => {
+    expect((await SEND(post('/api/v1/esign/submissions', sendBody()))).status).toBe(200);
+    requireCommunityMembershipMock.mockResolvedValue(membership(true));
+    expect((await SEND(post('/api/v1/esign/submissions', sendBody()))).status).toBe(200);
+    expect(createSubmissionMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['no agreement to the terms', undefined],
+    ['an older version of the terms', '2026-01-01'],
+    ['true instead of a version', true],
+  ])('refuses a send with %s, before anything is drawn or stored', async (_name, termsAccepted) => {
+    const response = await SEND(post('/api/v1/esign/submissions', sendBody({ starter: { ...RULES, termsAccepted } })));
+    expect(response.status).toBe(400);
+    expect(JSON.stringify(await response.json())).toContain('Agree to the starter form terms before sending.');
     expect(uploadStarterDocumentMock).not.toHaveBeenCalled();
     expect(createSubmissionMock).not.toHaveBeenCalled();
   });
 
-  it('refuses the move report in a condo, even a demo', async () => {
+  it('refuses the move report in a condo', async () => {
     const response = await SEND(
-      post('/api/v1/esign/submissions', sendBody({ starter: { key: 'move-report', unit: '1', details: {} } })),
+      post('/api/v1/esign/submissions', sendBody({ starter: { key: 'move-report', termsAccepted: STARTER_TERMS_VERSION, unit: '1', details: {} } })),
     );
     expect(response.status).toBe(422);
     expect(uploadStarterDocumentMock).not.toHaveBeenCalled();
@@ -276,9 +288,11 @@ describe('POST /api/v1/esign/submissions with a starter form', () => {
     expect(deleteStarterDocumentMock).not.toHaveBeenCalled();
   });
 
-  it('never emails a draft, whatever the request asked', async () => {
+  it('emails the resident as the request asked, in a demo too', async () => {
+    requireCommunityMembershipMock.mockResolvedValue(membership(true));
     await SEND(post('/api/v1/esign/submissions', sendBody({ sendEmail: true })));
-    expect(createSubmissionMock.mock.calls[0]![2].sendEmail).toBe(false);
+    await SEND(post('/api/v1/esign/submissions', sendBody({ sendEmail: false })));
+    expect(createSubmissionMock.mock.calls.map((call) => call[2].sendEmail)).toEqual([true, false]);
   });
 
   it('refuses more details than any form takes', async () => {
@@ -339,12 +353,12 @@ describe('POST /api/v1/esign/starters/[key]/preview', () => {
   const call = (key: string, body: unknown) =>
     PREVIEW(post(`/api/v1/esign/starters/${key}/preview`, body), { params: Promise.resolve({ key }) });
 
-  it('answers the drawn PDF as base64, marked as a draft, and stores nothing', async () => {
+  it('answers the drawn PDF as base64 and stores nothing', async () => {
     const response = await call('rules-receipt', previewBody);
     expect(response.status).toBe(200);
     const { data } = await response.json();
     expect(data.title).toBe('Receipt for Association Documents');
-    expect(data.draft).toBe(true);
+    expect(data).not.toHaveProperty('draft');
     expect(data.fingerprint).toBe(wordingFingerprint(STARTER_FORMS[0]!, 'condo_718'));
     expect(Buffer.from(data.pdfBase64, 'base64').subarray(0, 5).toString('latin1')).toBe('%PDF-');
     expect(uploadStarterDocumentMock).not.toHaveBeenCalled();
@@ -355,8 +369,7 @@ describe('POST /api/v1/esign/starters/[key]/preview', () => {
     requireEsignSendMock.mockRejectedValueOnce(new ForbiddenError('No'));
     expect((await call('rules-receipt', previewBody)).status).toBe(403);
 
-    requireCommunityMembershipMock.mockResolvedValue(membership(false));
-    expect((await call('rules-receipt', previewBody)).status).toBe(422);
+    expect((await call('move-report', previewBody)).status).toBe(422);
 
     expect((await call('no-such-form', previewBody)).status).toBe(404);
     expect(assertNotDemoGraceMock).toHaveBeenCalledWith(COMMUNITY_ID);

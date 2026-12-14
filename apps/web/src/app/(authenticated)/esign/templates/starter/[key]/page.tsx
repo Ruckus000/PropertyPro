@@ -6,9 +6,8 @@
  * Route: /esign/templates/starter/[key]?communityId=X[&fromRequestId=Z]
  * Auth: admin roles only. Feature gate: hasEsign.
  *
- * Only a form this community may send opens: one offered to its kind, whose
- * words an attorney approved, or a draft in a demo community. Anything else is
- * a 404, as a form that does not exist would be. `fromRequestId` is "Send
+ * Only a form written for this kind of community opens. Anything else is a
+ * 404, as a form that does not exist would be. `fromRequestId` is "Send
  * again": the values that request was sent with, read in this community only,
  * so another community's id finds nothing and the empty form opens.
  */
@@ -48,7 +47,7 @@ export default async function StarterFormSendRoute({ params, searchParams }: Pag
     redirect('/dashboard?reason=insufficient-permissions');
   }
 
-  const form = listStarterForms(membership.communityType, membership.isDemo).find((candidate) => candidate.key === key);
+  const form = listStarterForms(membership.communityType).find((candidate) => candidate.key === key);
   if (!form) notFound();
 
   const rawFrom = Number(query['fromRequestId']);

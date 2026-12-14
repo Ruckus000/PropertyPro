@@ -135,7 +135,7 @@ export const POST = withErrorHandler(
     }
 
     if (body.starter) {
-      return sendStarter(body, communityId, actorUserId, membership.isDemo, req.headers.get('x-request-id'));
+      return sendStarter(body, communityId, actorUserId, req.headers.get('x-request-id'));
     }
 
     // The file must be a PDF the signing flow can finish (not password-protected
@@ -187,7 +187,6 @@ async function sendStarter(
   body: CreateSubmissionBody,
   communityId: number,
   actorUserId: string,
-  isDemo: boolean,
   requestId: string | null,
 ) {
   const starter = body.starter!;
@@ -203,7 +202,6 @@ async function sendStarter(
   const requestKey = body.requestKey ?? crypto.randomUUID();
   const rendered = await renderStarterForCommunity(
     communityId,
-    isDemo,
     starter.key,
     { signerName: signer.name, unit: starter.unit, details: starter.details },
     starterReferenceFor(communityId, actorUserId, requestKey),
@@ -217,18 +215,14 @@ async function sendStarter(
       code: rendered.definition.code,
       communityType: rendered.communityType,
       fingerprint: rendered.render.fingerprint,
-      draft: rendered.availability === 'draft',
+      termsVersion: starter.termsAccepted,
       unit: rendered.stored.unit,
       details: rendered.stored.details,
     },
     // The name printed on the form is the name the request records.
     signers: [{ ...signer, name: rendered.stored.signerName }],
     signingOrder: 'parallel',
-    // A draft's words were never reviewed by an attorney, so the app never
-    // emails one: a demo community could otherwise put unreviewed wording, under
-    // its own association's name, in a real person's inbox. The manager can
-    // still copy the signing link for a walk-through.
-    sendEmail: rendered.availability === 'draft' ? false : body.sendEmail,
+    sendEmail: body.sendEmail,
     requireCode: body.requireCode,
     expiresAt: body.expiresAt,
     messageSubject: body.messageSubject || defaultStarterSubject(rendered),

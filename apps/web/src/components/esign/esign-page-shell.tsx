@@ -80,7 +80,7 @@ export interface EsignPageShellProps {
    * and offers no way to send or to make a template.
    */
   canManage?: boolean;
-  /** The starter forms this community can send (server-computed: the attorney gate reads a hash). */
+  /** The starter forms written for this kind of community (server-computed). */
   starterForms?: StarterFormListItem[];
 }
 

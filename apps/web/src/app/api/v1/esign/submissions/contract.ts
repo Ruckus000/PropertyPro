@@ -14,6 +14,7 @@
  */
 import { defineRoute, z } from '@propertypro/api-contract';
 import { esignFieldsSchemaShape } from '@/lib/esign/fields-schema';
+import { STARTER_TERMS_VERSION } from '@/lib/esign/starters/terms';
 
 const createSubmissionBodySchema = z.object({
   communityId: z.number().int().positive(),
@@ -36,10 +37,15 @@ const createSubmissionBodySchema = z.object({
    * the community's own name and address, the signer's name and these values,
    * so neither a path nor a layout comes from the browser. Every value is
    * checked again against the form's own limits in the handler.
+   *
+   * `termsAccepted` is the version of the starter terms the sender agreed to in
+   * the pop-up before sending. Only the current version is accepted, so a page
+   * showing older words cannot send.
    */
   starter: z
     .object({
       key: z.string().trim().min(1).max(60),
+      termsAccepted: z.literal(STARTER_TERMS_VERSION, { error: 'Agree to the starter form terms before sending.' }),
       unit: z.string().max(200),
       details: z
         .record(z.string().max(60), z.string().max(2000))

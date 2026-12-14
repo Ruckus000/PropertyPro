@@ -19,7 +19,7 @@ export const POST = withErrorHandler(
     await requireEsignSend(communityId, membership);
     await consumeStarterRenderBudget(actorUserId);
 
-    const rendered = await renderStarterForCommunity(communityId, membership.isDemo, params.key, {
+    const rendered = await renderStarterForCommunity(communityId, params.key, {
       signerName: body.signerName,
       unit: body.unit,
       details: body.details,
@@ -27,7 +27,6 @@ export const POST = withErrorHandler(
     return {
       title: rendered.render.title,
       fingerprint: rendered.render.fingerprint,
-      draft: rendered.availability === 'draft',
       pdfBase64: Buffer.from(rendered.render.pdfBytes).toString('base64'),
     };
   }),

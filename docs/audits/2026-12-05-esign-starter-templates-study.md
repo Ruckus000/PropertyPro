@@ -6,6 +6,12 @@ changed. This study ends in a design, rendered samples and a build plan, and wai
 
 None of this is legal advice. Every legal point below is a question for the association's attorney.
 
+> **Changed 2026-12-08 (owner decision).** Verdict 4 no longer holds. There is no attorney gate: every
+> community of the kinds a form is written for sees it, and before each send the manager agrees, in a
+> pop-up, that the association uses the form at its own risk and PropertyPro is not liable for it
+> (`apps/web/src/lib/esign/starters/terms.ts`). The request records the version agreed to. The draft
+> footer and the reserved notice space are gone, which changed every wording fingerprint.
+
 ## Verdict
 
 1. **Ship five forms**, each one page, each built from one definition so the printed lines and the fields

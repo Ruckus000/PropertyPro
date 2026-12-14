@@ -9,9 +9,9 @@
  * plus the send-time values into the PDF and its field list together, so a
  * field is always the box it is printed as.
  *
- * Every word on these forms is a DRAFT until an attorney approves it. A form
- * reaches a real community only when `approvals.ts` lists the fingerprint of
- * its current words; changing any word changes the fingerprint.
+ * No attorney reviews these words before a community sees them (owner decision,
+ * 2026-12-08). A manager accepts `terms.ts` on every send instead. The footer's
+ * wording fingerprint names the version of the words; changing any word changes it.
  *
  * This module has no Node imports, so the screens can read the list.
  */
@@ -135,11 +135,6 @@ export type StarterBlock =
   | { kind: 'row'; cells: readonly StarterCell[] }
   /** A list the office filled in: a shaded header row, then one row each. */
   | { kind: 'table'; head: readonly string[]; spans: readonly number[]; rows: ReadonlyArray<readonly string[]>; boldFirst?: boolean }
-  /**
-   * Space kept for an attorney's notice. Drawn only on a draft; an approved
-   * form will print the attorney's words in the same place.
-   */
-  | { kind: 'notice'; text: string }
   /** The sentence the resident ticks, with the box in a stub at its left. */
   | { kind: 'certify'; field: StarterField; text: string }
   /** A box for a longer, optional typed answer. The field IS the box. */
@@ -288,7 +283,6 @@ export const STARTER_FORMS: readonly StarterDefinition[] = [
     ],
     details: [],
     blocks: (v, w) => [
-      { kind: 'notice', text: "Notice about assistance animals and the community's pet rules. It is read before the pet details." },
       { kind: 'part', text: 'Resident' },
       resident(v, w),
       { kind: 'part', text: 'Pet' },
@@ -491,7 +485,6 @@ export const STARTER_FORMS: readonly StarterDefinition[] = [
         boldFirst: true,
       },
       { kind: 'row', cells: [{ span: 12, label: 'Walk-through done by', value: v.walkBy ?? '' }] },
-      { kind: 'notice', text: 'Notice about the security deposit. It is read before the resident signs.' },
       { kind: 'part', text: 'Resident review and signature' },
       {
         kind: 'certify',
@@ -513,7 +506,7 @@ export function findStarterForm(key: string): StarterDefinition | undefined {
   return STARTER_FORMS.find((form) => form.key === key);
 }
 
-/** The forms offered to one kind of community, before the attorney gate. */
+/** The forms written for one kind of community. */
 export function starterFormsForType(type: CommunityType): StarterDefinition[] {
   return STARTER_FORMS.filter((form) => form.types.includes(type));
 }
@@ -527,12 +520,10 @@ export const FIXED_WORDS = {
   signature: 'Signature of resident',
   dateSigned: 'Date signed',
   printedName: 'Printed name',
-  noticeHead: 'Reserved for the attorney’s wording (draft only)',
   formPage: 'Form page 1 of 1',
   reference: 'Ref.',
   referencePending: 'given when sent',
   wording: 'Wording',
-  draft: 'DRAFT: wording not yet reviewed by an attorney',
 } as const;
 
 export const SIGNATURE_FIELD = { id: 'signature', label: 'Your signature' } as const;
