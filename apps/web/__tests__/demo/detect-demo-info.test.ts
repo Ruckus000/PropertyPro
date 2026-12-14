@@ -37,6 +37,13 @@ vi.mock('@propertypro/db/filters', () => ({
   or: (...args: unknown[]) => ({ type: 'or', args }),
 }));
 
+const { findDemoTestPersonaUsersMock } = vi.hoisted(() => ({
+  findDemoTestPersonaUsersMock: vi.fn(),
+}));
+vi.mock('@/lib/services/demo-conversion', () => ({
+  findDemoTestPersonaUsers: findDemoTestPersonaUsersMock,
+}));
+
 import { detectDemoInfo } from '@/lib/demo/detect-demo-info';
 
 function setupChain(result: unknown[]) {
@@ -50,6 +57,7 @@ function setupChain(result: unknown[]) {
 describe('detectDemoInfo', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    findDemoTestPersonaUsersMock.mockResolvedValue([]);
   });
 
   it('returns null immediately when isDemo is false (no DB call)', async () => {
@@ -123,5 +131,47 @@ describe('detectDemoInfo', () => {
 
     expect(result).toBeNull();
     expect(mockSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks a testing demo, which has test-persona logins, as isTestingDemo', async () => {
+    const boardUserId = 'board-user-uuid';
+    setupChain([
+      {
+        slug: 'demo-testing-a1b2c3',
+        demoBoardUserId: boardUserId,
+        demoResidentUserId: 'resident-user-uuid',
+        demoExpiresAt: new Date(Date.now() + 86400000 * 380),
+        trialEndsAt: new Date(Date.now() + 86400000 * 363),
+        communityType: 'condo_718',
+        deletedAt: null,
+      },
+    ]);
+    findDemoTestPersonaUsersMock.mockResolvedValue([
+      { userId: 'persona-uuid', email: 'root@example.test' },
+    ]);
+
+    const result = await detectDemoInfo(true, boardUserId, 42);
+
+    expect(findDemoTestPersonaUsersMock).toHaveBeenCalledWith('demo-testing-a1b2c3');
+    expect(result).toMatchObject({ slug: 'demo-testing-a1b2c3', isTestingDemo: true });
+  });
+
+  it('marks a prospect demo, which has no test-persona logins, as not isTestingDemo', async () => {
+    const residentUserId = 'resident-user-uuid';
+    setupChain([
+      {
+        slug: 'demo-acme-a1b2c3',
+        demoBoardUserId: 'board-user-uuid',
+        demoResidentUserId: residentUserId,
+        demoExpiresAt: new Date(Date.now() + 86400000 * 21),
+        trialEndsAt: new Date(Date.now() + 86400000 * 14),
+        communityType: 'condo_718',
+        deletedAt: null,
+      },
+    ]);
+
+    const result = await detectDemoInfo(true, residentUserId, 42);
+
+    expect(result).toMatchObject({ isTestingDemo: false });
   });
 });

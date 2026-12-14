@@ -9,6 +9,7 @@ import { demoInstances, communities } from '@propertypro/db';
 import { createUnscopedClient } from '@propertypro/db/unsafe';
 import { computeDemoStatus, type DemoLifecycleStatus } from '@propertypro/shared';
 import type { CommunityType } from '@propertypro/shared';
+import { findDemoTestPersonaUsers } from '@/lib/services/demo-conversion';
 
 export interface DemoDetectionResult {
   isDemoMode: true;
@@ -18,6 +19,11 @@ export interface DemoDetectionResult {
   trialEndsAt: Date | null;
   demoExpiresAt: Date | null;
   communityType: CommunityType;
+  /**
+   * An internal testing demo (it has `DEMO_TEST_PERSONAS` logins). It never
+   * converts, so the banner offers no upgrade.
+   */
+  isTestingDemo: boolean;
 }
 
 export async function detectDemoInfo(
@@ -73,5 +79,6 @@ export async function detectDemoInfo(
     trialEndsAt: demo.trialEndsAt,
     demoExpiresAt: demo.demoExpiresAt,
     communityType: demo.communityType,
+    isTestingDemo: (await findDemoTestPersonaUsers(demo.slug)).length > 0,
   };
 }

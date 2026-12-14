@@ -105,6 +105,7 @@ export default async function MobileLayout({ children }: MobileLayoutProps) {
               trialEndsAt={demoInfo.trialEndsAt}
               demoExpiresAt={demoInfo.demoExpiresAt}
               communityType={demoInfo.communityType}
+              isTestingDemo={demoInfo.isTestingDemo}
             />
           )}
         </AppQueryProvider>

@@ -360,6 +360,7 @@ function ShellInner({ children, user, community, role, isUnitOwner, designation,
           trialEndsAt={demoInfo.trialEndsAt}
           demoExpiresAt={demoInfo.demoExpiresAt}
           communityType={demoInfo.communityType}
+          isTestingDemo={demoInfo.isTestingDemo}
         />
       )}
     </div>
