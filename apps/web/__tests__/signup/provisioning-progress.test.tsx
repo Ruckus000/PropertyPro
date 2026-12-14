@@ -198,6 +198,8 @@ describe('ProvisioningProgress — live', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/^$/);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.queryByText('Setting up your portal')).toBeNull();
+    // Six minutes in, "usually takes just a few seconds" would be untrue.
+    expect(screen.queryByText('This usually takes just a few seconds.')).toBeNull();
   });
 
   it('ignores a draft left on this device by a different signup', async () => {

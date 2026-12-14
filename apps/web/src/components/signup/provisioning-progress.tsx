@@ -242,7 +242,9 @@ export function ProvisioningProgress({ signupRequestId }: ProvisioningProgressPr
       description={
         failed
           ? `Something went wrong on our end while setting up ${name}.`
-          : 'This usually takes just a few seconds.'
+          : delayed
+            ? undefined
+            : 'This usually takes just a few seconds.'
       }
     >
       <ol className="divide-y divide-edge border-y border-edge">
