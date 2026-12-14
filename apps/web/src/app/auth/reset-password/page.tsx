@@ -16,7 +16,6 @@ export default async function ResetPasswordPage() {
     <AuthFrame
       branding={branding}
       title="Set new password"
-      description="Enter your new password below."
     >
       <ResetPasswordForm />
     </AuthFrame>

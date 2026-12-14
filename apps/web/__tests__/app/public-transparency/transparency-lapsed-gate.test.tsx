@@ -106,4 +106,12 @@ describe('public transparency — lapsed gate', () => {
     await Page();
     expect(notFoundMock).not.toHaveBeenCalled();
   });
+
+  // No community on the request: a real 404 (the root not-found, with its h1),
+  // not a bare "Community not found." line served as HTTP 200.
+  it('notFound()s when the request names no community', async () => {
+    headersMock.mockResolvedValue(new Map());
+    await expect(Page()).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(getCommunityPublicInfoMock).not.toHaveBeenCalled();
+  });
 });

@@ -11,7 +11,6 @@ import { TransparencyPage } from '@/components/transparency/transparency-page';
 import { TransparencyDisabledEmptyState } from '@/components/transparency/transparency-disabled-empty-state';
 import { getTransparencyPageData } from '@/lib/services/transparency-service';
 import { resolveBrandingImageUrl } from '@/lib/branding/branding-image-url';
-import { BareFrame } from '@/components/shared/bare-frame';
 import { UrgentNoticeBanner } from '@/components/public-site/UrgentNoticeBanner';
 import { resolveTimezone } from '@/lib/utils/timezone';
 
@@ -75,11 +74,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function PublicTransparencyHostPage() {
   const communityId = await resolveCommunityId();
   if (!communityId) {
-    return (
-      <BareFrame name="PropertyPro" width="narrow">
-        <p className="py-12 text-center text-content-secondary">Community not found.</p>
-      </BareFrame>
-    );
+    notFound();
   }
 
   const community = await getCommunityPublicInfo(communityId);

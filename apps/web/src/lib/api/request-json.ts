@@ -44,6 +44,9 @@ export interface ApiErrorField {
  * only say "This site cannot be published yet… Try publishing again" — advice
  * for an action guaranteed to fail forever.
  */
+/** The message an `ApiRequestError` carries when the server's answer had none. */
+export const NO_SERVER_MESSAGE = 'Request failed';
+
 export class ApiRequestError extends Error {
   /** HTTP status of the failed response. */
   readonly status: number;
@@ -115,7 +118,7 @@ export async function requestJsonEnvelope<T>(
     error?: { message?: string; code?: string; details?: Record<string, unknown> };
   };
   if (!response.ok) {
-    throw new ApiRequestError(json.error?.message ?? 'Request failed', {
+    throw new ApiRequestError(json.error?.message ?? NO_SERVER_MESSAGE, {
       status: response.status,
       ...(json.error?.code === undefined ? {} : { code: json.error.code }),
       ...(json.error?.details === undefined ? {} : { details: json.error.details }),

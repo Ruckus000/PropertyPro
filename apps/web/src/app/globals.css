@@ -76,6 +76,13 @@ h1 {
     text-decoration: underline;
   }
 
+  /* Coral means "act here", and paper has nothing to act on. Browsers also drop
+     button backgrounds when printing, which left a filled button's white text
+     invisible. */
+  button {
+    color: var(--text-primary) !important;
+  }
+
   [data-status-badge] {
     background: none !important;
     border-color: transparent !important;
@@ -86,11 +93,13 @@ h1 {
     display: table-header-group;
   }
 
-  /* Chromium does not paint buttons when it repeats a header group on pages 2+,
-     which left only the plain-text column (sort controls are buttons). */
+  /* Chromium does not paint a button when it repeats a header group on pages
+     2+, so sortable columns lost their labels there. With no box of its own the
+     button's text is painted as the cell's (checked in a printed PDF).
+     `!important` because the button's own `inline-flex` class outranks this
+     selector, which is why an earlier `display: inline` here did nothing. */
   thead th button {
-    all: unset;
-    display: inline;
+    display: contents !important;
   }
 
   tr {
