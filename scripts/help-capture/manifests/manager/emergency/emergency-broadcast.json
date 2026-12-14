@@ -6,38 +6,17 @@
     {
       "name": "em-btn",
       "kind": "still",
-      "route": "/dashboard?communityId={cid}",
+      "route": "/emergency?communityId={cid}",
       "role": "cam",
       "community": "condo",
       "actions": [
         {
           "type": "waitFor",
-          "selector": "main"
-        },
-        {
-          "type": "wait",
-          "ms": 1000
-        },
-        {
-          "type": "press",
-          "key": "Control+k"
-        },
-        {
-          "type": "waitFor",
-          "selector": "role=combobox[name=\"Search pages, actions, and settings\"]"
-        },
-        {
-          "type": "fill",
-          "selector": "role=combobox[name=\"Search pages, actions, and settings\"]",
-          "value": "emergency"
-        },
-        {
-          "type": "waitFor",
-          "selector": "role=option[name=/Send Emergency Broadcast/]"
+          "selector": "[data-page-header] >> role=link[name=\"Send alert\"]"
         }
       ],
-      "clipTo": "role=dialog[name=\"Command palette\"]",
-      "highlight": "role=option[name=/Send Emergency Broadcast/] >> nth=0",
+      "clipTo": "[data-page-header]",
+      "highlight": "[data-page-header] >> role=link[name=\"Send alert\"]",
       "step": 1
     },
     {

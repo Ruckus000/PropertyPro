@@ -12,12 +12,12 @@ relatedArticles: ["fix-compliance-gaps","compliance-score","posting-requirements
 statutes: ["§718.111(12)(g)","§720.303"]
 featureGates: [hasCompliance]
 contextPaths: ["/communities/*/compliance"]
-updatedAt: "2026-11-23"
+updatedAt: "2026-12-14"
 ---
 
 <Figure shot="cp-kpis" alt="Readiness, Posting windows, Overdue and Needs board action cards">
 
-**Readiness** is your score. **Posting windows** counts records due within 7 days, **Overdue** is past the deadline, and **Needs board action** counts records, such as approved minutes, that are waiting on the board.
+**Readiness** is your score, with how many items are satisfied and how many were posted late. **Posting windows** counts records due within 7 days, **Overdue** counts records past their deadline and still owed, and **Needs board action** counts records, such as approved minutes, that are waiting on the board.
 
 </Figure>
 
@@ -25,13 +25,13 @@ updatedAt: "2026-11-23"
 
 <Step title="Start with Action needed" shot="cp-chips">
 
-The chips above the **Required records queue** filter the list: **Action needed**, **All**, **Overdue**, **Due ≤ 7 days** and **Satisfied**. **Action needed** shows everything overdue, due within 7 days, or waiting on the board.
+The filters under the **Required records queue** heading narrow the list: **Action needed**, **All**, **Overdue**, **Due ≤ 7 days** and **Satisfied**, plus **Posted late** when a record was posted late. **Action needed** shows everything overdue, due within 7 days, or waiting on the board.
 
 </Step>
 
 <Step title="Find the row" shot="cp-row">
 
-Each row names the record, such as “Annual Budget” or “Current Insurance Policies”, with its status, deadline and statute. The **Selected record** panel shows whether a document is on file and its recent activity.
+Each row names the record, such as “Annual Budget” or “Current Insurance Policies”, with its status, its statute, and how much time is left or how late it is, such as **9d over**. Select a row: the **Selected record** panel shows whether a document is on file and its recent activity.
 
 </Step>
 
@@ -43,7 +43,7 @@ Select **Upload document** on the row. The category and title are filled in; add
 
 <Step title="Check the row" shot="cp-done">
 
-It changes to **Satisfied** and Readiness goes up. A record posted more than 30 days after the date it was received or created shows **Overdue** instead, for a year after it was posted. For an HOA those 30 days are a PropertyPro reminder, not a statutory deadline.
+It changes to **Satisfied** and Readiness goes up. A record posted more than 30 days after the date it was received or created shows **Posted late** instead: it is on record and nothing more is owed, but it does not count toward Readiness for a year after it was posted. For an HOA those 30 days are a PropertyPro reminder, not a statutory deadline.
 
 </Step>
 
@@ -53,13 +53,13 @@ If a row already has a record that is out of date, its button reads **Upload cur
 
 ## Requirements that do not apply
 
-There is no control on the Compliance dashboard to mark a requirement not applicable. Some records are only needed in some cases, such as bids for association contracts or conflict-of-interest records. Once Florida’s website rule covers your association, those are listed in the **Records** section of **Website** (in the sidebar), each with a **Doesn’t apply** button: select it, choose a reason and select **Mark as not applying**. Every other requirement applies to all associations of your type and size. A row already marked **Not applicable** is left out of the score and has a **Mark applicable** button.
+Some records are only needed in some cases, such as bids for association contracts or conflict-of-interest records. When one of those has no document, select its row and then **Doesn’t apply to us** in the **Selected record** panel. Choose a reason, or **Another reason** with a few words, and select **Mark as not applying**. Your board can see the reason later. Every other requirement applies to all associations of your type and size. A row marked **Not applicable** is left out of the score and has a **Mark applicable** button.
 
 ## A weekly routine
 
 - **Weekly:** clear everything under **Overdue**.
 - **Monthly:** recheck every **Not applicable** row. A change in unit count can make a requirement apply again.
-- **Quarterly:** capture the dashboard for the board packet. **Board view**, at the top right, shows how many records need board action.
+- **Quarterly:** capture the dashboard for the board packet. **Board view**, at the top right beside **CAM view**, shows how many records need board action.
 
 <Callout type="florida-statute" title="Florida Statutes §718.111(12)(g) and §720.303">
 

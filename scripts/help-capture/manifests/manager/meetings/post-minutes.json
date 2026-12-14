@@ -12,7 +12,7 @@
       "actions": [
         {
           "type": "click",
-          "selector": "role=button[name=\"Board Meeting\"s] >> nth=0"
+          "selector": "role=button[name=/Monthly Board Meeting/] >> nth=0"
         },
         {
           "type": "waitFor",
@@ -31,12 +31,21 @@
       "community": "condo",
       "actions": [
         {
-          "type": "click",
+          "type": "waitFor",
           "selector": "role=button[name=\"Open upload panel\"]"
         },
         {
           "type": "click",
-          "selector": "div.rounded-md:has(> h2:text-is(\"Upload Document\")) >> role=combobox"
+          "selector": "role=button[name=\"Open upload panel\"]"
+        },
+        {
+          "type": "upload",
+          "selector": "input[type=\"file\"]",
+          "file": "Board minutes November 2026.pdf"
+        },
+        {
+          "type": "click",
+          "selector": "role=combobox[name=\"Category for Board minutes November 2026.pdf\"]"
         },
         {
           "type": "click",
@@ -47,8 +56,8 @@
           "ms": 300
         }
       ],
-      "clipTo": "div.rounded-md:has(> h2:text-is(\"Upload Document\")) >> div:has(> label:text-is(\"Category\"))",
-      "highlight": "div.rounded-md:has(> h2:text-is(\"Upload Document\")) >> role=combobox",
+      "clipTo": "role=list[name=\"Files to upload\"] >> li >> nth=0",
+      "highlight": "role=combobox[name=\"Category for Board minutes November 2026.pdf\"]",
       "step": 2
     },
     {

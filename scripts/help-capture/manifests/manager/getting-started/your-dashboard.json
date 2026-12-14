@@ -19,7 +19,10 @@
           "selector": "[data-page-template=\"canvas\"] dl"
         }
       ],
-      "clipTo": "[data-page-template=\"canvas\"] dl"
+      "clipTo": [
+        "[data-page-header]",
+        "[data-page-template=\"canvas\"] dl"
+      ]
     },
     {
       "name": "dash-attn",
@@ -65,26 +68,6 @@
       "step": 2
     },
     {
-      "name": "dash-sign",
-      "kind": "still",
-      "route": "/dashboard?communityId={cid}",
-      "role": "board_president",
-      "community": "condo",
-      "actions": [
-        {
-          "type": "waitFor",
-          "selector": "role=heading[name=\"Documents to Sign\"]"
-        },
-        {
-          "type": "scrollTo",
-          "selector": "section:has(h2:text-is(\"Documents to Sign\"))"
-        }
-      ],
-      "clipTo": "section:has(h2:text-is(\"Documents to Sign\"))",
-      "highlight": "role=heading[name=\"Documents to Sign\"]",
-      "step": 3
-    },
-    {
       "name": "dash-ann",
       "kind": "still",
       "route": "/dashboard?communityId={cid}",
@@ -100,9 +83,7 @@
           "selector": "section:has(h2:text-is(\"Recent Announcements\"))"
         }
       ],
-      "clipTo": "section:has(h2:text-is(\"Recent Announcements\"))",
-      "highlight": "role=heading[name=\"Recent Announcements\"]",
-      "step": 4
+      "clipTo": "section:has(h2:text-is(\"Recent Announcements\"))"
     },
     {
       "name": "dash-check",
@@ -114,6 +95,14 @@
         {
           "type": "waitFor",
           "selector": "role=region[name=/Setup checklist/]"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "role=region[name=/Setup checklist/]"
+        },
+        {
+          "type": "wait",
+          "ms": 500
         }
       ],
       "clipTo": "role=region[name=/Setup checklist/]"
@@ -128,9 +117,16 @@
         {
           "type": "waitFor",
           "selector": "text=Occupancy"
+        },
+        {
+          "type": "waitFor",
+          "selector": "text=Parking lot restriping on Saturday"
         }
       ],
-      "clipTo": "main"
+      "clipTo": [
+        "[data-page-header]",
+        "section[aria-label=\"Quick actions\"]"
+      ]
     }
   ]
 }

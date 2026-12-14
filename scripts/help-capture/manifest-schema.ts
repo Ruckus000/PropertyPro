@@ -17,6 +17,11 @@ export const captureActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('wait'), ms: z.number().int().positive().max(10_000) }),
   z.object({ type: z.literal('scrollTo'), selector: z.string() }),
   z.object({ type: z.literal('press'), key: z.string() }),
+  /**
+   * Put a file into a file input (Playwright setInputFiles). `file` is relative
+   * to scripts/help-capture/files/, whose names are what the page shows.
+   */
+  z.object({ type: z.literal('upload'), selector: z.string(), file: z.string().regex(/^[^/\\]+$/) }),
 ]);
 
 /** Seeded demo communities (scripts/config/demo-data.ts), by type. */
