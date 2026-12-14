@@ -274,7 +274,7 @@ export function useBlockForm<TDraft>({
 
   // Flush on unmount.
   //
-  // `EditorShell` unmounts the whole editor when the viewport crosses 768px,
+  // `EditorShell` unmounts the whole editor when the viewport crosses 1024px,
   // and crossing 1280px swaps the docked column for the overlay sheet — both
   // would otherwise drop whatever was inside the debounce window. Kept in a ref
   // so this effect runs exactly once, on real unmount, rather than re-arming

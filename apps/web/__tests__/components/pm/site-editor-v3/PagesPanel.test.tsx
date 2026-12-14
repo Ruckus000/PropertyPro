@@ -240,6 +240,14 @@ describe('PagesPanel — selection', () => {
     expect(current[0]).toHaveTextContent('Amenities');
   });
 
+  // Selection is ink (page-kit direction rule 2), never coral.
+  it('draws the selected row in ink', () => {
+    renderPanel({ selectedPageId: 2 });
+    const row = screen.getByTestId('site-page-row-2');
+    expect(row).toHaveClass('border-content', 'bg-surface-muted');
+    expect(row.className).not.toMatch(/interactive/);
+  });
+
   it('reports a click as a page change', async () => {
     const user = userEvent.setup();
     renderPanel({ selectedPageId: 1 });

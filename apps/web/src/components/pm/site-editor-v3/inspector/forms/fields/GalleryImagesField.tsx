@@ -439,7 +439,7 @@ export function GalleryImagesField({
                     type="checkbox"
                     id={decorativeId}
                     checked={image.decorative}
-                    className="h-4 w-4 rounded-sm border-edge text-interactive focus-visible:ring-2 focus-visible:ring-interactive"
+                    className="h-4 w-4 rounded-sm border-edge accent-interactive focus-visible:ring-2 focus-visible:ring-focus"
                     onChange={(event) =>
                       // The schema forbids alt and decorative coexisting, so
                       // clearing the alt here is the model rather than a
@@ -557,7 +557,7 @@ export function GalleryImagesField({
                     type="checkbox"
                     id={decorativeId}
                     checked={row.decorative}
-                    className="h-4 w-4 rounded-sm border-edge text-interactive focus-visible:ring-2 focus-visible:ring-interactive"
+                    className="h-4 w-4 rounded-sm border-edge accent-interactive focus-visible:ring-2 focus-visible:ring-focus"
                     onChange={(event) =>
                       setStagedRow(row.id, {
                         decorative: event.target.checked,

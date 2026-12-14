@@ -406,13 +406,13 @@ vi.mock('sonner', () => ({
   },
 }));
 
-// The shell asks `(max-width: 767px)`: false = desktop. True would render the
+// The shell asks `(max-width: 1023px)`: false = desktop. True would render the
 // phone gate and there would be no top bar to assert on.
-// `belowLg` answers the editor's own `(max-width: 1023px)`, where the preview
+// `belowLg` answers the editor's own `(max-width: 1279px)`, where the preview
 // size switcher is hidden; every other query reads `narrow`.
 const media = vi.hoisted(() => ({ narrow: false, belowLg: false }));
 vi.mock('@/hooks/use-media-query', () => ({
-  useMediaQuery: (query: string) => (query === '(max-width: 1023px)' ? media.belowLg : media.narrow),
+  useMediaQuery: (query: string) => (query === '(max-width: 1279px)' ? media.belowLg : media.narrow),
   useIsDesktop: () => true,
 }));
 
@@ -721,8 +721,8 @@ beforeEach(() => {
   recordsAlert.calls = [];
 });
 
-describe('EditorRoot — preview size below lg', () => {
-  it('a phone-width preview goes back to full width below lg, where the size switcher is hidden', async () => {
+describe('EditorRoot — preview size below xl', () => {
+  it('a phone-width preview goes back to full width below xl, where the size switcher is hidden', async () => {
     const { rerender, container } = renderRoot({ canvasContext: STUB_CANVAS });
     await userEvent.click(screen.getByRole('button', { name: 'Preview on a phone' }));
     expect(container.querySelector('[data-device]')).toHaveAttribute('data-device', 'phone');

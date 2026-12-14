@@ -10,7 +10,7 @@ import {
 import type { EditorMode } from './settings/settings-tabs';
 import dynamic from 'next/dynamic';
 
-// Below 768px in Advanced only — a desktop PM never renders it (v4 Phase 3: the
+// Below 1024px in Advanced only — a desktop PM never renders it (v4 Phase 3: the
 // editor's first-load JavaScript is at its budget).
 const PhoneGate = dynamic(() => import('./PhoneGate').then((m) => m.PhoneGate), {
   loading: () => null,
@@ -90,8 +90,8 @@ export interface EditorShellProps extends EditorTopBarPageProps {
  * There is no tool rail (combined plan Task 28). Sections are added and edited
  * on the page itself; pages and design are the Pages & design tabs.
  *
- * Below 768px Advanced is unmounted rather than hidden — see PhoneGate — and
- * Simple renders as one column. Column heights come from the route-group
+ * Below 1024px Advanced is unmounted rather than hidden — see PhoneGate. Below
+ * 768px Simple renders as one column. Column heights come from the route-group
  * layout's `h-[100dvh]`, so every column scrolls independently and the page
  * itself never does.
  */
@@ -133,13 +133,15 @@ export function EditorShell({
   // Deliberately phrased as max-width, not min-width.
   //
   // `useMediaQuery` returns false on the server and on the first client render
-  // so hydration matches. Asking `(min-width: 768px)` therefore makes the phone
+  // so hydration matches. Asking `(min-width: 1024px)` therefore makes the phone
   // gate the server-rendered output for EVERY user — a desktop PM would be
   // served "Editing needs a bigger screen" and only see the editor once
   // hydration ran. Inverting the query moves that initial false to the common
   // case: desktop renders immediately, and the small handful of phone users get
   // the gate one effect later.
-  const isNarrow = useMediaQuery('(max-width: 767px)');
+  // 1024, not 768: Advanced's top bar is about 200px wider than an upright iPad
+  // with every label hidden (measured 2026-12-13), so it gets Simple there.
+  const isNarrow = useMediaQuery('(max-width: 1023px)');
   const advanced = mode === 'advanced';
 
   if (isNarrow && advanced) {

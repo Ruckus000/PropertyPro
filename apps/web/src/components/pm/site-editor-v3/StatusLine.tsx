@@ -16,6 +16,8 @@ export interface StatusLineProps {
    */
   timeZone?: string;
   className?: string;
+  /** Simple mode's bar has room for the words from 1280px; Advanced's only from 1920px. */
+  roomy?: boolean;
 }
 
 function formatSavedAt(timestamp: number, timeZone?: string): string {
@@ -45,6 +47,7 @@ export function StatusLine({
   onRetry,
   timeZone,
   className,
+  roomy = false,
 }: StatusLineProps) {
   const base = cn('flex min-w-0 items-center gap-1.5 text-xs', className);
 
@@ -85,11 +88,12 @@ export function StatusLine({
   }
 
   const savedText = `Draft saved · ${formatSavedAt(lastSavedAt, timeZone)}`;
-  // Below 1280px the top bar cannot fit this line beside the page picker, the
-  // device toggle and the requirements pill: it wrapped onto three lines and
-  // pushed Publish off an iPad screen. So it collapses to its check mark — the
-  // v4 design's rule — while staying in the accessibility tree (sr-only, not
-  // hidden) and readable on hover. Saving and error states keep their words:
+  // Below 1920px Advanced's top bar cannot fit this line beside the page picker,
+  // the device toggle, the records chip and the requirements pill: it pushed
+  // Publish off the screen (measured 2026-12-13). Simple's bar has those
+  // controls' room, so its words show from 1280px. Narrower, the line collapses
+  // to its check mark — the v4 design's rule — while staying in the
+  // accessibility tree (sr-only, not hidden) and readable on hover. Saving and error states keep their words:
   // those are the ones a PM must not miss.
   return (
     <p
@@ -99,7 +103,7 @@ export function StatusLine({
       className={cn(base, 'shrink-0 whitespace-nowrap text-content-secondary')}
     >
       <Check className="h-3.5 w-3.5 shrink-0 text-status-success" aria-hidden="true" />
-      <span className="sr-only xl:not-sr-only">{savedText}</span>
+      <span className={roomy ? 'sr-only xl:not-sr-only' : 'sr-only min-[1920px]:not-sr-only'}>{savedText}</span>
     </p>
   );
 }

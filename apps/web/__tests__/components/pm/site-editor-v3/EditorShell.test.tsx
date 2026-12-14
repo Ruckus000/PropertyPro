@@ -7,11 +7,14 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { EditorShell, type EditorShellProps } from '@/components/pm/site-editor-v3/EditorShell';
 
-// The shell asks `(max-width: 767px)` — see the comment on EditorShell. This
+// The shell asks `(max-width: 1023px)` — see the comment on EditorShell. This
 // mock therefore reports NARROWNESS, not width: false = desktop.
-const isNarrowMock = vi.hoisted(() => ({ value: false }));
+const isNarrowMock = vi.hoisted(() => ({ value: false, queries: [] as string[] }));
 vi.mock('@/hooks/use-media-query', () => ({
-  useMediaQuery: () => isNarrowMock.value,
+  useMediaQuery: (query: string) => {
+    isNarrowMock.queries.push(query);
+    return isNarrowMock.value;
+  },
   useIsDesktop: () => !isNarrowMock.value,
 }));
 
@@ -109,6 +112,7 @@ function renderShell(overrides: Partial<EditorShellProps> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   isNarrowMock.value = false;
+  isNarrowMock.queries = [];
 });
 
 describe('EditorShell — phone gate', () => {
@@ -119,6 +123,13 @@ describe('EditorShell — phone gate', () => {
     renderShell();
     expect(await screen.findByRole('heading', { name: /bigger screen/i })).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Website areas' })).not.toBeInTheDocument();
+  });
+
+  // An upright iPad (768-1023px) gets the gate too: Advanced's top bar is
+  // about 200px wider than that with every label hidden.
+  it('gates below 1024px, not only on a phone', () => {
+    renderShell();
+    expect(isNarrowMock.queries).toContain('(max-width: 1023px)');
   });
 
   it('unmounts the editor entirely rather than hiding it', async () => {

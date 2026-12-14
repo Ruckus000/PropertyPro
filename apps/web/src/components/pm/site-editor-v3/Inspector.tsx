@@ -51,7 +51,7 @@ export function Inspector({ communityId, className }: InspectorProps) {
   // so hydration matches. Asking `(min-width: 1280px)` would therefore make the
   // OVERLAY the server-rendered output for every user, and every wide PM would
   // watch the panel flip from sheet to column one effect after hydration. The
-  // editor is already phone-gated below 768px, so wide is the common case:
+  // editor is already gated below 1024px, so wide is the common case:
   // inverting the query puts that initial false on "docked".
   const isNarrow = useMediaQuery('(max-width: 1279px)');
 

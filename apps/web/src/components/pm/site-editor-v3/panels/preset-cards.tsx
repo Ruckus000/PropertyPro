@@ -66,7 +66,7 @@ export function PresetCards({
           <label
             key={preset.slug}
             data-testid={`preset-card-${preset.slug}`}
-            className={`relative rounded-md border p-4 transition-colors ${
+            className={`relative rounded-md border p-4 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus has-[:focus-visible]:ring-offset-2 ${
               disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
             } ${
               isSelected

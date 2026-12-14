@@ -122,7 +122,7 @@ export function ImageForm({ communityId, blockOrder, content }: BlockFormProps) 
           type="checkbox"
           id={decorativeId}
           checked={draft.decorative}
-          className="mt-1 h-4 w-4 rounded-sm border-edge text-interactive focus-visible:ring-2 focus-visible:ring-interactive"
+          className="mt-1 h-4 w-4 rounded-sm border-edge accent-interactive focus-visible:ring-2 focus-visible:ring-focus"
           onChange={(event) =>
             setDraft((prev) => ({
               ...prev,

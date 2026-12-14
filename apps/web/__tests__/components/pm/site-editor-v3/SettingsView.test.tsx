@@ -109,6 +109,14 @@ describe('SettingsView — tabs', () => {
     );
   });
 
+  // A selected tab is ink (page-kit direction rule 2), never coral.
+  it('marks the selected tab in ink', () => {
+    renderView();
+    const tab = screen.getByRole('tab', { name: 'Pages' });
+    expect(tab).toHaveClass('border-content');
+    expect(tab.className).not.toMatch(/interactive/);
+  });
+
   it('moves between the tabs with the arrow keys, wrapping at the ends', async () => {
     const user = userEvent.setup();
     renderView();

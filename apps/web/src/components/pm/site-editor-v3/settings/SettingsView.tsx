@@ -142,7 +142,7 @@ export function SettingsView({
                 className={cn(
                   'min-h-11 rounded-[var(--radius-md)] border-l-2 px-3 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
                   selected
-                    ? 'border-interactive bg-surface-muted font-semibold text-content'
+                    ? 'border-content bg-surface-muted font-semibold text-content'
                     : 'border-transparent text-content-secondary hover:bg-surface-hover hover:text-content',
                 )}
               >

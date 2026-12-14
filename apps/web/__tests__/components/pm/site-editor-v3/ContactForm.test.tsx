@@ -44,6 +44,14 @@ describe('ContactForm', () => {
     expect(screen.getByLabelText('Show management contact')).toBeChecked();
   });
 
+  // `text-*` does not colour a native checkbox; `accent-*` does. With the
+  // text class the box rendered in the browser's default blue.
+  it('colours its checkboxes with accent-color', () => {
+    renderForm({ showBoard: true, showManagement: true });
+    expect(screen.getByLabelText('Show board members')).toHaveClass('accent-interactive');
+    expect(screen.getByLabelText('Show management contact')).toHaveClass('accent-interactive');
+  });
+
   it('defaults both to visible for a block whose content is unreadable', () => {
     // A contact block that cannot be parsed should show the community's
     // details, not hide them.

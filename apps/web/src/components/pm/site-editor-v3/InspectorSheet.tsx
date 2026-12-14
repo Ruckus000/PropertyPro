@@ -31,7 +31,7 @@ export interface InspectorSheetProps {
  *
  * This exists for a budget reason, not a structural one. The Radix dialog stack
  * behind `Sheet` is ~27 KiB and is only ever rendered below 1280px, while the
- * editor is phone-gated below 768px — so the overlay serves a narrow band of
+ * editor is gated below 1024px — so the overlay serves a narrow band of
  * viewports and the docked column serves everyone else. Keeping it in
  * `Inspector.tsx` put that cost in the initial payload of every PM's editor for
  * a path most of them never take.
