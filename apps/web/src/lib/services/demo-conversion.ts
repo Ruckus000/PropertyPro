@@ -28,6 +28,7 @@ import { allDemoTestPersonaEmails, reactivationClears, type CommunityType } from
 import { WelcomeEmail, sendEmail } from '@propertypro/email';
 import { getBaseUrl } from '@/lib/utils/url';
 import { emitConversionEvent } from './conversion-events';
+import { retrieveCheckoutSession } from '@/lib/services/stripe-service';
 
 // ---------------------------------------------------------------------------
 // Main entry point — called from webhook handler
@@ -41,18 +42,29 @@ export async function handleDemoConversion(
   const { demoId, communityId, planId, customerEmail, customerName } =
     extractMetadata(session);
 
+  // Fresh from Stripe, with the subscription expanded, as the self-serve path
+  // does: a checkout that completes with a bank payment still clearing leaves
+  // the subscription `incomplete`, and the community must record that, not
+  // `active`. Later `customer.subscription.*` events keep it current.
+  const freshSession = await retrieveCheckoutSession(session.id);
+  const subscription =
+    freshSession.subscription && typeof freshSession.subscription !== 'string'
+      ? (freshSession.subscription as Stripe.Subscription)
+      : null;
+
   // Step 1: Convert community (idempotent — only updates rows where is_demo=true)
   const converted = await convertCommunity({
     communityId: Number(communityId),
     planId,
+    subscriptionStatus: subscription?.status ?? null,
     stripeCustomerId:
-      typeof session.customer === 'string'
-        ? session.customer
-        : session.customer?.id ?? null,
+      typeof freshSession.customer === 'string'
+        ? freshSession.customer
+        : freshSession.customer?.id ?? null,
     stripeSubscriptionId:
-      typeof session.subscription === 'string'
-        ? session.subscription
-        : (session.subscription as { id: string } | null)?.id ?? null,
+      typeof freshSession.subscription === 'string'
+        ? freshSession.subscription
+        : subscription?.id ?? null,
   });
 
   // Step 2: Emit checkout_completed event (awaited best-effort)
@@ -116,6 +128,8 @@ function extractMetadata(session: Stripe.Checkout.Session): DemoConversionMetada
 interface ConvertCommunityParams {
   communityId: number;
   planId: string;
+  /** The subscription's status from Stripe; null when the session carried none. */
+  subscriptionStatus: string | null;
   stripeCustomerId: string | null;
   stripeSubscriptionId: string | null;
 }
@@ -125,7 +139,7 @@ interface ConvertCommunityParams {
  * Returns true if the row was updated (first conversion), false if already converted.
  */
 async function convertCommunity(params: ConvertCommunityParams): Promise<boolean> {
-  const { communityId, planId, stripeCustomerId, stripeSubscriptionId } = params;
+  const { communityId, planId, subscriptionStatus, stripeCustomerId, stripeSubscriptionId } = params;
   const db = createUnscopedClient();
 
   const rows = await db
@@ -133,14 +147,15 @@ async function convertCommunity(params: ConvertCommunityParams): Promise<boolean
     .set({
       isDemo: false,
       subscriptionPlan: planId,
-      subscriptionStatus: 'active',
+      subscriptionStatus,
       stripeCustomerId,
       stripeSubscriptionId,
       demoExpiresAt: null,
       trialEndsAt: null,
       updatedAt: new Date(),
-      // A converted demo is a live subscription — drop any cancellation state.
-      ...reactivationClears('active'),
+      // A converted demo is a live subscription — drop any cancellation state
+      // once Stripe says it is active (or trialing).
+      ...reactivationClears(subscriptionStatus),
     })
     .where(
       and(

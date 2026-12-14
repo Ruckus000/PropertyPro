@@ -9,6 +9,7 @@ const {
   createAdminClientMock,
   emitConversionEventMock,
   sendEmailMock,
+  retrieveCheckoutSessionMock,
   communitiesTable,
   demoInstancesTable,
   usersTable,
@@ -18,6 +19,7 @@ const {
   createAdminClientMock: vi.fn(),
   emitConversionEventMock: vi.fn().mockResolvedValue(undefined),
   sendEmailMock: vi.fn().mockResolvedValue({ id: 'email_1' }),
+  retrieveCheckoutSessionMock: vi.fn(),
   communitiesTable: { id: 'communities.id', isDemo: 'communities.is_demo', communityType: 'communities.community_type', name: 'communities.name' },
   demoInstancesTable: { id: 'demo_instances.id', demoResidentUserId: 'd.resident', demoBoardUserId: 'd.board' },
   usersTable: { id: 'users.id', email: 'users.email' },
@@ -59,6 +61,14 @@ vi.mock('@propertypro/email', () => ({
 }));
 
 vi.mock('@/lib/utils/url', () => ({ getBaseUrl: () => 'https://app.example' }));
+vi.mock('@/lib/services/stripe-service', () => ({
+  retrieveCheckoutSession: retrieveCheckoutSessionMock,
+}));
+
+/** The session as Stripe returns it fresh, subscription expanded. */
+function freshSession(status: string) {
+  return { id: 'cs_123', status: 'complete', customer: 'cus_123', subscription: { id: 'sub_123', status } };
+}
 
 // Imported after mocks so the mocked deps are picked up.
 import { handleDemoConversion, softDeleteExpiredDemo } from '../../src/lib/services/demo-conversion';
@@ -82,8 +92,9 @@ type Recorded = { table: unknown; values: unknown };
  */
 function buildDb(
   personaRows: Array<{ userId: string; email: string }> = [],
-): { inserts: Recorded[] } {
+): { inserts: Recorded[]; sets: Record<string, unknown>[] } {
   const inserts: Recorded[] = [];
+  const sets: Record<string, unknown>[] = [];
   const selectQueue: unknown[][] = [
     [{ slug: 'demo-qa-abc123', demoResidentUserId: 'res-1', demoBoardUserId: 'board-1' }], // banDemoUsers
     [],                                                            // existing root_manager → none
@@ -104,7 +115,10 @@ function buildDb(
   // convertCommunity: update().set().where().returning()
   const updReturningMock = vi.fn(() => Promise.resolve([{ id: 99 }]));
   const updWhereMock = vi.fn(() => ({ returning: updReturningMock }));
-  const updSetMock = vi.fn(() => ({ where: updWhereMock }));
+  const updSetMock = vi.fn((values: Record<string, unknown>) => {
+    sets.push(values);
+    return { where: updWhereMock };
+  });
   const updateMock = vi.fn(() => ({ set: updSetMock }));
 
   const insertMock = vi.fn((table: unknown) => ({
@@ -130,10 +144,11 @@ function buildDb(
     },
   });
 
-  return { inserts };
+  return { inserts, sets };
 }
 
 const SESSION = {
+  id: 'cs_123',
   metadata: {
     demoId: '7',
     communityId: '99',
@@ -155,6 +170,47 @@ describe('demo-conversion prerequisites', () => {
     beforeEach(() => {
       vi.clearAllMocks();
       sendEmailMock.mockResolvedValue({ id: 'email_1' });
+      retrieveCheckoutSessionMock.mockResolvedValue(freshSession('active'));
+    });
+
+    // A bank payment still clearing completes checkout with the subscription
+    // `incomplete`; the community must record that, not a hard-coded `active`.
+    it("stores the subscription's real status, read fresh from Stripe", async () => {
+      retrieveCheckoutSessionMock.mockResolvedValue(freshSession('incomplete'));
+      const { sets } = buildDb();
+
+      await handleDemoConversion(SESSION, 'evt_020', 1_700_000_000);
+
+      expect(retrieveCheckoutSessionMock).toHaveBeenCalledWith('cs_123');
+      const convert = sets.find((v) => v.isDemo === false)!;
+      expect(convert).toMatchObject({
+        subscriptionStatus: 'incomplete',
+        stripeCustomerId: 'cus_123',
+        stripeSubscriptionId: 'sub_123',
+      });
+      // Not a recovery, so cancellation state is left alone.
+      expect(convert).not.toHaveProperty('subscriptionCanceledAt');
+    });
+
+    // The Stripe read comes before every write, so a failed read leaves nothing
+    // half-done and Stripe's retry of the event starts clean.
+    it('writes nothing when Stripe cannot be read, so the retry starts clean', async () => {
+      retrieveCheckoutSessionMock.mockRejectedValue(new Error('Stripe unavailable'));
+      const { inserts, sets } = buildDb();
+
+      await expect(handleDemoConversion(SESSION, 'evt_022', 1_700_000_000)).rejects.toThrow('Stripe unavailable');
+      expect(sets).toEqual([]);
+      expect(inserts).toEqual([]);
+      expect(emitConversionEventMock).not.toHaveBeenCalled();
+    });
+
+    it('stores active, and clears cancellation state, when the payment has cleared', async () => {
+      const { sets } = buildDb();
+
+      await handleDemoConversion(SESSION, 'evt_021', 1_700_000_000);
+
+      const convert = sets.find((v) => v.isDemo === false)!;
+      expect(convert).toMatchObject({ subscriptionStatus: 'active', subscriptionCanceledAt: null });
     });
 
     // createUser sets no password; without this email the founder has no way in
