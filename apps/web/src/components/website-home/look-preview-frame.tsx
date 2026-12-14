@@ -45,20 +45,28 @@ interface LookPreviewFrameProps {
   className?: string;
 }
 
-/** Before the first measurement, the scale a thumbnail in a 280 px card has. */
+/**
+ * Where nothing can measure (no ResizeObserver: a test DOM), the scale a
+ * thumbnail in a 280 px card has.
+ */
 const FIRST_GUESS_SCALE = 0.25;
 
 /**
  * The scale that fits a `width`-wide page into the element's own width, kept up
- * to date as the element resizes. Stays at the first guess where there is no
- * ResizeObserver (a test DOM).
+ * to date as the element resizes. Null until the element has been measured:
+ * the server cannot measure, and a guessed scale drew a frame wider than a
+ * narrow card (36px past it at a 320px screen) until the page hydrated.
  */
 function useFitScale(width: number, enabled: boolean) {
   const ref = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(FIRST_GUESS_SCALE);
+  const [scale, setScale] = useState<number | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!enabled || !el || typeof ResizeObserver === 'undefined') return;
+    if (!enabled || !el) return;
+    if (typeof ResizeObserver === 'undefined') {
+      setScale(FIRST_GUESS_SCALE);
+      return;
+    }
     const measure = () => {
       if (el.clientWidth > 0) setScale(el.clientWidth / width);
     };
@@ -89,19 +97,22 @@ export function LookPreviewFrame({
       // its height from the page's proportions; the large preview is page-sized.
       style={fit ? { aspectRatio: `${width} / ${height}` } : { width, height }}
     >
-      <iframe
-        // A new look is a new page: remount rather than navigate the frame.
-        key={src}
-        src={src}
-        title={title}
-        inert
-        aria-hidden="true"
-        tabIndex={-1}
-        loading="lazy"
-        data-testid="look-preview-frame"
-        className={cn('origin-top-left border-0 bg-surface-card', fit && 'absolute left-0 top-0')}
-        style={{ width, height, transform: fit ? `scale(${scale})` : undefined }}
-      />
+      {/* A thumbnail is drawn once its scale is known; the box above holds its place. */}
+      {fit && scale === null ? null : (
+        <iframe
+          // A new look is a new page: remount rather than navigate the frame.
+          key={src}
+          src={src}
+          title={title}
+          inert
+          aria-hidden="true"
+          tabIndex={-1}
+          loading="lazy"
+          data-testid="look-preview-frame"
+          className={cn('origin-top-left border-0 bg-surface-card', fit && 'absolute left-0 top-0')}
+          style={{ width, height, transform: fit ? `scale(${scale})` : undefined }}
+        />
+      )}
     </div>
   );
 }
