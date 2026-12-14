@@ -1,111 +1,124 @@
-# First capture run — known prerequisites
+# Capture run: setup and known traps
 
 Until a shot is captured, its article renders that step without an image
 (`guard:help-content` reports how many are pending). This is what a capture
-run needs beyond a seeded app, and what is still uncaptured.
+run needs beyond a seeded app.
 
-## Setup
+## Setup (local agent sandbox, measured 2026-12-14 on macOS)
 
-What worked on 2026-09-30 (cloud container, Node 22):
+Capture only against the local agent sandbox: its `DATABASE_URL` is loopback,
+and it never reads `.env.local` (whose `DATABASE_URL` is production).
 
 ```
-SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io npm_config_loglevel=error pnpm agent:env:prepare
-npm_config_loglevel=error scripts/agent-env.sh exec pnpm help:capture:fixtures
-node apps/web/scripts/sync-pdfjs-assets.mjs            # agent:live:web skips predev, so /pdfjs is missing
-npm_config_loglevel=error pnpm agent:live:web          # prints web=http://localhost:<port>
-HELP_CAPTURE_BASE_URL=http://127.0.0.1:<port> HELP_CAPTURE_CHROMIUM=<chromium binary> \
+pnpm agent:env:prepare                                   # Supabase stack, migrations, demo seed
+scripts/agent-env.sh exec pnpm help:capture:fixtures     # the rows the seed lacks (below)
+node apps/web/scripts/sync-pdfjs-assets.mjs              # agent:live:web skips predev, so /pdfjs is missing
+PLAYWRIGHT_TENANT_E2E=1 pnpm agent:live:web              # prints web=http://localhost:<port>
+HELP_CAPTURE_BASE_URL=http://localhost:<port> \
   HELP_CAPTURE_COMMUNITY_IDS=condo=1,hoa=2,apartment=3 pnpm help:capture --all
 ```
 
-`docker.io` because the egress proxy refused public.ecr.aws's CDN;
-`npm_config_loglevel=error` because pnpm's engine warning (the repo wants Node
-24) otherwise lands in `supabase status -o env` and breaks the env file. Review
-the images afterwards: a shot can pass and still show a loading state.
-
-- `pnpm dev` with the demo seed; `DATABASE_URL` pointing at it (or
-  `HELP_CAPTURE_COMMUNITY_IDS="condo=…,hoa=…,apartment=…"`).
-- `pnpm demo:enable-gates` — online payments and violation fines are off by
-  default (`pay-now`, `pay-form`, `vi-fine`). Payments also need a Stripe
+- **`PLAYWRIGHT_TENANT_E2E=1` is required.** It switches off the per-user API
+  rate limit (100 reads a minute), which is its only effect
+  (`apps/web/src/lib/middleware/rate-limit-config.ts`). A run is about 300
+  shots as a handful of demo users, so without it pages load half-empty:
+  "Couldn't load…", skeleton rows, "Deadlines unavailable" in the top bar.
+  The 2026-12-14 inventory hit 2,388 rate-limited requests this way.
+- **A shot fails on any API error.** `capture.ts` watches every `/api/`
+  response while a shot loads and runs its actions; any status of 400 or more
+  fails the shot ("API error during capture: …"), so an error or loading state
+  cannot ship as a help image. A shot whose step really shows a missing record
+  lists the expected status in `allowApiStatus` (e.g. `[404]`).
+- **Capture one shot at a time.** `/dev/agent-login` mints a one-time link per
+  login, and two logins as the same user at once invalidate each other
+  (`verifyOtp failed … Email link is invalid or has expired`, then a 500).
+  `capture.ts` is serial; keep any helper script serial too.
+- Check the ids with `select id, slug from communities` in the sandbox if
+  `HELP_CAPTURE_COMMUNITY_IDS` might differ (a fresh sandbox gives 1, 2, 3).
+- Online payments and violation fines are off by default (`pay-now`,
+  `pay-form`, `vi-fine`): `pnpm demo:enable-gates`. Payments also need a Stripe
   publishable key.
 - Texting on for the community plus `SMS_DISPATCH_ENABLED=true` (`em-r`).
-- `pnpm help:capture:fixtures` after the seed (local databases only; safe to
-  re-run). It adds the rows listed under "Seed data" that the seed lacks, and
-  switches `electionsAttorneyReviewed` on for Sunset Condos with a draft, an
-  open and a closed election (`el-actions`, `el-results`, `bal-cast`).
+  Leave it off unless you need that shot: it makes an accidental send real.
+- Several sandboxes share one Docker VM. Before preparing, count them
+  (`docker ps --format '{{.Names}}' | grep -c supabase_db`) and watch
+  `/proc/pressure/memory` in any container while a run is going.
+
+## Re-seeding
+
+- `agent:env:prepare` re-runs the seed only when migrations, `scripts/seed-demo.ts`
+  or `scripts/config/demo-data.ts` change. A change under
+  `packages/db/src/seed/` is NOT picked up: wipe and re-seed to see it.
+- **The seed fails on a database the fixtures have already changed**
+  (`leases_move_out_after_start`: the fixtures move two Sunset Ridge leases).
+  `pnpm agent:env:reset` cannot recover from that, because it runs the seed
+  before it wipes the database. Wipe it directly, then prepare and run the
+  fixtures again:
+
+  ```
+  pnpm exec supabase --workdir "$TMPDIR/propertypro-agent-env/<worktree id>/supabase-project" db reset
+  pnpm agent:env:prepare && scripts/agent-env.sh exec pnpm help:capture:fixtures
+  ```
+
+## Fill values that depend on the date
+
+A `fill` value may use `{date+N}` (`YYYY-MM-DD`) or `{datetime+N}`
+(`YYYY-MM-DDT12:00`), N days from the capture day, so a shot that needs a date
+inside a notice window stays true whenever it is re-captured. `mt-warn` fills
+`{datetime+1}` (a board meeting inside its 48 hours) and `vi-hear` fills
+`{datetime+7}` (a hearing inside its 14 days).
 
 ## Personas
 
-- **`boardOnly` resident articles use `board_member`** — seeded as an owner
-  with a board seat at Sunset Condos (unit 2 by number). `board_president` is a
-  manager with a designation and sees manager screens.
-- Resident packages/visitors use `tenant` at the condo (no apartment resident
-  persona exists).
+- **`boardOnly` resident articles use `board_member`**: an owner with a board
+  seat at Sunset Condos. `board_president` is a manager with a designation and
+  sees manager screens.
+- Resident packages and visitors use `tenant` at the condo (no apartment
+  resident persona exists).
 
-## Seed data the shots expect but the seed does not create
+## Example data
 
-`pnpm help:capture:fixtures` creates pending packages and an expected visitor
-(`pk-*`, `vs-*`), a move-in checklist (`mio-*`), a contract near expiry with
-bids (`ct-*`), an active poll (`poll-vote`), a policy with an agent email
-(`ins-coi`), the digest turned on (`dig-card`), a pinned announcement outside
-the demo registry (`dash-ann`, `an-*`), an access request (`jr-*`), an ARC
-submission (`arcr-*`), elections (`el-*`, `bal-cast`), a meeting this month
-(`mt-day`), a past meeting with minutes (`mt-past`, `min-list`), a forum
-thread (`fr-list`), reserve assets (`rv-list`), a storm report (`st-list`), a
-condo maintenance request (`wo-inbox`, `mr-list`) and a wind-mitigation report
-(`ins-wind`). The demo seed itself is unchanged.
+The demo seed (`pnpm seed:demo`) titles each compliance record as its
+requirement ("Annual Budget"), describes it in the requirement's words, and
+files it in the category the app itself uses for that requirement. Apartment
+units carry floors, and every apartment lease is a whole-month term (so the
+lease panel names it instead of saying "Custom term").
 
-The website editor shots need no fixture: the demo seed puts Sunset Condos on
-its suggested look (Bayfront), the same site a real new condominium starts with.
+`pnpm help:capture:fixtures` adds what the seed does not have, local databases
+only, safe to re-run:
 
-## Date-sensitive fills
+- pending packages and an expected visitor (`pk-*`, `vs-*`);
+- a move-in checklist (`mio-*`);
+- a contract near expiry with bids (`ct-*`);
+- an active poll (`poll-vote`);
+- a policy with an agent email (`ins-coi`);
+- the digest turned on (`dig-card`);
+- a pinned announcement outside the demo registry (`dash-ann`, `an-*`);
+- an access request (`jr-*`) and an ARC submission (`arcr-*`);
+- elections (`el-*`, `bal-cast`): it also switches `electionsAttorneyReviewed`
+  on for Sunset Condos, with a draft, an open and a closed election;
+- a meeting this month (`mt-day`) and a past meeting with minutes (`mt-past`, `min-list`);
+- a forum thread (`fr-list`), reserve assets (`rv-list`) and a storm report (`st-list`);
+- a condo maintenance request (`wo-inbox`, `mr-list`) and a wind-mitigation report (`ins-wind`);
+- one compliance record that is owed and overdue (insurance) and one posted late
+  (the Q&A sheet), for the compliance and dashboard shots.
 
-- `vi-hear` fills `2026-10-08` (must be within 14 days of capture for the
-  warning); `mt-warn` fills `2026-10-02T12:00`. Update both before capturing.
+The demo seed itself also feeds production's nightly demo reset and the admin
+console's demo communities, so anything only a screenshot needs belongs in the
+fixtures, not the seed.
 
-## Selectors to confirm
+## Review every image
 
-- `button[aria-label*="— Noise"]`, `button[aria-label*="— Unauthorized Modification"]`
-- `nav[aria-label="Board sections"] + div`
-- `div.space-y-4:has(> div.rounded-lg > div > span:text-is("Quorum"))`
-- `article[role="button"]:has-text("closed")`
-- `role=dialog >> role=combobox` (poll type)
-- `div.absolute.inset-0 > button >> nth=0` (first e-sign field)
-- `div.xl\:col-span-2` (`snd-track`)
-- `main div.overflow-hidden > button >> nth=0` (first FAQ)
-- `[data-radix-popper-content-wrapper]`, `details[open]`,
-  `role=region[name=/Setup checklist/]`
-- Regex role selectors: `/^All$/`, `/^Check In$/`, `/^Revoke$/`,
-  `/^Actions for /`, `/^Bulk announcement/`
-- Tall crops (`rv-list`, the board roster) are clipped to the 1440×900
-  viewport; tighten `clipTo` if an image goes over 250 KB.
-
-## Keeping shots current
-
-Nothing checks a shot against the UI it shows. `media-index.json` records each
+Nothing checks a shot against the UI it shows, and a shot can resolve every
+selector and still be wrong: an empty state where the step shows a record, a
+toast over the control, the wrong community. `media-index.json` records each
 shot's capture date (`[width, height, "YYYY-MM-DD"]`). Re-run
-`pnpm help:capture --all` before a release and after changing a screen a guide
-shows, then review the images by eye: an empty state or a loading skeleton
-still passes the capture.
+`pnpm help:capture <section>/<category>` after changing a screen a guide shows,
+then look at every image it wrote.
 
 ## Deliberately not captured
 
 - Account deletion and emergency-broadcast undo: capturing them would schedule
   a deletion or send an alert.
-
-## Status after the 2026-10-01 capture run
-
-227 of 232 shots are captured against the seeded local app with the fixtures
-above, and each was reviewed by eye. These 5 are not; their steps render
-text-only:
-
-| Article | Shot | Why |
-|---|---|---|
-| `manager/website/transparency-page` | `tp-public` | The public page is host-based (`<slug>.localhost/transparency`); manifests take a path only. |
-| `resident/documents/find-documents` | `doc-cats-apt` | No apartment resident persona in `/dev/agent-login`. |
-| `resident/emergency/emergency-alerts` | `em-r` | Needs `SMS_DISPATCH_ENABLED=true`, which makes an accidental send real. |
-| `resident/payments/balance` | `bal-clear` | No persona has a cleared balance; Palm Shores' plan has no finance. |
-| `resident/payments/pay-dues` | `pay-form` | Needs Stripe keys and a connected account. |
-
-Captured but showing an honest empty state: `ntf-center` (no notifications
-yet), `pay-hist` (no payments yet), `vs-deny` (the step is the add button) and
-`gap-over` (nothing overdue in the demo).
+- `manager/website/transparency-page:tp-public`: the public page is host-based
+  (`<slug>.localhost/transparency`) and manifests take a path only.

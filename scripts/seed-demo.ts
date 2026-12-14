@@ -8,6 +8,7 @@ import {
   billingGroups,
   communities,
   complianceChecklistItems,
+  documentCategories,
   documents,
   emergencyBroadcastRecipients,
   emergencyBroadcasts,
@@ -37,7 +38,6 @@ import {
   linkSeededResidentUnits,
   reconcilePublicUserIdWithAuthId,
   seedRoles,
-  type SeededDocumentCategoryIds,
   type SeedCommunityConfig,
   type SeedCommunityResult,
   type SeedUserConfig,
@@ -1030,15 +1030,12 @@ async function upsertDocument(
   communityId: number,
   filePath: string,
   title: string,
+  description: string,
   uploadedBy: string,
   postedAt: Date,
   categoryId: number | null,
 ): Promise<number> {
-  const fileSize = await ensureSeededDocumentStorage(
-    filePath,
-    title,
-    `${title} (demo transparency seed)`,
-  );
+  const fileSize = await ensureSeededDocumentStorage(filePath, title, description);
 
   const existing = await db
     .select({ id: documents.id })
@@ -1056,13 +1053,14 @@ async function upsertDocument(
       .update(documents)
       .set({
         title,
-        description: `${title} (demo transparency seed)`,
+        description,
         fileName: filePath.split('/').at(-1) ?? `${title}.pdf`,
         fileSize,
         mimeType: 'application/pdf',
         uploadedBy,
         categoryId,
         deletedAt: null,
+        postedAt,
         createdAt: postedAt,
         updatedAt: postedAt,
       })
@@ -1075,13 +1073,14 @@ async function upsertDocument(
     .values({
       communityId,
       title,
-      description: `${title} (demo transparency seed)`,
+      description,
       filePath,
       fileName: filePath.split('/').at(-1) ?? `${title}.pdf`,
       fileSize,
       mimeType: 'application/pdf',
       uploadedBy,
       categoryId,
+      postedAt,
       createdAt: postedAt,
       updatedAt: postedAt,
     })
@@ -1094,30 +1093,34 @@ async function upsertDocument(
   return created.id;
 }
 
-function getTransparencyCategoryId(
-  templateKey: string,
-  categoryIds: SeededDocumentCategoryIds,
+const CHECKLIST_GROUP_CATEGORY_NAME: Record<string, string> = {
+  governing_documents: 'Governing Documents',
+  financial_records: 'Financial Records',
+  meeting_records: 'Meeting Records',
+  insurance: 'Insurance',
+};
+
+/**
+ * The category a checklist record is filed under — the same rule the app
+ * uses when a manager uploads into a checklist row
+ * (`getTemplateDocumentCategory`): the template's own document category,
+ * else its checklist group. So the demo library shows each record where a
+ * real association's would be.
+ */
+async function getChecklistCategoryIdByName(communityId: number): Promise<Map<string, number>> {
+  const rows = await db
+    .select({ id: documentCategories.id, name: documentCategories.name })
+    .from(documentCategories)
+    .where(and(eq(documentCategories.communityId, communityId), isNull(documentCategories.deletedAt)));
+  return new Map(rows.map((row) => [row.name, row.id]));
+}
+
+function getChecklistCategoryId(
+  item: { category: string; documentCategory?: string },
+  categoryIdByName: Map<string, number>,
 ): number | null {
-  switch (templateKey) {
-    case '718_declaration':
-    case '718_bylaws':
-    case '718_articles':
-    case '720_governing_docs':
-    case '720_articles':
-      return categoryIds.declaration ?? categoryIds.rules ?? null;
-    case '718_minutes_rolling_12m':
-    case '720_minutes_rolling_12m':
-      return categoryIds.meeting_minutes ?? categoryIds.announcements ?? null;
-    case '720_meeting_notices':
-      return categoryIds.announcements ?? categoryIds.meeting_minutes ?? null;
-    case '718_insurance':
-    case '718_inspection_reports':
-    case '718_sirs':
-    case '720_insurance':
-      return categoryIds.inspection_reports ?? categoryIds.rules ?? null;
-    default:
-      return categoryIds.rules ?? categoryIds.declaration ?? null;
-  }
+  const name = item.documentCategory ?? CHECKLIST_GROUP_CATEGORY_NAME[item.category];
+  return (name && categoryIdByName.get(name)) || null;
 }
 
 async function setChecklistDocument(
@@ -1192,6 +1195,7 @@ async function seedTransparencyDemoData(
   uploadedBy: string,
 ): Promise<void> {
   const categoryIds = await seedDocumentCategories(communityId, communityType);
+  const categoryIdByName = await getChecklistCategoryIdByName(communityId);
   const template = getComplianceTemplate(communityType);
   if (template.length === 0) {
     return;
@@ -1220,10 +1224,11 @@ async function seedTransparencyDemoData(
     const documentId = await upsertDocument(
       communityId,
       `transparency/${slug}/${item.templateKey}.pdf`,
-      `${item.title} (${slug})`,
+      item.title,
+      item.description,
       uploadedBy,
       postedAt,
-      getTransparencyCategoryId(item.templateKey, categoryIds),
+      getChecklistCategoryId(item, categoryIdByName),
     );
 
     await setChecklistDocument(communityId, item.templateKey, documentId, postedAt);
@@ -1233,10 +1238,12 @@ async function seedTransparencyDemoData(
   if (slug === 'sunset-condos') {
     for (let offset = 11; offset >= 2; offset -= 1) {
       const monthDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset, 15, 14, 0, 0));
+      const monthLabel = monthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
       await upsertDocument(
         communityId,
         `transparency/${slug}/minutes/${monthKey(monthDate)}.pdf`,
-        `Board Minutes ${monthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })}`,
+        `Board Minutes ${monthLabel}`,
+        `Approved minutes of the ${monthLabel} board meeting.`,
         uploadedBy,
         monthDate,
         categoryIds.meeting_minutes ?? categoryIds.announcements ?? null,
@@ -1248,7 +1255,7 @@ async function seedTransparencyDemoData(
   const annualMeetingStart = addDays(now, 30);
   await upsertMeeting(
     communityId,
-    `${slug} Owner Meeting (21-day notice)`,
+    'Annual Owners Meeting',
     'annual',
     annualMeetingStart,
     subDays(annualMeetingStart, 21),
@@ -1257,8 +1264,8 @@ async function seedTransparencyDemoData(
   const missedAnnualStart = addDays(now, 45);
   await upsertMeeting(
     communityId,
-    `${slug} Owner Meeting (10-day notice)`,
-    'annual',
+    'Special Owners Meeting: Roof Replacement',
+    'special',
     missedAnnualStart,
     subDays(missedAnnualStart, 10),
   );
@@ -1266,7 +1273,7 @@ async function seedTransparencyDemoData(
   const boardMeetingStart = addDays(now, 12);
   await upsertMeeting(
     communityId,
-    `${slug} Board Meeting (52-hour notice)`,
+    'Board Meeting: Pool Repairs',
     'board',
     boardMeetingStart,
     addHours(boardMeetingStart, -52),
@@ -1275,7 +1282,7 @@ async function seedTransparencyDemoData(
   const missedBoardStart = addDays(now, 18);
   await upsertMeeting(
     communityId,
-    `${slug} Board Meeting (36-hour notice)`,
+    'Board Budget Workshop',
     'board',
     missedBoardStart,
     addHours(missedBoardStart, -36),

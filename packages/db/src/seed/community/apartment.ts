@@ -2,6 +2,7 @@
 import { and, eq } from '../../filters';
 import { leases, maintenanceRequests } from '../../schema';
 import { db, debugSeed } from './context';
+import { wholeMonthLeaseEnd } from './lease-term';
 import { lookupRegistry, upsertRegistryEntry } from './registry';
 
 export async function seedApartmentLeases(
@@ -75,7 +76,7 @@ export async function seedApartmentLeases(
       unitId,
       residentId,
       startDate: formatDate(startOfMonth(addDays(today, config.leaseStartDays))),
-      endDate: formatDate(addDays(today, config.leaseEndDays)),
+      endDate: formatDate(wholeMonthLeaseEnd(today, config.leaseEndDays)),
       rentAmount: config.rentAmount,
       status: 'active' as const,
     };

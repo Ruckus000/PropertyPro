@@ -45,14 +45,27 @@ export function seedCondoHoaUnits(communityId: number) {
   return seedUnits(communityId, ['1A', '1B', '2A', '2B', '3A', '3B']);
 }
 
-export function seedApartmentUnits(communityId: number) {
-  return seedUnits(communityId, [
+/** The floor an apartment unit number names: 101 → 1, 304 → 3; the penthouses top the building. */
+function apartmentFloor(unitNumber: string): number {
+  return unitNumber.startsWith('PH') ? 5 : Number(unitNumber[0]);
+}
+
+export async function seedApartmentUnits(communityId: number) {
+  const result = await seedUnits(communityId, [
     '101A', '101B', 'PH-1', 'PH-2',
     '101', '102', '103', '104', '105', '106',
     '201', '202', '203', '204', '205', '206',
     '301', '302', '303', '304', '305', '306',
     '401', '402', '403', '404',
   ]);
+  // Floors, so the unit list groups by floor as a real building's does.
+  for (const [index, unitNumber] of result.unitNumbers.entries()) {
+    await db
+      .update(units)
+      .set({ floor: apartmentFloor(unitNumber) })
+      .where(and(eq(units.communityId, communityId), eq(units.id, result.unitIds[index]!)));
+  }
+  return result;
 }
 
 /**
