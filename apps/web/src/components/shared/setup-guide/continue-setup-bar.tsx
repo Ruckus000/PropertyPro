@@ -75,6 +75,7 @@ export function ContinueSetupBar({ done, total, countLabel, next, onContinue, on
   return (
     <section
       aria-labelledby={titleId}
+      data-print-hide
       className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-md border border-edge bg-surface-card px-4 py-3"
     >
       <ProgressRing done={done} total={total} />
