@@ -10,20 +10,21 @@ keywords: ["compliance","score","readiness","percentage","calculation","satisfie
 relatedArticles: ["compliance-dashboard","fix-compliance-gaps"]
 featureGates: [hasCompliance]
 contextPaths: ["/communities/*/compliance"]
-updatedAt: "2026-11-23"
+updatedAt: "2026-12-14"
 ---
 
 Readiness is the share of requirements that apply to you and are satisfied. Every requirement counts equally. The card shows it as a percentage and as “X of Y items satisfied”.
 
 - **Satisfied** counts toward the score.
 - **Action needed**, **Needs board action** and **Overdue** do not count. Overdue also appears in the **Overdue** card.
+- **Posted late** does not count for a year after the record was posted. It is on record and nothing more is owed, so it is not in the **Overdue** card; the Readiness card counts it as "posted late".
 - **Not applicable** is left out entirely.
 
 Readiness = Satisfied ÷ every requirement not marked Not applicable, rounded to a whole percent.
 
 ## When a linked record does not count
 
-- It was posted more than 30 days after the date it was received or created. The row is **Overdue** for a year after it was posted.
+- It was posted more than 30 days after the date it was received or created. The row reads **Posted late** for a year after it was posted.
 - It is a yearly record (the annual budget, the annual financial report, insurance policies) received more than a year ago. The row asks for the current one.
 - It is a rolling 12-month record, such as approved minutes or meeting notices and agendas, and the linked file was posted more than 12 months ago. Keep these current to avoid slow drift.
 

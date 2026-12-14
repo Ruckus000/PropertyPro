@@ -356,6 +356,22 @@ async function main(): Promise<void> {
     return true;
   });
 
+  // dash-apt: demo communities hide the seed's own announcements (their ids are
+  // in the demo registry), so the apartment dashboard's list is otherwise empty.
+  await step('announcement (Sunset Ridge)', async () => {
+    const title = 'Parking lot restriping on Saturday';
+    const existing = await first(apartment.selectFrom(announcements, { id: announcements.id }, eq(announcements.title, title)).limit(1));
+    if (existing) return false;
+    await createAnnouncementForCommunity(apartmentId, {
+      title,
+      body: '<p>Please move cars out of the north lot by 8 am on Saturday. Street parking is fine until 4 pm.</p>',
+      audience: 'all',
+      isPinned: false,
+      publishedBy: siteManagerId,
+    });
+    return true;
+  });
+
   // jr-queue, jr-deny — someone who already has an account (the Sunset Ridge
   // site manager) asks to join Sunset Condos.
   await step('pending join request', async () => {

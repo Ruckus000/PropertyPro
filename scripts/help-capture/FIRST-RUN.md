@@ -93,7 +93,8 @@ only, safe to re-run:
 - an active poll (`poll-vote`);
 - a policy with an agent email (`ins-coi`);
 - the digest turned on (`dig-card`);
-- a pinned announcement outside the demo registry (`dash-ann`, `an-*`);
+- a pinned announcement outside the demo registry (`dash-ann`, `an-*`), and an
+  apartment one (`dash-apt`): demo communities hide the seed's own announcements;
 - an access request (`jr-*`) and an ARC submission (`arcr-*`);
 - elections (`el-*`, `bal-cast`): it also switches `electionsAttorneyReviewed`
   on for Sunset Condos, with a draft, an open and a closed election;

@@ -97,7 +97,8 @@ Categories and their order are in `lib/help/category-meta.ts`.
 - `role` is a `/dev/agent-login` persona: `owner`, `tenant`, `board_member` (an owner with a board seat — use it for `boardOnly` shots), `board_president` (a manager), `cam`, `pm_admin`, `site_manager` (apartment), `founding_admin` (HOA root), `root_sunset`, `root_sunsetridge`.
 - Selectors are Playwright selectors (`role=button[name="Upload"]`, `text=Save`, CSS). Prefer roles and visible labels over classes.
 - `clipTo` (one selector or several; the crop is their union plus `pad`, default 16px) keeps images small: the budget is 250KB per file.
-- `actions`: `click`, `fill`, `select` (a native `<select>`), `press`, `waitFor`, `wait` (≤ 10s), `scrollTo`.
+- `actions`: `click`, `fill`, `select` (a native `<select>`), `press`, `waitFor`, `wait` (≤ 10s), `scrollTo`, and `upload` (puts a file from `scripts/help-capture/files/` into a file input; its name is what the shot shows). A `fill` value may use `{date+N}` or `{datetime+N}`, N days from the capture day.
+- A shot fails on any API error while it loads, so it never shows "Couldn't load…". See `scripts/help-capture/FIRST-RUN.md` before a capture run.
 
 Capture:
 

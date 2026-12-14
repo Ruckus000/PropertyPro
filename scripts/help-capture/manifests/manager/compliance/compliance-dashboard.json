@@ -62,14 +62,14 @@
         },
         {
           "type": "waitFor",
-          "selector": "div.max-w-lg:has(h3:text-is(\"Upload Document\"))"
+          "selector": "role=dialog[name=\"Upload Document\"]"
         },
         {
           "type": "waitFor",
           "selector": "text=Category:"
         }
       ],
-      "clipTo": "div.max-w-lg:has(h3:text-is(\"Upload Document\"))",
+      "clipTo": "role=dialog[name=\"Upload Document\"]",
       "highlight": "role=button[name=\"Upload & Link\"]",
       "step": 3
     },

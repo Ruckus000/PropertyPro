@@ -1251,8 +1251,12 @@ async function seedTransparencyDemoData(
     }
   }
 
-  // Seed meeting notice timing examples.
-  const annualMeetingStart = addDays(now, 30);
+  // Seed meeting notice timing examples, each in the evening (23:00 UTC: 6 pm
+  // Eastern in winter, 7 pm in summer; the demo communities are in Florida),
+  // as a real association schedules them, not at whatever minute the seed ran.
+  const atEvening = (date: Date) =>
+    new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 23, 0));
+  const annualMeetingStart = atEvening(addDays(now, 30));
   await upsertMeeting(
     communityId,
     'Annual Owners Meeting',
@@ -1261,7 +1265,7 @@ async function seedTransparencyDemoData(
     subDays(annualMeetingStart, 21),
   );
 
-  const missedAnnualStart = addDays(now, 45);
+  const missedAnnualStart = atEvening(addDays(now, 45));
   await upsertMeeting(
     communityId,
     'Special Owners Meeting: Roof Replacement',
@@ -1270,7 +1274,7 @@ async function seedTransparencyDemoData(
     subDays(missedAnnualStart, 10),
   );
 
-  const boardMeetingStart = addDays(now, 12);
+  const boardMeetingStart = atEvening(addDays(now, 12));
   await upsertMeeting(
     communityId,
     'Board Meeting: Pool Repairs',
@@ -1279,7 +1283,7 @@ async function seedTransparencyDemoData(
     addHours(boardMeetingStart, -52),
   );
 
-  const missedBoardStart = addDays(now, 18);
+  const missedBoardStart = atEvening(addDays(now, 18));
   await upsertMeeting(
     communityId,
     'Board Budget Workshop',

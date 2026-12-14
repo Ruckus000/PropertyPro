@@ -55,6 +55,8 @@ import { describeApiFailures, expandFillValue, isCaptureBreakingResponse } from 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDir, '..', '..');
 const manifestsRoot = join(scriptDir, 'manifests');
+/** Sample files an `upload` action puts into the page; their names are what the shot shows. */
+const filesRoot = join(scriptDir, 'files');
 const outputRoot = join(repoRoot, 'apps', 'web', 'public', 'help');
 const mediaIndexPath = join(repoRoot, 'apps', 'web', 'src', 'content', 'help', 'media-index.json');
 /** --color-coral-500 fallback; the page's own --interactive-primary wins. */
@@ -183,6 +185,7 @@ async function runActions(page: Page, shot: CaptureShot): Promise<void> {
     else if (action.type === 'scrollTo') {
       await page.locator(action.selector).first().scrollIntoViewIfNeeded();
     } else if (action.type === 'press') await page.keyboard.press(action.key);
+    else if (action.type === 'upload') await page.setInputFiles(action.selector, join(filesRoot, action.file));
   }
 }
 
