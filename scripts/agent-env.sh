@@ -251,11 +251,15 @@ run_sandbox_command() {
   # A clean environment prevents exported production values from leaking into
   # app, seed, and fixture processes. Next runs from the app directory, where
   # app-local .env files are rejected below.
+  # PLAYWRIGHT_TENANT_E2E passes through on purpose: it only switches off the
+  # API rate limit (rate-limit-config.ts), which a help-capture run needs
+  # (scripts/help-capture/FIRST-RUN.md). It carries no credential.
   env -i \
     PATH="$PATH" \
     HOME="${HOME:-/tmp}" \
     TMPDIR="${TMPDIR:-/tmp}" \
     ${pdf_browser:+"PUPPETEER_EXECUTABLE_PATH=$pdf_browser"} \
+    ${PLAYWRIGHT_TENANT_E2E:+"PLAYWRIGHT_TENANT_E2E=$PLAYWRIGHT_TENANT_E2E"} \
     bash -c 'set -a; source "$1"; set +a; cd "$2"; shift 2; exec "$@"' \
     sandbox-runtime "$runtime_env" "$cwd" "$@"
 }

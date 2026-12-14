@@ -48,6 +48,11 @@ export const captureShotSchema = z.object({
   highlight: z.string().optional(),
   /** Step number drawn on the highlight's corner. Needs `highlight`. */
   step: z.number().int().positive().optional(),
+  /**
+   * API statuses this shot expects (e.g. [404] for a record the step shows as
+   * missing). Any other /api/ response >= 400 fails the shot.
+   */
+  allowApiStatus: z.array(z.number().int().min(400).max(599)).optional(),
   /** Clip duration in ms (clips only, max 8s — budget is 1.5MB). */
   durationMs: z.number().int().positive().max(8_000).optional(),
 });

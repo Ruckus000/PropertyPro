@@ -20,6 +20,10 @@
  * Community ids: `{cid}` in a route resolves by seeded slug through
  *          DATABASE_URL, or HELP_CAPTURE_COMMUNITY_IDS="condo=2,hoa=4,apartment=3".
  * Budgets: enforced by guard:help-content; this script warns when exceeded.
+ * Errors:  a shot fails when any /api/ response during it is >= 400 (unless the
+ *          shot lists it in `allowApiStatus`), so a "Couldn't load…" or
+ *          skeleton state can never pass as a help image.
+ * Dates:   fill values may use {date+N} / {datetime+N} (see capture-helpers.ts).
  *
  * Requires: dev server running, ffmpeg on PATH (brew install ffmpeg),
  *           `pnpm playwright:install` done once.
@@ -46,6 +50,7 @@ import {
   type CaptureShot,
 } from './manifest-schema.js';
 import type { MediaIndexEntry } from '../../apps/web/src/lib/help/media-index';
+import { describeApiFailures, expandFillValue, isCaptureBreakingResponse } from './capture-helpers.js';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDir, '..', '..');
@@ -147,11 +152,29 @@ async function hideDevChrome(page: Page): Promise<void> {
     .catch(() => {});
 }
 
+/**
+ * Record every failed API response on the page from now on. Call `assert()`
+ * once the shot's actions have run, before taking the picture.
+ */
+function watchApiFailures(page: Page, shot: CaptureShot): { assert: () => void } {
+  const failures: { status: number; path: string }[] = [];
+  page.on('response', (response) => {
+    if (isCaptureBreakingResponse(response.url(), response.status(), shot.allowApiStatus)) {
+      failures.push({ status: response.status(), path: new URL(response.url()).pathname });
+    }
+  });
+  return {
+    assert: () => {
+      if (failures.length > 0) throw new Error(describeApiFailures(failures));
+    },
+  };
+}
+
 async function runActions(page: Page, shot: CaptureShot): Promise<void> {
   for (const action of shot.actions) {
     if (action.type === 'click') await page.click(action.selector);
     else if (action.type === 'fill')
-      await page.fill(action.selector, action.value);
+      await page.fill(action.selector, expandFillValue(action.value));
     else if (action.type === 'select')
       await page.selectOption(action.selector, action.value);
     else if (action.type === 'waitFor')
@@ -246,15 +269,21 @@ async function captureStill(
   viewport: { width: number; height: number },
 ): Promise<MediaIndexEntry> {
   const page = await context.newPage();
-  await login(page, shot.role);
-  await page.goto(`${BASE_URL}${route}`);
-  await page.waitForLoadState('networkidle');
-  await runActions(page, shot);
-  await hideDevChrome(page);
-  await drawHighlight(page, shot);
-
   const pngPath = join(outDir, `${shot.name}.tmp.png`);
-  await page.screenshot({ path: pngPath, clip: await resolveClip(page, shot, viewport) });
+  try {
+    await login(page, shot.role);
+    const apiFailures = watchApiFailures(page, shot);
+    await page.goto(`${BASE_URL}${route}`);
+    await page.waitForLoadState('networkidle');
+    await runActions(page, shot);
+    apiFailures.assert();
+    await hideDevChrome(page);
+    await drawHighlight(page, shot);
+    await page.screenshot({ path: pngPath, clip: await resolveClip(page, shot, viewport) });
+  } finally {
+    // A failed shot must not leave its page open on the shared context.
+    await page.close();
+  }
 
   // The context captures at deviceScaleFactor 2, so the PNG is 2x pixels.
   // Emit it as @2x, then downscale to half width for the 1x source.
@@ -269,7 +298,6 @@ async function captureStill(
     .webp({ quality: 88 })
     .toFile(join(outDir, `${shot.name}.webp`));
   rmSync(pngPath);
-  await page.close();
   return [width, height, new Date().toISOString().slice(0, 10)];
 }
 
@@ -288,22 +316,29 @@ async function captureClip(
   outDir: string,
   viewport: { width: number; height: number },
 ): Promise<void> {
-  const browser = await chromium.launch(LAUNCH_OPTIONS);
   const videoDir = join(outDir, '.video-tmp');
+  // Empty first: a failed clip's video must never be encoded as the next one.
+  rmSync(videoDir, { recursive: true, force: true });
   mkdirSync(videoDir, { recursive: true });
-  const context = await browser.newContext({
-    viewport,
-    deviceScaleFactor: 2,
-    recordVideo: { dir: videoDir, size: viewport },
-  });
-  const page = await context.newPage();
-  await login(page, shot.role);
-  await page.goto(`${BASE_URL}${route}`);
-  await page.waitForLoadState('networkidle');
-  await runActions(page, shot);
-  if (shot.durationMs) await page.waitForTimeout(shot.durationMs);
-  await context.close();
-  await browser.close();
+  const browser = await chromium.launch(LAUNCH_OPTIONS);
+  try {
+    const context = await browser.newContext({
+      viewport,
+      deviceScaleFactor: 2,
+      recordVideo: { dir: videoDir, size: viewport },
+    });
+    const page = await context.newPage();
+    await login(page, shot.role);
+    const apiFailures = watchApiFailures(page, shot);
+    await page.goto(`${BASE_URL}${route}`);
+    await page.waitForLoadState('networkidle');
+    await runActions(page, shot);
+    if (shot.durationMs) await page.waitForTimeout(shot.durationMs);
+    await context.close();
+    apiFailures.assert();
+  } finally {
+    await browser.close();
+  }
 
   const webm = readdirSync(videoDir).find((f) => f.endsWith('.webm'));
   if (!webm) throw new Error(`no video recorded for ${shot.name}`);

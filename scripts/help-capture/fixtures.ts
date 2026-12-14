@@ -17,6 +17,7 @@ import {
   arcSubmissions,
   communities,
   communityJoinRequests,
+  complianceChecklistItems,
   contractBids,
   contracts,
   createScopedClient,
@@ -61,7 +62,8 @@ import { CAPTURE_COMMUNITIES } from './manifest-schema';
 type Scoped = ReturnType<typeof createScopedClient>;
 
 const DAY = 24 * 60 * 60 * 1000;
-const PACKAGE_MARKER = 'HELP-CAPTURE-PKG';
+/** A UPS-style tracking number; also how a re-run finds the package it made. */
+const PACKAGE_MARKER = '1Z4F82E70312845567';
 
 function assertLocalDatabase(): void {
   const url = process.env.DATABASE_URL;
@@ -470,6 +472,67 @@ async function main(): Promise<void> {
       inspectorName: 'Coastal Home Inspections',
       createdBy: camId,
     });
+    return true;
+  });
+
+  // Compliance help (gap-over, the "Posted late" filter, the dashboard's
+  // attention list). The demo seed posts every condo record on time, so
+  // nothing is owed or late.
+  // Owed and overdue: the insurance record, which the seed leaves unposted,
+  // gets a setup deadline 9 days ago.
+  await step('overdue compliance record (insurance)', async () => {
+    const row = await first<{ id: number; deadline: Date | null }>(
+      condo
+        .selectFrom(
+          complianceChecklistItems,
+          { id: complianceChecklistItems.id, deadline: complianceChecklistItems.deadline },
+          and(
+            eq(complianceChecklistItems.templateKey, '718_insurance'),
+            isNull(complianceChecklistItems.documentId),
+            isNull(complianceChecklistItems.deletedAt),
+          ),
+        )
+        .limit(1),
+    );
+    if (!row) throw new Error('Sunset Condos has no unposted insurance checklist row — run pnpm seed:demo first');
+    if (row.deadline && row.deadline < new Date()) return false;
+    await condo.update(
+      complianceChecklistItems,
+      { deadline: new Date(Date.now() - 9 * DAY) },
+      eq(complianceChecklistItems.id, row.id),
+    );
+    return true;
+  });
+  // Posted late (recorded, not owed): a linked record is judged by its own
+  // clock, posted within 30 days of being received. The Q&A sheet gets a
+  // received date 34 days before it was posted: 4 days late.
+  await step('posted-late compliance record (Q&A sheet)', async () => {
+    const row = await first<{ documentId: number | null }>(
+      condo
+        .selectFrom(
+          complianceChecklistItems,
+          { documentId: complianceChecklistItems.documentId },
+          and(eq(complianceChecklistItems.templateKey, '718_qa_sheet'), isNull(complianceChecklistItems.deletedAt)),
+        )
+        .limit(1),
+    );
+    const doc =
+      row?.documentId != null
+        ? await first<{ id: number; postedAt: Date | null; receivedAt: Date | null }>(
+            condo
+              .selectFrom(
+                documents,
+                { id: documents.id, postedAt: documents.postedAt, receivedAt: documents.receivedAt },
+                eq(documents.id, row.documentId),
+              )
+              .limit(1),
+          )
+        : undefined;
+    if (!doc?.postedAt) throw new Error('The Q&A sheet is not posted — run pnpm seed:demo first');
+    // Compared, not just present: a re-seed re-dates the posting.
+    const receivedAt = new Date(doc.postedAt.getTime() - 34 * DAY);
+    if (doc.receivedAt?.getTime() === receivedAt.getTime()) return false;
+    await condo.update(documents, { receivedAt }, eq(documents.id, doc.id));
     return true;
   });
 

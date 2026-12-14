@@ -152,7 +152,7 @@ export async function seedCommunity(
       id: await seedRegistryDocument(
         communityId,
         `${config.slug}-doc-hoa-budget-report`,
-        `${config.name} HOA Budget Report`,
+        `${config.name} Budget Report`,
         `${config.slug}-hoa-budget-report.pdf`,
         `${config.name} hoa annual budget report`,
         categoryIds.rules ?? null,
