@@ -59,7 +59,6 @@ import { runSeedSafetyChecks } from './lib/seed-safety';
 import { extractRows } from './lib/extract-rows';
 import { findStarterForm, STARTER_ROLE, STARTER_WORDS } from '@/lib/esign/starters/definitions';
 import { wordingFingerprint } from '@/lib/esign/starters/fingerprint';
-import { starterAvailability } from '@/lib/esign/starters/approvals';
 import { checkStarterInput } from '@/lib/esign/starters/input';
 import { renderStarter, type StarterFontBytes } from '@/lib/esign/starters/render';
 import { addressLineOf, contactLineOf } from '@/lib/esign/starters/community-lines';
@@ -1557,9 +1556,6 @@ async function seedStarterRequest(
   const submissionExternalId = crypto.randomUUID();
   const reference = `R-${submissionExternalId.slice(0, 4)}-${submissionExternalId.slice(4, 8)}`.toUpperCase();
 
-  // Demo communities are offered drafts; once an attorney approves a form's
-  // words, the seed draws it as approved, exactly as a real send would.
-  const draft = starterAvailability(definition, communityType, true) === 'draft';
   const { stored, printed } = checkStarterInput(definition, communityType, {
     signerName,
     unit,
@@ -1573,7 +1569,6 @@ async function seedStarterRequest(
       addressLine: addressLineOf(row),
       contactLine: contactLineOf(row),
       values: printed,
-      draft,
       reference,
     },
     readStarterFontBytes(),
@@ -1638,7 +1633,8 @@ async function seedStarterRequest(
         code: definition.code,
         communityType,
         fingerprint: wordingFingerprint(definition, communityType),
-        draft,
+        // Seeded, so no one agreed to the starter terms.
+        termsVersion: null,
         unit: stored.unit,
         details: stored.details,
       },

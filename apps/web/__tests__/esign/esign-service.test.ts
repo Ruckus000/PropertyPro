@@ -947,7 +947,7 @@ describe('esign-service', () => {
         code: 'PET-1',
         communityType: 'condo_718',
         fingerprint: '3FD68168',
-        draft: true,
+        termsVersion: '2026-12-08',
         unit: '304',
         details: {},
       };
@@ -960,6 +960,11 @@ describe('esign-service', () => {
       const [withStarter, without] = insertCalls.filter((c) => c.table === esignEventsTable).map((c) => c.data as Record<string, unknown>);
       expect(withStarter!.eventData).toMatchObject({ templateName: 'Pet registration', starter });
       expect(without!.eventData).not.toHaveProperty('starter');
+      // The audit row names the terms the sender agreed to; a request with no starter form names none.
+      const audits = logAuditEventMock.mock.calls
+        .map((call) => call[0] as { action: string; metadata: Record<string, unknown> })
+        .filter((entry) => entry.action === 'esign_submission_created');
+      expect(audits.map((entry) => entry.metadata.starterTermsVersion)).toEqual(['2026-12-08', undefined]);
     });
 
     it('asks for no code unless the sender said so', async () => {

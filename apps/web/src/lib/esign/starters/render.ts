@@ -55,7 +55,6 @@ export const BODY_LIMIT = FOOTER_TOP - 11 - 6;
 
 const BLACK = grayscale(0);
 const LABEL = grayscale(0.08);
-const SOFT = grayscale(0.35);
 const PALE = grayscale(0.955);
 const SHADE = grayscale(0.9);
 const WHITE = grayscale(1);
@@ -97,8 +96,6 @@ export interface StarterRenderInput {
   contactLine: string;
   /** The values the blocks print: details (dates in words, lists as JSON), name and unit. */
   values: StarterValues;
-  /** Reserves the attorney's notice space and says so in the footer. */
-  draft: boolean;
   /** `R-XXXX-XXXX`, from the request's id; null on a preview, before a request exists. */
   reference: string | null;
 }
@@ -210,8 +207,8 @@ export async function renderStarter(
     page.drawRectangle({ x, y: Y(t + h), width: w, height: h, color });
     printed.push({ kind: 'fill', x, y: Y(t + h), w, h });
   };
-  const frame = (x: number, t: number, w: number, h: number, thickness: number, dash?: number[]) => {
-    page.drawRectangle({ x, y: Y(t + h), width: w, height: h, borderWidth: thickness, borderColor: BLACK, borderDashArray: dash });
+  const frame = (x: number, t: number, w: number, h: number, thickness: number) => {
+    page.drawRectangle({ x, y: Y(t + h), width: w, height: h, borderWidth: thickness, borderColor: BLACK });
     printed.push({ kind: 'frame', x, y: Y(t + h), w, h });
   };
   const hline = (x1: number, x2: number, t: number, thickness = 0.5) => {
@@ -400,18 +397,6 @@ export async function renderStarter(
         }
         return;
       }
-      case 'notice': {
-        if (!input.draft) return;
-        closeGroup();
-        t += 10;
-        const lines = wrap(block.text, 8, MEASURE - 16, italic);
-        const height = 18 + lines.length * 10;
-        frame(MARGIN, t, MEASURE, height, 0.75, [3, 2]);
-        text(FIXED_WORDS.noticeHead, MARGIN + 8, t + 11, 7.5, bold, { color: SOFT });
-        lines.forEach((line, index) => text(line, MARGIN + 8, t + 21 + index * 10, 8, italic, { color: SOFT }));
-        t += height;
-        return;
-      }
       case 'certify': {
         rowRule();
         vline(MARGIN + STUB, t, FILL_H);
@@ -447,7 +432,7 @@ export async function renderStarter(
         hline(MARGIN + STUB, MARGIN + MEASURE, t + SIGN_H);
         label(FIXED_WORDS.printedName, MARGIN + STUB, t + SIGN_H);
         // ponytail: an HOA reads "Maria Pena, Lot or home 42", the box's label rather
-        // than how a person writes an address. Trigger: the attorney's review of the HOA forms.
+        // than how a person writes an address. Trigger: an HOA manager or resident asks for it.
         const printedName = `${input.values.signerName}, ${words.Home} ${input.values.unit}`;
         let nameSize = 11;
         while (nameSize > 8 && face(printedName, regular).widthOfTextAtSize(printedName, nameSize) > MEASURE - STUB - 8) nameSize -= 0.5;
@@ -483,8 +468,7 @@ export async function renderStarter(
     { color: LABEL, align: 'right' },
   );
   const wordingLabel = `${FIXED_WORDS.wording} ${groupedFingerprint(fingerprint)}`;
-  const wordingWidth = text(wordingLabel, MARGIN, FOOTER_TOP + 9, 7.5, regular, { color: LABEL });
-  if (input.draft) text(FIXED_WORDS.draft, MARGIN + wordingWidth + 8, FOOTER_TOP + 9, 7.5, bold, { color: LABEL });
+  text(wordingLabel, MARGIN, FOOTER_TOP + 9, 7.5, regular, { color: LABEL });
   text(
     `${FIXED_WORDS.reference} ${input.reference ?? FIXED_WORDS.referencePending}`,
     MARGIN + MEASURE,

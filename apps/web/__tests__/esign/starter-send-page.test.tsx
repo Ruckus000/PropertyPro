@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { ApiRequestError } from '@/lib/api/request-json';
 import type { StarterFormSummary } from '@/lib/services/esign/starter-render';
+import { STARTER_TERMS, STARTER_TERMS_VERSION } from '@/lib/esign/starters/terms';
 
 const mocks = vi.hoisted(() => ({
   requestJson: vi.fn(),
@@ -41,7 +42,6 @@ const RULES: StarterFormSummary = {
   code: 'RR-1',
   name: "Receipt for the association's rules",
   summary: 'The resident confirms they got a copy of the documents you list.',
-  availability: 'draft',
   homeLabel: 'Unit',
   details: [
     {
@@ -66,13 +66,13 @@ beforeEach(() => {
 });
 
 describe('the Templates tab', () => {
-  it('lists the starter forms this community can send, each opening its own page, drafts marked', () => {
+  it('lists the starter forms this community can send, each opening its own page, as starting points', () => {
     render(
       <TemplatesView
         communityId={3}
         starterForms={[
-          { key: 'rules-receipt', name: RULES.name, summary: RULES.summary, availability: 'draft' },
-          { key: 'pet-registration', name: 'Pet registration', summary: 'Pet facts.', availability: 'approved' },
+          { key: 'rules-receipt', name: RULES.name, summary: RULES.summary },
+          { key: 'pet-registration', name: 'Pet registration', summary: 'Pet facts.' },
         ]}
       />,
     );
@@ -81,8 +81,8 @@ describe('the Templates tab', () => {
       'href',
       '/esign/templates/starter/rules-receipt?communityId=3',
     );
-    expect(screen.getAllByText('Draft')).toHaveLength(1);
-    expect(screen.getByText(/has not been reviewed by an attorney/)).toBeDefined();
+    expect(screen.queryByText('Draft')).toBeNull();
+    expect(screen.getByText(/general starting points, not legal advice/)).toBeDefined();
   });
 
   it('shows no starter section when the community can send none', () => {
@@ -97,7 +97,6 @@ describe('sending a starter form', () => {
     render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
     expect(screen.getByLabelText('Row 1, Document')).toHaveValue('Declaration');
     expect(screen.getByLabelText('Row 2, Document')).toHaveValue('Bylaws');
-    expect(screen.getByText(/has not been reviewed by an attorney/)).toBeDefined();
 
     await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(screen.getByText("Enter the resident's name.")).toBeDefined();
@@ -105,6 +104,8 @@ describe('sending a starter form', () => {
     expect(screen.getByText('Enter the unit.')).toBeDefined();
     expect(screen.getByText('Enter date given.')).toBeDefined();
     expect(screen.getByLabelText("Resident's name")).toHaveAttribute('aria-invalid', 'true');
+    // Nothing to agree to until the form can be sent.
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(mocks.requestJson).not.toHaveBeenCalled();
   });
 
@@ -114,6 +115,29 @@ describe('sending a starter form', () => {
     await user.type(screen.getByLabelText('Unit'), '304');
     await user.type(screen.getByLabelText('Date given'), '2026-12-05');
   }
+
+  /** Send, then agree to the starter terms in the pop-up. */
+  async function sendAndAgree(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await user.click(await screen.findByRole('button', { name: STARTER_TERMS.agree }));
+  }
+
+  it('asks the manager to accept the terms before sending, and Go Back sends nothing', async () => {
+    const user = userEvent.setup();
+    render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
+    await fillIn(user);
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    const dialog = await screen.findByRole('alertdialog', { name: STARTER_TERMS.title });
+    expect(dialog).toHaveTextContent('not legal advice');
+    expect(dialog).toHaveTextContent('PropertyPro is not liable');
+    expect(mocks.requestJson).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Go Back' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(mocks.requestJson).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Resident's name")).toHaveValue('Maria Pena');
+  });
 
   it('sends the starter, one resident, and opens the request', async () => {
     const user = userEvent.setup();
@@ -125,7 +149,7 @@ describe('sending a starter form', () => {
     });
     render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
     await fillIn(user);
-    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await sendAndAgree(user);
 
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/esign/submissions/41?communityId=3'));
     const [url, init] = mocks.requestJson.mock.calls[0]!;
@@ -133,7 +157,7 @@ describe('sending a starter form', () => {
     const body = JSON.parse((init as RequestInit).body as string);
     expect(body).toMatchObject({
       communityId: 3,
-      starter: { key: 'rules-receipt', unit: '304', details: { documents: JSON.stringify([['Declaration', ''], ['Bylaws', '']]), givenBy: '', dateGiven: '2026-12-05' } },
+      starter: { key: 'rules-receipt', termsAccepted: STARTER_TERMS_VERSION, unit: '304', details: { documents: JSON.stringify([['Declaration', ''], ['Bylaws', '']]), givenBy: '', dateGiven: '2026-12-05' } },
       signers: [{ email: 'maria@example.com', name: 'Maria Pena', role: 'resident', sortOrder: 0 }],
       sendEmail: true,
     });
@@ -152,14 +176,14 @@ describe('sending a starter form', () => {
     await fillIn(user);
     await user.click(screen.getByRole('button', { name: 'Preview' }));
     await user.type(screen.getByLabelText('Unit'), 'B');
-    answer({ pdfBase64: btoa('%PDF-1.7 old'), fingerprint: '1273375E', draft: true, title: 'x' });
+    answer({ pdfBase64: btoa('%PDF-1.7 old'), fingerprint: '1273375E', title: 'x' });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Preview' })).not.toBeDisabled());
     expect(screen.queryByTestId('pdf-viewer')).toBeNull();
   });
 
-  it('says a draft is not emailed', () => {
+  it('says the resident is emailed a link', () => {
     render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
-    expect(screen.getByText(/A draft is not emailed/)).toBeDefined();
+    expect(screen.getByText(/We email the resident a link to sign/)).toBeDefined();
   });
 
   it("shows the server's refusal beside the field it names, and keeps what was typed", async () => {
@@ -172,16 +196,33 @@ describe('sending a starter form', () => {
     );
     render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
     await fillIn(user);
-    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await sendAndAgree(user);
     await waitFor(() => expect(screen.getAllByText('The unit can be at most 24 characters.').length).toBeGreaterThan(0));
     expect(screen.getByLabelText('Unit')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText("Resident's name")).toHaveValue('Maria Pena');
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
+  it('asks for a reload when the server refuses the terms this page agreed to', async () => {
+    const user = userEvent.setup();
+    mocks.requestJson.mockRejectedValueOnce(
+      new ApiRequestError('Invalid request body', {
+        status: 400,
+        code: 'VALIDATION_ERROR',
+        details: { fields: [{ field: 'starter.termsAccepted', message: 'Agree to the starter form terms before sending.' }] },
+      }),
+    );
+    render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
+    await fillIn(user);
+    await sendAndAgree(user);
+    await waitFor(() => expect(screen.getByText(/The terms for starter forms changed after this page opened/)).toBeDefined());
+    expect(screen.queryByText('Invalid request body')).toBeNull();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
   it('previews the form as Send would draw it, and clears the preview on any change', async () => {
     const user = userEvent.setup();
-    mocks.requestJson.mockResolvedValueOnce({ pdfBase64: btoa('%PDF-1.7 test'), fingerprint: '1273375E', draft: true, title: 'x' });
+    mocks.requestJson.mockResolvedValueOnce({ pdfBase64: btoa('%PDF-1.7 test'), fingerprint: '1273375E', title: 'x' });
     render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
     await fillIn(user);
     await user.click(screen.getByRole('button', { name: 'Preview' }));
@@ -233,7 +274,7 @@ describe('sending a starter form', () => {
 
     it('sends what is typed in a row as a JSON string of rows, in the preview and the send', async () => {
       const user = userEvent.setup();
-      mocks.requestJson.mockResolvedValueOnce({ pdfBase64: btoa('%PDF-1.7 test'), fingerprint: '1273375E', draft: true, title: 'x' });
+      mocks.requestJson.mockResolvedValueOnce({ pdfBase64: btoa('%PDF-1.7 test'), fingerprint: '1273375E', title: 'x' });
       render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
       await user.type(screen.getByLabelText("Resident's name"), 'Maria Pena');
       await user.type(screen.getByLabelText('Unit'), '304');
@@ -271,7 +312,7 @@ describe('sending a starter form', () => {
     await user.type(screen.getByLabelText("Resident's email"), 'maria@example.com');
     await user.type(screen.getByLabelText('Unit'), '304');
     await user.type(screen.getByLabelText('Date given'), '2026-12-05');
-    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await sendAndAgree(user);
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/esign/submissions/42?communityId=3'));
     const body = JSON.parse((mocks.requestJson.mock.calls[0]![1] as RequestInit).body as string);
     expect(body.starter.details.givenBy).toBe('');
@@ -287,7 +328,7 @@ describe('sending a starter form', () => {
     );
     render(<StarterSendPage communityId={3} form={RULES} initial={null} />);
     await fillIn(user);
-    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await sendAndAgree(user);
     expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0);
     await waitFor(() => expect(screen.getAllByText('Row 1: the document can be at most 60 characters.').length).toBeGreaterThan(0));
   });

@@ -4,8 +4,8 @@
  * The association's name, address and kind come from the community row, never
  * from the request, so a sender cannot print another association's name on a
  * form. The resident's name, the unit and the form's details are what the
- * manager typed, checked by `checkStarterInput`. The attorney gate is applied
- * here, so the preview and the send refuse the same forms.
+ * manager typed, checked by `checkStarterInput`. The kind-of-community check
+ * is applied here, so the preview and the send refuse the same forms.
  */
 import { communities, createScopedClient, esignEvents, esignSigners, esignSubmissions } from '@propertypro/db';
 import { and, eq } from '@propertypro/db/filters';
@@ -13,7 +13,6 @@ import type { CommunityType } from '@propertypro/shared';
 import { NotFoundError, UnprocessableEntityError, ValidationError } from '@/lib/api/errors';
 import { RateLimitError } from '@/lib/api/errors/RateLimitError';
 import { consumeKeyedRateLimit } from '@/lib/api/keyed-rate-limit';
-import { starterAvailability, type StarterAvailability } from '@/lib/esign/starters/approvals';
 import {
   findStarterForm,
   STARTER_WORDS,
@@ -35,40 +34,30 @@ export interface StarterFormSummary {
   code: string;
   name: string;
   summary: string;
-  /** `approved` or `draft`; forms that are unavailable are not listed. */
-  availability: Exclude<StarterAvailability, 'unavailable'>;
   /** The unit's label for this kind of community ("Unit", "Lot or home", "Apartment"). */
   homeLabel: string;
   details: Array<StarterDetail & { defaultValue?: string }>;
 }
 
 /** The starter forms this community can send, with what each needs. */
-export function listStarterForms(communityType: CommunityType, isDemo: boolean): StarterFormSummary[] {
+export function listStarterForms(communityType: CommunityType): StarterFormSummary[] {
   const words = STARTER_WORDS[communityType];
-  return starterFormsForType(communityType).flatMap((definition) => {
-    const availability = starterAvailability(definition, communityType, isDemo);
-    if (availability === 'unavailable') return [];
-    return [
-      {
-        key: definition.key,
-        code: definition.code,
-        name: definition.name(words),
-        summary: definition.summary(words),
-        availability,
-        homeLabel: words.Home,
-        details: definition.details.map((detail) =>
-          detail.kind === 'list' && detail.defaultFrom
-            ? { ...detail, defaultValue: JSON.stringify(words[detail.defaultFrom].map((name) => [name, ''])) }
-            : { ...detail },
-        ),
-      },
-    ];
-  });
+  return starterFormsForType(communityType).map((definition) => ({
+    key: definition.key,
+    code: definition.code,
+    name: definition.name(words),
+    summary: definition.summary(words),
+    homeLabel: words.Home,
+    details: definition.details.map((detail) =>
+      detail.kind === 'list' && detail.defaultFrom
+        ? { ...detail, defaultValue: JSON.stringify(words[detail.defaultFrom].map((name) => [name, ''])) }
+        : { ...detail },
+    ),
+  }));
 }
 
 export interface RenderedStarter {
   definition: StarterDefinition;
-  availability: Exclude<StarterAvailability, 'unavailable'>;
   render: StarterRender;
   /** The values as typed, for the request's records and for "Send again". */
   stored: StarterRawInput;
@@ -79,13 +68,11 @@ export interface RenderedStarter {
 }
 
 /**
- * Check the values and draw the form. Refuses a form this community may not
- * send (wrong kind, or waiting for an attorney and not a demo) and any value
- * the form cannot take, naming the field.
+ * Check the values and draw the form. Refuses a form not written for this kind
+ * of community and any value the form cannot take, naming the field.
  */
 export async function renderStarterForCommunity(
   communityId: number,
-  isDemo: boolean,
   key: string,
   raw: StarterRawInput,
   /** `R-XXXX-XXXX` for a send; null for a preview, which has no request yet. */
@@ -102,13 +89,8 @@ export async function renderStarterForCommunity(
   const communityType = row.communityType as CommunityType;
   const associationName = String(row.name ?? '').trim();
 
-  const availability = starterAvailability(definition, communityType, isDemo);
-  if (availability === 'unavailable') {
-    throw new UnprocessableEntityError(
-      definition.types.includes(communityType)
-        ? "This form is waiting for an attorney's review and can't be sent yet."
-        : 'This form is not offered to this kind of community.',
-    );
+  if (!definition.types.includes(communityType)) {
+    throw new UnprocessableEntityError('This form is not offered to this kind of community.');
   }
 
   try {
@@ -121,14 +103,12 @@ export async function renderStarterForCommunity(
         addressLine: addressLineOf(row),
         contactLine: contactLineOf(row),
         values: printed,
-        draft: availability === 'draft',
         reference,
       },
       loadStarterFontBytes(),
     );
     return {
       definition,
-      availability,
       render,
       stored,
       printed,
@@ -175,7 +155,7 @@ function starterRecordOf(eventData: unknown): EsignStarterRecord | null {
     code: typeof record.code === 'string' ? record.code : '',
     communityType: typeof record.communityType === 'string' ? record.communityType : '',
     fingerprint: typeof record.fingerprint === 'string' ? record.fingerprint : '',
-    draft: record.draft === true,
+    termsVersion: typeof record.termsVersion === 'string' ? record.termsVersion : null,
     unit: record.unit,
     details: Object.fromEntries(Object.entries(details).filter((entry): entry is [string, string] => typeof entry[1] === 'string')),
   };

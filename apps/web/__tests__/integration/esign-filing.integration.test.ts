@@ -81,7 +81,7 @@ describeDb('esign filing into Documents', () => {
               code: 'X-1',
               communityType: 'condo_718',
               fingerprint: '00000000',
-              draft: true,
+              termsVersion: '2026-12-08',
               unit: '4B',
               details: {},
             },

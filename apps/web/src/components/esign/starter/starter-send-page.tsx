@@ -9,6 +9,11 @@
  * needs other words uploads their own PDF. "Preview" draws the form exactly
  * as Send will, and any change afterwards clears it, so the preview on screen
  * is never one the send would not match.
+ *
+ * Send first asks the manager to accept the starter terms (`terms.ts`): the
+ * form is a general starting point and PropertyPro is not liable for it. The
+ * version accepted travels with the send, and the server refuses a starter
+ * send without the current one.
  */
 import { useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -18,9 +23,18 @@ import { Eye, FileSignature, Loader2, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageLayout } from '@propertypro/ui/components/shared/page-layout';
 import { Section, SectionFooter, SectionHeader } from '@propertypro/ui/components/shared/section';
-import { StatusGlyph } from '@propertypro/ui/components/shared/status-glyph';
 import { PageHeader } from '@/components/shared/page-header';
 import { AlertBanner } from '@/components/shared/alert-banner';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -37,6 +51,7 @@ import {
   STARTER_UNIT_MAX,
   type StarterDetail,
 } from '@/lib/esign/starters/definitions';
+import { STARTER_TERMS, STARTER_TERMS_VERSION } from '@/lib/esign/starters/terms';
 import type { StarterFormSummary, StarterSendAgain } from '@/lib/services/esign/starter-render';
 
 // pdfjs loads only when a preview is asked for.
@@ -61,6 +76,8 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** A starter request stays open this long, as a request built in the builder does by default. */
 const EXPIRES_IN_DAYS = 14;
+const TERMS_CHANGED =
+  'The terms for starter forms changed after this page opened. Reload the page to read them, then send again.';
 
 type ListDetail = Extract<StarterDetail, { kind: 'list' }>;
 
@@ -115,6 +132,7 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previewPage, setPreviewPage] = useState(0);
   const [busy, setBusy] = useState<'preview' | 'send' | null>(null);
+  const [askingTerms, setAskingTerms] = useState(false);
   // One key per set of values: a repeated press of Send returns the request already made.
   const attempt = useRef<{ snapshot: string; key: string } | null>(null);
   // What the page holds now, read when a preview comes back: an edit made while
@@ -122,7 +140,6 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
   const latest = useRef('');
 
   const backHref = `/esign?view=templates&communityId=${communityId}`;
-  const isDraft = form.availability === 'draft';
   const snapshot = useMemo(() => JSON.stringify({ name, email, unit, details, message }), [name, email, unit, details, message]);
   latest.current = snapshot;
 
@@ -156,6 +173,11 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
   }
 
   function showFailure(caught: unknown, fallback: string) {
+    // The server takes only the current terms: this page was loaded before they changed.
+    if (caught instanceof ApiRequestError && caught.fields?.some((field) => field.field === 'starter.termsAccepted')) {
+      setError(TERMS_CHANGED);
+      return;
+    }
     if (caught instanceof ApiRequestError && caught.fields?.length) {
       setFieldErrors(Object.fromEntries(caught.fields.map((field) => [field.field, field.message])));
     }
@@ -191,13 +213,21 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
     }
   }
 
-  async function handleSend() {
+  /** Send pressed: check what the page can, then ask for the terms. */
+  function handleSendPressed() {
     const errors = localErrors(true);
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
       setError('Fill in the highlighted fields before sending.');
       return;
     }
+    setError(null);
+    setAskingTerms(true);
+  }
+
+  /** The terms were accepted: send. */
+  async function handleSend() {
+    setAskingTerms(false);
     if (!attempt.current || attempt.current.snapshot !== snapshot) {
       attempt.current = { snapshot, key: crypto.randomUUID() };
     }
@@ -206,10 +236,9 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
     try {
       const created = await createSubmission.mutateAsync({
         requestKey: attempt.current.key,
-        starter: { key: form.key, unit, details },
+        starter: { key: form.key, unit, details, termsAccepted: STARTER_TERMS_VERSION },
         signers: [{ email: email.trim(), name: name.trim(), role: STARTER_ROLE, sortOrder: 0 }],
         signingOrder: 'parallel',
-        // The server never emails a draft, whatever this says.
         sendEmail: true,
         expiresAt: new Date(Date.now() + EXPIRES_IN_DAYS * 24 * 60 * 60 * 1000).toISOString(),
         ...(message.trim() ? { messageBody: message.trim() } : {}),
@@ -239,21 +268,11 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
   return (
     <PageLayout
       template="form"
-      banner={
-        isDraft ? (
-          <AlertBanner
-            status="warning"
-            title="Draft: this form's wording has not been reviewed by an attorney."
-            description="It is offered in demo communities only, the footer of the form says so, and it is never emailed: copy the signing link from the request instead."
-          />
-        ) : undefined
-      }
       header={
         <PageHeader
           title={form.name}
           icon={<FileSignature />}
           description={form.summary}
-          status={isDraft ? <StatusGlyph kind="attention" label="Draft" /> : undefined}
           actions={
             <Button asChild variant="outline">
               <Link href={backHref}>Cancel</Link>
@@ -267,7 +286,7 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
         className="space-y-5"
         onSubmit={(event) => {
           event.preventDefault();
-          void handleSend();
+          handleSendPressed();
         }}
       >
         <Section className="cq">
@@ -470,11 +489,7 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
             />
           </div>
           <SectionFooter
-            note={
-              isDraft
-                ? `A draft is not emailed. The request stays open ${EXPIRES_IN_DAYS} days, and the signed copy is filed in Documents for managers only.`
-                : `We email the resident a link to sign. The request stays open ${EXPIRES_IN_DAYS} days, and the signed copy is filed in Documents for managers only.`
-            }
+            note={`We email the resident a link to sign. The request stays open ${EXPIRES_IN_DAYS} days, and the signed copy is filed in Documents for managers only.`}
           />
         </Section>
 
@@ -484,7 +499,7 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
           <Section>
             <SectionHeader
               title="Preview"
-              description={`This is the form Send will deliver. Wording ${preview.fingerprint}${isDraft ? ', draft' : ''}.`}
+              description={`This is the form Send will deliver. Wording ${preview.fingerprint}.`}
             />
             <div className="p-4">
               <PdfViewer
@@ -517,6 +532,25 @@ export function StarterSendPage({ communityId, form, initial }: StarterSendPageP
           </Button>
         </div>
       </form>
+
+      <AlertDialog open={askingTerms} onOpenChange={setAskingTerms}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{STARTER_TERMS.title}</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3">
+                {STARTER_TERMS.paragraphs.map((paragraph) => (
+                  <p key={paragraph}>{paragraph}</p>
+                ))}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Go Back</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void handleSend()}>{STARTER_TERMS.agree}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </PageLayout>
   );
 }

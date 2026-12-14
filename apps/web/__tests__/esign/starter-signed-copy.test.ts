@@ -23,7 +23,7 @@ async function signedCopy(sourcePath: string, answers: { petName?: string; breed
   const { printed } = checkStarterInput(pet, 'condo_718', { signerName: 'Maria Pena', unit: '304', details: {} });
   const rendered = await renderStarter(
     pet,
-    { communityType: 'condo_718', associationName: 'Sunset Condos', addressLine: '', contactLine: '', values: printed, draft: true, reference: null },
+    { communityType: 'condo_718', associationName: 'Sunset Condos', addressLine: '', contactLine: '', values: printed, reference: null },
     loadStarterFontBytes(),
   );
   createAdminClientMock.mockReturnValue({

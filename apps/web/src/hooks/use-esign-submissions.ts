@@ -156,6 +156,8 @@ export function useCreateEsignSubmission(communityId: number) {
       /** A starter form the server draws for this one resident. */
       starter?: {
         key: string;
+        /** The starter terms version the sender agreed to (`STARTER_TERMS_VERSION`). */
+        termsAccepted: string;
         unit: string;
         details: Record<string, string>;
       };

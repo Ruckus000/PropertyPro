@@ -1,10 +1,10 @@
 /**
  * The fingerprint of a starter form's wording: every word of the page for one
  * kind of community, with the values a manager types left as named holes
- * (`{documents}`, `{unit}`). An attorney approves a fingerprint, not a form, so
- * any change to the words changes the fingerprint and needs a new approval
- * (study PROS-4). A choice (move in or out) changes the words, so every option
- * is included.
+ * (`{documents}`, `{unit}`). The footer prints it so anyone holding a signed
+ * copy can tell which version of the words it carries; any change to the words
+ * changes it (study PROS-4). A choice (move in or out) changes the words, so
+ * every option is included.
  */
 import { createHash } from 'node:crypto';
 import type { CommunityType } from '@propertypro/shared';
@@ -20,7 +20,7 @@ import {
 
 /**
  * Where things sit is not wording: column spans and the bold first column can
- * be retuned without a new approval (design review R18). Field ids, `required`
+ * be retuned without changing the fingerprint (design review R18). Field ids, `required`
  * and the order of the blocks stay in, because they change what is signed.
  */
 const LAYOUT_KEYS = new Set(['span', 'spans', 'boldFirst']);
@@ -68,15 +68,14 @@ export function wordingText(definition: StarterDefinition, communityType: Commun
   );
 }
 
-/** The full SHA-256 of the wording. Approvals are checked against this. */
+/** The full SHA-256 of the wording. */
 export function wordingHash(definition: StarterDefinition, communityType: CommunityType): string {
   return createHash('sha256').update(wordingText(definition, communityType)).digest('hex');
 }
 
 /**
  * The short form printed in the footer, for people to read and quote. Eight
- * characters are enough to name a version, not to prove one: an approval
- * records the full hash.
+ * characters are enough to name a version, not to prove one.
  */
 export function wordingFingerprint(definition: StarterDefinition, communityType: CommunityType): string {
   return wordingHash(definition, communityType).slice(0, 8).toUpperCase();

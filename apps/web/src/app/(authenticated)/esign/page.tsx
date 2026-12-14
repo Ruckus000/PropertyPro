@@ -70,9 +70,11 @@ export default async function EsignPage({ searchParams }: PageProps) {
   }
 
   // Only what the list shows crosses to the client.
-  const starterForms = listStarterForms(membership.communityType, membership.isDemo).map(
-    ({ key, name, summary, availability }) => ({ key, name, summary, availability }),
-  );
+  const starterForms = listStarterForms(membership.communityType).map(({ key, name, summary }) => ({
+    key,
+    name,
+    summary,
+  }));
 
   return (
     <FeatureGate feature="hasEsign" communityId={communityId}>

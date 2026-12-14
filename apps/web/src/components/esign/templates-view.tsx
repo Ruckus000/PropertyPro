@@ -39,7 +39,6 @@ export interface StarterFormListItem {
   key: string;
   name: string;
   summary: string;
-  availability: 'approved' | 'draft';
 }
 
 export interface TemplatesViewProps {
@@ -47,23 +46,14 @@ export interface TemplatesViewProps {
   starterForms?: StarterFormListItem[];
 }
 
-/**
- * Ready-made one-page forms, drawn per resident by the server. Listed only when
- * this community may send at least one: an attorney approved its words, or this
- * is a demo community, which sees drafts marked as such.
- */
+/** Ready-made one-page forms, drawn per resident by the server, for this kind of community. */
 function StarterFormsSection({ communityId, forms }: { communityId: number; forms: StarterFormListItem[] }) {
   if (forms.length === 0) return null;
-  const anyDraft = forms.some((form) => form.availability === 'draft');
   return (
     <Section id="starter-forms">
       <SectionHeader
         title="Starter forms"
-        description={
-          anyDraft
-            ? 'One-page forms the app fills in for each resident. Drafts: their wording has not been reviewed by an attorney, so only demo communities see them.'
-            : 'One-page forms the app fills in for each resident. Their wording cannot be edited; to use other words, create a template.'
-        }
+        description="One-page forms the app fills in for each resident. They are general starting points, not legal advice. Their wording cannot be edited; to use other words, create a template."
       />
       <ul className="divide-y divide-edge-subtle">
         {forms.map((form) => (
@@ -77,9 +67,6 @@ function StarterFormsSection({ communityId, forms }: { communityId: number; form
               </Link>
               <p className="text-sm text-content-secondary">{form.summary}</p>
             </div>
-            {form.availability === 'draft' ? (
-              <StatusGlyph kind="attention" label="Draft" className="whitespace-nowrap" />
-            ) : null}
           </li>
         ))}
       </ul>

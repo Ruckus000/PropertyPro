@@ -51,8 +51,6 @@ export function starterTextCopy(
       case 'sign':
         lines.push(`You sign, and the date you sign is added. Printed name: ${values.signerName}, ${words.Home} ${values.unit}.`);
         break;
-      case 'notice':
-        break;
     }
   }
   return lines.join('\n');

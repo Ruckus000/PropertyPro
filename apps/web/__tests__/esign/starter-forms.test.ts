@@ -3,7 +3,7 @@
  * look: docs/audits/2026-12-05-esign-starter-forms-design-review.md, round 2).
  *
  * Every form, for every kind of community it is offered to, with ordinary
- * values and with every value at its declared maximum, drafted and approved:
+ * values and with every value at its declared maximum:
  * each field is a ruled box actually drawn in the PDF and at least the phone's
  * touch floor, no field covers another box's words, nothing overlaps,
  * everything is inside the margins, labels are unique, and the form fits one
@@ -14,16 +14,15 @@ import path from 'node:path';
 import { PDFDict, PDFDocument, PDFName } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import type { CommunityType } from '@propertypro/shared';
-import { STARTER_APPROVALS, starterAvailability } from '../../src/lib/esign/starters/approvals';
 import {
-  FIXED_WORDS,
   STARTER_FORMS,
   STARTER_NAME_MAX,
   STARTER_UNIT_MAX,
   STARTER_WORDS,
+  starterFormsForType,
   type StarterDefinition,
 } from '../../src/lib/esign/starters/definitions';
-import { wordingFingerprint, wordingHash } from '../../src/lib/esign/starters/fingerprint';
+import { wordingFingerprint } from '../../src/lib/esign/starters/fingerprint';
 import { checkStarterInput, StarterInputError, writeOutDate, type StarterRawInput } from '../../src/lib/esign/starters/input';
 import { BODY_LIMIT, groupedFingerprint, renderStarter, type StarterFontBytes, type StarterRender } from '../../src/lib/esign/starters/render';
 import { starterTextCopy } from '../../src/lib/esign/starters/text-copy';
@@ -86,7 +85,7 @@ const LONG_CONTACT = 'Office (305) 555-0142  ·  management-office@grandbayshore
 async function draw(
   definition: StarterDefinition,
   type: CommunityType,
-  options: { maximum: boolean; draft: boolean; reference?: string | null; contactLine?: string },
+  options: { maximum: boolean; reference?: string | null; contactLine?: string },
 ) {
   const raw: StarterRawInput = options.maximum
     ? {
@@ -104,7 +103,6 @@ async function draw(
       addressLine: options.maximum ? LONG_ADDRESS : '100 Ocean Drive, Miami, FL 33139',
       contactLine: options.contactLine ?? (options.maximum ? LONG_CONTACT : 'Office (305) 555-0142'),
       values: printed,
-      draft: options.draft,
       reference: options.reference === undefined ? 'R-7F3A-91C2' : options.reference,
     },
     fonts,
@@ -113,9 +111,7 @@ async function draw(
 
 const CASES = STARTER_FORMS.flatMap((definition) =>
   definition.types.flatMap((type) =>
-    [false, true].flatMap((maximum) =>
-      [true, false].map((draft) => ({ definition, type, maximum, draft })),
-    ),
+    [false, true].map((maximum) => ({ definition, type, maximum })),
   ),
 );
 
@@ -130,13 +126,13 @@ describe('starter forms: every form, every type, ordinary and maximum values', (
       'keys-receipt',
       'move-report',
     ]);
-    expect(CASES).toHaveLength(13 * 4);
+    expect(CASES).toHaveLength(13 * 2);
   });
 
-  it.each(CASES.map((c) => [`${c.definition.key} ${c.type}${c.maximum ? ' at maximum' : ''}${c.draft ? ' (draft)' : ''}`, c] as const))(
+  it.each(CASES.map((c) => [`${c.definition.key} ${c.type}${c.maximum ? ' at maximum' : ''}`, c] as const))(
     '%s fits one page, passes every layout rule, and every field is a drawn box',
-    async (_name, { definition, type, maximum, draft }) => {
-      const rendered = await draw(definition, type, { maximum, draft });
+    async (_name, { definition, type, maximum }) => {
+      const rendered = await draw(definition, type, { maximum });
       expect(layoutErrors(rendered)).toEqual([]);
       expect(await readBackFieldErrors(rendered.fieldsSchema, rendered.pdfBytes)).toEqual([]);
       expect(rendered.layout.bottom).toBeLessThanOrEqual(BODY_LIMIT);
@@ -163,7 +159,7 @@ describe('the checks themselves go red', () => {
   const pet = STARTER_FORMS.find((form) => form.key === 'pet-registration')!;
 
   it('read-back reports a field moved off its box, and a tick box moved off its square', async () => {
-    const rendered = await draw(pet, 'condo_718', { maximum: false, draft: true });
+    const rendered = await draw(pet, 'condo_718', { maximum: false });
     const moved = structuredClone(rendered.fieldsSchema);
     moved.fields.find((f) => f.id === 'pet_name')!.y += (40 / 792) * 100;
     moved.fields.find((f) => f.id === 'pet_facts_true')!.x += (200 / 612) * 100;
@@ -175,7 +171,7 @@ describe('the checks themselves go red', () => {
   });
 
   it('reports a field that covers another box’s words', async () => {
-    const rendered = await draw(pet, 'condo_718', { maximum: false, draft: true });
+    const rendered = await draw(pet, 'condo_718', { maximum: false });
     const kind = rendered.layout.slots.get('pet_kind')!;
     const label = rendered.layout.printed.find((mark) => mark.text === 'Pet’s name')!;
     label.x = kind.rect.x + 4;
@@ -183,7 +179,7 @@ describe('the checks themselves go red', () => {
   });
 
   it('reports a field smaller than the touch floor', async () => {
-    const rendered = await draw(pet, 'condo_718', { maximum: false, draft: true });
+    const rendered = await draw(pet, 'condo_718', { maximum: false });
     const field = rendered.fieldsSchema.fields.find((f) => f.id === 'pet_weight')!;
     const slot = rendered.layout.slots.get('pet_weight')!;
     slot.rect.h = 40;
@@ -193,31 +189,26 @@ describe('the checks themselves go red', () => {
   });
 });
 
-describe('the draft marking and the footer', () => {
+describe('the footer', () => {
   const rules = STARTER_FORMS[0]!;
   const pet = STARTER_FORMS[1]!;
 
-  it('prints the attorney notice on a draft and not on an approved form', async () => {
-    const draft = await draw(rules, 'condo_718', { maximum: false, draft: true });
-    const approved = await draw(rules, 'condo_718', { maximum: false, draft: false });
+  it('prints the form code, the page and the wording fingerprint', async () => {
+    const rendered = await draw(rules, 'condo_718', { maximum: false });
     const wording = `Wording ${groupedFingerprint(wordingFingerprint(rules, 'condo_718'))}`;
-    for (const rendered of [draft, approved]) {
-      expect(texts(rendered)).toEqual(expect.arrayContaining(['Form RR-1 (Rev. 12/2026)', 'Form page 1 of 1', wording]));
-    }
-    expect(texts(draft)).toContain(FIXED_WORDS.draft);
-    expect(texts(approved)).not.toContain(FIXED_WORDS.draft);
+    expect(texts(rendered)).toEqual(expect.arrayContaining(['Form RR-1 (Rev. 12/2026)', 'Form page 1 of 1', wording]));
   });
 
-  it('keeps the attorney’s space only on a draft', async () => {
-    const draft = await draw(pet, 'condo_718', { maximum: false, draft: true });
-    const approved = await draw(pet, 'condo_718', { maximum: false, draft: false });
-    expect(texts(draft)).toContain(FIXED_WORDS.noticeHead);
-    expect(texts(approved)).not.toContain(FIXED_WORDS.noticeHead);
+  it('says nothing of drafts or attorneys on any form (owner decision, 2026-12-08)', async () => {
+    for (const { definition, type } of CASES.filter((c) => !c.maximum)) {
+      const words = texts(await draw(definition, type, { maximum: false })).join('\n');
+      expect(words, `${definition.key} ${type}`).not.toMatch(/draft|attorney/i);
+    }
   });
 
   it('prints the request reference, or says it comes with the send', async () => {
-    expect(texts(await draw(pet, 'condo_718', { maximum: false, draft: true }))).toContain('Ref. R-7F3A-91C2');
-    expect(texts(await draw(pet, 'condo_718', { maximum: false, draft: true, reference: null }))).toContain('Ref. given when sent');
+    expect(texts(await draw(pet, 'condo_718', { maximum: false }))).toContain('Ref. R-7F3A-91C2');
+    expect(texts(await draw(pet, 'condo_718', { maximum: false, reference: null }))).toContain('Ref. given when sent');
   });
 
   it('takes the reference from the start of the id the request will have', () => {
@@ -228,7 +219,7 @@ describe('the draft marking and the footer', () => {
   });
 
   it('leaves out a contact line it cannot print, rather than refuse the send', async () => {
-    const rendered = await draw(pet, 'condo_718', { maximum: false, draft: true, contactLine: 'Office שלום' });
+    const rendered = await draw(pet, 'condo_718', { maximum: false, contactLine: 'Office שלום' });
     expect(texts(rendered).some((text) => text.includes('Office'))).toBe(false);
     expect(layoutErrors(rendered)).toEqual([]);
   });
@@ -237,7 +228,7 @@ describe('the draft marking and the footer', () => {
     const { printed } = checkStarterInput(pet, 'condo_718', { signerName: 'Lǎo Wáng', unit: '304', details: {} });
     const rendered = await renderStarter(
       pet,
-      { communityType: 'condo_718', associationName: 'Sunset Condos', addressLine: '', contactLine: '', values: printed, draft: true, reference: null },
+      { communityType: 'condo_718', associationName: 'Sunset Condos', addressLine: '', contactLine: '', values: printed, reference: null },
       fonts,
     );
     expect(texts(rendered)).toContain('Lǎo Wáng');
@@ -253,24 +244,23 @@ describe('the draft marking and the footer', () => {
 
 describe('wording fingerprints', () => {
   /**
-   * The words an attorney will read. A change to any word of any form changes
-   * its fingerprint and turns this red: update the list, and the form needs a
-   * new approval before it reaches a real community.
+   * A change to any word of any form changes its fingerprint and turns this
+   * red: update the list in the same change, so a new version is deliberate.
    */
   const EXPECTED: Record<string, string> = {
-    'rules-receipt condo_718': '28FBA73F',
-    'rules-receipt hoa_720': 'B07166A3',
-    'rules-receipt apartment': 'F993136A',
-    'pet-registration condo_718': '71A8F337',
-    'pet-registration hoa_720': 'AE77CE94',
-    'pet-registration apartment': '0E07C863',
-    'vehicle-registration condo_718': '67C1C642',
-    'vehicle-registration hoa_720': '7644ABEB',
-    'vehicle-registration apartment': 'A7F5AAA2',
-    'keys-receipt condo_718': '46E7EF7D',
-    'keys-receipt hoa_720': 'ED2B188B',
-    'keys-receipt apartment': '410004AC',
-    'move-report apartment': 'E02C6D58',
+    'rules-receipt condo_718': '2BDA9990',
+    'rules-receipt hoa_720': '72BBDFF9',
+    'rules-receipt apartment': '4EA8E4E0',
+    'pet-registration condo_718': 'DF22D081',
+    'pet-registration hoa_720': 'B3AFC4C6',
+    'pet-registration apartment': 'EB487A2C',
+    'vehicle-registration condo_718': 'ED240205',
+    'vehicle-registration hoa_720': 'FB5BB7CE',
+    'vehicle-registration apartment': 'B0EA9A56',
+    'keys-receipt condo_718': '537876E4',
+    'keys-receipt hoa_720': '5E3F81F4',
+    'keys-receipt apartment': '77D938F3',
+    'move-report apartment': '6FE004FC',
   };
 
   it('match the list', () => {
@@ -305,45 +295,22 @@ describe('wording fingerprints', () => {
   });
 });
 
-describe('the attorney gate', () => {
-  const rules = STARTER_FORMS[0]!;
+describe('which forms a community is offered', () => {
   const move = STARTER_FORMS.find((form) => form.key === 'move-report')!;
 
-  it('every recorded approval matches the current words', () => {
-    for (const approval of STARTER_APPROVALS) {
-      const form = STARTER_FORMS.find((candidate) => candidate.key === approval.key);
-      expect(form, `approval for unknown form ${approval.key}`).toBeDefined();
-      expect(wordingHash(form!, approval.communityType), `stale approval for ${approval.key} ${approval.communityType}`).toBe(
-        approval.wordingHash,
-      );
-      expect(approval.fingerprint).toBe(approval.wordingHash.slice(0, 8).toUpperCase());
-    }
+  it('offers every form written for a kind of community, with no approval step', () => {
+    expect(starterFormsForType('condo_718').map((form) => form.key)).toEqual([
+      'rules-receipt',
+      'pet-registration',
+      'vehicle-registration',
+      'keys-receipt',
+    ]);
+    expect(starterFormsForType('apartment').map((form) => form.key)).toContain('move-report');
   });
 
-  it('offers an unapproved form to a demo as a draft, and to a real community not at all', () => {
-    expect(starterAvailability(rules, 'condo_718', true, [])).toBe('draft');
-    expect(starterAvailability(rules, 'condo_718', false, [])).toBe('unavailable');
-  });
-
-  it('offers an approved form to everyone, but only for the type and words approved', () => {
-    const approval = {
-      key: 'rules-receipt',
-      communityType: 'condo_718' as const,
-      fingerprint: wordingFingerprint(rules, 'condo_718'),
-      wordingHash: wordingHash(rules, 'condo_718'),
-      approvedBy: 'Test',
-      approvedOn: '2026-12-05',
-    };
-    expect(starterAvailability(rules, 'condo_718', false, [approval])).toBe('approved');
-    expect(starterAvailability(rules, 'condo_718', true, [approval])).toBe('approved');
-    expect(starterAvailability(rules, 'hoa_720', false, [approval])).toBe('unavailable');
-    // The short fingerprint names a version; only the full hash approves one.
-    expect(starterAvailability(rules, 'condo_718', false, [{ ...approval, wordingHash: '0'.repeat(64) }])).toBe('unavailable');
-  });
-
-  it('never offers the move report to a condo or HOA, even to a demo', () => {
-    expect(starterAvailability(move, 'condo_718', true, [])).toBe('unavailable');
-    expect(starterAvailability(move, 'hoa_720', true, [])).toBe('unavailable');
+  it('never offers the move report to a condo or HOA', () => {
+    expect(starterFormsForType('condo_718')).not.toContain(move);
+    expect(starterFormsForType('hoa_720')).not.toContain(move);
   });
 });
 
@@ -401,7 +368,7 @@ describe('what a manager can type', () => {
     expect(printed.parkingSpace).toBe('');
     const rendered = await renderStarter(
       vehicle,
-      { communityType: 'hoa_720', associationName: 'Palm Shores', addressLine: '', contactLine: '', values: printed, draft: true, reference: null },
+      { communityType: 'hoa_720', associationName: 'Palm Shores', addressLine: '', contactLine: '', values: printed, reference: null },
       fonts,
     );
     expect(texts(rendered)).not.toContain('Assigned space or permit');
@@ -443,7 +410,7 @@ describe('what a manager can type', () => {
     await expect(
       renderStarter(
         rules,
-        { communityType: 'condo_718', associationName: 'Sunset Condos', addressLine: '', contactLine: '', values: printed, draft: true, reference: null },
+        { communityType: 'condo_718', associationName: 'Sunset Condos', addressLine: '', contactLine: '', values: printed, reference: null },
         fonts,
       ),
     ).rejects.toMatchObject({ name: 'StarterInputError', field: 'unit' });
@@ -466,7 +433,7 @@ describe('what a manager can type', () => {
     await expect(
       renderStarter(
         roomy,
-        { communityType: 'apartment', associationName: 'Sunset Ridge', addressLine: '', contactLine: '', values: printed, draft: true, reference: null },
+        { communityType: 'apartment', associationName: 'Sunset Ridge', addressLine: '', contactLine: '', values: printed, reference: null },
         fonts,
       ),
     ).rejects.toMatchObject({ name: 'StarterInputError', message: expect.stringContaining('past one page') });

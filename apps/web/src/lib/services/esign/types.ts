@@ -138,8 +138,11 @@ export interface EsignStarterRecord {
   communityType: string;
   /** The wording fingerprint printed in the form's footer. */
   fingerprint: string;
-  /** True when the words were not yet approved by an attorney (a demo community). */
-  draft: boolean;
+  /**
+   * The version of the starter terms (`STARTER_TERMS_VERSION`) the sender
+   * agreed to. Null on requests sent before the terms existed.
+   */
+  termsVersion: string | null;
   unit: string;
   /** The details as typed (dates as `YYYY-MM-DD`). */
   details: Record<string, string>;

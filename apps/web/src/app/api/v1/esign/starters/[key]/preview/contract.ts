@@ -25,7 +25,6 @@ export const esignStarterPreviewContract = defineRoute({
   response: z.object({
     title: z.string(),
     fingerprint: z.string(),
-    draft: z.boolean(),
     pdfBase64: z.string(),
   }),
   permission: { resource: 'esign', action: 'write' },
