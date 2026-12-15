@@ -1,40 +1,46 @@
 ---
-title: "Unit statuses, tiles and next steps"
-description: "What each status, summary tile, date colour and next-step link on the Leases page means."
+title: "Unit statuses, filters and next steps"
+description: "What each status, filter, figure, date colour and next-step link on the Leases page means."
 section: manager
 category: leases
 slug: lease-statuses
 communityTypes: [apartment]
 order: 2
-keywords: ["status", "statuses", "tiles", "leased", "expiring", "ending", "holdover", "vacant", "offline", "pre-leased", "month-to-month", "occupancy", "renewals due", "next step", "legend"]
+keywords: ["status", "statuses", "filters", "tiles", "leased", "expiring", "ending", "holdover", "vacant", "offline", "pre-leased", "month-to-month", "occupancy", "renewals due", "next step", "legend"]
 relatedArticles: ["managing-leases", "expiry-alert-windows", "renewing-a-lease"]
 upNext: "adding-a-lease"
 featureGates: [hasLeaseTracking]
 contextPaths: ["/dashboard/leases"]
-updatedAt: "2026-10-04"
-lastReviewedAt: "2026-09-29"
+updatedAt: "2026-12-15"
+lastReviewedAt: "2026-12-15"
 ---
 
 Each row on the Leases page is a unit. Its status describes the lease in effect today, worked out from the lease dates. A lease that starts next month does not make a unit occupied today, and an early end does not empty the unit until the last day.
 
-## Filter the list with a tile
+## Filter the list
 
 <StepByStep>
-<Step title="Select a tile" shot="step-1">
-Select **All units**, **Renewals due**, **Vacant** or **Month-to-month**. The selected tile gets a coloured bar along its bottom edge, and the list shows only the units that tile counts.
+<Step title="Select a filter" shot="step-1">
+The filters under the figures are **All units**, **Renewals due within 90 days**, **Vacant and moving out** and **Month-to-month**. Each shows how many units it lists. The selected one is shaded, and the list shows only its units.
 </Step>
 
 <Step title="Select it again to clear the filter" shot="step-2">
-Selecting the selected tile again, or selecting **All units**, shows every unit.
+Selecting the selected filter again, or selecting **All units**, shows every unit.
 </Step>
 </StepByStep>
 
-## What the tiles count
+## The figures on the page
 
-- **All units** counts every unit. The line below it shows how many are occupied and the occupancy rate, for example **24 occupied · 92.3% occupancy**. A unit is occupied when a lease is in effect today, including a holdover or a unit that is moving out. Offline units are left out of the occupancy rate, and the tile adds **· 2 offline** when there are any.
-- **Renewals due** counts **Expiring** and **Holdover** units whose renewal still needs a decision: no offer yet, an offer sent or expired, or an offer accepted but not yet recorded as signed. The line below says **Ending within 90 days · 3 without an offer**. The number of days is your widest [expiry alert](help:expiry-alert-windows). A red line, such as **1 past end date**, counts holdovers.
-- **Vacant** counts units with no lease in effect today, including pre-leased units, but not offline units. The line below shows **Avg. N days empty** for units with no upcoming lease, and how many are pre-leased, moving out or offline. Selecting it shows **Vacant and moving out**, in three groups: **Vacant**, **Moving out** ("Pre-lease these before they empty") and **Offline** ("Not rentable, so not counted as vacant").
-- **Month-to-month** counts current leases with no end date.
+- **At a glance**, at the top, shows the occupancy rate and **Occupied N of M units**. A unit is occupied when a lease is in effect today, including a holdover or a unit that is moving out. Offline units are left out of the occupancy rate.
+- **Needs attention**, beside it, appears when a lease has run past its end date with no renewal or move-out. Select **Show renewals due** to list those units.
+- The row of figures counts **Vacant** units (no lease in effect today, including pre-leased units, but not offline ones), **Average days empty** for vacant units with no upcoming lease, and units that are **Pre-leased**, **Moving out** or **Offline**. **Renewals with no offer** counts renewals still waiting for an offer.
+
+What each filter lists:
+
+- **All units** lists every unit.
+- **Renewals due within 90 days** lists **Expiring** and **Holdover** units whose renewal still needs a decision: no offer yet, an offer sent or expired, or an offer accepted but not yet recorded as signed. The number of days is your widest [expiry alert](help:expiry-alert-windows).
+- **Vacant and moving out** lists units in three groups: **Vacant**, **Moving out** ("Pre-lease these before they empty") and **Offline** ("Not rentable, so not counted as vacant").
+- **Month-to-month** lists current leases with no end date.
 
 ## Unit statuses
 

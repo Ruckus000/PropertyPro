@@ -6,29 +6,29 @@
     {
       "name": "rs-add",
       "kind": "still",
-      "route": "/dashboard/residents?communityId={cid}",
+      "route": "/dashboard/directory?tab=residents&communityId={cid}",
       "role": "cam",
       "community": "condo",
       "actions": [
         {
           "type": "waitFor",
-          "selector": "role=button[name=\"Add Resident\"]"
+          "selector": "[data-page-header] >> role=button[name=\"Add resident\"]"
         }
       ],
       "clipTo": "[data-page-header]",
-      "highlight": "role=button[name=\"Add Resident\"]",
+      "highlight": "[data-page-header] >> role=button[name=\"Add resident\"]",
       "step": 1
     },
     {
       "name": "rs-form",
       "kind": "still",
-      "route": "/dashboard/residents?communityId={cid}",
+      "route": "/dashboard/directory?tab=residents&communityId={cid}",
       "role": "cam",
       "community": "condo",
       "actions": [
         {
           "type": "click",
-          "selector": "role=button[name=\"Add Resident\"]"
+          "selector": "[data-page-header] >> role=button[name=\"Add resident\"]"
         },
         {
           "type": "waitFor",
@@ -42,17 +42,25 @@
     {
       "name": "rs-resend",
       "kind": "still",
-      "route": "/dashboard/residents?communityId={cid}",
+      "route": "/dashboard/directory?tab=residents&communityId={cid}",
       "role": "cam",
       "community": "condo",
       "actions": [
         {
           "type": "waitFor",
-          "selector": "button[aria-label^=\"Resend invitation\"]"
+          "selector": "role=button[name=/Olivia Owner/]"
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=/Olivia Owner/]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "role=dialog >> role=button[name=/^(Send|Resend) invite$/]"
         }
       ],
-      "clipTo": "li:has(button[aria-label^=\"Resend invitation\"]) >> nth=0",
-      "highlight": "button[aria-label^=\"Resend invitation\"] >> nth=0",
+      "clipTo": "role=dialog",
+      "highlight": "role=dialog >> role=button[name=/^(Send|Resend) invite$/]",
       "step": 3
     },
     {

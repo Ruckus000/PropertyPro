@@ -60,6 +60,23 @@ HELP_CAPTURE_BASE_URL=http://localhost:<port> \
   pnpm agent:env:prepare && scripts/agent-env.sh exec pnpm help:capture:fixtures
   ```
 
+## Leases: capture in story order, on a fresh sandbox
+
+The lease manifests change data as they run: they send a renewal offer, record
+the response, record the renewal, take a unit offline, add and cancel an upcoming
+lease. Each depends on the one before, and `help:capture manager/leases` runs them
+alphabetically, which puts `recording-a-renewal` before `renewing-a-lease`. Reset
+the sandbox (see Re-seeding), then capture them one by one in this order:
+
+```
+lease-statuses managing-leases adding-a-lease editing-a-lease deposit-notice
+ending-a-lease-early move-in-out move-out-and-holdovers renewing-a-lease
+recording-a-renewal transferring-units unit-offline upcoming-lease expiry-alert-windows
+```
+
+`expiry-alert-windows` goes last: it saves a 120-day window, which every lease
+shot after it would show.
+
 ## Fill values that depend on the date
 
 A `fill` value may use `{date+N}` (`YYYY-MM-DD`) or `{datetime+N}`

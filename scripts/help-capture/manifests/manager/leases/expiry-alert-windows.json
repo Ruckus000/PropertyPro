@@ -16,9 +16,13 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         }
       ],
-      "clipTo": "section[aria-labelledby=\"roster-title\"] > div:first-child",
+      "clipTo": "div:has(> div > input[aria-label=\"Search units, residents or emails\"])",
       "community": "apartment"
     },
     {
@@ -30,6 +34,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "click",
@@ -52,6 +60,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "click",

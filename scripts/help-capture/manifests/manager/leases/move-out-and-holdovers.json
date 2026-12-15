@@ -16,6 +16,14 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "tr:has(button[aria-label=\"Open Unit 102\"])"
         }
       ],
       "clipTo": "tr:has(button[aria-label=\"Open Unit 102\"])",
@@ -30,6 +38,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "click",
@@ -52,6 +64,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "click",
@@ -82,6 +98,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "click",
@@ -115,6 +135,18 @@
         {
           "type": "wait",
           "ms": 800
+        },
+        {
+          "type": "press",
+          "key": "Escape"
+        },
+        {
+          "type": "wait",
+          "ms": 500
+        },
+        {
+          "type": "scrollTo",
+          "selector": "tr:has(button[aria-label=\"Open Unit 102\"])"
         }
       ],
       "clipTo": "tr:has(button[aria-label=\"Open Unit 102\"])",
@@ -129,6 +161,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "scrollTo",
@@ -147,6 +183,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "click",
@@ -171,6 +211,10 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "button[aria-label=\"Open Unit 106\"]"
         },
@@ -189,7 +233,7 @@
         {
           "type": "fill",
           "selector": "#mo-move-out",
-          "value": "2026-09-30"
+          "value": "{date-3}"
         },
         {
           "type": "click",
@@ -202,6 +246,18 @@
         {
           "type": "wait",
           "ms": 800
+        },
+        {
+          "type": "press",
+          "key": "Escape"
+        },
+        {
+          "type": "wait",
+          "ms": 500
+        },
+        {
+          "type": "scrollTo",
+          "selector": "tr:has(button[aria-label=\"Open Unit 106\"])"
         }
       ],
       "clipTo": "tr:has(button[aria-label=\"Open Unit 106\"])",

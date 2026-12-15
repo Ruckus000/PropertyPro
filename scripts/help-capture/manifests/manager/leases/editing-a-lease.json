@@ -16,6 +16,14 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "tr:has(button[aria-label=\"Open Unit 104\"])"
         }
       ],
       "clipTo": "tr:has(button[aria-label=\"Open Unit 104\"])",
@@ -30,6 +38,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "click",
@@ -52,6 +64,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "click",
@@ -92,6 +108,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "click",

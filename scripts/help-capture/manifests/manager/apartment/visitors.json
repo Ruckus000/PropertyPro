@@ -63,11 +63,15 @@
         },
         {
           "type": "waitFor",
-          "selector": "role=button[name=/^Revoke$/] >> nth=0"
+          "selector": "role=button[name=/^More actions for/] >> nth=0"
         },
         {
           "type": "click",
-          "selector": "role=button[name=/^Revoke$/] >> nth=0"
+          "selector": "role=button[name=/^More actions for/] >> nth=0"
+        },
+        {
+          "type": "click",
+          "selector": "role=menuitem[name=\"Revoke pass\"]"
         },
         {
           "type": "waitFor",

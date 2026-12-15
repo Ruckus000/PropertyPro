@@ -12,14 +12,11 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "role=button[name=\"Log a package\"] >> nth=0"
+          "selector": "[data-page-header] >> role=button[name=\"Log a package\"]"
         }
       ],
-      "clipTo": [
-        "role=button[name=/^Awaiting pickup/]",
-        "role=button[name=\"Log a package\"] >> nth=0"
-      ],
-      "highlight": "role=button[name=\"Log a package\"] >> nth=0",
+      "clipTo": "[data-page-header]",
+      "highlight": "[data-page-header] >> role=button[name=\"Log a package\"]",
       "step": 1
     },
     {

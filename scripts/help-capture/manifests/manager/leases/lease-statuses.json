@@ -18,15 +18,22 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "[aria-label=\"Filter units\"] button:has-text(\"Renewals due\")"
         },
         {
           "type": "waitFor",
-          "selector": "#roster-title:text-is(\"Renewals due\")"
+          "selector": "[aria-label=\"Filter units\"] button[aria-pressed=\"true\"]:has-text(\"Renewals due\")"
         }
       ],
-      "clipTo": "[aria-label=\"Filter units\"]",
+      "clipTo": [
+        "dl[aria-label=\"Unit figures\"]",
+        "[aria-label=\"Filter units\"]"
+      ],
       "community": "apartment"
     },
     {
@@ -40,12 +47,16 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "[aria-label=\"Filter units\"] button:has-text(\"Renewals due\")"
         },
         {
           "type": "waitFor",
-          "selector": "#roster-title:text-is(\"Renewals due\")"
+          "selector": "[aria-label=\"Filter units\"] button[aria-pressed=\"true\"]:has-text(\"Renewals due\")"
         },
         {
           "type": "click",
@@ -53,7 +64,7 @@
         },
         {
           "type": "waitFor",
-          "selector": "#roster-title:text-is(\"All units\")"
+          "selector": "[aria-label=\"Filter units\"] button[aria-pressed=\"true\"]:has-text(\"All units\")"
         }
       ],
       "clipTo": "[aria-label=\"Filter units\"]",
