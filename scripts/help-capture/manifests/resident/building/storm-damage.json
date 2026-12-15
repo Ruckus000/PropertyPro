@@ -16,7 +16,7 @@
         }
       ],
       "clipTo": [
-        "#storm-damage-heading",
+        "[data-page-header]",
         "role=button[name=\"Report Damage\"] >> nth=0"
       ],
       "highlight": "role=button[name=\"Report Damage\"] >> nth=0",

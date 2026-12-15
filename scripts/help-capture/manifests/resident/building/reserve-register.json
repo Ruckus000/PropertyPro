@@ -12,10 +12,10 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "#reserve-transparency-heading"
+          "selector": "section[aria-label=\"Reserve Register\"]"
         }
       ],
-      "clipTo": "section[aria-labelledby=\"reserve-transparency-heading\"]"
+      "clipTo": "section[aria-label=\"Reserve Register\"]"
     }
   ]
 }

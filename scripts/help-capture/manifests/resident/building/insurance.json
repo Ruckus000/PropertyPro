@@ -12,10 +12,10 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "#insurance-summary-heading"
+          "selector": "h2:text-is(\"Master Policy\")"
         }
       ],
-      "clipTo": "section[aria-labelledby=\"insurance-summary-heading\"]"
+      "clipTo": "section:has(h2:text-is(\"Master Policy\"))"
     },
     {
       "name": "ins-coi",
@@ -50,10 +50,14 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "#wind-mitigation-heading"
+          "selector": "h2:text-is(\"Wind Mitigation\")"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "section:has(h2:text-is(\"Wind Mitigation\"))"
         }
       ],
-      "clipTo": "section[aria-labelledby=\"wind-mitigation-heading\"]"
+      "clipTo": "section:has(h2:text-is(\"Wind Mitigation\"))"
     }
   ]
 }

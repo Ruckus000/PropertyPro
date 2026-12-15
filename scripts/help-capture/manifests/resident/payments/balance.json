@@ -12,10 +12,10 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "th:text-is(\"Late Fee\")"
+          "selector": "th:text-is(\"Late fee\")"
         }
       ],
-      "clipTo": "div.overflow-x-auto:has(th:text-is(\"Late Fee\"))"
+      "clipTo": "table:has(th:text-is(\"Late fee\"))"
     },
     {
       "name": "bal-clear",

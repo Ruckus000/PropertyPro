@@ -115,7 +115,10 @@ only, safe to re-run:
 - an access request (`jr-*`) and an ARC submission (`arcr-*`);
 - elections (`el-*`, `bal-cast`): it also switches `electionsAttorneyReviewed`
   on for Sunset Condos, with a draft, an open and a closed election;
-- a meeting this month (`mt-day`) and a past meeting with minutes (`mt-past`, `min-list`);
+- a meeting up to five days ahead, still this month (`mt-day`, `mt-detail`), and a past
+  meeting with minutes (`mt-past`, `min-list`);
+- a community to join, "Sunrise Palms Condominium" (`gs-join-*`): community search
+  never lists demo communities, and every seeded community is one;
 - a forum thread (`fr-list`), reserve assets (`rv-list`) and a storm report (`st-list`);
 - a condo maintenance request (`wo-inbox`, `mr-list`) and a wind-mitigation report (`ins-wind`);
 - one compliance record that is owed and overdue (insurance) and one posted late

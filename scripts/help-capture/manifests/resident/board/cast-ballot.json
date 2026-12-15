@@ -39,7 +39,7 @@
         },
         {
           "type": "click",
-          "selector": "role=button[name=\"View Details\"]"
+          "selector": "role=button[name=\"View Details\"s]"
         },
         {
           "type": "waitFor",

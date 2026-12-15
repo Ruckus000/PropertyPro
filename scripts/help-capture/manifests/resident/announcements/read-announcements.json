@@ -12,12 +12,12 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "section:has(> h2:text-is(\"Pinned\"))"
+          "selector": "section:has(h2:text-is(\"Pinned\"))"
         }
       ],
       "clipTo": [
-        "section:has(> h2:text-is(\"Pinned\"))",
-        "article >> nth=-1"
+        "[data-page-header]",
+        "section:has(h2:text-is(\"Pinned\"))"
       ]
     },
     {
@@ -29,11 +29,11 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "section:has(> h2:text-is(\"Pinned\"))"
+          "selector": "section:has(h2:text-is(\"Pinned\"))"
         }
       ],
-      "clipTo": "section:has(> h2:text-is(\"Pinned\"))",
-      "highlight": "section:has(> h2:text-is(\"Pinned\")) >> article span:text-is(\"Pinned\")",
+      "clipTo": "section:has(h2:text-is(\"Pinned\"))",
+      "highlight": "h2:text-is(\"Pinned\")",
       "step": 1
     }
   ]

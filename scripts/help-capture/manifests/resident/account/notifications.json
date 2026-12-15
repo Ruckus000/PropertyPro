@@ -66,7 +66,7 @@
         }
       ],
       "clipTo": [
-        "role=checkbox[name=\"Announcements\"s]",
+        "text=Calendar event reminder timing",
         "role=button[name=\"Save Preferences\"s]"
       ],
       "highlight": "role=button[name=\"Save Preferences\"s]",
@@ -84,7 +84,10 @@
           "selector": "role=button[name=\"Mark all read\"]"
         }
       ],
-      "clipTo": "main"
+      "clipTo": [
+        "[data-page-header]",
+        "main section >> nth=-1"
+      ]
     }
   ]
 }

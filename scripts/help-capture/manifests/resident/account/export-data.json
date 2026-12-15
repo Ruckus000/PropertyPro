@@ -28,7 +28,10 @@
         "role=menu"
       ],
       "highlight": "role=menuitem[name=\"Data Export\"]",
-      "step": 1
+      "step": 1,
+      "allowApiStatus": [
+        403
+      ]
     },
     {
       "name": "exp-auth",
@@ -52,7 +55,10 @@
       ],
       "clipTo": "role=dialog[name=\"Confirm your identity\"]",
       "highlight": "#reauth-password",
-      "step": 2
+      "step": 2,
+      "allowApiStatus": [
+        403
+      ]
     }
   ]
 }
