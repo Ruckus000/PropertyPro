@@ -16,9 +16,13 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         }
       ],
-      "clipTo": "section[aria-labelledby=\"roster-title\"] > div:first-child",
+      "clipTo": "[data-page-header]",
       "community": "apartment"
     },
     {
@@ -32,8 +36,12 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
-          "selector": "section[aria-labelledby=\"roster-title\"] > div:first-child button:text-is(\"New lease\")"
+          "selector": "[data-page-header] >> role=button[name=\"New lease\"]"
         },
         {
           "type": "waitFor",
@@ -58,8 +66,12 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
-          "selector": "section[aria-labelledby=\"roster-title\"] > div:first-child button:text-is(\"New lease\")"
+          "selector": "[data-page-header] >> role=button[name=\"New lease\"]"
         },
         {
           "type": "waitFor",
@@ -106,8 +118,12 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
-          "selector": "section[aria-labelledby=\"roster-title\"] > div:first-child button:text-is(\"New lease\")"
+          "selector": "[data-page-header] >> role=button[name=\"New lease\"]"
         },
         {
           "type": "waitFor",
@@ -136,8 +152,12 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
-          "selector": "section[aria-labelledby=\"roster-title\"] > div:first-child button:text-is(\"New lease\")"
+          "selector": "[data-page-header] >> role=button[name=\"New lease\"]"
         },
         {
           "type": "waitFor",
@@ -175,8 +195,12 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
-          "selector": "section[aria-labelledby=\"roster-title\"] > div:first-child button:text-is(\"New lease\")"
+          "selector": "[data-page-header] >> role=button[name=\"New lease\"]"
         },
         {
           "type": "waitFor",
@@ -224,8 +248,12 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
-          "selector": "section[aria-labelledby=\"roster-title\"] > div:first-child button:text-is(\"New lease\")"
+          "selector": "[data-page-header] >> role=button[name=\"New lease\"]"
         },
         {
           "type": "waitFor",
@@ -254,8 +282,12 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
-          "selector": "section[aria-labelledby=\"roster-title\"] > div:first-child button:text-is(\"New lease\")"
+          "selector": "[data-page-header] >> role=button[name=\"New lease\"]"
         },
         {
           "type": "waitFor",

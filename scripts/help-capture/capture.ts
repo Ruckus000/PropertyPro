@@ -145,11 +145,15 @@ async function login(page: Page, role: string): Promise<void> {
  * badge) so they never bleed into production help media. No-op in a real
  * production build where these elements don't exist.
  */
-async function hideDevChrome(page: Page): Promise<void> {
+async function hideDevChrome(page: Page, shot: CaptureShot): Promise<void> {
+  // A toast is hidden too, unless the shot is of the toast: left up, it covers
+  // the panel a step shows, and headless pages can keep it up indefinitely.
+  const showsToast = JSON.stringify([shot.clipTo, shot.highlight]).includes('sonner');
   await page
     .addStyleTag({
       content:
-        'nextjs-portal,[data-next-badge-root],[data-nextjs-toast],#__next-build-watcher,#__next-dev-tools-indicator{display:none !important}',
+        'nextjs-portal,[data-next-badge-root],[data-nextjs-toast],#__next-build-watcher,#__next-dev-tools-indicator{display:none !important}' +
+        (showsToast ? '' : '[data-sonner-toaster]{display:none !important}'),
     })
     .catch(() => {});
 }
@@ -279,8 +283,10 @@ async function captureStill(
     await page.goto(`${BASE_URL}${route}`);
     await page.waitForLoadState('networkidle');
     await runActions(page, shot);
+    // Let CSS transitions finish (a filter's selected shading fades in).
+    await page.waitForTimeout(300);
     apiFailures.assert();
-    await hideDevChrome(page);
+    await hideDevChrome(page, shot);
     await drawHighlight(page, shot);
     await page.screenshot({ path: pngPath, clip: await resolveClip(page, shot, viewport) });
   } finally {

@@ -18,6 +18,10 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "button[aria-label=\"Open Unit 103\"]"
         },
@@ -41,7 +45,7 @@
         {
           "type": "fill",
           "selector": "#dp-received",
-          "value": "2026-09-10"
+          "value": "{date-10}"
         },
         {
           "type": "select",
@@ -84,6 +88,10 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "button[aria-label=\"Open Unit 103\"]"
         },
@@ -114,6 +122,10 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "button[aria-label=\"Open Unit 103\"]"
         },
@@ -140,7 +152,7 @@
         {
           "type": "fill",
           "selector": "#dp-u-sent",
-          "value": "2026-09-15"
+          "value": "{date-5}"
         }
       ],
       "clipTo": "[role=\"dialog\"]:has(h2:has-text(\"Deposit ·\"))",
@@ -157,6 +169,10 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "button[aria-label=\"Open Unit 103\"]"
         },
@@ -183,7 +199,7 @@
         {
           "type": "fill",
           "selector": "#dp-u-sent",
-          "value": "2026-09-15"
+          "value": "{date-5}"
         },
         {
           "type": "click",

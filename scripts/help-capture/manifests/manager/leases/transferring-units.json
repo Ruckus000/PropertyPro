@@ -18,15 +18,19 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
-          "selector": "button[aria-label=\"Open Unit 202\"]"
+          "selector": "button[aria-label=\"Open Unit 103\"]"
         },
         {
           "type": "waitFor",
-          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 202\"))"
+          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 103\"))"
         }
       ],
-      "clipTo": "[role=\"dialog\"]:has(h2:text-is(\"Unit 202\"))",
+      "clipTo": "[role=\"dialog\"]:has(h2:text-is(\"Unit 103\"))",
       "community": "apartment"
     },
     {
@@ -40,16 +44,20 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
-          "selector": "button[aria-label=\"Open Unit 202\"]"
+          "selector": "button[aria-label=\"Open Unit 103\"]"
         },
         {
           "type": "waitFor",
-          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 202\"))"
+          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 103\"))"
         },
         {
           "type": "click",
-          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 202\")) button:text-is(\"Transfer to another unit\")"
+          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 103\")) button:text-is(\"Transfer to another unit\")"
         },
         {
           "type": "waitFor",
@@ -70,16 +78,20 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
-          "selector": "button[aria-label=\"Open Unit 202\"]"
+          "selector": "button[aria-label=\"Open Unit 103\"]"
         },
         {
           "type": "waitFor",
-          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 202\"))"
+          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 103\"))"
         },
         {
           "type": "click",
-          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 202\")) button:text-is(\"Transfer to another unit\")"
+          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 103\")) button:text-is(\"Transfer to another unit\")"
         },
         {
           "type": "waitFor",
@@ -100,16 +112,20 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
-          "selector": "button[aria-label=\"Open Unit 202\"]"
+          "selector": "button[aria-label=\"Open Unit 103\"]"
         },
         {
           "type": "waitFor",
-          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 202\"))"
+          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 103\"))"
         },
         {
           "type": "click",
-          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 202\")) button:text-is(\"Transfer to another unit\")"
+          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 103\")) button:text-is(\"Transfer to another unit\")"
         },
         {
           "type": "waitFor",
@@ -134,16 +150,20 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
-          "selector": "button[aria-label=\"Open Unit 202\"]"
+          "selector": "button[aria-label=\"Open Unit 103\"]"
         },
         {
           "type": "waitFor",
-          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 202\"))"
+          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 103\"))"
         },
         {
           "type": "click",
-          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 202\")) button:text-is(\"Transfer to another unit\")"
+          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 103\")) button:text-is(\"Transfer to another unit\")"
         },
         {
           "type": "waitFor",
@@ -172,16 +192,20 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
-          "selector": "button[aria-label=\"Open Unit 202\"]"
+          "selector": "button[aria-label=\"Open Unit 103\"]"
         },
         {
           "type": "waitFor",
-          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 202\"))"
+          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 103\"))"
         },
         {
           "type": "click",
-          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 202\")) button:text-is(\"Transfer to another unit\")"
+          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 103\")) button:text-is(\"Transfer to another unit\")"
         },
         {
           "type": "waitFor",
@@ -206,16 +230,20 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
-          "selector": "button[aria-label=\"Open Unit 202\"]"
+          "selector": "button[aria-label=\"Open Unit 103\"]"
         },
         {
           "type": "waitFor",
-          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 202\"))"
+          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 103\"))"
         },
         {
           "type": "click",
-          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 202\")) button:text-is(\"Transfer to another unit\")"
+          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 103\")) button:text-is(\"Transfer to another unit\")"
         },
         {
           "type": "waitFor",

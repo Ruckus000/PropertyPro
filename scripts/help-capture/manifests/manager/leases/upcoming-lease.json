@@ -18,6 +18,10 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "button[aria-label=\"New lease, Unit 305\"]"
         },
@@ -58,6 +62,18 @@
         {
           "type": "wait",
           "ms": 1500
+        },
+        {
+          "type": "press",
+          "key": "Escape"
+        },
+        {
+          "type": "wait",
+          "ms": 500
+        },
+        {
+          "type": "scrollTo",
+          "selector": "tr:has(button[aria-label=\"Open Unit 305\"])"
         }
       ],
       "clipTo": "tr:has(button[aria-label=\"Open Unit 305\"])",
@@ -72,6 +88,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "click",
@@ -102,6 +122,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "click",
@@ -138,6 +162,10 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "button[aria-label=\"Open Unit 305\"]"
         },
@@ -162,6 +190,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "click",
@@ -198,6 +230,10 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "button[aria-label=\"Open Unit 305\"]"
         },
@@ -224,6 +260,10 @@
         {
           "type": "waitFor",
           "selector": "[data-sonner-toast]"
+        },
+        {
+          "type": "wait",
+          "ms": 800
         }
       ],
       "clipTo": "[data-sonner-toast]",

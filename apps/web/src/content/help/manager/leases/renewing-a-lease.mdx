@@ -12,7 +12,7 @@ upNext: "recording-a-renewal"
 statutes: ["§83.575", "§83.57", "§83.49"]
 featureGates: [hasLeaseTracking]
 contextPaths: ["/dashboard/leases"]
-updatedAt: "2026-10-04"
+updatedAt: "2026-12-15"
 lastReviewedAt: "2026-09-29"
 ---
 
@@ -22,7 +22,7 @@ A renewal has three steps on this page: send the offer, record the resident's an
 
 <StepByStep>
 <Step title="Select Renewals due" shot="step-1">
-The **Renewals due** tile counts leases that end within your widest [expiry alert](help:expiry-alert-windows), plus holdovers, that still need a renewal decision. Select it. The list is sorted by **Lease end**, soonest first, with holdovers at the top.
+The **Renewals due within 90 days** filter (the number is your widest alert) counts leases that end within your widest [expiry alert](help:expiry-alert-windows), plus holdovers, that still need a renewal decision. Select it. The list is sorted by **Lease end**, soonest first, with holdovers at the top.
 </Step>
 
 <Step title="Select Send offer" shot="step-2">
@@ -67,7 +67,7 @@ Under **What did the resident say?**, choose **Accepted**, **Declined** or **Wit
 The button matches your choice: **Record acceptance**, **Record decline** or **Withdraw offer**.
 
 - **Accepted:** the row shows **Accepted · not signed** and **Record renewal**. Next, [record the signed renewal](help:recording-a-renewal).
-- **Declined:** the row shows **Declined · out** with the move-out date, and **Pre-lease**. The unit leaves **Renewals due** and is listed in the **Moving out** group under **Vacant**. If the move-out date has already passed, the lease closes right away.
+- **Declined:** the row shows **Declined · out** with the move-out date, and **Pre-lease**. The unit leaves **Renewals due** and is listed in the **Moving out** group under **Vacant and moving out**. If the move-out date has already passed, the lease closes right away.
 - **Withdraw offer:** the row goes back to **No offer yet** and **Send offer**, so you can send a new offer.
 </Step>
 </StepByStep>
@@ -91,7 +91,7 @@ Both are described in [Record a move-out or a holdover](help:move-out-and-holdov
 
 ## Month-to-month leases
 
-Select the **Month-to-month** tile to see leases with no end date. Their **Lease end** column shows **No end date** and **Since** the start date. In the unit panel, **Move-out notice required** says **30 days (§83.57)**.
+Select the **Month-to-month** filter to see leases with no end date. Their **Lease end** column shows **No end date** and **Since** the start date. In the unit panel, **Move-out notice required** says **30 days (§83.57)**.
 
 Month-to-month leases don't appear in **Renewals due**. To move a resident onto a fixed term, offer one from the unit panel:
 

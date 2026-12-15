@@ -18,6 +18,10 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "button[aria-label=\"Open Unit 201\"]"
         },
@@ -38,6 +42,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "click",
@@ -74,6 +82,10 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "button[aria-label=\"Open Unit 201\"]"
         },
@@ -96,7 +108,7 @@
         {
           "type": "fill",
           "selector": "#mo-move-out",
-          "value": "2026-10-31"
+          "value": "{date+20}"
         }
       ],
       "clipTo": "[role=\"dialog\"]:has(h2:has-text(\"End \"))",
@@ -113,6 +125,10 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "button[aria-label=\"Open Unit 201\"]"
         },
@@ -135,7 +151,7 @@
         {
           "type": "fill",
           "selector": "#mo-move-out",
-          "value": "2026-10-31"
+          "value": "{date+20}"
         },
         {
           "type": "scrollTo",

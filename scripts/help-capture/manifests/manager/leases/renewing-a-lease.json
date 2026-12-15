@@ -18,15 +18,19 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "[aria-label=\"Filter units\"] button:has-text(\"Renewals due\")"
         },
         {
           "type": "waitFor",
-          "selector": "#roster-title:text-is(\"Renewals due\")"
+          "selector": "[aria-label=\"Filter units\"] button[aria-pressed=\"true\"]:has-text(\"Renewals due\")"
         }
       ],
-      "clipTo": "section[aria-labelledby=\"roster-title\"]",
+      "clipTo": "section[aria-label=\"Renewals due\"]",
       "community": "apartment"
     },
     {
@@ -40,12 +44,20 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "[aria-label=\"Filter units\"] button:has-text(\"Renewals due\")"
         },
         {
           "type": "waitFor",
-          "selector": "#roster-title:text-is(\"Renewals due\")"
+          "selector": "[aria-label=\"Filter units\"] button[aria-pressed=\"true\"]:has-text(\"Renewals due\")"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "tr:has(button[aria-label=\"Open Unit 101\"])"
         }
       ],
       "clipTo": "tr:has(button[aria-label=\"Open Unit 101\"])",
@@ -62,12 +74,16 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "[aria-label=\"Filter units\"] button:has-text(\"Renewals due\")"
         },
         {
           "type": "waitFor",
-          "selector": "#roster-title:text-is(\"Renewals due\")"
+          "selector": "[aria-label=\"Filter units\"] button[aria-pressed=\"true\"]:has-text(\"Renewals due\")"
         },
         {
           "type": "click",
@@ -101,12 +117,16 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "[aria-label=\"Filter units\"] button:has-text(\"Renewals due\")"
         },
         {
           "type": "waitFor",
-          "selector": "#roster-title:text-is(\"Renewals due\")"
+          "selector": "[aria-label=\"Filter units\"] button[aria-pressed=\"true\"]:has-text(\"Renewals due\")"
         },
         {
           "type": "click",
@@ -135,12 +155,16 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "[aria-label=\"Filter units\"] button:has-text(\"Renewals due\")"
         },
         {
           "type": "waitFor",
-          "selector": "#roster-title:text-is(\"Renewals due\")"
+          "selector": "[aria-label=\"Filter units\"] button[aria-pressed=\"true\"]:has-text(\"Renewals due\")"
         },
         {
           "type": "click",
@@ -169,12 +193,16 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "[aria-label=\"Filter units\"] button:has-text(\"Renewals due\")"
         },
         {
           "type": "waitFor",
-          "selector": "#roster-title:text-is(\"Renewals due\")"
+          "selector": "[aria-label=\"Filter units\"] button[aria-pressed=\"true\"]:has-text(\"Renewals due\")"
         },
         {
           "type": "click",
@@ -204,6 +232,18 @@
         {
           "type": "wait",
           "ms": 800
+        },
+        {
+          "type": "press",
+          "key": "Escape"
+        },
+        {
+          "type": "wait",
+          "ms": 500
+        },
+        {
+          "type": "scrollTo",
+          "selector": "tr:has(button[aria-label=\"Open Unit 101\"])"
         }
       ],
       "clipTo": "tr:has(button[aria-label=\"Open Unit 101\"])",
@@ -218,6 +258,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "click",
@@ -240,6 +284,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "click",
@@ -272,6 +320,10 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "button[aria-label=\"Record response, Unit 101\"]"
         },
@@ -294,6 +346,18 @@
         {
           "type": "wait",
           "ms": 800
+        },
+        {
+          "type": "press",
+          "key": "Escape"
+        },
+        {
+          "type": "wait",
+          "ms": 500
+        },
+        {
+          "type": "scrollTo",
+          "selector": "tr:has(button[aria-label=\"Open Unit 101\"])"
         }
       ],
       "clipTo": "tr:has(button[aria-label=\"Open Unit 101\"])",
@@ -308,6 +372,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "click",
@@ -330,6 +398,10 @@
         {
           "type": "waitFor",
           "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
         },
         {
           "type": "click",
@@ -366,6 +438,10 @@
           "selector": "[aria-label=\"Filter units\"]"
         },
         {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
           "type": "click",
           "selector": "button[aria-label=\"Open Unit 105\"]"
         },
@@ -396,6 +472,18 @@
         {
           "type": "wait",
           "ms": 800
+        },
+        {
+          "type": "press",
+          "key": "Escape"
+        },
+        {
+          "type": "wait",
+          "ms": 500
+        },
+        {
+          "type": "scrollTo",
+          "selector": "tr:has(button[aria-label=\"Open Unit 105\"])"
         }
       ],
       "clipTo": "tr:has(button[aria-label=\"Open Unit 105\"])",
