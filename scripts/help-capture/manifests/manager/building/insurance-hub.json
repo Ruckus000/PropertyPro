@@ -12,14 +12,14 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "section[aria-labelledby=\"insurance-summary-heading\"] >> role=button[name=\"Add Policy\"] >> nth=0"
+          "selector": "section:has(h2:text-is(\"Master Policy\")) >> role=button[name=\"Add Policy\"] >> nth=0"
         }
       ],
       "clipTo": [
-        "#insurance-summary-heading",
-        "section[aria-labelledby=\"insurance-summary-heading\"] >> role=button[name=\"Add Policy\"] >> nth=0"
+        "role=heading[name=\"Master Policy\"]",
+        "section:has(h2:text-is(\"Master Policy\")) >> role=button[name=\"Add Policy\"] >> nth=0"
       ],
-      "highlight": "section[aria-labelledby=\"insurance-summary-heading\"] >> role=button[name=\"Add Policy\"] >> nth=0",
+      "highlight": "section:has(h2:text-is(\"Master Policy\")) >> role=button[name=\"Add Policy\"] >> nth=0",
       "step": 1
     },
     {
@@ -31,15 +31,23 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "section[aria-labelledby=\"insurance-summary-heading\"] >> role=button[name=\"Add Policy\"] >> nth=0"
+          "selector": "section:has(h2:text-is(\"Master Policy\")) >> role=button[name=\"Add Policy\"] >> nth=0"
         },
         {
           "type": "click",
-          "selector": "section[aria-labelledby=\"insurance-summary-heading\"] >> role=button[name=\"Add Policy\"] >> nth=0"
+          "selector": "section:has(h2:text-is(\"Master Policy\")) >> role=button[name=\"Add Policy\"] >> nth=0"
         },
         {
           "type": "waitFor",
           "selector": "role=dialog[name=\"Add master policy\"]"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "#pol-agent-email"
+        },
+        {
+          "type": "wait",
+          "ms": 300
         }
       ],
       "clipTo": "role=dialog",
@@ -55,11 +63,11 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "section[aria-labelledby=\"wind-mitigation-heading\"] >> role=button[name=\"Add Report\"] >> nth=0"
+          "selector": "section:has(h2:text-is(\"Wind Mitigation\")) >> role=button[name=\"Add Report\"] >> nth=0"
         },
         {
           "type": "click",
-          "selector": "section[aria-labelledby=\"wind-mitigation-heading\"] >> role=button[name=\"Add Report\"] >> nth=0"
+          "selector": "section:has(h2:text-is(\"Wind Mitigation\")) >> role=button[name=\"Add Report\"] >> nth=0"
         },
         {
           "type": "waitFor",

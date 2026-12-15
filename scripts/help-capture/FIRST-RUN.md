@@ -138,5 +138,10 @@ then look at every image it wrote.
 
 - Account deletion and emergency-broadcast undo: capturing them would schedule
   a deletion or send an alert.
+- `manager/pm/onboard-community` (`ob-add`, `ob-form`, `ob-plan`): Add Community
+  shows only for the portfolio's billing owner while they are a root manager in
+  it (`decideAddCommunityAccess`). The demo's billing owner (`pm_admin`) is a
+  property manager everywhere, and making it a root would take the root seat
+  from a persona other shots and e2e specs use. The steps render as text.
 - `manager/website/transparency-page:tp-public`: the public page is host-based
   (`<slug>.localhost/transparency`) and manifests take a path only.

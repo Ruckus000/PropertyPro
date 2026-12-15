@@ -65,7 +65,7 @@
           "value": "1200.00"
         }
       ],
-      "clipTo": "div.max-w-lg:has(h2:text-is(\"Create Assessment\"))",
+      "clipTo": "role=dialog",
       "highlight": "div.grid.grid-cols-2:has(input[placeholder=\"350.00\"])",
       "step": 3
     },
@@ -134,11 +134,11 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "h3:text-is(\"Monthly Maintenance Assessment\")"
+          "selector": "role=button[name=\"Monthly Maintenance Assessment\"]"
         },
         {
           "type": "click",
-          "selector": "div[role=\"button\"]:has(h3:text-is(\"Monthly Maintenance Assessment\"))"
+          "selector": "role=button[name=\"Monthly Maintenance Assessment\"]"
         },
         {
           "type": "waitFor",
@@ -146,10 +146,10 @@
         },
         {
           "type": "waitFor",
-          "selector": "th:text-is(\"Late Fee\")"
+          "selector": "th:text-is(\"Late fee\")"
         }
       ],
-      "clipTo": "div.rounded-md.border:has(h3:has-text(\"Line Items\"))"
+      "clipTo": "section:has(h3:has-text(\"Line Items\"))"
     },
     {
       "name": "as-delinq",

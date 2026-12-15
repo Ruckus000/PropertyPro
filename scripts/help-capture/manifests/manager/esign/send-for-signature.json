@@ -40,7 +40,7 @@
         },
         {
           "type": "waitFor",
-          "selector": "role=button[name=\"Clone\"]"
+          "selector": "role=link[name=\"Edit Fields\"]"
         },
         {
           "type": "click",
@@ -85,7 +85,7 @@
         },
         {
           "type": "waitFor",
-          "selector": "role=button[name=\"Clone\"]"
+          "selector": "role=link[name=\"Edit Fields\"]"
         },
         {
           "type": "click",
@@ -111,7 +111,7 @@
           "value": "Please sign before the annual meeting."
         }
       ],
-      "clipTo": "section:has(h2:text-is(\"How it goes out\"))",
+      "clipTo": "section:has(h2:text-is(\"How it goes out\")) >> nth=-1",
       "highlight": "#builder-expiry",
       "step": 4
     },

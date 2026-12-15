@@ -110,69 +110,69 @@
     "2026-12-15"
   ],
   "manager/board/board-forum/fr-list": [
-    1132,
-    264,
-    "2026-10-01"
+    1161,
+    209,
+    "2026-12-15"
   ],
   "manager/board/board-forum/fr-new": [
-    600,
-    478,
-    "2026-10-01"
+    670,
+    497,
+    "2026-12-15"
   ],
   "manager/board/create-poll/pc-btn": [
-    1140,
-    152,
-    "2026-10-01"
+    1169,
+    216,
+    "2026-12-15"
   ],
   "manager/board/create-poll/pc-form": [
-    600,
-    713,
-    "2026-10-01"
+    670,
+    751,
+    "2026-12-15"
   ],
   "manager/board/create-poll/pc-type": [
-    590,
-    343,
-    "2026-10-01"
+    654,
+    350,
+    "2026-12-15"
   ],
   "manager/board/run-election/el-actions": [
-    710,
-    176,
-    "2026-10-01"
+    794,
+    189,
+    "2026-12-15"
   ],
   "manager/board/run-election/el-results": [
-    710,
-    458,
-    "2026-10-01"
+    794,
+    506,
+    "2026-12-15"
   ],
   "manager/building/insurance-hub/insm-add": [
-    1140,
-    73,
-    "2026-10-01"
+    1133,
+    71,
+    "2026-12-15"
   ],
   "manager/building/insurance-hub/insm-form": [
-    600,
+    670,
     805,
-    "2026-10-01"
+    "2026-12-15"
   ],
   "manager/building/insurance-hub/insm-wind": [
-    600,
+    670,
     805,
-    "2026-10-01"
+    "2026-12-15"
   ],
   "manager/building/reserve-register/rv-add": [
-    600,
+    670,
     805,
-    "2026-10-01"
+    "2026-12-15"
   ],
   "manager/building/reserve-register/rv-list": [
-    1132,
-    754,
-    "2026-10-01"
+    1161,
+    613,
+    "2026-12-15"
   ],
   "manager/building/storm-damage/st-list": [
-    1132,
-    559,
-    "2026-10-01"
+    1161,
+    581,
+    "2026-12-15"
   ],
   "manager/compliance/compliance-dashboard/cp-chips": [
     1167,
@@ -280,39 +280,39 @@
     "2026-12-14"
   ],
   "manager/esign/esign-template/tpl-btn": [
-    1141,
-    80,
-    "2026-10-01"
+    1169,
+    186,
+    "2026-12-15"
   ],
   "manager/esign/esign-template/tpl-build": [
-    1200,
-    822,
-    "2026-10-01"
+    1203,
+    806,
+    "2026-12-15"
   ],
   "manager/esign/esign-template/tpl-clone": [
-    1133,
-    74,
-    "2026-10-01"
+    1161,
+    180,
+    "2026-12-15"
   ],
   "manager/esign/send-for-signature/snd-btn": [
-    1141,
-    80,
-    "2026-10-01"
+    1169,
+    186,
+    "2026-12-15"
   ],
   "manager/esign/send-for-signature/snd-exp": [
-    1140,
-    489,
-    "2026-10-01"
+    796,
+    627,
+    "2026-12-15"
   ],
   "manager/esign/send-for-signature/snd-form": [
-    1140,
-    687,
-    "2026-10-01"
+    1169,
+    622,
+    "2026-12-15"
   ],
   "manager/esign/send-for-signature/snd-track": [
-    457,
-    762,
-    "2026-10-01"
+    467,
+    592,
+    "2026-12-15"
   ],
   "manager/getting-started/community-digest/dig-board": [
     869,
@@ -835,119 +835,104 @@
     "2026-12-14"
   ],
   "manager/payments/create-assessment/as-create": [
-    1140,
-    94,
-    "2026-10-01"
+    1169,
+    125,
+    "2026-12-15"
   ],
   "manager/payments/create-assessment/as-delinq": [
-    1130,
-    403,
-    "2026-10-01"
+    1159,
+    389,
+    "2026-12-15"
   ],
   "manager/payments/create-assessment/as-form": [
-    616,
-    563,
-    "2026-10-01"
+    670,
+    617,
+    "2026-12-15"
   ],
   "manager/payments/create-assessment/as-late": [
-    568,
-    109,
-    "2026-10-01"
+    614,
+    118,
+    "2026-12-15"
   ],
   "manager/payments/create-assessment/as-lines": [
-    1132,
-    364,
-    "2026-10-01"
+    1161,
+    152,
+    "2026-12-15"
   ],
   "manager/payments/create-assessment/as-save": [
-    568,
-    181,
-    "2026-10-01"
+    614,
+    197,
+    "2026-12-15"
   ],
   "manager/payments/create-assessment/as-tabs": [
-    463,
-    79,
-    "2026-10-01"
+    1169,
+    88,
+    "2026-12-15"
   ],
   "manager/payments/online-payments/op-connect": [
-    1140,
-    192,
-    "2026-10-01"
+    899,
+    267,
+    "2026-12-15"
   ],
   "manager/payments/online-payments/op-fee": [
-    1140,
-    266,
-    "2026-10-01"
+    899,
+    270,
+    "2026-12-15"
   ],
   "manager/pm/billing/bl-page": [
-    1132,
-    228,
-    "2026-10-01"
+    891,
+    239,
+    "2026-12-15"
   ],
   "manager/pm/billing/bl-plans": [
-    1200,
-    822,
-    "2026-10-01"
+    1203,
+    806,
+    "2026-12-15"
   ],
   "manager/pm/bulk-send/bk-dialog": [
-    600,
-    587,
-    "2026-10-01"
+    670,
+    648,
+    "2026-12-15"
   ],
   "manager/pm/bulk-send/bk-select": [
-    1160,
-    356,
-    "2026-10-01"
-  ],
-  "manager/pm/onboard-community/ob-add": [
-    217,
-    87,
-    "2026-10-01"
-  ],
-  "manager/pm/onboard-community/ob-form": [
-    600,
-    795,
-    "2026-10-01"
-  ],
-  "manager/pm/onboard-community/ob-plan": [
-    550,
-    571,
-    "2026-10-01"
+    1167,
+    373,
+    "2026-12-15"
   ],
   "manager/pm/portfolio-reports/rp-export": [
-    184,
-    84,
-    "2026-10-01"
+    200,
+    24,
+    "2026-12-15"
   ],
   "manager/pm/portfolio-reports/rp-tabs": [
-    1140,
-    137,
-    "2026-10-01"
+    1169,
+    146,
+    "2026-12-15"
   ],
   "manager/pm/portfolio/pm-back": [
-    1204,
-    88,
-    "2026-10-01"
+    1177,
+    75,
+    "2026-12-15"
   ],
   "manager/pm/portfolio/pm-row": [
-    1187,
-    145,
-    "2026-10-01"
+    1167,
+    173,
+    "2026-12-15"
   ],
   "manager/pm/portfolio/pm-table": [
-    1155,
-    300,
-    "2026-10-01"
+    1159,
+    465,
+    "2026-12-15"
   ],
   "manager/pm/roles-access/ra-board": [
-    1140,
-    439,
-    "2026-10-01"
+    899,
+    415,
+    "2026-12-15"
   ],
   "manager/pm/roles-access/ra-pm": [
-    1140,
-    283,
-    "2026-10-01"
+    899,
+    184,
+    "2026-12-15"
   ],
   "manager/residents/invite-residents/rs-add": [
     1169,
@@ -990,44 +975,44 @@
     "2026-12-15"
   ],
   "manager/violations/arc-review/arcr-decide": [
-    531,
-    482,
-    "2026-10-01"
+    525,
+    432,
+    "2026-12-15"
   ],
   "manager/violations/arc-review/arcr-panel": [
     560,
     900,
-    "2026-10-01"
+    "2026-12-15"
   ],
   "manager/violations/arc-review/arcr-queue": [
-    1140,
-    183,
-    "2026-10-01"
+    1169,
+    275,
+    "2026-12-15"
   ],
   "manager/violations/review-violations/vi-fine": [
-    1106,
-    590,
-    "2026-10-02"
+    825,
+    648,
+    "2026-12-15"
   ],
   "manager/violations/review-violations/vi-hear": [
-    1106,
-    323,
-    "2026-10-02"
+    825,
+    585,
+    "2026-12-15"
   ],
   "manager/violations/review-violations/vi-inbox": [
-    1140,
-    334,
-    "2026-10-02"
+    614,
+    546,
+    "2026-12-15"
   ],
   "manager/violations/review-violations/vi-new": [
-    1140,
-    100,
-    "2026-10-02"
+    1169,
+    156,
+    "2026-12-15"
   ],
   "manager/violations/review-violations/vi-notice": [
-    1140,
-    294,
-    "2026-10-02"
+    1169,
+    156,
+    "2026-12-15"
   ],
   "manager/website/audit-trail/au-export": [
     1140,

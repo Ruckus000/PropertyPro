@@ -10,7 +10,7 @@ keywords: ["assessment","create","dues","recurring","special","assessment","late
 relatedArticles: ["online-payments","post-minutes"]
 featureGates: [hasFinance]
 contextPaths: ["/communities/*/payments"]
-updatedAt: "2026-11-20"
+updatedAt: "2026-12-15"
 ---
 
 <OnlyFor types="condo_718 hoa_720">
@@ -27,7 +27,7 @@ Record an assessment only after the board approves it, and note the meeting in i
 
 <Step title="Open Payments, then Assessments" shot="as-tabs">
 
-**Payments** is in the sidebar. **Overview** shows billing at a glance, with recent payments. **Assessments**, **Delinquency** and **Ledger** are next to it.
+**Payments** is in the sidebar. **Overview** shows billing at a glance, with recent payments. **Assessments**, **Delinquency**, **Ledger** and **Refunds** are next to it.
 
 </Step>
 
@@ -59,15 +59,15 @@ Monthly, Quarterly and Annual assessments are charged to every unit automaticall
 
 ## Track collection
 
-Select an assessment card to open its line items: one row per unit, with a count of pending, overdue and paid charges at the top. The **Delinquency** tab lists units with overdue amounts, days overdue and whether they are lien eligible. Select **Waive Late Fees** on a unit to remove its late fees.
+Select an assessment card to open its line items: one row per unit, with a count of pending, overdue and paid charges at the top. The **Delinquency** tab lists units with overdue amounts, days overdue and whether they are lien eligible. To remove a unit's late fees, select **Waive Late Fees** on it, then **Confirm waive**.
 
 <Figure shot="as-lines" alt="Line items panel with pending, overdue and paid counts" />
 
 <Figure shot="as-delinq" alt="Delinquency tab listing units past due" />
 
 - There are no installment plans or custom splits. Every unit is charged the same amount.
-- To change a rate, select **Edit** on the assessment card and change the **Amount ($)**. Charges already created keep the old amount. Clear **Active** to stop billing.
-- One-Time assessments are not charged by the monthly run. To charge one, select its card, choose the **Due date** and select **Generate charges**. Every unit is charged once; the button goes away after that, and charges cannot be removed.
+- To change a rate, select **Edit** on the assessment card and change the **Amount ($)**. Charges already created keep the old amount. Clear **Active** to stop billing. To remove an assessment, select **Edit**, then **Delete** and **Confirm Delete**: its unpaid charges are canceled and taken off each unit's balance, and charges already paid stay paid.
+- One-Time assessments are not charged by the monthly run. To charge one, select its card, choose the **Due date** and select **Generate charges**. Every unit is charged once, and the button goes away after that.
 - PropertyPro only records payments made online. Prorate move-ins by hand, and handle write-offs and offline payments in your accounting system.
 
 <Callout type="warning" title="Late fee limits">

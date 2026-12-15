@@ -12,10 +12,10 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "#storm-damage-heading"
+          "selector": "section[aria-label=\"Storm Damage\"]"
         }
       ],
-      "clipTo": "section[aria-labelledby=\"storm-damage-heading\"]"
+      "clipTo": "section[aria-label=\"Storm Damage\"]"
     }
   ]
 }
