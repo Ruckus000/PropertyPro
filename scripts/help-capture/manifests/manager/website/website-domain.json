@@ -1,0 +1,31 @@
+{
+  "section": "manager",
+  "category": "website",
+  "slug": "website-domain",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "shots": [
+    {
+      "name": "wdm-domain",
+      "kind": "still",
+      "route": "/pm/website?communityId={cid}&tab=settings",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "[data-testid=\"live-site-settings\"] > div:has(> h3:text-is(\"Use your own domain\"))"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "[data-testid=\"live-site-settings\"] > div:has(> h3:text-is(\"Use your own domain\"))"
+        }
+      ],
+      "clipTo": "[data-testid=\"live-site-settings\"] > div:has(> h3:text-is(\"Use your own domain\"))",
+      "highlight": "role=textbox[name=\"Your domain\"]",
+      "step": 2
+    }
+  ]
+}

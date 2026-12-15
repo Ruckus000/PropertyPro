@@ -1,0 +1,51 @@
+{
+  "section": "manager",
+  "category": "website",
+  "slug": "urgent-notice",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "shots": [
+    {
+      "name": "un-text",
+      "kind": "still",
+      "route": "/pm/website?communityId={cid}&tab=settings",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "[data-testid=\"live-site-settings\"] > div:has(> h3:text-is(\"Urgent notice\"))"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "[data-testid=\"live-site-settings\"] > div:has(> h3:text-is(\"Urgent notice\"))"
+        }
+      ],
+      "clipTo": "[data-testid=\"live-site-settings\"] > div:has(> h3:text-is(\"Urgent notice\"))",
+      "highlight": "#urgent-notice-text",
+      "step": 2
+    },
+    {
+      "name": "un-post",
+      "kind": "still",
+      "route": "/pm/website?communityId={cid}&tab=settings",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "[data-testid=\"live-site-settings\"] > div:has(> h3:text-is(\"Urgent notice\"))"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "[data-testid=\"live-site-settings\"] > div:has(> h3:text-is(\"Urgent notice\"))"
+        }
+      ],
+      "clipTo": "[data-testid=\"live-site-settings\"] > div:has(> h3:text-is(\"Urgent notice\"))",
+      "highlight": "role=button[name=\"Post notice\"]",
+      "step": 4
+    }
+  ]
+}

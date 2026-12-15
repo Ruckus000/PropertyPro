@@ -55,14 +55,11 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "role=link[name=\"Download\"]"
+          "selector": "[data-page-header] >> text=Download CSV"
         }
       ],
-      "clipTo": [
-        "role=combobox[name=\"Search for a person, document, or unit\"]",
-        "role=link[name=\"Download\"]"
-      ],
-      "highlight": "role=link[name=\"Download\"]",
+      "clipTo": "[data-page-header]",
+      "highlight": "[data-page-header] >> text=Download CSV",
       "step": 3
     }
   ]

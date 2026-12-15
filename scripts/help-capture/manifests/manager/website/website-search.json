@@ -1,0 +1,33 @@
+{
+  "section": "manager",
+  "category": "website",
+  "slug": "website-search",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "shots": [
+    {
+      "name": "srch-results",
+      "kind": "still",
+      "route": "/pm/website?communityId={cid}&tab=settings",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=\"Save search settings\"]"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "role=button[name=\"Save search settings\"]"
+        }
+      ],
+      "clipTo": [
+        "text=Search result preview",
+        "role=button[name=\"Save search settings\"]"
+      ],
+      "pad": 48
+    }
+  ]
+}

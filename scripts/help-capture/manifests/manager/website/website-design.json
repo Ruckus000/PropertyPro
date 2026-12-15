@@ -1,0 +1,29 @@
+{
+  "section": "manager",
+  "category": "website",
+  "slug": "website-design",
+  "viewport": {
+    "width": 1600,
+    "height": 900
+  },
+  "shots": [
+    {
+      "name": "wd-looks",
+      "kind": "still",
+      "route": "/pm/website-editor?communityId={cid}&mode=simple&item=look",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "text=Plain & Simple"
+        }
+      ],
+      "clipTo": [
+        "role=button[name=/^Look How your whole site/]",
+        "text=Plain & Simple"
+      ],
+      "pad": 20
+    }
+  ]
+}
