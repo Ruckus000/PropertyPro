@@ -1015,79 +1015,149 @@
     "2026-12-15"
   ],
   "manager/website/audit-trail/au-export": [
-    1140,
-    85,
-    "2026-10-01"
+    1169,
+    156,
+    "2026-12-15"
   ],
   "manager/website/audit-trail/au-filters": [
-    1140,
-    85,
-    "2026-10-01"
+    1131,
+    142,
+    "2026-12-15"
   ],
   "manager/website/audit-trail/au-meta": [
-    1187,
-    249,
-    "2026-10-01"
+    524,
+    900,
+    "2026-12-15"
   ],
   "manager/website/contracts/ct-add": [
-    220,
-    135,
-    "2026-10-01"
+    232,
+    132,
+    "2026-12-15"
   ],
   "manager/website/contracts/ct-alerts": [
-    1132,
-    121,
-    "2026-10-01"
+    1161,
+    164,
+    "2026-12-15"
   ],
   "manager/website/contracts/ct-bids": [
-    332,
-    238,
-    "2026-10-01"
+    819,
+    378,
+    "2026-12-15"
   ],
   "manager/website/contracts/ct-form": [
-    1090,
-    550,
-    "2026-10-01"
+    1046,
+    643,
+    "2026-12-15"
+  ],
+  "manager/website/edit-words-and-photos/ew-ours": [
+    694,
+    300,
+    "2026-12-15"
+  ],
+  "manager/website/edit-words-and-photos/ew-photos": [
+    357,
+    427,
+    "2026-12-15"
+  ],
+  "manager/website/edit-words-and-photos/ew-words": [
+    386,
+    745,
+    "2026-12-15"
   ],
   "manager/website/export-data/exp-auth": [
-    440,
-    310,
-    "2026-10-01"
+    490,
+    330,
+    "2026-12-15"
   ],
   "manager/website/export-data/exp-page": [
-    292,
-    237,
-    "2026-10-01"
+    346,
+    377,
+    "2026-12-15"
+  ],
+  "manager/website/florida-website-rules/fl-records": [
+    1188,
+    378,
+    "2026-12-15"
+  ],
+  "manager/website/publish-website/pub-btn": [
+    363,
+    69,
+    "2026-12-15"
+  ],
+  "manager/website/publish-website/pub-review": [
+    528,
+    900,
+    "2026-12-15"
   ],
   "manager/website/transparency-page/tp-ack": [
-    1077,
-    148,
-    "2026-10-01"
+    899,
+    410,
+    "2026-12-15"
+  ],
+  "manager/website/transparency-page/tp-menu": [
+    274,
+    644,
+    "2026-12-15"
   ],
   "manager/website/transparency-page/tp-settings": [
-    419,
-    130,
-    "2026-10-01"
+    899,
+    410,
+    "2026-12-15"
+  ],
+  "manager/website/urgent-notice/un-post": [
+    1169,
+    636,
+    "2026-12-15"
+  ],
+  "manager/website/urgent-notice/un-text": [
+    1169,
+    636,
+    "2026-12-15"
   ],
   "manager/website/website-branding/wb-colors": [
     786,
     509,
-    "2026-11-09"
+    "2026-12-15"
   ],
   "manager/website/website-branding/wb-domain": [
-    1426,
+    1169,
     375,
-    "2026-11-09"
+    "2026-12-15"
+  ],
+  "manager/website/website-design/wd-looks": [
+    386,
+    422,
+    "2026-12-15"
+  ],
+  "manager/website/website-domain/wdm-domain": [
+    1169,
+    375,
+    "2026-12-15"
   ],
   "manager/website/website-editor-overview/ov-editor": [
-    1440,
+    1600,
     900,
-    "2026-11-09"
+    "2026-12-15"
   ],
   "manager/website/website-pages/pg-panel": [
     828,
     326,
-    "2026-11-09"
+    "2026-12-15"
+  ],
+  "manager/website/website-search/srch-results": [
+    1159,
+    414,
+    "2026-12-15"
+  ],
+  "manager/website/website-sections/sec-add": [
+    592,
+    797,
+    "2026-12-15"
+  ],
+  "manager/website/website-sections/sec-controls": [
+    998,
+    676,
+    "2026-12-15"
   ],
   "resident/account/delete-account/del-confirm": [
     600,

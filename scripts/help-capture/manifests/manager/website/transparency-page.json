@@ -4,6 +4,22 @@
   "slug": "transparency-page",
   "shots": [
     {
+      "name": "tp-menu",
+      "kind": "still",
+      "route": "/settings/transparency?communityId={cid}",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "nav[aria-label=\"Settings\"] >> role=link[name=\"Transparency\"]"
+        }
+      ],
+      "clipTo": "nav[aria-label=\"Settings\"]",
+      "highlight": "nav[aria-label=\"Settings\"] >> role=link[name=\"Transparency\"]",
+      "step": 1
+    },
+    {
       "name": "tp-settings",
       "kind": "still",
       "route": "/settings/transparency?communityId={cid}",
@@ -15,10 +31,7 @@
           "selector": "role=switch[name=\"Enable public transparency page\"]"
         }
       ],
-      "clipTo": [
-        "role=switch[name=\"Enable public transparency page\"]",
-        "role=link[name=\"Preview what your transparency page will look like\"]"
-      ],
+      "clipTo": "section:has(button[role=\"switch\"])",
       "highlight": "role=switch[name=\"Enable public transparency page\"]",
       "step": 2
     },
@@ -34,10 +47,7 @@
           "selector": "role=button[name=\"Save Settings\"]"
         }
       ],
-      "clipTo": [
-        "role=checkbox[name=\"Acknowledge the page's scope\"]",
-        "role=button[name=\"Save Settings\"]"
-      ],
+      "clipTo": "section:has(button[role=\"switch\"])",
       "highlight": "role=button[name=\"Save Settings\"]",
       "step": 3
     },

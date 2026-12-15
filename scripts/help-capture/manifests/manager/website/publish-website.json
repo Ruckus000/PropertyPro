@@ -1,0 +1,66 @@
+{
+  "section": "manager",
+  "category": "website",
+  "slug": "publish-website",
+  "viewport": {
+    "width": 1600,
+    "height": 900
+  },
+  "shots": [
+    {
+      "name": "pub-btn",
+      "kind": "still",
+      "route": "/pm/website-editor?communityId={cid}&mode=advanced",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=group[name=\"Contact section\"]"
+        },
+        {
+          "type": "click",
+          "selector": "role=group[name=\"Contact section\"]"
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=\"Hide Contact section\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=/^Publish \\d/]"
+        }
+      ],
+      "clipTo": [
+        "role=button[name=\"Help\"]",
+        "role=button[name=/^Publish/]"
+      ],
+      "highlight": "role=button[name=/^Publish/]",
+      "step": 1,
+      "pad": 24
+    },
+    {
+      "name": "pub-review",
+      "kind": "still",
+      "route": "/pm/website-editor?communityId={cid}&mode=advanced",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=/^Publish \\d/]"
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=/^Publish \\d/]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "role=dialog"
+        }
+      ],
+      "clipTo": "role=dialog",
+      "step": 2
+    }
+  ]
+}

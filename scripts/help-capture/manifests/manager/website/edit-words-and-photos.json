@@ -1,0 +1,80 @@
+{
+  "section": "manager",
+  "category": "website",
+  "slug": "edit-words-and-photos",
+  "viewport": {
+    "width": 1600,
+    "height": 900
+  },
+  "shots": [
+    {
+      "name": "ew-words",
+      "kind": "still",
+      "route": "/pm/website-editor?communityId={cid}&mode=simple&item=welcome",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=\"Choose one of our photos\"]"
+        }
+      ],
+      "clipTo": [
+        "role=button[name=/^Welcome The words/]",
+        "role=button[name=\"Choose one of our photos\"]"
+      ],
+      "highlight": "role=textbox[name=/^Headline/]",
+      "step": 2
+    },
+    {
+      "name": "ew-photos",
+      "kind": "still",
+      "route": "/pm/website-editor?communityId={cid}&mode=simple&item=welcome",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=\"Choose one of our photos\"]"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "role=button[name=\"Choose one of our photos\"]"
+        }
+      ],
+      "clipTo": [
+        "text=Photos >> nth=0",
+        "role=button[name=\"Choose one of our photos\"]"
+      ],
+      "highlight": "text=Add photos",
+      "step": 3
+    },
+    {
+      "name": "ew-ours",
+      "kind": "still",
+      "route": "/pm/website-editor?communityId={cid}&mode=simple&item=welcome",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=\"Choose one of our photos\"]"
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=\"Choose one of our photos\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "role=dialog"
+        }
+      ],
+      "clipTo": [
+        "role=dialog >> role=heading[name=\"Choose a photo\"]",
+        "role=dialog >> text=Morning shoreline"
+      ],
+      "step": 4,
+      "pad": 12
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "section": "manager",
+  "category": "website",
+  "slug": "website-sections",
+  "viewport": {
+    "width": 1600,
+    "height": 900
+  },
+  "shots": [
+    {
+      "name": "sec-add",
+      "kind": "still",
+      "route": "/pm/website-editor?communityId={cid}&mode=advanced",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=\"Add a part after Welcome\"]"
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=\"Add a part after Welcome\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "role=dialog"
+        }
+      ],
+      "clipTo": "role=dialog"
+    },
+    {
+      "name": "sec-controls",
+      "kind": "still",
+      "route": "/pm/website-editor?communityId={cid}&mode=advanced",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=group[name=\"Announcements section\"]"
+        },
+        {
+          "type": "click",
+          "selector": "role=group[name=\"Announcements section\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=\"Remove Announcements section\"]"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "role=group[name=\"Announcements section\"]"
+        }
+      ],
+      "clipTo": "role=group[name=\"Announcements section\"]",
+      "highlight": "role=button[name=\"Move Announcements section up\"]"
+    }
+  ]
+}

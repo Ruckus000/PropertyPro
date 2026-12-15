@@ -1,0 +1,29 @@
+{
+  "section": "manager",
+  "category": "website",
+  "slug": "florida-website-rules",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "shots": [
+    {
+      "name": "fl-records",
+      "kind": "still",
+      "route": "/pm/website?communityId={cid}&tab=records",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "text=records posted"
+        }
+      ],
+      "clipTo": [
+        "text=records posted",
+        "role=button[name=/^Doesn.t apply/] >> nth=0"
+      ],
+      "pad": 32
+    }
+  ]
+}
