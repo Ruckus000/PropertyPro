@@ -24,6 +24,7 @@ import {
   documents,
   electionCandidates,
   elections,
+  esignTemplates,
   forumThreads,
   insurancePolicies,
   leases,
@@ -44,6 +45,8 @@ import {
 import { and, eq, ilike, inArray, isNotNull, isNull, ne, sql } from '@propertypro/db/filters';
 // AUTHZ: local-only capture fixtures; refuses any non-loopback DATABASE_URL before touching the database.
 import { closeUnscopedClient, createUnscopedClient } from '@propertypro/db/unsafe';
+// AUTHZ: local-only capture fixtures (loopback DATABASE_URL and Supabase URL asserted in main); storage writes for one sample template PDF.
+import { createAdminClient } from '@propertypro/db/supabase/admin';
 import { createAnnouncementForCommunity } from '@/lib/services/announcement-service';
 import { createContractBidForCommunity, createContractForCommunity } from '@/lib/services/contract-service';
 import {
@@ -52,6 +55,7 @@ import {
   openElectionForCommunity,
 } from '@/lib/services/elections-service';
 import { createInsurancePolicy } from '@/lib/services/insurance-service';
+import { createTemplate } from '@/lib/services/esign-service';
 import { createMoveChecklist } from '@/lib/services/move-checklist-service';
 import { createVisitorForCommunity } from '@/lib/services/package-visitor-service';
 import { createPollForCommunity } from '@/lib/services/polls-service';
@@ -75,6 +79,19 @@ function assertLocalDatabase(): void {
   }
   if (host !== 'localhost' && host !== '127.0.0.1') {
     throw new Error(`Refusing to run: DATABASE_URL must point at localhost or 127.0.0.1 (got "${host || 'unset'}").`);
+  }
+  // The e-sign template step writes to Storage through the service-role client,
+  // which reads NEXT_PUBLIC_SUPABASE_URL, not DATABASE_URL: check it too.
+  let storageHost = '';
+  try {
+    storageHost = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').hostname;
+  } catch {
+    /* reported below */
+  }
+  if (storageHost !== 'localhost' && storageHost !== '127.0.0.1') {
+    throw new Error(
+      `Refusing to run: NEXT_PUBLIC_SUPABASE_URL must point at localhost or 127.0.0.1 (got "${storageHost || 'unset'}").`,
+    );
   }
 }
 
@@ -368,6 +385,42 @@ async function main(): Promise<void> {
       audience: 'all',
       isPinned: false,
       publishedBy: siteManagerId,
+    });
+    return true;
+  });
+
+  // tpl-build, tpl-clone, snd-form, snd-exp open a template. The demo seed
+  // keeps none (it sends starter forms instead), so make one from a PDF the
+  // seed already stored (the condo's rules), copied to where a template's
+  // source must live: communities/<id>/esign-templates/.
+  await step('e-sign template (Sunset Condos)', async () => {
+    const name = 'Pet Policy Acknowledgment';
+    const existing = await first(
+      condo.selectFrom(esignTemplates, { id: esignTemplates.id }, and(eq(esignTemplates.name, name), isNull(esignTemplates.deletedAt))).limit(1),
+    );
+    if (existing) return false;
+    const storagePath = `communities/${condoId}/esign-templates/pet-policy-acknowledgment.pdf`;
+    const bucket = createAdminClient().storage.from('documents');
+    const source = await bucket.download('transparency/sunset-condos/718_rules.pdf');
+    if (source.error || !source.data) throw new Error(`Seeded rules PDF not found: ${source.error?.message ?? 'empty'}`);
+    const uploaded = await bucket.upload(storagePath, await source.data.arrayBuffer(), {
+      contentType: 'application/pdf',
+      upsert: true,
+    });
+    if (uploaded.error) throw new Error(`Could not store the template PDF: ${uploaded.error.message}`);
+    await createTemplate(condoId, camId, {
+      name,
+      description: 'Owners confirm they have read the pet rules.',
+      templateType: 'consent',
+      sourceDocumentPath: storagePath,
+      fieldsSchema: {
+        version: 1,
+        signerRoles: ['Owner'],
+        fields: [
+          { id: 'pet-policy-signature', type: 'signature', signerRole: 'Owner', page: 0, x: 10, y: 80, width: 30, height: 6, required: true, label: 'Signature' },
+          { id: 'pet-policy-date', type: 'date', signerRole: 'Owner', page: 0, x: 60, y: 80, width: 20, height: 4, required: true, label: 'Date' },
+        ],
+      },
     });
     return true;
   });

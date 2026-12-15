@@ -12,14 +12,14 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "table"
+          "selector": "role=button[name=\"Replace patio privacy fence\"]"
         }
       ],
       "clipTo": [
         "[data-page-header]",
-        "table"
+        "role=button[name=\"Replace patio privacy fence\"]"
       ],
-      "highlight": "table",
+      "highlight": "role=button[name=\"Replace patio privacy fence\"]",
       "step": 1
     },
     {
@@ -31,11 +31,11 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "role=button[name=\"Review\"]"
+          "selector": "role=button[name=\"Replace patio privacy fence\"]"
         },
         {
           "type": "click",
-          "selector": "role=button[name=\"Review\"] >> nth=0"
+          "selector": "role=button[name=\"Replace patio privacy fence\"]"
         },
         {
           "type": "waitFor",
@@ -55,11 +55,11 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "role=button[name=\"Review\"]"
+          "selector": "role=button[name=\"Replace patio privacy fence\"]"
         },
         {
           "type": "click",
-          "selector": "role=button[name=\"Review\"] >> nth=0"
+          "selector": "role=button[name=\"Replace patio privacy fence\"]"
         },
         {
           "type": "waitFor",
@@ -76,7 +76,7 @@
           "value": "Architectural Guidelines §5.2"
         }
       ],
-      "clipTo": "div:has(> h4:text-is(\"Record a decision\"))",
+      "clipTo": "div:has(> h3:text-is(\"Record a decision\"))",
       "highlight": "role=button[name=\"Deny\"]",
       "step": 3
     }

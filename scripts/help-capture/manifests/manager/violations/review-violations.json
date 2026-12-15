@@ -12,14 +12,14 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "button[aria-label^=\"Violation #\"]"
+          "selector": "role=link[name=/^Noise/]"
         }
       ],
       "clipTo": [
-        "div:has(> input[aria-label=\"Filter violations from date\"])",
-        "div:has(> div > button[aria-label^=\"Violation #\"])"
+        "role=button[name=/^All \\d/]",
+        "role=link[name=/^Noise/]"
       ],
-      "highlight": "select:has(option[value=\"hearing_scheduled\"])",
+      "highlight": "role=button[name=/^Hearing scheduled/]",
       "step": 1
     },
     {
@@ -31,11 +31,11 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "role=button[name=\"New violation\"]"
+          "selector": "[data-page-header] >> role=link[name=\"New violation\"]"
         }
       ],
       "clipTo": "[data-page-header]",
-      "highlight": "role=button[name=\"New violation\"]",
+      "highlight": "[data-page-header] >> role=link[name=\"New violation\"]",
       "step": 2
     },
     {
@@ -47,19 +47,19 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "button[aria-label^=\"Violation #\"]"
+          "selector": "role=link[name=/^Noise/]"
         },
         {
           "type": "click",
-          "selector": "button[aria-label*=\"\u2014 Noise\"] >> nth=0"
+          "selector": "role=link[name=/^Noise/] >> nth=0"
         },
         {
           "type": "waitFor",
           "selector": "role=button[name=\"Send Notice\"]"
         }
       ],
-      "clipTo": "div:has(> button[aria-label^=\"Violation #\"][aria-expanded=\"true\"])",
-      "highlight": "role=button[name=\"Send Notice\"]",
+      "clipTo": "[data-page-header]",
+      "highlight": "[data-page-header] >> role=button[name=\"Send Notice\"]",
       "step": 3
     },
     {
@@ -71,11 +71,11 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "button[aria-label^=\"Violation #\"]"
+          "selector": "role=link[name=/^Unauthorized Modification/]"
         },
         {
           "type": "click",
-          "selector": "button[aria-label*=\"\u2014 Unauthorized Modification\"] >> nth=0"
+          "selector": "role=link[name=/^Unauthorized Modification/] >> nth=0"
         },
         {
           "type": "click",
@@ -115,11 +115,11 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "button[aria-label^=\"Violation #\"]"
+          "selector": "role=link[name=/^Unauthorized Modification/]"
         },
         {
           "type": "click",
-          "selector": "button[aria-label*=\"\u2014 Unauthorized Modification\"] >> nth=0"
+          "selector": "role=link[name=/^Unauthorized Modification/] >> nth=0"
         },
         {
           "type": "click",
