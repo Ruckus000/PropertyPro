@@ -1160,383 +1160,383 @@
     "2026-12-15"
   ],
   "resident/account/delete-account/del-confirm": [
-    600,
-    458,
-    "2026-10-01"
+    670,
+    476,
+    "2026-12-15"
   ],
   "resident/account/delete-account/del-zone": [
-    239,
-    214,
-    "2026-10-01"
+    861,
+    180,
+    "2026-12-15"
   ],
   "resident/account/export-data/exp-auth": [
-    440,
-    310,
-    "2026-10-01"
+    490,
+    330,
+    "2026-12-15"
   ],
   "resident/account/export-data/exp-page": [
-    292,
-    237,
-    "2026-10-01"
+    346,
+    337,
+    "2026-12-15"
   ],
   "resident/account/notifications/ntf-center": [
-    1196,
-    818,
-    "2026-10-01"
+    1161,
+    393,
+    "2026-12-15"
   ],
   "resident/account/notifications/ntf-freq": [
-    1140,
-    494,
-    "2026-10-01"
+    861,
+    322,
+    "2026-12-15"
   ],
   "resident/account/notifications/ntf-prefs": [
-    1140,
-    556,
-    "2026-10-01"
+    861,
+    630,
+    "2026-12-15"
   ],
   "resident/account/notifications/ntf-save": [
-    221,
-    233,
-    "2026-10-01"
+    861,
+    325,
+    "2026-12-15"
   ],
   "resident/account/profile-password/acc-profile": [
-    754,
-    443,
-    "2026-10-01"
+    861,
+    441,
+    "2026-12-15"
   ],
   "resident/account/profile-password/acc-pw": [
-    720,
-    255,
-    "2026-10-01"
+    853,
+    399,
+    "2026-12-15"
   ],
   "resident/account/profile-password/acc-save": [
-    728,
-    443,
-    "2026-10-01"
+    861,
+    441,
+    "2026-12-15"
   ],
   "resident/announcements/read-announcements/an-list": [
-    1132,
-    246,
-    "2026-10-01"
+    1161,
+    379,
+    "2026-12-15"
   ],
   "resident/announcements/read-announcements/an-pin": [
-    1140,
-    254,
-    "2026-10-01"
+    1169,
+    247,
+    "2026-12-15"
   ],
   "resident/apartment/packages-visitors/pk-mine": [
-    1196,
-    818,
-    "2026-10-01"
+    1161,
+    278,
+    "2026-12-15"
   ],
   "resident/apartment/packages-visitors/vs-pass": [
-    600,
+    670,
     805,
-    "2026-10-01"
+    "2026-12-15"
   ],
   "resident/board/board-forum/fr-list": [
-    1132,
-    264,
-    "2026-10-01"
+    1161,
+    209,
+    "2026-12-15"
   ],
   "resident/board/board-forum/fr-new": [
-    600,
-    478,
-    "2026-10-01"
+    670,
+    497,
+    "2026-12-15"
   ],
   "resident/board/cast-ballot/bal-cast": [
-    760,
+    850,
     852,
-    "2026-10-01"
+    "2026-12-15"
   ],
   "resident/board/cast-ballot/bal-open": [
-    1140,
-    545,
-    "2026-10-01"
+    1169,
+    557,
+    "2026-12-15"
   ],
   "resident/board/run-election/el-actions": [
-    710,
-    176,
-    "2026-10-01"
+    756,
+    151,
+    "2026-12-15"
   ],
   "resident/board/run-election/el-results": [
-    710,
-    459,
-    "2026-10-01"
+    794,
+    1245,
+    "2026-12-15"
   ],
   "resident/board/vote-poll/poll-list": [
-    1140,
-    517,
-    "2026-10-01"
+    1169,
+    546,
+    "2026-12-15"
   ],
   "resident/board/vote-poll/poll-vote": [
-    1140,
-    440,
-    "2026-10-01"
+    1169,
+    475,
+    "2026-12-15"
   ],
   "resident/building/insurance/ins-card": [
-    1132,
-    439,
-    "2026-10-01"
+    1161,
+    491,
+    "2026-12-15"
   ],
   "resident/building/insurance/ins-coi": [
-    600,
-    598,
-    "2026-10-01"
+    670,
+    630,
+    "2026-12-15"
   ],
   "resident/building/insurance/ins-wind": [
-    1132,
-    298,
-    "2026-10-01"
+    1161,
+    622,
+    "2026-12-15"
   ],
   "resident/building/reserve-register/rv-list": [
-    1132,
-    754,
-    "2026-10-01"
+    1161,
+    613,
+    "2026-12-15"
   ],
   "resident/building/storm-damage/st-btn": [
-    1140,
-    73,
-    "2026-10-01"
+    1169,
+    183,
+    "2026-12-15"
   ],
   "resident/building/storm-damage/st-form": [
-    600,
+    670,
     805,
-    "2026-10-01"
+    "2026-12-15"
   ],
   "resident/documents/find-documents/doc-cats": [
-    1090,
-    122,
-    "2026-10-01"
+    1131,
+    116,
+    "2026-12-15"
   ],
   "resident/documents/find-documents/doc-dl": [
-    449,
-    72,
-    "2026-10-01"
+    455,
+    71,
+    "2026-12-15"
   ],
   "resident/documents/find-documents/doc-row": [
-    629,
-    150,
-    "2026-10-01"
+    1167,
+    136,
+    "2026-12-15"
   ],
   "resident/documents/find-documents/doc-search": [
-    1090,
-    258,
-    "2026-10-01"
+    1169,
+    336,
+    "2026-12-15"
   ],
   "resident/documents/find-documents/doc-viewer": [
-    441,
-    385,
-    "2026-10-01"
+    447,
+    375,
+    "2026-12-15"
   ],
   "resident/esign/sign-document/sg-card": [
-    578,
-    240,
-    "2026-10-01"
+    1169,
+    190,
+    "2026-12-15"
   ],
   "resident/esign/sign-document/sg-field": [
-    1048,
-    470,
-    "2026-10-01"
+    1288,
+    641,
+    "2026-12-15"
   ],
   "resident/esign/sign-document/sg-finish": [
-    1440,
-    197,
-    "2026-10-01"
+    392,
+    101,
+    "2026-12-15"
   ],
   "resident/esign/sign-document/sg-modal": [
-    616,
-    510,
-    "2026-10-01"
+    552,
+    453,
+    "2026-12-15"
   ],
   "resident/getting-started/community-digest/dig-card": [
-    1098,
-    191,
-    "2026-10-01"
+    869,
+    213,
+    "2026-12-15"
   ],
   "resident/getting-started/getting-around/gs-help": [
-    179,
+    166,
     71,
-    "2026-11-11"
+    "2026-12-15"
   ],
   "resident/getting-started/getting-around/gs-helppanel": [
     1040,
     797,
-    "2026-12-10"
+    "2026-12-15"
   ],
   "resident/getting-started/getting-around/gs-nav-r": [
-    312,
-    900,
-    "2026-11-11"
+    266,
+    652,
+    "2026-12-15"
   ],
   "resident/getting-started/getting-around/gs-search": [
-    600,
-    74,
-    "2026-11-11"
+    472,
+    71,
+    "2026-12-15"
   ],
   "resident/getting-started/join-community/gs-join-comm": [
-    1200,
-    822,
-    "2026-10-01"
+    1169,
+    437,
+    "2026-12-15"
   ],
   "resident/getting-started/join-community/gs-join-submit": [
-    1200,
-    822,
-    "2026-10-01"
+    1169,
+    519,
+    "2026-12-15"
   ],
   "resident/getting-started/join-community/gs-join-unit": [
-    1200,
-    822,
-    "2026-10-01"
+    1169,
+    519,
+    "2026-12-15"
   ],
   "resident/getting-started/join-community/gs-switch": [
-    312,
-    219,
-    "2026-10-01"
+    304,
+    247,
+    "2026-12-15"
   ],
   "resident/getting-started/your-dashboard/dash-ann": [
-    1140,
-    216,
-    "2026-11-02"
+    1169,
+    187,
+    "2026-12-15"
   ],
   "resident/getting-started/your-dashboard/dash-board": [
-    757,
-    216,
-    "2026-11-02"
+    591,
+    402,
+    "2026-12-15"
   ],
   "resident/getting-started/your-dashboard/dash-r": [
-    1132,
-    709,
-    "2026-11-02"
+    1161,
+    698,
+    "2026-12-15"
   ],
   "resident/getting-started/your-dashboard/dash-sign": [
-    1140,
-    250,
-    "2026-11-02"
+    1169,
+    190,
+    "2026-12-15"
   ],
   "resident/getting-started/your-dashboard/dash-week": [
-    1140,
-    514,
-    "2026-11-02"
+    1169,
+    510,
+    "2026-12-15"
   ],
   "resident/maintenance/maintenance-request/mr-cat": [
-    481,
-    194,
-    "2026-10-01"
+    469,
+    215,
+    "2026-12-15"
   ],
   "resident/maintenance/maintenance-request/mr-desc": [
-    481,
-    180,
-    "2026-10-01"
+    469,
+    199,
+    "2026-12-15"
   ],
   "resident/maintenance/maintenance-request/mr-photos": [
-    481,
-    122,
-    "2026-10-01"
+    469,
+    132,
+    "2026-12-15"
   ],
   "resident/maintenance/maintenance-request/mr-prio": [
-    481,
-    106,
-    "2026-10-01"
+    469,
+    116,
+    "2026-12-15"
   ],
   "resident/maintenance/maintenance-request/mr-send": [
-    481,
-    150,
-    "2026-10-01"
+    469,
+    163,
+    "2026-12-15"
   ],
   "resident/maintenance/maintenance-request/mr-submit": [
-    1141,
-    73,
-    "2026-10-01"
+    1018,
+    97,
+    "2026-12-15"
   ],
   "resident/maintenance/track-request/mr-list": [
-    1132,
-    212,
-    "2026-10-01"
+    1161,
+    209,
+    "2026-12-15"
   ],
   "resident/meetings/meeting-notices/mt-day": [
-    913,
-    167,
-    "2026-10-01"
+    1103,
+    146,
+    "2026-12-15"
   ],
   "resident/meetings/meeting-notices/mt-detail": [
     796,
-    544,
-    "2026-10-01"
+    490,
+    "2026-12-15"
   ],
   "resident/meetings/meeting-notices/mt-past": [
-    1132,
-    223,
-    "2026-10-01"
+    1161,
+    211,
+    "2026-12-15"
   ],
   "resident/meetings/meeting-notices/mt-views": [
-    318,
-    79,
-    "2026-10-01"
+    1169,
+    88,
+    "2026-12-15"
   ],
   "resident/payments/balance/bal-up": [
-    1132,
-    208,
-    "2026-10-01"
+    1159,
+    228,
+    "2026-12-15"
   ],
   "resident/payments/pay-dues/pay-cards": [
-    1132,
-    130,
-    "2026-10-01"
+    1161,
+    145,
+    "2026-12-15"
   ],
   "resident/payments/pay-dues/pay-hist": [
-    1132,
-    191,
-    "2026-10-01"
+    1159,
+    184,
+    "2026-12-15"
   ],
   "resident/payments/pay-dues/pay-now": [
-    1138,
-    149,
-    "2026-10-01"
+    1167,
+    136,
+    "2026-12-15"
   ],
   "resident/violations/arc-request/arc-mine": [
-    1196,
-    818,
-    "2026-10-01"
+    1161,
+    350,
+    "2026-12-15"
   ],
   "resident/violations/arc-request/arc-new": [
-    796,
-    598,
-    "2026-10-01"
+    794,
+    643,
+    "2026-12-15"
   ],
   "resident/violations/arc-request/arc-send": [
-    194,
-    84,
-    "2026-10-01"
+    203,
+    60,
+    "2026-12-15"
   ],
   "resident/violations/report-violation/vr-cat": [
-    854,
-    384,
-    "2026-10-01"
+    1131,
+    197,
+    "2026-12-15"
   ],
   "resident/violations/report-violation/vr-desc": [
-    854,
-    401,
-    "2026-10-01"
+    1131,
+    233,
+    "2026-12-15"
   ],
   "resident/violations/report-violation/vr-send": [
-    862,
-    94,
-    "2026-10-01"
+    190,
+    84,
+    "2026-12-15"
   ],
   "resident/violations/review-violations/vi-inbox": [
-    1140,
-    334,
-    "2026-10-01"
+    614,
+    546,
+    "2026-12-15"
   ],
   "resident/violations/review-violations/vi-notice": [
-    1140,
-    294,
-    "2026-10-01"
+    1169,
+    156,
+    "2026-12-15"
   ],
   "resident/violations/violation-notice/vn-notice": [
-    896,
-    373,
-    "2026-10-01"
+    1161,
+    508,
+    "2026-12-15"
   ]
 }

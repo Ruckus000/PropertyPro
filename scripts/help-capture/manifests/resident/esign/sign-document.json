@@ -16,10 +16,10 @@
         },
         {
           "type": "scrollTo",
-          "selector": "section:has(> h2:text-is(\"Documents to Sign\"))"
+          "selector": "section[aria-label=\"Documents to Sign\"]"
         }
       ],
-      "clipTo": "section:has(> h2:text-is(\"Documents to Sign\"))",
+      "clipTo": "section[aria-label=\"Documents to Sign\"]",
       "highlight": "role=link[name=\"Sign now\"] >> nth=0",
       "step": 1
     },
@@ -40,7 +40,7 @@
         },
         {
           "type": "waitFor",
-          "selector": "text=Signing as:"
+          "selector": "text=/Signing as/"
         },
         {
           "type": "waitFor",
@@ -52,7 +52,8 @@
         }
       ],
       "clipTo": [
-        "text=Signing as:",
+        "h1 >> nth=0",
+        "text=/Signing as/",
         "div.absolute.inset-0 > button >> nth=0"
       ],
       "highlight": "div.absolute.inset-0 > button >> nth=0",
@@ -75,7 +76,7 @@
         },
         {
           "type": "waitFor",
-          "selector": "text=Signing as:"
+          "selector": "text=/Signing as/"
         },
         {
           "type": "waitFor",
@@ -123,7 +124,7 @@
         },
         {
           "type": "waitFor",
-          "selector": "text=Signing as:"
+          "selector": "text=/Signing as/"
         },
         {
           "type": "waitFor",
@@ -134,7 +135,7 @@
           "ms": 1500
         }
       ],
-      "clipTo": "div.sticky.bottom-0",
+      "clipTo": "footer.sticky",
       "highlight": "role=button[name=\"Finish\"]",
       "step": 4
     }

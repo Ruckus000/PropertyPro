@@ -17,7 +17,7 @@
       ],
       "clipTo": [
         "div:has(> #violation-category)",
-        "div:has(> #violation-severity)"
+        "fieldset:has(input[name=\"violation-severity\"])"
       ],
       "highlight": "#violation-category",
       "step": 2
@@ -50,12 +50,16 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "role=button[name=\"Submit Violation Report\"]"
+          "selector": "role=button[name=\"Submit report\"]"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "role=button[name=\"Submit report\"]"
         }
       ],
-      "clipTo": "role=button[name=\"Submit Violation Report\"]",
+      "clipTo": "role=button[name=\"Submit report\"]",
       "pad": 24,
-      "highlight": "role=button[name=\"Submit Violation Report\"]",
+      "highlight": "role=button[name=\"Submit report\"]",
       "step": 4
     }
   ]

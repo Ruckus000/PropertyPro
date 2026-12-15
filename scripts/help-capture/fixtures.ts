@@ -68,6 +68,7 @@ type Scoped = ReturnType<typeof createScopedClient>;
 const DAY = 24 * 60 * 60 * 1000;
 /** A UPS-style tracking number; also how a re-run finds the package it made. */
 const PACKAGE_MARKER = '1Z4F82E70312845567';
+const JOIN_COMMUNITY_SLUG = 'agent-sunrise-palms';
 
 function assertLocalDatabase(): void {
   const url = process.env.DATABASE_URL;
@@ -163,6 +164,25 @@ async function main(): Promise<void> {
     const created = await run();
     done.push(`${created ? '+' : '='} ${label}`);
   };
+
+  // gs-join-*: community search never lists demo communities, and every
+  // seeded community is one. A bare listing row, with no members, is enough
+  // to search for and open the request form (the shots never send it).
+  await step('community to join (Sunrise Palms Condominium)', async () => {
+    const existing = await first(
+      db.select({ id: communities.id }).from(communities).where(eq(communities.slug, JOIN_COMMUNITY_SLUG)).limit(1),
+    );
+    if (existing) return false;
+    await db.insert(communities).values({
+      name: 'Sunrise Palms Condominium',
+      slug: JOIN_COMMUNITY_SLUG,
+      communityType: 'condo_718',
+      city: 'Naples',
+      state: 'FL',
+      isDemo: false,
+    });
+    return true;
+  });
 
   // Website editor shots (manager/website/*) need nothing here: the demo seed
   // puts Sunset Condos on its suggested look (Bayfront), as a new community is.
@@ -696,10 +716,12 @@ async function upsertMeeting(condo: Scoped, values: { title: string; startsAt: D
 
 async function seedMeetings(condo: Scoped, camId: string): Promise<void> {
   const today = new Date();
-  // mt-day: a meeting in the month the calendar opens on (7 pm Eastern).
+  // mt-day, mt-detail: a meeting still ahead (so the Schedule's Upcoming list
+  // shows it) and in the month the calendar opens on (7 pm Eastern).
+  const lastDay = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0)).getUTCDate();
   await upsertMeeting(condo, {
     title: 'Monthly Board Meeting',
-    startsAt: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 15, 23, 0)),
+    startsAt: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), Math.min(today.getUTCDate() + 5, lastDay), 23, 0)),
   });
 
   // mt-past, min-list: a past meeting with its minutes on the record, linked

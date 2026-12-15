@@ -15,7 +15,10 @@
           "selector": "text=My packages"
         }
       ],
-      "clipTo": "main"
+      "clipTo": [
+        "[data-page-header]",
+        "main section >> nth=-1"
+      ]
     },
     {
       "name": "vs-pass",

@@ -2,6 +2,10 @@
   "section": "resident",
   "category": "board",
   "slug": "run-election",
+  "viewport": {
+    "width": 1440,
+    "height": 1800
+  },
   "shots": [
     {
       "name": "el-actions",
@@ -20,18 +24,25 @@
         },
         {
           "type": "click",
-          "selector": "role=button[name=\"View Details\"]"
+          "selector": "role=button[name=\"View Details\"s]"
         },
         {
           "type": "waitFor",
           "selector": "text=Admin actions"
         },
         {
+          "type": "wait",
+          "ms": 2000
+        },
+        {
           "type": "scrollTo",
-          "selector": "div.rounded-xl:has(> div > h3:text-is(\"Admin actions\"))"
+          "selector": "role=button[name=\"Open Election\"]"
         }
       ],
-      "clipTo": "div.rounded-xl:has(> div > h3:text-is(\"Admin actions\"))",
+      "clipTo": [
+        "h3:text-is(\"Admin actions\")",
+        "role=button[name=\"Open Election\"]"
+      ],
       "highlight": "role=button[name=\"Open Election\"]",
       "step": 4
     },
@@ -52,20 +63,24 @@
         },
         {
           "type": "click",
-          "selector": "role=button[name=\"View Details\"]"
+          "selector": "role=button[name=\"View Details\"s]"
         },
         {
           "type": "waitFor",
           "selector": "text=Quorum"
         },
         {
+          "type": "wait",
+          "ms": 2000
+        },
+        {
           "type": "scrollTo",
-          "selector": "div.space-y-4:has(> div.rounded-lg > div > span:text-is(\"Quorum\"))"
+          "selector": "role=button[name=\"Certify Results\"]"
         }
       ],
       "clipTo": [
         "div.space-y-4:has(> div.rounded-lg > div > span:text-is(\"Quorum\"))",
-        "div.rounded-xl:has(> div > h3:text-is(\"Admin actions\"))"
+        "role=button[name=\"Certify Results\"]"
       ],
       "highlight": "role=button[name=\"Certify Results\"]",
       "step": 5

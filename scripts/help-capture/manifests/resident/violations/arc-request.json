@@ -29,6 +29,10 @@
         {
           "type": "waitFor",
           "selector": "role=button[name=\"Submit request\"]"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "role=button[name=\"Submit request\"]"
         }
       ],
       "clipTo": "role=button[name=\"Submit request\"]",
@@ -48,7 +52,10 @@
           "selector": "[data-page-header]"
         }
       ],
-      "clipTo": "main"
+      "clipTo": [
+        "[data-page-header]",
+        "main section >> nth=-1"
+      ]
     }
   ]
 }

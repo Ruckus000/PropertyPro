@@ -17,14 +17,17 @@
         {
           "type": "fill",
           "selector": "role=textbox[name=\"Search for your community\"]",
-          "value": "Sunset Ridge"
+          "value": "Sunrise Palms"
         },
         {
           "type": "waitFor",
-          "selector": "text=Sunset Ridge Apartments"
+          "selector": "text=Sunrise Palms Condominium"
         }
       ],
-      "clipTo": "main",
+      "clipTo": [
+        "[data-page-header]",
+        "main section >> nth=-1"
+      ],
       "highlight": "role=textbox[name=\"Search for your community\"]",
       "step": 2
     },
@@ -42,11 +45,11 @@
         {
           "type": "fill",
           "selector": "role=textbox[name=\"Search for your community\"]",
-          "value": "Sunset Ridge"
+          "value": "Sunrise Palms"
         },
         {
           "type": "waitFor",
-          "selector": "text=Sunset Ridge Apartments"
+          "selector": "text=Sunrise Palms Condominium"
         },
         {
           "type": "click",
@@ -57,7 +60,10 @@
           "selector": "role=textbox[name=/Unit identifier/]"
         }
       ],
-      "clipTo": "main",
+      "clipTo": [
+        "[data-page-header]",
+        "main section >> nth=-1"
+      ],
       "highlight": "role=textbox[name=/Unit identifier/]",
       "step": 3
     },
@@ -75,11 +81,11 @@
         {
           "type": "fill",
           "selector": "role=textbox[name=\"Search for your community\"]",
-          "value": "Sunset Ridge"
+          "value": "Sunrise Palms"
         },
         {
           "type": "waitFor",
-          "selector": "text=Sunset Ridge Apartments"
+          "selector": "text=Sunrise Palms Condominium"
         },
         {
           "type": "click",
@@ -95,7 +101,10 @@
           "value": "Unit 101"
         }
       ],
-      "clipTo": "main",
+      "clipTo": [
+        "[data-page-header]",
+        "main section >> nth=-1"
+      ],
       "highlight": "role=button[name=\"Send request\"]",
       "step": 4
     },
@@ -108,20 +117,20 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "role=button[name=\"Switch community\"]"
+          "selector": "button[aria-label^=\"Switch community\"] >> visible=true"
         },
         {
           "type": "click",
-          "selector": "role=button[name=\"Switch community\"]"
+          "selector": "button[aria-label^=\"Switch community\"] >> visible=true"
         },
         {
           "type": "waitFor",
-          "selector": "text=All communities overview"
+          "selector": "text=All communities overview >> visible=true"
         }
       ],
       "clipTo": [
-        "role=button[name=\"Switch community\"]",
-        "[data-radix-popper-content-wrapper]"
+        "button[aria-label^=\"Switch community\"] >> visible=true",
+        "[data-radix-popper-content-wrapper] >> visible=true"
       ]
     }
   ]

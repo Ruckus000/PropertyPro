@@ -57,7 +57,7 @@
       "actions": [
         {
           "type": "waitFor",
-          "selector": "role=button[name=/^Annual Budget/]"
+          "selector": "role=button[name=/Annual Budget/]"
         },
         {
           "type": "scrollTo",
@@ -65,7 +65,7 @@
         }
       ],
       "clipTo": "tr:has-text(\"Annual Budget\")",
-      "highlight": "role=button[name=/^Annual Budget/]",
+      "highlight": "role=button[name=/Annual Budget/]",
       "step": 3
     },
     {
@@ -77,7 +77,7 @@
       "actions": [
         {
           "type": "click",
-          "selector": "role=button[name=/^Annual Budget/]"
+          "selector": "role=button[name=/Annual Budget/]"
         },
         {
           "type": "waitFor",
@@ -101,7 +101,7 @@
       "actions": [
         {
           "type": "click",
-          "selector": "role=button[name=/^Annual Budget/]"
+          "selector": "role=button[name=/Annual Budget/]"
         },
         {
           "type": "waitFor",

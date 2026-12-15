@@ -30,7 +30,7 @@
         }
       ],
       "clipTo": [
-        "thead:has(th:text-is(\"Late Fee\"))",
+        "thead:has(th:text-is(\"Late fee\"))",
         "tbody tr:has(button:text-is(\"Pay Now\")) >> nth=0"
       ],
       "highlight": "role=button[name=\"Pay Now\"] >> nth=0",
@@ -64,7 +64,7 @@
           "ms": 2000
         }
       ],
-      "clipTo": "div.max-w-lg:has(h2:text-is(\"Make Payment\"))",
+      "clipTo": "role=dialog",
       "highlight": "iframe[title=\"Secure payment input frame\"]",
       "step": 3
     },
@@ -85,12 +85,12 @@
         },
         {
           "type": "waitFor",
-          "selector": "th:text-is(\"Paid On\"), p:text-is(\"No payment history yet.\")"
+          "selector": "th:text-is(\"Paid on\"), p:text-is(\"No payment history yet.\")"
         }
       ],
       "clipTo": [
         "nav:has(button:has-text(\"Payment History\"))",
-        "div.overflow-x-auto:has(th:text-is(\"Paid On\")), div:has(> p:text-is(\"No payment history yet.\"))"
+        "table:has(th:text-is(\"Paid on\")), div:has(> p:text-is(\"No payment history yet.\"))"
       ]
     }
   ]

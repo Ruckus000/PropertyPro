@@ -21,7 +21,7 @@
       ],
       "clipTo": [
         "text=Community digest",
-        "text=/How often you receive it|turned on the community digest/"
+        "text=/How often you receive it|isn't turned on yet/"
       ],
       "pad": 24,
       "highlight": "role=combobox[name=\"How often you receive it\"]",
