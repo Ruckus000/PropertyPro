@@ -47,8 +47,9 @@ export function PricingSection() {
           {/* Desktop and tablet. Below 900px CSS hides it for the switcher. */}
           <table className="mk-ptbl">
             <caption className="sr-only">
-              PropertyPro plans compared. Essentials is $199 a month, Professional is $349
-              a month, and Property Manager is quoted.
+              PropertyPro plans compared. Essentials is $199 a month and Professional is
+              $349 a month. Property Manager is either plan for each association, 10 to
+              20 percent off from three associations.
             </caption>
             <thead>
               <tr>
@@ -62,6 +63,7 @@ export function PricingSection() {
                       {plan.perMonth ? <span>/mo</span> : null}
                     </span>
                     <span className="mk-for">{plan.forWhom}</span>
+                    {plan.example ? <span className="mk-for">{plan.example}</span> : null}
                   </th>
                 ))}
               </tr>

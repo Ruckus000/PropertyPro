@@ -6,11 +6,10 @@
 
 /** Included in every plan, so listed once above the table instead of as rows. */
 export const INCLUDED_IN_ALL = [
-  'Unlimited board members',
-  'Unlimited owners',
+  'Branded website & owner portal',
+  'Unlimited owners & board seats',
   'Statute monitoring',
   'Hosting and SSL',
-  'Custom domain',
   'Audit trail export',
   'Compliance list & deadlines',
   'Meeting notices & minutes',
@@ -25,6 +24,8 @@ export interface Plan {
   amount: string;
   perMonth: boolean;
   forWhom: string;
+  /** A second line under `forWhom`, e.g. a worked price for a portfolio. */
+  example?: string;
   cta: { label: string; href: string; primary: boolean };
   /**
    * Not "Most popular" — that is a claim about customers we do not have yet.
@@ -62,9 +63,12 @@ export const PLANS: Plan[] = [
   {
     key: 'manager',
     name: 'Property Manager',
-    amount: "Let's talk",
+    // The same two plans, per association, with the volume coupons Stripe
+    // applies at 3 / 6 / 11 communities (lib/billing/tier-calculator.ts).
+    amount: '10–20% off',
     perMonth: false,
-    forWhom: 'Management companies running portfolios',
+    forWhom: 'Essentials or Professional for each association: 10% off from 3, 15% from 6, 20% from 11',
+    example: '10 associations on Essentials: $1,691.50/mo',
     cta: { label: 'Talk to us', href: '/contact', primary: false },
   },
 ];
@@ -78,22 +82,28 @@ export type ComparisonRow = { label: string } & Record<PlanKey, string | null>;
 
 export const ROWS: ComparisonRow[] = [
   {
-    label: 'Association website & owner portal',
-    essentials: 'Branded',
-    professional: 'Branded',
-    manager: 'White-label',
+    label: 'Your own domain',
+    essentials: null,
+    professional: 'Included',
+    manager: 'With Professional',
+  },
+  {
+    label: 'Unlimited manager logins',
+    essentials: 'Up to 3',
+    professional: 'Included',
+    manager: 'With Professional',
   },
   {
     label: 'Mobile resident portal',
     essentials: null,
     professional: 'Included',
-    manager: 'Included',
+    manager: 'With Professional',
   },
   {
     label: 'E-sign, maintenance & violations',
     essentials: null,
     professional: 'Included',
-    manager: 'Included',
+    manager: 'With Professional',
   },
   {
     label: 'Portfolio roll-up & bulk posting',
@@ -102,9 +112,9 @@ export const ROWS: ComparisonRow[] = [
     manager: 'Included',
   },
   {
-    label: 'Volume pricing & dedicated onboarding',
+    label: 'Volume discount',
     essentials: null,
     professional: null,
-    manager: 'Included',
+    manager: '10% to 20%',
   },
 ];

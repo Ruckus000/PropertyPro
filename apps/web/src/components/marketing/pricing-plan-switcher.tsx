@@ -77,6 +77,7 @@ export function PricingPlanSwitcher() {
             {plan.perMonth ? <span>/mo</span> : null}
           </span>
           <span className="mk-for">{plan.forWhom}</span>
+          {plan.example ? <span className="mk-for">{plan.example}</span> : null}
           <ul>
             {ROWS.map((row) => {
               const value = row[plan.key];

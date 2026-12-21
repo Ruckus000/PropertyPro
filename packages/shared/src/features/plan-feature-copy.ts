@@ -9,6 +9,10 @@
  * always-on (e.g. announcements, documents) or community-type-gated
  * (e.g. compliance, lease tracking) are intentionally omitted — when
  * those gates fire, hide the surface rather than render a marketing one.
+ *
+ * Every line here is a sales claim, so it states only what works today. A
+ * feature held behind a launch gate (voting, fines, online payment) says so;
+ * one that is not built (calendar sync, accounting connectors) has no entry.
  */
 import type { CommunityFeatures } from './types';
 
@@ -35,9 +39,9 @@ export const PLAN_FEATURE_COPY: Partial<Record<keyof CommunityFeatures, PlanFeat
     displayName: 'Violations Management',
     tagline: 'Run a fair, paper-trailed violation workflow your board can defend.',
     benefits: [
-      'Photo intake, hearing notices, and fine schedules in one inbox',
+      'Photo intake and hearing notices in one inbox',
       'Automatic 14-day notice timers per Florida statute',
-      'Resident self-service to view, dispute, or pay outstanding fines',
+      'A dated record of every notice and hearing (fines are not yet available)',
     ],
   },
   hasARC: {
@@ -63,13 +67,13 @@ export const PLAN_FEATURE_COPY: Partial<Record<keyof CommunityFeatures, PlanFeat
     tagline: 'Run assessments, track payments, and report on receivables.',
     benefits: [
       'Recurring assessment schedules with automatic invoicing',
-      'Owner-facing balance + pay-online (Stripe-backed)',
+      'Owner-facing balances (online payment is not yet available)',
       'Aging reports and delinquency workflows',
     ],
   },
   hasVoting: {
     displayName: 'Owner Voting',
-    tagline: 'Run statute-compliant elections and owner votes online.',
+    tagline: 'Online elections are not yet available. They open after attorney review.',
     benefits: [
       'Per-unit voter authentication (§718.128 / §720.317)',
       'Secret ballot for elections, with proxy support',
@@ -110,24 +114,6 @@ export const PLAN_FEATURE_COPY: Partial<Record<keyof CommunityFeatures, PlanFeat
       'Resource calendars with double-booking prevention',
       'Configurable rules: hours, deposits, blackout dates',
       'Resident self-service that respects your policies',
-    ],
-  },
-  hasCalendarSync: {
-    displayName: 'Calendar Sync',
-    tagline: 'Get community meetings into your team’s real calendar.',
-    benefits: [
-      'ICS feeds for personal calendars (Apple, Outlook, Fastmail)',
-      'Google Calendar two-way sync for board members',
-      'My-meetings view that filters to what each user attends',
-    ],
-  },
-  hasAccountingConnectors: {
-    displayName: 'Accounting Connectors',
-    tagline: 'Sync transactions to QuickBooks or Xero automatically.',
-    benefits: [
-      'Two-way sync of payments, deposits, and invoices',
-      'GL mapping that matches your chart of accounts',
-      'Reconciliation reports with one click',
     ],
   },
   hasPackageLogging: {

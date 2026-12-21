@@ -19,8 +19,8 @@ const QUEUE = [
   },
   {
     ord: '03',
-    title: 'Confirm the current rules',
-    meta: 'Suggested: rules-v2026.1.pdf',
+    title: 'Upload the current rules',
+    meta: '§718.111(12)(g) · not yet posted',
     status: 'Due Jun 02',
     tone: 'warn' as const,
   },
@@ -30,7 +30,7 @@ const RECORDS = [
   { title: 'Declaration of condominium', meta: 'Posted Mar 12 · 2.1 MB', status: 'Published' },
   { title: 'Annual operating budget, FY2026', meta: 'Posted May 24 · 412 KB', status: 'Published' },
   { title: 'Approved meeting minutes', meta: 'Rolling twelve months · 14 files', status: 'Published' },
-  { title: 'Records request form', meta: 'Open · web form or signed PDF', status: 'Open' },
+  { title: 'Insurance policies', meta: 'Posted Apr 02 · 1.3 MB', status: 'Published' },
 ];
 
 interface Tile {
@@ -54,7 +54,7 @@ const TILES: Tile[] = [
       { label: 'Owner meeting · Sep 18', key: 'posts in 14d' },
     ],
     title: 'Notices on a timer',
-    body: 'Scheduled from the meeting date, posted and mailed.',
+    body: 'Scheduled from the meeting date, posted and emailed.',
   },
   {
     rows: [
@@ -66,11 +66,11 @@ const TILES: Tile[] = [
   },
   {
     rows: [
-      { label: 'Request #114 received', key: '6 days left', keyTone: 'bad' }, // design-tokens:exempt — a records-request number, not a color
-      { label: 'Request #113', key: 'Answered', keyTone: 'ok' }, // design-tokens:exempt — a records-request number, not a color
+      { label: 'Property policy', key: 'expires in 52d' },
+      { label: 'Flood policy', key: 'On file', keyTone: 'ok' },
     ],
-    title: 'Records requests, logged',
-    body: 'A timestamp, an owner, and a clock on the duty.',
+    title: 'Insurance, with renewal alerts',
+    body: 'Policies on file, with a warning at 60 and 30 days.',
   },
   {
     rows: [
@@ -118,7 +118,7 @@ export function ProductSection() {
             <div
               className="mk-surface"
               role="img"
-              aria-label="The compliance queue: item one, upload approved meeting minutes, five days late and blocking the public page; item two, upload the insurance declaration, two days late; item three, confirm the current rules, due June 2 with a suggested file from the library."
+              aria-label="The compliance queue: item one, upload approved meeting minutes, five days late and blocking the public page; item two, upload the insurance declaration, two days late; item three, upload the current rules, due June 2."
             >
               <SurfaceBar url="sunsetpalms.getpropertypro.com/compliance" />
               <div className="mk-sbody">
@@ -156,7 +156,7 @@ export function ProductSection() {
             <div
               className="mk-surface"
               role="img"
-              aria-label="The public records page for Sunset Palms, listing the declaration of condominium, the annual operating budget, approved meeting minutes and the records request form, each marked published or open."
+              aria-label="The public records page for Sunset Palms, listing the declaration of condominium, the annual operating budget, approved meeting minutes and the insurance policies, each marked published."
             >
               <SurfaceBar url="sunsetpalms.getpropertypro.com/records" />
               <div className="mk-sbody">
