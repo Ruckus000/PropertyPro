@@ -8,6 +8,7 @@ This directory is the **authoritative** go-to-market plan as of 2026-08-05.
 | `02-POSITIONING.md` | ICP, one-liner, differentiation, pricing narrative, objection handling. |
 | `03-LAUNCH-READINESS.md` | Product blockers that would break a real sales cycle, ranked. |
 | `04-90-DAY-PLAN.md` | Week-by-week execution for a solo operator. |
+| `05-OUTREACH-RESEARCH-2026-12.md` | December 2026 research into outreach at $0 with no network: channel rulings, list sources, first 20 contacts. Corrects specific numbers in `01`, `02` and `04`; read its §4 before using them. |
 
 ## Relationship to the older docs
 
