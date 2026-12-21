@@ -21,9 +21,9 @@ export default function ContactPage() {
             <span className="mk-eyebrow">Property managers</span>
             <h1 className="mk-display">Talk to us about your portfolio.</h1>
             <p className="mk-muted">
-              Volume pricing, bulk operations across associations, white-label
-              branding, and one compliance view over the whole book. Tell us what
-              you run and we’ll come back with specifics.
+              10% off from three associations, 15% from six and 20% from eleven,
+              bulk posting across associations, and one compliance view over the
+              whole book. Tell us what you run and we’ll come back with specifics.
             </p>
           </div>
 

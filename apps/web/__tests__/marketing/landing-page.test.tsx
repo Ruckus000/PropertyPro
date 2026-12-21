@@ -18,6 +18,8 @@ import { LogoProofSection } from '../../src/components/marketing/logo-proof-sect
 import { TestimonialSection } from '../../src/components/marketing/testimonial-section';
 import { INCLUDED_IN_ALL, PLANS, ROWS } from '../../src/components/marketing/pricing-plans';
 import { yearsSinceLargeCondoRequirement } from '../../src/components/marketing/days-in-force';
+import { determineTier, tierToPercentOff } from '../../src/lib/billing/tier-calculator';
+import { PLAN_FEATURES } from '@propertypro/shared';
 
 /** Everything that ships inside <main>, in document order. */
 const SECTIONS = [
@@ -228,8 +230,45 @@ describe('conversion routing', () => {
     expect(html).toContain('Property Manager');
     expect(html).toContain('$199');
     expect(html).toContain('$349');
-    // renderToStaticMarkup escapes the apostrophe; normalize before matching.
-    expect(html.replace(/&#x27;/g, "'")).toContain("Let's talk");
+    expect(html).toContain('10–20% off');
+  });
+});
+
+describe('claims the product backs', () => {
+  // Pricing study 2026-12-21: every line a buyer reads is a promise. These pin
+  // the ones that had drifted from the code.
+  it('prices the portfolio example from the real volume tiers and plan price', () => {
+    const essentials = PLAN_FEATURES.essentials.monthlyPriceUsd;
+    const off = tierToPercentOff(determineTier(10));
+    const total = (10 * essentials * (100 - off)) / 100;
+    const manager = PLANS.find((plan) => plan.key === 'manager')!;
+    const money = total.toLocaleString('en-US', { minimumFractionDigits: 2 });
+    expect(manager.example).toBe(`10 associations on Essentials: $${money}/mo`);
+    const pct = (count: number) => tierToPercentOff(determineTier(count));
+    expect(manager.forWhom).toContain(
+      `${pct(3)}% off from 3, ${pct(6)}% from 6, ${pct(11)}% from 11`,
+    );
+    // Each threshold is the first count at its tier.
+    expect([pct(2), pct(5), pct(10)]).toEqual([0, pct(3), pct(6)]);
+  });
+
+  it('does not list a Professional-only custom domain as included in every plan', () => {
+    expect(PLAN_FEATURES.essentials.features.hasSiteCustomDomain).toBeFalsy();
+    expect(INCLUDED_IN_ALL.join(' ')).not.toMatch(/domain/i);
+  });
+
+  it('shows the Essentials manager-login cap', () => {
+    expect(PLAN_FEATURES.essentials.maxAdmins).toBe(3);
+    expect(renderToStaticMarkup(<PricingSection />)).toContain('Up to 3');
+  });
+
+  it('does not advertise features that are not built', () => {
+    const html = wholePage();
+    expect(html).not.toMatch(/records requests?, logged/i);
+    expect(html).not.toMatch(/records request form/i);
+    expect(html).not.toMatch(/white-label/i);
+    expect(html).not.toMatch(/dedicated onboarding/i);
+    expect(html).not.toMatch(/Suggested:/);
   });
 });
 

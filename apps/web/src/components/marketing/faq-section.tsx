@@ -11,7 +11,7 @@ const QUESTIONS: { q: string; a: string }[] = [
   },
   {
     q: 'What actually happens if we’re late?',
-    a: 'There’s no automatic fine for lacking a website, and we won’t pretend otherwise. The exposure is a records request you can’t answer: §718.111(12)(c) sets minimum damages per day, and a board that can’t produce records has handed an owner a straightforward claim. Directors are fiduciaries — that’s the real risk, and it’s the one we’re built around.',
+    a: 'There’s no automatic fine for lacking a website, and we won’t pretend otherwise. The exposure is a records request you can’t answer: §718.111(12)(c) sets minimum damages per day, and a board that can’t produce records has handed an owner a straightforward claim. Directors are fiduciaries — that’s the real risk. PropertyPro keeps the records posted, dated and exportable, so they are on hand when a request arrives.',
   },
   {
     q: 'Do I need to be technical to run this?',
@@ -19,7 +19,7 @@ const QUESTIONS: { q: string; a: string }[] = [
   },
   {
     q: 'We already have a website. Does this replace it?',
-    a: 'Either. Most general-purpose association sites don’t meet the statute’s posting and notice requirements — they were built to look nice, not to prove a date. You keep your domain either way.',
+    a: 'Either. Most general-purpose association sites don’t meet the statute’s posting and notice requirements — they were built to look nice, not to prove a date. Every plan gives the association its own address on getpropertypro.com; Professional can also use a domain you already own.',
   },
   {
     q: 'Who can see what?',
