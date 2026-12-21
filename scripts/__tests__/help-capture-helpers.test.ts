@@ -3,6 +3,7 @@ import {
   captureContextOptions,
   clipLeadInSeconds,
   describeApiFailures,
+  hideDevChromeInitScript,
   expandFillValue,
   isCaptureBreakingResponse,
 } from '../help-capture/capture-helpers';
@@ -102,5 +103,21 @@ describe('clipLeadInSeconds', () => {
 
   it('never cuts a negative amount', () => {
     expect(clipLeadInSeconds(5_000, 4_000)).toBe('0.000');
+  });
+});
+
+describe('hideDevChromeInitScript', () => {
+  const selector = 'nextjs-portal,[data-next-badge-root]';
+
+  it('is plain browser source that parses on its own', () => {
+    const script = hideDevChromeInitScript(selector);
+    expect(() => new Function(script)).not.toThrow();
+    // A bundler helper (esbuild's __name) does not exist in the page.
+    expect(script).not.toContain('__name');
+  });
+
+  it('embeds the selector as a string literal', () => {
+    expect(hideDevChromeInitScript(selector)).toContain(JSON.stringify(selector));
+    expect(hideDevChromeInitScript('a[title="x"]')).toContain('"a[title=\\"x\\"]"');
   });
 });

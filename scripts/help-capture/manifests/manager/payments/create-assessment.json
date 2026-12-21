@@ -4,6 +4,50 @@
   "slug": "create-assessment",
   "shots": [
     {
+      "name": "hero",
+      "kind": "clip",
+      "route": "/communities/{cid}/payments?tab=assessments",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=\"Create Assessment\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 1200
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=\"Create Assessment\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "h2:text-is(\"Create Assessment\")"
+        },
+        {
+          "type": "wait",
+          "ms": 700
+        },
+        {
+          "type": "fill",
+          "selector": "input[placeholder=\"Monthly Maintenance Assessment\"]",
+          "value": "Special Assessment - Pool Resurfacing"
+        },
+        {
+          "type": "wait",
+          "ms": 500
+        },
+        {
+          "type": "fill",
+          "selector": "input[placeholder=\"350.00\"]",
+          "value": "1200.00"
+        }
+      ],
+      "durationMs": 1800
+    },
+    {
       "name": "as-tabs",
       "kind": "still",
       "route": "/communities/{cid}/payments?tab=overview",

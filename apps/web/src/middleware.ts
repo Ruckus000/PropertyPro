@@ -137,7 +137,10 @@ const TENANT_OPTIONAL_PATHS: ReadonlySet<string> = new Set([
  * Matched against `nextUrl.pathname`; the fast path in middleware() strips
  * forwarded auth headers and does no session work for these.
  */
-const STATIC_ASSET_PATH = /\.(?:svg|png|jpg|jpeg|gif|webp|ico|mjs)$/i;
+// mp4/webm: help clips (public/help/**/hero.mp4). Without them a clip went the
+// main path, which redirects an asset request with no community to
+// /select-community, so no clip could ever load.
+const STATIC_ASSET_PATH = /\.(?:svg|png|jpg|jpeg|gif|webp|ico|mjs|mp4|webm)$/i;
 
 /**
  * The non-id siblings of `[id]` directly under `app/api/v1/communities/`

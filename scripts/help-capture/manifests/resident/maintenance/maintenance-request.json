@@ -4,6 +4,59 @@
   "slug": "maintenance-request",
   "shots": [
     {
+      "name": "hero",
+      "kind": "clip",
+      "route": "/communities/{cid}/operations?tab=requests",
+      "role": "owner",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=\"Submit Request\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 1200
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=\"Submit Request\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "#mr-title"
+        },
+        {
+          "type": "wait",
+          "ms": 700
+        },
+        {
+          "type": "fill",
+          "selector": "#mr-title",
+          "value": "Kitchen sink leak"
+        },
+        {
+          "type": "wait",
+          "ms": 400
+        },
+        {
+          "type": "fill",
+          "selector": "#mr-unit-label",
+          "value": "4B"
+        },
+        {
+          "type": "wait",
+          "ms": 400
+        },
+        {
+          "type": "fill",
+          "selector": "#mr-description",
+          "value": "Leak under the kitchen sink, dripping steadily since this morning."
+        }
+      ],
+      "durationMs": 1800
+    },
+    {
       "name": "mr-submit",
       "kind": "still",
       "route": "/communities/{cid}/operations?tab=requests",

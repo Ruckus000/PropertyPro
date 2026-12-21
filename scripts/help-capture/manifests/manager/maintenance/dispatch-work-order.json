@@ -4,6 +4,50 @@
   "slug": "dispatch-work-order",
   "shots": [
     {
+      "name": "hero",
+      "kind": "clip",
+      "route": "/communities/{cid}/operations?tab=work-orders",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=\"Dispatch Work Order\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 1200
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=\"Dispatch Work Order\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "#wo-title"
+        },
+        {
+          "type": "wait",
+          "ms": 700
+        },
+        {
+          "type": "fill",
+          "selector": "#wo-title",
+          "value": "Replace lobby light fixtures"
+        },
+        {
+          "type": "wait",
+          "ms": 500
+        },
+        {
+          "type": "fill",
+          "selector": "#wo-description",
+          "value": "Two fixtures by the mailroom flicker. Resident request from unit 4B."
+        }
+      ],
+      "durationMs": 1800
+    },
+    {
       "name": "wo-inbox",
       "kind": "still",
       "route": "/communities/{cid}/operations?tab=requests",

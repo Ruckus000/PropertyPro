@@ -4,6 +4,41 @@
   "slug": "upload-document",
   "shots": [
     {
+      "name": "hero",
+      "kind": "clip",
+      "route": "/communities/{cid}/documents",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=\"Open upload panel\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 1200
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=\"Open upload panel\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 900
+        },
+        {
+          "type": "upload",
+          "selector": "input[type=\"file\"]",
+          "file": "Board minutes November 2026.pdf"
+        },
+        {
+          "type": "wait",
+          "ms": 800
+        }
+      ],
+      "durationMs": 2200
+    },
+    {
       "name": "up-btn",
       "kind": "still",
       "route": "/communities/{cid}/documents",

@@ -55,6 +55,7 @@ import type { MediaIndexEntry } from '../../apps/web/src/lib/help/media-index';
 import {
   captureContextOptions,
   clipLeadInSeconds,
+  hideDevChromeInitScript,
   describeApiFailures,
   expandFillValue,
   isCaptureBreakingResponse,
@@ -153,6 +154,11 @@ async function login(page: Page, role: string): Promise<void> {
  * badge) so they never bleed into production help media. No-op in a real
  * production build where these elements don't exist.
  */
+/** Next.js dev overlays: never part of a help picture. */
+const DEV_CHROME_SELECTOR =
+  'nextjs-portal,[data-next-badge-root],[data-nextjs-toast],#__next-build-watcher,#__next-dev-tools-indicator';
+const DEV_CHROME_CSS = `${DEV_CHROME_SELECTOR}{display:none !important}`;
+
 async function hideDevChrome(page: Page, shot: CaptureShot): Promise<void> {
   // A toast is hidden too, unless the shot is of the toast: left up, it covers
   // the panel a step shows, and headless pages can keep it up indefinitely.
@@ -162,7 +168,7 @@ async function hideDevChrome(page: Page, shot: CaptureShot): Promise<void> {
   await page
     .addStyleTag({
       content:
-        'nextjs-portal,[data-next-badge-root],[data-nextjs-toast],#__next-build-watcher,#__next-dev-tools-indicator{display:none !important}' +
+        DEV_CHROME_CSS +
         (showsToast ? '' : '[data-sonner-toaster]{display:none !important}'),
     })
     .catch(() => {});
@@ -352,12 +358,19 @@ async function captureClip(
     const loginPage = await context.newPage();
     await login(loginPage, shot.role);
     await loginPage.close();
+    // A clip's first frames are painted before a style can be added after
+    // load, so each dev overlay is hidden on the element itself as soon as it
+    // is attached, and again whenever Next.js rewrites its style.
+    await context.addInitScript({ content: hideDevChromeInitScript(DEV_CHROME_SELECTOR) });
     const page = await context.newPage();
     const openedAt = Date.now();
     const apiFailures = watchApiFailures(page, shot);
     await page.goto(`${BASE_URL}${route}`);
     await page.waitForLoadState('networkidle');
     await hideDevChrome(page, shot);
+    // The recording runs a little behind the clock: settle before the cut so
+    // no frame from before the dev badge was hidden survives the trim.
+    await page.waitForTimeout(500);
     leadIn = clipLeadInSeconds(openedAt, Date.now());
     await runActions(page, shot);
     if (shot.durationMs) await page.waitForTimeout(shot.durationMs);

@@ -89,3 +89,28 @@ export function captureContextOptions(viewport: { width: number; height: number 
 export function clipLeadInSeconds(pageOpenedAt: number, readyAt: number): string {
   return (Math.max(0, readyAt - pageOpenedAt) / 1000).toFixed(3);
 }
+
+/**
+ * Browser source that hides every element matching `selector` from the start
+ * of each document. It is a string, not a function: tsx compiles named inner
+ * functions with an `__name` helper that does not exist in the browser, and
+ * an init script that throws fails without a word.
+ */
+export function hideDevChromeInitScript(selector: string): string {
+  return `(() => {
+  const selector = ${JSON.stringify(selector)};
+  const hide = () => {
+    for (const el of document.querySelectorAll(selector)) {
+      if (el.style.getPropertyPriority('display') !== 'important') {
+        el.style.setProperty('display', 'none', 'important');
+      }
+    }
+  };
+  new MutationObserver(hide).observe(document, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['style'],
+  });
+})();`;
+}

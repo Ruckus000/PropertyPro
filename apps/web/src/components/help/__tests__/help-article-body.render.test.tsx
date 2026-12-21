@@ -116,6 +116,56 @@ describe('HelpArticleBody', () => {
     expect(window.location.hash).toBe('');
   });
 
+  describe('a hero clip (above the injected body)', () => {
+    const clipMetadata: HelpArticleMetadata = {
+      ...metadata,
+      heroMedia: {
+        src: '/help/compliance/r/hero.mp4',
+        poster: '/help/compliance/r/hero-poster.webp',
+        alt: 'Hero clip',
+        width: 1440,
+        height: 900,
+      },
+    };
+
+    it('plays from its play button', async () => {
+      const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+      const { container } = renderBody('<p>x</p>', { metadata: clipMetadata });
+      const button = container.querySelector('[data-media-play]') as HTMLElement;
+      await act(async () => {
+        fireEvent.click(button);
+      });
+      expect(play).toHaveBeenCalledTimes(1);
+      play.mockRestore();
+    });
+
+    it('starts playing once it is in view', () => {
+      const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+      const observed: Element[] = [];
+      let callback: IntersectionObserverCallback = () => {};
+      const original = window.IntersectionObserver;
+      window.IntersectionObserver = class {
+        constructor(cb: IntersectionObserverCallback) {
+          callback = cb;
+        }
+        observe(el: Element) {
+          observed.push(el);
+        }
+        disconnect() {}
+      } as unknown as typeof IntersectionObserver;
+      try {
+        const { container } = renderBody('<p>x</p>', { metadata: clipMetadata });
+        const video = container.querySelector('video')!;
+        expect(observed).toEqual([video]);
+        callback([{ target: video, isIntersecting: true } as unknown as IntersectionObserverEntry], {} as IntersectionObserver);
+        expect(play).toHaveBeenCalledTimes(1);
+      } finally {
+        window.IntersectionObserver = original;
+        play.mockRestore();
+      }
+    });
+  });
+
   it('related guides push in-modal instead of navigating', () => {
     const { onOpenArticle } = renderBody('<p>x</p>', {
       related: [{ ...metadata, slug: 'other', title: 'Other guide', heroMedia: undefined }],

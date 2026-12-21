@@ -4,6 +4,68 @@
   "slug": "getting-around",
   "shots": [
     {
+      "name": "hero",
+      "kind": "clip",
+      "route": "/dashboard?communityId={cid}",
+      "role": "owner",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=navigation[name=\"Main navigation\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 1200
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=\"Search documents, residents, meetings\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "role=dialog"
+        },
+        {
+          "type": "wait",
+          "ms": 500
+        },
+        {
+          "type": "press",
+          "key": "b"
+        },
+        {
+          "type": "press",
+          "key": "u"
+        },
+        {
+          "type": "press",
+          "key": "d"
+        },
+        {
+          "type": "wait",
+          "ms": 2400
+        },
+        {
+          "type": "press",
+          "key": "Escape"
+        },
+        {
+          "type": "wait",
+          "ms": 500
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=\"Open help\"s]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "role=dialog >> role=heading[level=1]"
+        }
+      ],
+      "durationMs": 1800
+    },
+    {
       "name": "gs-nav-r",
       "kind": "still",
       "route": "/dashboard?communityId={cid}",

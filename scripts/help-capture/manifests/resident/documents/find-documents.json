@@ -4,6 +4,73 @@
   "slug": "find-documents",
   "shots": [
     {
+      "name": "hero",
+      "kind": "clip",
+      "route": "/communities/{cid}/documents",
+      "role": "owner",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=\"Search\"s]"
+        },
+        {
+          "type": "wait",
+          "ms": 1200
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=\"Search\"s]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "input[placeholder=\"Search documents\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 400
+        },
+        {
+          "type": "fill",
+          "selector": "input[placeholder=\"Search documents\"]",
+          "value": "budget"
+        },
+        {
+          "type": "wait",
+          "ms": 300
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=\"Search\"s]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "section:has(input[placeholder=\"Search documents\"]) li"
+        },
+        {
+          "type": "wait",
+          "ms": 1400
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=/Annual Budget/] >> nth=0"
+        },
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=\"Version History\"]"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "role=button[name=\"Version History\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "canvas"
+        }
+      ],
+      "durationMs": 2200
+    },
+    {
       "name": "doc-cats",
       "kind": "still",
       "route": "/communities/{cid}/documents",

@@ -4,6 +4,78 @@
   "slug": "post-announcement",
   "shots": [
     {
+      "name": "hero",
+      "kind": "clip",
+      "route": "/announcements?communityId={cid}",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=link[name=\"New announcement\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 1200
+        },
+        {
+          "type": "click",
+          "selector": "role=link[name=\"New announcement\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "#announcement-title"
+        },
+        {
+          "type": "wait",
+          "ms": 800
+        },
+        {
+          "type": "fill",
+          "selector": "#announcement-title",
+          "value": "Storm prep: three things to do this weekend"
+        },
+        {
+          "type": "wait",
+          "ms": 600
+        },
+        {
+          "type": "fill",
+          "selector": "[contenteditable=\"true\"]",
+          "value": "Bring in patio furniture, close storm shutters and move cars off the lower deck by Friday evening."
+        },
+        {
+          "type": "wait",
+          "ms": 900
+        },
+        {
+          "type": "click",
+          "selector": "#announcement-audience"
+        },
+        {
+          "type": "waitFor",
+          "selector": "role=listbox"
+        },
+        {
+          "type": "wait",
+          "ms": 1200
+        },
+        {
+          "type": "press",
+          "key": "Escape"
+        },
+        {
+          "type": "wait",
+          "ms": 300
+        },
+        {
+          "type": "scrollTo",
+          "selector": "role=button[name=\"Publish announcement\"]"
+        }
+      ],
+      "durationMs": 1500
+    },
+    {
       "name": "an-new",
       "kind": "still",
       "route": "/announcements?communityId={cid}",

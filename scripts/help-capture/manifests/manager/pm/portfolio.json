@@ -4,6 +4,32 @@
   "slug": "portfolio",
   "shots": [
     {
+      "name": "hero",
+      "kind": "clip",
+      "route": "/pm/dashboard/communities",
+      "role": "pm_admin",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=radio[name=\"List view\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 1500
+        },
+        {
+          "type": "click",
+          "selector": "role=radio[name=\"List view\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "table"
+        }
+      ],
+      "durationMs": 2000
+    },
+    {
       "name": "pm-table",
       "kind": "still",
       "route": "/pm/dashboard/communities",

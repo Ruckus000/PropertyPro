@@ -4,6 +4,59 @@
   "slug": "invite-residents",
   "shots": [
     {
+      "name": "hero",
+      "kind": "clip",
+      "route": "/dashboard/directory?tab=residents&communityId={cid}",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "[data-page-header] >> role=button[name=\"Add resident\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 1200
+        },
+        {
+          "type": "click",
+          "selector": "[data-page-header] >> role=button[name=\"Add resident\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "role=dialog"
+        },
+        {
+          "type": "wait",
+          "ms": 700
+        },
+        {
+          "type": "fill",
+          "selector": "role=dialog >> role=textbox[name=\"Full name\"]",
+          "value": "Maria Lopez"
+        },
+        {
+          "type": "wait",
+          "ms": 400
+        },
+        {
+          "type": "fill",
+          "selector": "role=dialog >> role=textbox[name=\"Email\"]",
+          "value": "maria.lopez@example.com"
+        },
+        {
+          "type": "wait",
+          "ms": 400
+        },
+        {
+          "type": "select",
+          "selector": "role=dialog >> role=combobox[name=/Unit/]",
+          "value": "2A"
+        }
+      ],
+      "durationMs": 1800
+    },
+    {
       "name": "rs-add",
       "kind": "still",
       "route": "/dashboard/directory?tab=residents&communityId={cid}",
