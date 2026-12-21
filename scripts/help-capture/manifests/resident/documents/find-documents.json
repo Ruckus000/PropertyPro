@@ -131,6 +131,44 @@
         }
       ],
       "clipTo": "role=button[name=\"All\"s] >> xpath=.."
+    },
+    {
+      "name": "doc-viewer-phone",
+      "kind": "still",
+      "route": "/communities/{cid}/documents",
+      "role": "owner",
+      "community": "condo",
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=/Annual Budget/] >> nth=0"
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=/Annual Budget/] >> nth=0"
+        },
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=\"Back to list\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "canvas"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "role=button[name=\"Back to list\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 1500
+        }
+      ],
+      "highlight": "role=button[name=\"Back to list\"]"
     }
   ]
 }

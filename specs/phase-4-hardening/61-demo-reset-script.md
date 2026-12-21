@@ -37,7 +37,7 @@ P1
 
 ## Files Expected
 - `scripts/reset-demo.ts`
-- `scripts/fixtures/demo-data.json`
+- `scripts/fixtures/demo-data.json` (deleted 2026-12-21: nothing read it; the seed data is `scripts/config/demo-data.ts`)
 - `.github/workflows/reset-demo.yml` (optional: GitHub Actions cron)
 - `vercel.json` (cron configuration, optional)
 

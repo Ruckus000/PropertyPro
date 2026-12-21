@@ -7,6 +7,8 @@
  *   pnpm help:capture manager/documents/upload-document
  *   pnpm help:capture manager/documents        # every manifest under a prefix
  *   pnpm help:capture --all
+ *   pnpm help:capture resident/payments --only=pay-list-phone,pay-cards
+ *                                  # just these shots; the rest keep their files
  *
  * Stills:  viewport PNG, optionally cropped to `clipTo` (+ `pad`) with the
  *          `highlight` control outlined and numbered `step` — the design's
@@ -50,7 +52,13 @@ import {
   type CaptureShot,
 } from './manifest-schema.js';
 import type { MediaIndexEntry } from '../../apps/web/src/lib/help/media-index';
-import { describeApiFailures, expandFillValue, isCaptureBreakingResponse } from './capture-helpers.js';
+import {
+  captureContextOptions,
+  clipLeadInSeconds,
+  describeApiFailures,
+  expandFillValue,
+  isCaptureBreakingResponse,
+} from './capture-helpers.js';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDir, '..', '..');
@@ -148,7 +156,9 @@ async function login(page: Page, role: string): Promise<void> {
 async function hideDevChrome(page: Page, shot: CaptureShot): Promise<void> {
   // A toast is hidden too, unless the shot is of the toast: left up, it covers
   // the panel a step shows, and headless pages can keep it up indefinitely.
-  const showsToast = JSON.stringify([shot.clipTo, shot.highlight]).includes('sonner');
+  // A clip keeps its toasts: the confirmation is part of what it shows.
+  const showsToast =
+    shot.kind === 'clip' || JSON.stringify([shot.clipTo, shot.highlight]).includes('sonner');
   await page
     .addStyleTag({
       content:
@@ -329,32 +339,42 @@ async function captureClip(
   // Empty first: a failed clip's video must never be encoded as the next one.
   rmSync(videoDir, { recursive: true, force: true });
   mkdirSync(videoDir, { recursive: true });
+  let leadIn = '0';
+  let webmPath = '';
   const browser = await chromium.launch(LAUNCH_OPTIONS);
   try {
     const context = await browser.newContext({
-      viewport,
-      deviceScaleFactor: 2,
+      ...captureContextOptions(viewport),
       recordVideo: { dir: videoDir, size: viewport },
     });
+    // Sign in on a page of its own: every page in the context is recorded, and
+    // only the one that shows the route becomes the clip.
+    const loginPage = await context.newPage();
+    await login(loginPage, shot.role);
+    await loginPage.close();
     const page = await context.newPage();
-    await login(page, shot.role);
+    const openedAt = Date.now();
     const apiFailures = watchApiFailures(page, shot);
     await page.goto(`${BASE_URL}${route}`);
     await page.waitForLoadState('networkidle');
+    await hideDevChrome(page, shot);
+    leadIn = clipLeadInSeconds(openedAt, Date.now());
     await runActions(page, shot);
     if (shot.durationMs) await page.waitForTimeout(shot.durationMs);
+    const video = page.video();
     await context.close();
     apiFailures.assert();
+    if (!video) throw new Error(`no video recorded for ${shot.name}`);
+    webmPath = await video.path();
   } finally {
     await browser.close();
   }
 
-  const webm = readdirSync(videoDir).find((f) => f.endsWith('.webm'));
-  if (!webm) throw new Error(`no video recorded for ${shot.name}`);
-  const webmPath = join(videoDir, webm);
   const mp4Path = join(outDir, `${shot.name}.mp4`);
   execFileSync('ffmpeg', [
     '-y',
+    '-ss',
+    leadIn,
     '-i',
     webmPath,
     '-vf',
@@ -394,6 +414,16 @@ async function main(): Promise<void> {
     );
     process.exit(1);
   }
+  const onlyArg = process.argv.find((arg) => arg.startsWith('--only='));
+  const only = onlyArg ? new Set(onlyArg.slice('--only='.length).split(',').filter(Boolean)) : null;
+  if (only) {
+    const known = new Set(manifests.flatMap((m) => m.shots.map((s) => s.name)));
+    const unknown = [...only].filter((name) => !known.has(name));
+    if (unknown.length > 0) {
+      console.error(`--only names no shot in the matched manifests: ${unknown.join(', ')}`);
+      process.exit(1);
+    }
+  }
   const communityIds = await resolveCommunityIds();
   const mediaIndex = readMediaIndex();
   // Per-shot resilience: one bad shot (e.g. a stale action selector) must not
@@ -402,22 +432,30 @@ async function main(): Promise<void> {
   // while still keeping every shot that captured cleanly.
   const failures: Array<{ shot: string; error: string }> = [];
   for (const manifest of manifests) {
+    if (only && !manifest.shots.some((shot) => only.has(shot.name))) continue;
     const id = manifestId(manifest);
     const outDir = join(outputRoot, manifest.section, manifest.category, manifest.slug);
     mkdirSync(outDir, { recursive: true });
     console.log(`Capturing ${id} (${manifest.shots.length} shots)…`);
     const browser = await chromium.launch(LAUNCH_OPTIONS);
-    const context = await browser.newContext({
-      viewport: manifest.viewport,
-      deviceScaleFactor: 2,
-    });
+    const context = await browser.newContext(captureContextOptions(manifest.viewport));
     for (const shot of manifest.shots) {
+      if (only && !only.has(shot.name)) continue;
       const label = `${id}:${shot.name}`;
       const route = resolveRoute(shot, communityIds);
+      const viewport = shot.viewport ?? manifest.viewport;
       try {
         if (shot.kind === 'still') {
-          mediaIndex[`${id}/${shot.name}`] = await captureStill(context, shot, route, outDir, manifest.viewport);
-        } else await captureClip(shot, route, outDir, manifest.viewport);
+          // A shot with its own viewport (a phone picture) gets a context of its own.
+          const shotContext = shot.viewport
+            ? await browser.newContext(captureContextOptions(viewport))
+            : context;
+          try {
+            mediaIndex[`${id}/${shot.name}`] = await captureStill(shotContext, shot, route, outDir, viewport);
+          } finally {
+            if (shotContext !== context) await shotContext.close();
+          }
+        } else await captureClip(shot, route, outDir, viewport);
         console.log(`  ✓ ${shot.name}`);
       } catch (err) {
         const message = err instanceof Error ? err.message.split('\n')[0]! : String(err);

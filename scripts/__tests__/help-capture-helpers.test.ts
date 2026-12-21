@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  captureContextOptions,
+  clipLeadInSeconds,
   describeApiFailures,
   expandFillValue,
   isCaptureBreakingResponse,
@@ -67,5 +69,38 @@ describe('describeApiFailures', () => {
     expect(describeApiFailures([{ status: 429, path: '/api/v1/me/communities' }])).toContain(
       'PLAYWRIGHT_TENANT_E2E=1',
     );
+  });
+});
+
+describe('captureContextOptions', () => {
+  it('captures a phone-width viewport as a touch phone', () => {
+    expect(captureContextOptions({ width: 375, height: 812 })).toEqual({
+      viewport: { width: 375, height: 812 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+    });
+  });
+
+  it('keeps the desktop viewport a plain 2x desktop', () => {
+    expect(captureContextOptions({ width: 1440, height: 900 })).toEqual({
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 2,
+    });
+  });
+
+  it('treats 768 as the first non-phone width (the md breakpoint)', () => {
+    expect(captureContextOptions({ width: 767, height: 900 }).isMobile).toBe(true);
+    expect(captureContextOptions({ width: 768, height: 900 }).isMobile).toBeUndefined();
+  });
+});
+
+describe('clipLeadInSeconds', () => {
+  it('cuts the time the page spent loading', () => {
+    expect(clipLeadInSeconds(1_000, 3_250)).toBe('2.250');
+  });
+
+  it('never cuts a negative amount', () => {
+    expect(clipLeadInSeconds(5_000, 4_000)).toBe('0.000');
   });
 });

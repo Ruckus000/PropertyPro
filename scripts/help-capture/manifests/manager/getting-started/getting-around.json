@@ -79,6 +79,35 @@
         }
       ],
       "clipTo": "role=dialog"
+    },
+    {
+      "name": "gs-nav-m-phone",
+      "kind": "still",
+      "route": "/dashboard?communityId={cid}",
+      "role": "cam",
+      "community": "condo",
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=\"Open navigation\"]"
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=\"Open navigation\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "role=dialog[name=\"Navigation menu\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 500
+        }
+      ]
     }
   ]
 }

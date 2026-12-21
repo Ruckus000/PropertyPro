@@ -60,6 +60,11 @@ export const captureShotSchema = z.object({
   allowApiStatus: z.array(z.number().int().min(400).max(599)).optional(),
   /** Clip duration in ms (clips only, max 8s — budget is 1.5MB). */
   durationMs: z.number().int().positive().max(8_000).optional(),
+  /**
+   * This shot's own viewport, for a phone picture (375x812) in a desktop
+   * manifest. Below 768 wide the browser also reports a touch phone.
+   */
+  viewport: z.object({ width: z.number().int(), height: z.number().int() }).optional(),
 });
 
 export const captureManifestSchema = z.object({

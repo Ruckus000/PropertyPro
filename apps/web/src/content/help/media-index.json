@@ -334,6 +334,11 @@
     852,
     "2026-12-14"
   ],
+  "manager/getting-started/getting-around/gs-nav-m-phone": [
+    375,
+    812,
+    "2026-12-21"
+  ],
   "manager/getting-started/getting-around/gs-search": [
     438,
     71,
@@ -1329,6 +1334,11 @@
     375,
     "2026-12-15"
   ],
+  "resident/documents/find-documents/doc-viewer-phone": [
+    375,
+    812,
+    "2026-12-21"
+  ],
   "resident/esign/sign-document/sg-card": [
     1169,
     190,
@@ -1368,6 +1378,11 @@
     266,
     652,
     "2026-12-15"
+  ],
+  "resident/getting-started/getting-around/gs-nav-r-phone": [
+    375,
+    812,
+    "2026-12-21"
   ],
   "resident/getting-started/getting-around/gs-search": [
     472,
@@ -1488,6 +1503,11 @@
     1159,
     184,
     "2026-12-15"
+  ],
+  "resident/payments/pay-dues/pay-list-phone": [
+    345,
+    335,
+    "2026-12-21"
   ],
   "resident/payments/pay-dues/pay-now": [
     1167,

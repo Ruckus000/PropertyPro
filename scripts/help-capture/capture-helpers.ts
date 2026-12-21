@@ -61,3 +61,31 @@ export function describeApiFailures(failures: readonly { status: number; path: s
     : '';
   return `API error during capture: ${listed}${more}${hint}`;
 }
+
+/** Below this width the app is in its phone layout (the `md` breakpoint). */
+const PHONE_MAX_WIDTH = 767;
+
+/**
+ * Browser-context options for a capture at `viewport`. Always 2x, for the
+ * @2x asset. A phone-width viewport also reports a touch phone, so the page
+ * takes its phone layout the way a real phone would get it.
+ */
+export function captureContextOptions(viewport: { width: number; height: number }): {
+  viewport: { width: number; height: number };
+  deviceScaleFactor: 2;
+  isMobile?: true;
+  hasTouch?: true;
+} {
+  return viewport.width <= PHONE_MAX_WIDTH
+    ? { viewport, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
+    : { viewport, deviceScaleFactor: 2 };
+}
+
+/**
+ * Seconds to cut from the start of a clip's recording: the time the page spent
+ * loading before its actions began, so the clip and its poster open on the
+ * page and never on a blank or half-loaded one.
+ */
+export function clipLeadInSeconds(pageOpenedAt: number, readyAt: number): string {
+  return (Math.max(0, readyAt - pageOpenedAt) / 1000).toFixed(3);
+}
