@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { HelpClipRegion } from '@/components/help/help-clip-region';
 import { MediaFrame } from '@/components/help/media-frame';
 
@@ -49,18 +49,57 @@ afterEach(() => {
 });
 
 describe('HelpClipRegion (help center pages)', () => {
-  it('plays a clip from its play button, and hides the button while it plays', async () => {
-    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+  /** jsdom does not play media: make play/pause flip `paused` and fire their events. */
+  function fakePlayback(video: HTMLVideoElement) {
+    let paused = true;
+    Object.defineProperty(video, 'paused', { get: () => paused, configurable: true });
+    video.play = vi.fn(async () => {
+      paused = false;
+      fireEvent.play(video);
+    });
+    video.pause = vi.fn(() => {
+      paused = true;
+      fireEvent.pause(video);
+    });
+  }
+  const inView = (video: Element, isIntersecting: boolean) =>
+    callback([{ target: video, isIntersecting } as unknown as IntersectionObserverEntry], {} as IntersectionObserver);
+
+  it('plays and pauses a clip from the same button, which never goes away', () => {
     const { container } = renderClip();
     const button = container.querySelector('[data-media-play]') as HTMLElement;
-    await act(async () => {
-      fireEvent.click(button);
-    });
-    expect(play).toHaveBeenCalledTimes(1);
     const video = container.querySelector('video')!;
-    Object.defineProperty(video, 'paused', { value: false, configurable: true });
-    fireEvent.play(video);
-    expect(button.hidden).toBe(true);
+    fakePlayback(video);
+
+    fireEvent.click(button);
+    expect(video.paused).toBe(false);
+    expect(button.hidden).toBe(false);
+    expect(button).toHaveAttribute('data-playing');
+    expect(button).toHaveAccessibleName('Pause: Uploading a document');
+
+    fireEvent.click(button);
+    expect(video.paused).toBe(true);
+    expect(button).not.toHaveAttribute('data-playing');
+    expect(button).toHaveAccessibleName('Play: Uploading a document');
+  });
+
+  it('leaves a clip the reader paused alone when it scrolls back into view', () => {
+    const { container } = renderClip();
+    const button = container.querySelector('[data-media-play]') as HTMLElement;
+    const video = container.querySelector('video')!;
+    fakePlayback(video);
+
+    inView(video, true);
+    expect(video.paused).toBe(false);
+    // Scrolled away and back, untouched: it resumes.
+    inView(video, false);
+    inView(video, true);
+    expect(video.paused).toBe(false);
+
+    fireEvent.click(button);
+    inView(video, false);
+    inView(video, true);
+    expect(video.paused).toBe(true);
   });
 
   it('starts a clip once it is in view', () => {

@@ -59,15 +59,15 @@ describe('MediaFrame', () => {
     expect(out).toContain('GIF');
   });
 
-  it('lets the hidden attribute hide the play button, through the sanitizer', () => {
-    // clip-playback.ts sets `hidden` while a clip plays; the button's `flex`
-    // would beat the browser's [hidden] rule without this variant.
+  it('keeps both the play and the pause icon through the sanitizer', () => {
     const out = renderSanitized(
       <MediaFrame src="/help/x/flow.mp4" poster="/help/x/p.webp" alt="Walkthrough" width={1440} height={900} />,
     );
     const button = new DOMParser().parseFromString(out, 'text/html').querySelector('[data-media-play]')!;
-    expect(button.classList.contains('flex')).toBe(true);
-    expect(button.classList.contains('[&[hidden]]:hidden')).toBe(true);
+    expect(button.getAttribute('aria-label')).toBe('Play: Walkthrough');
+    expect(button.querySelectorAll('svg')).toHaveLength(2);
+    // Lucide's pause icon is two bars; an empty svg would be an invisible control.
+    expect(button.querySelectorAll('svg')[1]!.children.length).toBeGreaterThan(0);
   });
 
   it('renders a caption in a figcaption', () => {

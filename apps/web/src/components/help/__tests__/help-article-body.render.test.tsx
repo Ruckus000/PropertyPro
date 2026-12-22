@@ -139,6 +139,19 @@ describe('HelpArticleBody', () => {
       play.mockRestore();
     });
 
+    it('shows a new video when the window swaps one guide for another', () => {
+      // A browser does not reload a <video> whose <source> changed.
+      const { container, rerender } = renderBody('<p>x</p>', { metadata: clipMetadata });
+      const first = container.querySelector('video');
+      const other = { ...clipMetadata, heroMedia: { ...clipMetadata.heroMedia!, src: '/help/other/hero.mp4' } };
+      rerender(
+        <HelpArticleBody html="<p>y</p>" metadata={other} related={[]} communityId={1} onOpenArticle={vi.fn()} />,
+      );
+      const second = container.querySelector('video');
+      expect(second?.querySelector('source')).toHaveAttribute('src', '/help/other/hero.mp4');
+      expect(second).not.toBe(first);
+    });
+
     it('starts playing once it is in view', () => {
       const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
       const observed: Element[] = [];

@@ -19,7 +19,7 @@
  *    bake /_next/image URLs into long-lived cached HTML.
  *  - No hooks/handlers: the static pipeline drops them silently.
  */
-import { Play } from 'lucide-react';
+import { Pause, Play } from 'lucide-react';
 
 const CLIP_EXTENSIONS = /\.(mp4|webm)$/i;
 
@@ -58,7 +58,9 @@ export function MediaFrame({ src, alt, width, height, caption, src2x, poster }: 
           )}
         </div>
         {kind === 'clip' ? (
-          <span className="relative block">
+          // Keyed: a browser keeps showing the old clip when only <source> changes,
+          // which the help window does when it swaps one cached guide for another.
+          <span key={src} className="relative block">
             <video
               muted
               loop
@@ -75,15 +77,16 @@ export function MediaFrame({ src, alt, width, height, caption, src2x, poster }: 
             >
               <source src={src} type={src.toLowerCase().endsWith('.webm') ? 'video/webm' : 'video/mp4'} />
             </video>
-            {/* `hidden` while the clip plays (clip-playback.ts). `flex` would
-                otherwise beat the [hidden] rule and leave it over the clip. */}
+            {/* clip-playback.ts sets data-playing: the button then becomes a
+                small pause control in the corner, clear of the picture. */}
             <button
               type="button"
               data-media-play
               aria-label={`Play: ${alt}`}
-              className="absolute left-1/2 top-1/2 flex h-12 w-12 [&[hidden]]:hidden -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-edge bg-surface-card text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="absolute left-1/2 top-1/2 group flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-edge bg-surface-card text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus data-[playing]:bottom-2 data-[playing]:left-auto data-[playing]:right-2 data-[playing]:top-auto data-[playing]:h-11 data-[playing]:w-11 data-[playing]:translate-x-0 data-[playing]:translate-y-0 md:data-[playing]:h-8 md:data-[playing]:w-8"
             >
-              <Play size={20} aria-hidden="true" />
+              <Play className="h-5 w-5 group-data-[playing]:hidden" aria-hidden="true" />
+              <Pause className="hidden h-4 w-4 group-data-[playing]:block" aria-hidden="true" />
             </button>
           </span>
         ) : (
