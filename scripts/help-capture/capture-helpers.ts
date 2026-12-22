@@ -114,3 +114,83 @@ export function hideDevChromeInitScript(selector: string): string {
   });
 })();`;
 }
+
+const SITE_PREFIX = '{site}';
+
+/**
+ * The URL a shot opens. A route that starts with `{site}/` is a page of the
+ * community's public website, which the app serves only on the community's
+ * own host (`<slug>.<root domain>`), never as a path. Those need `siteHost`
+ * (HELP_CAPTURE_SITE_HOST, e.g. `localtest.me:31008`) and a server started
+ * with NEXT_PUBLIC_ROOT_DOMAIN set to the same value.
+ */
+export function captureUrl(
+  baseUrl: string,
+  route: string,
+  communitySlug: string,
+  siteHost: string | undefined,
+): string {
+  if (!route.startsWith(`${SITE_PREFIX}/`)) return `${baseUrl}${route}`;
+  if (!siteHost) {
+    throw new Error(
+      `"${route}" is a public-site page: set HELP_CAPTURE_SITE_HOST (e.g. localtest.me:31008) and start the server with NEXT_PUBLIC_ROOT_DOMAIN set to it`,
+    );
+  }
+  const { protocol } = new URL(baseUrl);
+  return `${protocol}//${communitySlug}.${siteHost}${route.slice(SITE_PREFIX.length)}`;
+}
+
+/**
+ * A clip's opening `waitFor` actions wait for the page's content to arrive.
+ * They run before the lead-in is cut, so a clip (and its poster, the first
+ * frame) starts on the loaded page, never on loading skeletons.
+ */
+export function splitLeadingWaits<A extends { type: string }>(actions: readonly A[]): { ready: A[]; rest: A[] } {
+  const firstMove = actions.findIndex((action) => action.type !== 'waitFor');
+  const at = firstMove === -1 ? actions.length : firstMove;
+  return { ready: actions.slice(0, at), rest: actions.slice(at) };
+}
+
+/**
+ * True once no loading skeleton (the shared Skeleton's `animate-pulse`) is on
+ * screen. A string, not a function, for the same reason as
+ * hideDevChromeInitScript: tsx would wrap a function in a helper the page lacks.
+ */
+export const NO_VISIBLE_SKELETON =
+  "!Array.from(document.querySelectorAll('.animate-pulse')).some((el) => el.getClientRects().length > 0)";
+
+/**
+ * The lead-in cut is found in the video, not on the clock. A recording's
+ * frames are stamped when they arrive, which lags the page by seconds while
+ * the machine is busy, so a cut computed from Date.now() can leave seconds of
+ * loading skeletons at the start of a clip. At the cut, capture.ts shows this
+ * square for a moment; the clip starts on the first frame after it.
+ */
+export const CUT_MARKER_ID = 'help-capture-cut-marker';
+export const CUT_MARKER_SHOW = `(() => {
+  const el = document.createElement('div');
+  el.id = ${JSON.stringify(CUT_MARKER_ID)};
+  el.setAttribute('style', 'position:fixed;left:0;top:0;width:24px;height:24px;background:#ff00ff;z-index:2147483647;pointer-events:none');
+  document.documentElement.appendChild(el);
+})()`;
+export const CUT_MARKER_HIDE = `document.getElementById(${JSON.stringify(CUT_MARKER_ID)})?.remove()`;
+
+/**
+ * Given one averaged RGB sample per frame (from the marker's corner) and each
+ * frame's time, the time of the first frame after the marker's first showing,
+ * or null when it never shows.
+ */
+export function cutAfterMarker(rgb: Uint8Array, times: readonly number[]): number | null {
+  const frames = Math.min(Math.floor(rgb.length / 3), times.length);
+  const isMarker = (i: number) => rgb[i * 3]! > 200 && rgb[i * 3 + 1]! < 80 && rgb[i * 3 + 2]! > 200;
+  let i = 0;
+  while (i < frames && !isMarker(i)) i++;
+  if (i === frames) return null;
+  while (i < frames && isMarker(i)) i++;
+  return i < frames ? times[i]! : null;
+}
+
+/** Frame times from ffmpeg's showinfo filter output, in order. */
+export function showinfoTimes(stderr: string): number[] {
+  return [...stderr.matchAll(/\bpts_time:\s*(-?[\d.]+)/g)].map((match) => Number(match[1]));
+}

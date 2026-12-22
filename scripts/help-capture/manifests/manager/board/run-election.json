@@ -27,6 +27,10 @@
           "selector": "text=Admin actions"
         },
         {
+          "type": "wait",
+          "ms": 800
+        },
+        {
           "type": "scrollTo",
           "selector": "div.rounded-xl:has(> div > h3:text-is(\"Admin actions\"))"
         }

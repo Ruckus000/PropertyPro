@@ -135,6 +135,17 @@ describe('dev agent-login route', () => {
     expect(body.hint).toContain('/pm/dashboard/communities');
   });
 
+  it('signs in apt_tenant as the seeded apartment tenant', async () => {
+    const response = await GET(
+      makeRequest('http://localhost:3000/dev/agent-login?as=apt_tenant', 'application/json'),
+    );
+
+    expect(response.status).toBe(200);
+    expect(generateLinkMock).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'tenant.apt101@sunsetridge.local' }),
+    );
+  });
+
   it('logs in an @agent.local fixture and uses its membership role', async () => {
     verifyOtpMock.mockResolvedValueOnce({
       data: { user: { id: 'fixture-user-1', email: 'resident@agent.local' } },

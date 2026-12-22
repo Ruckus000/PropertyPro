@@ -33,14 +33,26 @@
         {
           "type": "waitFor",
           "selector": "role=button[name=\"Details\"]"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "role=button[name=\"Details\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 800
         }
       ],
       "clipTo": [
         "button[aria-label]:has-text(\"Monthly Board Meeting\") >> nth=0",
-        "role=button[name=\"Details\"]"
+        "div.rounded-md:has(> div :text-matches(\"events? on this day\")) div.rounded-md:has(button:text-is(\"Details\"))"
       ],
       "highlight": "button[aria-label]:has-text(\"Monthly Board Meeting\") >> nth=0",
-      "step": 2
+      "step": 2,
+      "viewport": {
+        "width": 1440,
+        "height": 1200
+      }
     },
     {
       "name": "mt-detail",

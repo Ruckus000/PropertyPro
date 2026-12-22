@@ -30,7 +30,7 @@
  * Requires: dev server running, ffmpeg on PATH (brew install ffmpeg),
  *           `pnpm playwright:install` done once.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -54,11 +54,18 @@ import {
 import type { MediaIndexEntry } from '../../apps/web/src/lib/help/media-index';
 import {
   captureContextOptions,
+  captureUrl,
   clipLeadInSeconds,
   hideDevChromeInitScript,
   describeApiFailures,
   expandFillValue,
   isCaptureBreakingResponse,
+  splitLeadingWaits,
+  NO_VISIBLE_SKELETON,
+  CUT_MARKER_HIDE,
+  CUT_MARKER_SHOW,
+  cutAfterMarker,
+  showinfoTimes,
 } from './capture-helpers.js';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -135,8 +142,10 @@ async function resolveCommunityIds(): Promise<Record<CommunityKey, number>> {
   }
 }
 
-function resolveRoute(shot: CaptureShot, ids: Record<CommunityKey, number>): string {
-  return shot.route.replaceAll('{cid}', String(ids[shot.community]));
+/** HELP_CAPTURE_SITE_HOST: the public-site host for `{site}/` routes (see captureUrl). */
+function resolveUrl(shot: CaptureShot, ids: Record<CommunityKey, number>): string {
+  const route = shot.route.replaceAll('{cid}', String(ids[shot.community]));
+  return captureUrl(BASE_URL, route, CAPTURE_COMMUNITIES[shot.community], process.env.HELP_CAPTURE_SITE_HOST);
 }
 
 async function login(page: Page, role: string): Promise<void> {
@@ -192,8 +201,8 @@ function watchApiFailures(page: Page, shot: CaptureShot): { assert: () => void }
   };
 }
 
-async function runActions(page: Page, shot: CaptureShot): Promise<void> {
-  for (const action of shot.actions) {
+async function runActions(page: Page, actions: CaptureShot['actions']): Promise<void> {
+  for (const action of actions) {
     if (action.type === 'click') await page.click(action.selector);
     else if (action.type === 'fill')
       await page.fill(action.selector, expandFillValue(action.value));
@@ -287,7 +296,7 @@ async function resolveClip(
 async function captureStill(
   context: BrowserContext,
   shot: CaptureShot,
-  route: string,
+  url: string,
   outDir: string,
   viewport: { width: number; height: number },
 ): Promise<MediaIndexEntry> {
@@ -296,9 +305,9 @@ async function captureStill(
   try {
     await login(page, shot.role);
     const apiFailures = watchApiFailures(page, shot);
-    await page.goto(`${BASE_URL}${route}`);
+    await page.goto(url);
     await page.waitForLoadState('networkidle');
-    await runActions(page, shot);
+    await runActions(page, shot.actions);
     // Let CSS transitions finish (a filter's selected shading fades in).
     await page.waitForTimeout(300);
     apiFailures.assert();
@@ -337,7 +346,7 @@ function writeMediaIndex(index: Record<string, MediaIndexEntry>): void {
 
 async function captureClip(
   shot: CaptureShot,
-  route: string,
+  url: string,
   outDir: string,
   viewport: { width: number; height: number },
 ): Promise<void> {
@@ -365,14 +374,28 @@ async function captureClip(
     const page = await context.newPage();
     const openedAt = Date.now();
     const apiFailures = watchApiFailures(page, shot);
-    await page.goto(`${BASE_URL}${route}`);
+    await page.goto(url);
     await page.waitForLoadState('networkidle');
     await hideDevChrome(page, shot);
+    const { ready, rest } = splitLeadingWaits(shot.actions);
+    await runActions(page, ready);
+    // Some pages load their rows after the network goes quiet. The clip, and
+    // its poster (the first frame, all a reduced-motion reader sees), must not
+    // start on loading skeletons.
+    await page.waitForFunction(NO_VISIBLE_SKELETON, undefined, { timeout: 15_000 }).catch(() => {
+      console.warn(`  ⚠ ${shot.name}: a loading skeleton was still showing after 15s; the clip starts on it`);
+    });
     // The recording runs a little behind the clock: settle before the cut so
     // no frame from before the dev badge was hidden survives the trim.
     await page.waitForTimeout(500);
     leadIn = clipLeadInSeconds(openedAt, Date.now());
-    await runActions(page, shot);
+    // Mark the cut in the picture itself (see CUT_MARKER_SHOW); the clock
+    // above is only the fallback.
+    await page.evaluate(CUT_MARKER_SHOW);
+    await page.waitForTimeout(400);
+    await page.evaluate(CUT_MARKER_HIDE);
+    await page.waitForTimeout(100);
+    await runActions(page, rest);
     if (shot.durationMs) await page.waitForTimeout(shot.durationMs);
     const video = page.video();
     await context.close();
@@ -383,6 +406,12 @@ async function captureClip(
     await browser.close();
   }
 
+  const markedCut = findMarkedCut(webmPath);
+  if (markedCut === null) {
+    console.warn(`  ⚠ ${shot.name}: cut marker not found in the recording; cutting by the clock`);
+  } else {
+    leadIn = markedCut.toFixed(3);
+  }
   const mp4Path = join(outDir, `${shot.name}.mp4`);
   execFileSync('ffmpeg', [
     '-y',
@@ -417,6 +446,21 @@ async function captureClip(
       `⚠ ${shot.name}.mp4 is ${(size / 1024 / 1024).toFixed(2)}MB — over the 1.5MB budget. Shorten or split the clip.`,
     );
   }
+}
+
+/**
+ * The time just after the cut marker in a recording (cutAfterMarker), or null.
+ * passthrough: one raw frame per decoded frame, so the bytes line up with
+ * showinfo's times (a recording's frame rate varies).
+ */
+function findMarkedCut(videoPath: string): number | null {
+  const probe = spawnSync(
+    'ffmpeg',
+    ['-v', 'info', '-i', videoPath, '-vf', 'crop=8:8:8:8,scale=1:1:flags=area,showinfo', '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+    { maxBuffer: 64 * 1024 * 1024 },
+  );
+  if (probe.status !== 0) return null;
+  return cutAfterMarker(new Uint8Array(probe.stdout), showinfoTimes(probe.stderr.toString()));
 }
 
 async function main(): Promise<void> {
@@ -455,20 +499,21 @@ async function main(): Promise<void> {
     for (const shot of manifest.shots) {
       if (only && !only.has(shot.name)) continue;
       const label = `${id}:${shot.name}`;
-      const route = resolveRoute(shot, communityIds);
       const viewport = shot.viewport ?? manifest.viewport;
       try {
+        // Inside the try: a shot whose URL cannot be built fails alone.
+        const url = resolveUrl(shot, communityIds);
         if (shot.kind === 'still') {
           // A shot with its own viewport (a phone picture) gets a context of its own.
           const shotContext = shot.viewport
             ? await browser.newContext(captureContextOptions(viewport))
             : context;
           try {
-            mediaIndex[`${id}/${shot.name}`] = await captureStill(shotContext, shot, route, outDir, viewport);
+            mediaIndex[`${id}/${shot.name}`] = await captureStill(shotContext, shot, url, outDir, viewport);
           } finally {
             if (shotContext !== context) await shotContext.close();
           }
-        } else await captureClip(shot, route, outDir, viewport);
+        } else await captureClip(shot, url, outDir, viewport);
         console.log(`  ✓ ${shot.name}`);
       } catch (err) {
         const message = err instanceof Error ? err.message.split('\n')[0]! : String(err);

@@ -189,7 +189,7 @@
       "name": "doc-cats-apt",
       "kind": "still",
       "route": "/communities/{cid}/documents",
-      "role": "tenant",
+      "role": "apt_tenant",
       "community": "apartment",
       "actions": [
         {

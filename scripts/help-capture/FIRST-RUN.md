@@ -33,18 +33,72 @@ HELP_CAPTURE_BASE_URL=http://localhost:<port> \
   login, and two logins as the same user at once invalidate each other
   (`verifyOtp failed … Email link is invalid or has expired`, then a 500).
   `capture.ts` is serial; keep any helper script serial too.
+- **Capture `manager/residents` before any resident shot.** `rs-resend`'s
+  invite button shows only for a resident who has never signed in, and every
+  resident shot signs in as `owner` (Olivia Owner).
+- Clips are cut where a magenta square flashes at the corner, found in the
+  video (`cutAfterMarker`), not by the clock: a busy machine stamps frames
+  seconds late, which left loading skeletons at the start of clips and in
+  their posters. A run that prints "cut marker not found" cut by the clock;
+  look at that clip.
 - Check the ids with `select id, slug from communities` in the sandbox if
   `HELP_CAPTURE_COMMUNITY_IDS` might differ (a fresh sandbox gives 1, 2, 3).
 - Online payments and violation fines are off by default (`pay-now`,
-  `pay-form`, `vi-fine`): `pnpm demo:enable-gates`. Payments also need a Stripe
-  publishable key.
+  `pay-form`, `vi-fine`): `pnpm demo:enable-gates`.
+- `pay-form` also needs Stripe **test** keys (`STRIPE_SECRET_KEY`,
+  `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`) and `STRIPE_EXPECTED_LIVEMODE=false` in
+  the sandbox's `secrets.env`, `apps/web/.next` deleted (the publishable key is
+  built in), and a connected account that can take charges. Reuse one from an
+  earlier test run instead of repeating Stripe's onboarding: list the test-mode
+  accounts, pick one with `charges_enabled`, and save its id in the sandbox's
+  `stripe_connected_accounts` row for Sunset Condos with `onboarding_complete`,
+  `charges_enabled` and `payouts_enabled` true. The shot opens the form and
+  never submits it.
 - Texting on for the community plus `SMS_DISPATCH_ENABLED=true` (`em-r`).
   Leave it off unless you need that shot: it makes an accidental send real.
+  It also adds a Text alerts section to every Settings shot, so capture `em-r`
+  alone, on a server started for it (see "Shots that need their own server").
+- `bal-clear` needs an owner who owes nothing, and only `owner` at Palm Shores
+  does, but Palm Shores is seeded on Essentials, which locks Payments. Switch
+  the sandbox's plan for that one shot, then switch it back, since every other
+  HOA shot shows Essentials:
+  `update communities set subscription_plan = 'professional' where slug = 'palm-shores-hoa'`.
 - Several sandboxes share one Docker VM. Before preparing, count them
   (`docker ps --format '{{.Names}}' | grep -c supabase_db`) and watch
   `/proc/pressure/memory` in any container while a run is going.
 
+## Shots that need their own server
+
+`em-r` (texting on) and `tp-public` (a public-site page) each need a setting
+that would change other shots, so capture them alone. The public site is served
+only on the community's own host, and `*.localhost` never counts as one
+(`packages/shared/src/middleware/subdomain-router.ts`), so give the server a root
+domain that does: `localtest.me` resolves to 127.0.0.1. A manifest route that
+starts with `{site}/` opens on `<slug>.$HELP_CAPTURE_SITE_HOST`.
+
+```
+PLAYWRIGHT_TENANT_E2E=1 scripts/agent-env.sh exec env SMS_DISPATCH_ENABLED=true \
+  NEXT_PUBLIC_ROOT_DOMAIN=localtest.me:<port> \
+  pnpm --filter @propertypro/web exec next dev --turbopack --port <port> --hostname 127.0.0.1
+scripts/agent-env.sh exec env HELP_CAPTURE_BASE_URL=http://localhost:<port> \
+  HELP_CAPTURE_SITE_HOST=localtest.me:<port> \
+  pnpm help:capture resident/emergency/emergency-alerts --only=em-r
+```
+
+Then stop that server and go back to `pnpm agent:live:web` for everything else.
+`scripts/agent-env.sh exec` skips the check `agent:live:web` makes that
+`apps/web` has no `.env` file of its own; confirm that by hand first, or Next
+loads it (and with it, production values the sandbox never sets).
+
 ## Re-seeding
+
+- **If fixture rows vanish mid-run, the sandbox re-seeded.** Compare the
+  mtime of `$TMPDIR/propertypro-agent-env/<worktree id>/prepared.fingerprint`
+  with the run's start. Every `agent-env.sh` command (`exec` and
+  `agent:live:web` included) re-seeds when that fingerprint changes. Until
+  2026-12-21 it hashed a locale-sorted file list, so a terminal (no locale) and
+  the desktop app's preview (`en_US.UTF-8`) disagreed and every switch between
+  them re-seeded, deleting the fixtures. It sorts with `LC_ALL=C` now.
 
 - `agent:env:prepare` re-runs the seed only when migrations, `scripts/seed-demo.ts`
   or `scripts/config/demo-data.ts` change. A change under
@@ -90,8 +144,9 @@ inside a notice window stays true whenever it is re-captured. `mt-warn` fills
 - **`boardOnly` resident articles use `board_member`**: an owner with a board
   seat at Sunset Condos. `board_president` is a manager with a designation and
   sees manager screens.
-- Resident packages and visitors use `tenant` at the condo (no apartment
-  resident persona exists).
+- Resident packages and visitors use `tenant` at the condo.
+- Apartment resident screens use `apt_tenant`: a Sunset Ridge tenant with a
+  lease and unit 101 (added 2026-12-21; `tenant` belongs to the condo only).
 
 ## Example data
 
@@ -146,5 +201,3 @@ then look at every image it wrote.
   it (`decideAddCommunityAccess`). The demo's billing owner (`pm_admin`) is a
   property manager everywhere, and making it a root would take the root seat
   from a persona other shots and e2e specs use. The steps render as text.
-- `manager/website/transparency-page:tp-public`: the public page is host-based
-  (`<slug>.localhost/transparency`) and manifests take a path only.

@@ -113,6 +113,7 @@ preview_snapshot()
 | `site_manager` | Site Manager | Sunset Ridge Apartments | Sunset Ridge Apartments |
 | `root_sunset` | Root Manager | Sunset Condos | Sunset Condos (Professional) |
 | `root_sunsetridge` | Root Manager | Sunset Ridge Apartments | Sunset Ridge Apartments (Operations Plus) |
+| `apt_tenant` | Tenant (lease and unit 101) | Sunset Ridge Apartments | Sunset Ridge Apartments (added 2026-12-21) |
 
 Seeded plans: Sunset Condos = `professional`, Palm Shores HOA = `essentials`,
 Sunset Ridge Apartments = `operations_plus`.

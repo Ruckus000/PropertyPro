@@ -2,337 +2,337 @@
   "manager/account/delete-account/del-confirm": [
     670,
     476,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/account/delete-account/del-zone": [
     861,
     180,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/account/notifications/ntf-center": [
     1199,
     802,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/account/notifications/ntf-freq": [
     861,
     322,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/account/notifications/ntf-prefs": [
     861,
     630,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/account/notifications/ntf-save": [
     861,
     542,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/account/profile-password/acc-profile": [
     861,
     441,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/account/profile-password/acc-pw": [
     853,
     399,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/account/profile-password/acc-save": [
     861,
     441,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/announcements/post-announcement/an-aud": [
     597,
     233,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/announcements/post-announcement/an-compose": [
     992,
     550,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/announcements/post-announcement/an-new": [
     1169,
     156,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/announcements/post-announcement/an-pinbox": [
     418,
     79,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/announcements/post-announcement/an-publish": [
     992,
     76,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/apartment/packages/pk-form": [
     670,
     684,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/apartment/packages/pk-log": [
     1169,
     156,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/apartment/packages/pk-pending": [
     1167,
     221,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/apartment/packages/pk-pickup": [
     490,
     330,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/apartment/visitors/vs-deny": [
     1169,
     240,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/apartment/visitors/vs-list": [
     1167,
     152,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/apartment/visitors/vs-reg": [
     1053,
     334,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/apartment/visitors/vs-revoke": [
     670,
     355,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/board/board-forum/fr-list": [
     1161,
     209,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/board/board-forum/fr-new": [
     670,
     497,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/board/create-poll/pc-btn": [
     1169,
     216,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/board/create-poll/pc-form": [
     670,
     751,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/board/create-poll/pc-type": [
     654,
     350,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/board/run-election/el-actions": [
     794,
     189,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/board/run-election/el-results": [
     794,
     506,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/building/insurance-hub/insm-add": [
     1133,
     71,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/building/insurance-hub/insm-form": [
     670,
     805,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/building/insurance-hub/insm-wind": [
     670,
     805,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/building/reserve-register/rv-add": [
     670,
     805,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/building/reserve-register/rv-list": [
     1161,
     613,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/building/storm-damage/st-list": [
     1161,
     581,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/compliance/compliance-dashboard/cp-chips": [
     1167,
     96,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/compliance/compliance-dashboard/cp-done": [
     1167,
     129,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/compliance/compliance-dashboard/cp-kpis": [
     1161,
     208,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/compliance/compliance-dashboard/cp-row": [
     1167,
     129,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/compliance/compliance-dashboard/cp-upload": [
     670,
     587,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/compliance/fix-compliance-gaps/gap-over": [
     1161,
     331,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/compliance/sirs/sirs-rows": [
     1167,
     460,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/documents/find-documents/doc-cats": [
     1131,
     116,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/documents/find-documents/doc-cats-apt": [
     1123,
     108,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/documents/find-documents/doc-dl": [
     455,
     152,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/documents/find-documents/doc-row": [
     1167,
     136,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/documents/find-documents/doc-search": [
     1169,
     336,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/documents/find-documents/doc-viewer": [
     447,
     294,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/documents/organize-library/org-unlinked": [
     1167,
     476,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/documents/tenant-inspection-reports/tia-card": [
     861,
     241,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/documents/upload-document/up-btn": [
     1169,
     156,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/emergency/emergency-broadcast/em-btn": [
     1169,
     156,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/emergency/emergency-broadcast/em-confirm": [
     796,
     547,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/emergency/emergency-broadcast/em-rec": [
     796,
     370,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/emergency/emergency-broadcast/em-stats": [
     1123,
     131,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/emergency/emergency-broadcast/em-tpl": [
     796,
     587,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/esign/esign-template/tpl-btn": [
     1169,
     186,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/esign/esign-template/tpl-build": [
     1203,
     806,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/esign/esign-template/tpl-clone": [
     1161,
     180,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/esign/send-for-signature/snd-btn": [
     1169,
     186,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/esign/send-for-signature/snd-exp": [
     796,
     627,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/esign/send-for-signature/snd-form": [
     1169,
     622,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/esign/send-for-signature/snd-track": [
     467,
     592,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/getting-started/community-digest/dig-board": [
     869,
     204,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/getting-started/getting-around/gs-help": [
     166,
     71,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/getting-started/getting-around/gs-helppanel": [
     1040,
     797,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/getting-started/getting-around/gs-nav-m": [
     275,
     852,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/getting-started/getting-around/gs-nav-m-phone": [
     375,
@@ -342,1042 +342,1057 @@
   "manager/getting-started/getting-around/gs-search": [
     438,
     71,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/getting-started/manage-faqs/faq-edit": [
     1131,
     555,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/getting-started/manage-faqs/faq-link": [
     324,
     104,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/getting-started/manage-faqs/faq-list": [
     1203,
     806,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/getting-started/manage-faqs/faq-save": [
     1131,
     555,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/getting-started/your-dashboard/dash-ann": [
     1161,
     180,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/getting-started/your-dashboard/dash-apt": [
     1161,
     612,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/getting-started/your-dashboard/dash-attn": [
     591,
     431,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/getting-started/your-dashboard/dash-check": [
     1161,
     568,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/getting-started/your-dashboard/dash-m": [
     1161,
     340,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/getting-started/your-dashboard/dash-week": [
     593,
     510,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/leases/adding-a-lease/step-1": [
     1161,
     148,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/adding-a-lease/step-2": [
     786,
     144,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/adding-a-lease/step-3": [
     842,
     797,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/adding-a-lease/step-4": [
     842,
     797,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/adding-a-lease/step-5": [
     842,
     797,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/adding-a-lease/step-6": [
     842,
     797,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/adding-a-lease/step-7": [
     786,
     140,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/adding-a-lease/step-8": [
     842,
     797,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/deposit-notice/step-1": [
     556,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/deposit-notice/step-2": [
     842,
     742,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/deposit-notice/step-3": [
     842,
     742,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/deposit-notice/step-4": [
     556,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/editing-a-lease/step-1": [
     1159,
     110,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/editing-a-lease/step-2": [
     556,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/editing-a-lease/step-3": [
     662,
     680,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/editing-a-lease/step-4": [
     662,
     680,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/ending-a-lease-early/step-1": [
     556,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/ending-a-lease-early/step-2": [
     606,
     275,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/ending-a-lease-early/step-3": [
     662,
     797,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/ending-a-lease-early/step-4": [
     662,
     797,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/expiry-alert-windows/step-1": [
     1159,
     91,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/expiry-alert-windows/step-2": [
     320,
     518,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/expiry-alert-windows/step-3": [
     1123,
     68,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/lease-statuses/step-1": [
     1159,
     123,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/lease-statuses/step-2": [
     1123,
     68,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/managing-leases/step-1": [
     1123,
     68,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/managing-leases/step-2": [
     1159,
     91,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/managing-leases/step-3": [
     556,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/move-in-out/mio-card": [
     1203,
     806,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/move-in-out/mio-list": [
     819,
     284,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/move-out-and-holdovers/step-1": [
     1159,
     112,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/move-out-and-holdovers/step-2": [
     556,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/move-out-and-holdovers/step-3": [
     662,
     664,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/move-out-and-holdovers/step-4": [
     1159,
     112,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/move-out-and-holdovers/step-5": [
     1159,
     112,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/move-out-and-holdovers/step-6": [
     556,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/move-out-and-holdovers/step-7": [
     1159,
     110,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/recording-a-renewal/step-1": [
     1159,
     112,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/recording-a-renewal/step-2": [
     662,
     702,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/recording-a-renewal/step-3": [
     556,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/renewing-a-lease/step-1": [
     1161,
     478,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/renewing-a-lease/step-10": [
     556,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/renewing-a-lease/step-11": [
     842,
     797,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/renewing-a-lease/step-12": [
     1159,
     112,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/renewing-a-lease/step-2": [
     1159,
     112,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/renewing-a-lease/step-3": [
     842,
     797,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/renewing-a-lease/step-4": [
     786,
     191,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/renewing-a-lease/step-5": [
     786,
     140,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/renewing-a-lease/step-6": [
     1159,
     112,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/renewing-a-lease/step-7": [
     662,
     707,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/renewing-a-lease/step-8": [
     662,
     797,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/renewing-a-lease/step-9": [
     1159,
     112,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/transferring-units/step-1": [
     556,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/transferring-units/step-2": [
     842,
     797,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/transferring-units/step-3": [
     786,
     144,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/transferring-units/step-4": [
     842,
     797,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/transferring-units/step-5": [
     842,
     797,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/transferring-units/step-6": [
     842,
     797,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/transferring-units/step-7": [
     842,
     797,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/unit-offline/step-1": [
     556,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/unit-offline/step-2": [
     662,
     697,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/unit-offline/step-3": [
     662,
     697,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/unit-offline/step-4": [
     1159,
     110,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/unit-offline/step-5": [
     556,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/unit-offline/step-6": [
     662,
     401,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/upcoming-lease/step-1": [
     1159,
     110,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/upcoming-lease/step-2": [
     662,
     725,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/upcoming-lease/step-3": [
     662,
     725,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/upcoming-lease/step-4": [
     556,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/upcoming-lease/step-5": [
     662,
     518,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/leases/upcoming-lease/step-6": [
     388,
     105,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/maintenance/dispatch-work-order/wo-btn": [
     1018,
     97,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/maintenance/dispatch-work-order/wo-form": [
     525,
     363,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/maintenance/dispatch-work-order/wo-inbox": [
     1169,
     217,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/maintenance/dispatch-work-order/wo-send": [
     525,
     177,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/maintenance/dispatch-work-order/wo-vendor": [
     525,
     433,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/meetings/meeting-notices/mt-day": [
-    789,
-    159,
-    "2026-12-14"
+    1131,
+    691,
+    "2026-12-21"
   ],
   "manager/meetings/meeting-notices/mt-detail": [
     796,
     754,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/meetings/meeting-notices/mt-past": [
     1161,
     211,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/meetings/meeting-notices/mt-views": [
     1169,
     88,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/meetings/post-minutes/min-author": [
     794,
     106,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/meetings/post-minutes/min-list": [
     1161,
     259,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/meetings/post-minutes/min-upload": [
     1113,
     282,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/meetings/schedule-meeting/mt-create": [
     1169,
     116,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/meetings/schedule-meeting/mt-deadlines": [
     750,
     211,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/meetings/schedule-meeting/mt-form": [
     758,
     810,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/meetings/schedule-meeting/mt-save": [
     758,
     95,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/meetings/schedule-meeting/mt-type": [
     387,
     121,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/meetings/schedule-meeting/mt-warn": [
     750,
     460,
-    "2026-12-14"
+    "2026-12-21"
   ],
   "manager/payments/create-assessment/as-create": [
     1169,
     125,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/payments/create-assessment/as-delinq": [
     1159,
     389,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/payments/create-assessment/as-form": [
     670,
     617,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/payments/create-assessment/as-late": [
     614,
     118,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/payments/create-assessment/as-lines": [
     1161,
     152,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/payments/create-assessment/as-save": [
     614,
     197,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/payments/create-assessment/as-tabs": [
     1169,
     88,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/payments/online-payments/op-connect": [
     899,
     267,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/payments/online-payments/op-fee": [
     899,
     270,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/pm/billing/bl-page": [
     891,
     239,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/pm/billing/bl-plans": [
     1203,
     806,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/pm/bulk-send/bk-dialog": [
     670,
     648,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/pm/bulk-send/bk-select": [
     1167,
     373,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/pm/portfolio-reports/rp-export": [
     200,
     24,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/pm/portfolio-reports/rp-tabs": [
     1169,
     146,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/pm/portfolio/pm-back": [
     1177,
     75,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/pm/portfolio/pm-row": [
     1167,
     173,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/pm/portfolio/pm-table": [
     1159,
     465,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/pm/roles-access/ra-board": [
     899,
     415,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/pm/roles-access/ra-pm": [
     899,
     184,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/residents/invite-residents/rs-add": [
     1169,
     156,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/residents/invite-residents/rs-form": [
     670,
     805,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/residents/invite-residents/rs-import": [
     1169,
     432,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/residents/invite-residents/rs-resend": [
     500,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/residents/join-requests/jr-deny": [
     1169,
     376,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/residents/join-requests/jr-queue": [
     1169,
     257,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/residents/units/un-add": [
     670,
     650,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/residents/units/un-list": [
     1161,
     358,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/violations/arc-review/arcr-decide": [
     525,
     432,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/violations/arc-review/arcr-panel": [
     560,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/violations/arc-review/arcr-queue": [
     1169,
     275,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/violations/review-violations/vi-fine": [
     825,
     648,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/violations/review-violations/vi-hear": [
     825,
     585,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/violations/review-violations/vi-inbox": [
     614,
     546,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/violations/review-violations/vi-new": [
     1169,
     156,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/violations/review-violations/vi-notice": [
     1169,
     156,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/audit-trail/au-export": [
     1169,
     156,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/audit-trail/au-filters": [
     1131,
     142,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/audit-trail/au-meta": [
     524,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/contracts/ct-add": [
     232,
     132,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/contracts/ct-alerts": [
     1161,
     164,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/contracts/ct-bids": [
     819,
     378,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/contracts/ct-form": [
     1046,
     643,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/edit-words-and-photos/ew-ours": [
     694,
     300,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/edit-words-and-photos/ew-photos": [
     357,
     427,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/edit-words-and-photos/ew-words": [
     386,
     745,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/export-data/exp-auth": [
     490,
     330,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/export-data/exp-page": [
     346,
     377,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/florida-website-rules/fl-records": [
     1188,
     378,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/publish-website/pub-btn": [
     363,
     69,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/publish-website/pub-review": [
     528,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/transparency-page/tp-ack": [
     899,
     410,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/transparency-page/tp-menu": [
     274,
     644,
-    "2026-12-15"
+    "2026-12-21"
+  ],
+  "manager/website/transparency-page/tp-public": [
+    1440,
+    900,
+    "2026-12-21"
   ],
   "manager/website/transparency-page/tp-settings": [
     899,
     410,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/urgent-notice/un-post": [
     1169,
     636,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/urgent-notice/un-text": [
     1169,
     636,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/website-branding/wb-colors": [
     786,
     509,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/website-branding/wb-domain": [
     1169,
     375,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/website-design/wd-looks": [
     386,
     422,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/website-domain/wdm-domain": [
     1169,
     375,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/website-editor-overview/ov-editor": [
     1600,
     900,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/website-pages/pg-panel": [
     828,
     326,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/website-search/srch-results": [
     1159,
     414,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/website-sections/sec-add": [
     592,
     797,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "manager/website/website-sections/sec-controls": [
     998,
     676,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/account/delete-account/del-confirm": [
     670,
     476,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/account/delete-account/del-zone": [
     861,
     180,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/account/export-data/exp-auth": [
     490,
     330,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/account/export-data/exp-page": [
     346,
     337,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/account/notifications/ntf-center": [
     1161,
     393,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/account/notifications/ntf-freq": [
     861,
     322,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/account/notifications/ntf-prefs": [
     861,
     630,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/account/notifications/ntf-save": [
     861,
     325,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/account/profile-password/acc-profile": [
     861,
     441,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/account/profile-password/acc-pw": [
     853,
     399,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/account/profile-password/acc-save": [
     861,
     441,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/announcements/read-announcements/an-list": [
     1161,
     379,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/announcements/read-announcements/an-pin": [
     1169,
     247,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/apartment/packages-visitors/pk-mine": [
     1161,
     278,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/apartment/packages-visitors/vs-pass": [
     670,
     805,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/board/board-forum/fr-list": [
     1161,
     209,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/board/board-forum/fr-new": [
     670,
     497,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/board/cast-ballot/bal-cast": [
     850,
     852,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/board/cast-ballot/bal-open": [
     1169,
     557,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/board/run-election/el-actions": [
     756,
     151,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/board/run-election/el-results": [
     794,
     1245,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/board/vote-poll/poll-list": [
     1169,
     546,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/board/vote-poll/poll-vote": [
     1169,
     475,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/building/insurance/ins-card": [
     1161,
     491,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/building/insurance/ins-coi": [
     670,
     630,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/building/insurance/ins-wind": [
     1161,
     622,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/building/reserve-register/rv-list": [
     1161,
     613,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/building/storm-damage/st-btn": [
     1169,
     183,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/building/storm-damage/st-form": [
     670,
     805,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/documents/find-documents/doc-cats": [
     1131,
     116,
-    "2026-12-15"
+    "2026-12-21"
+  ],
+  "resident/documents/find-documents/doc-cats-apt": [
+    1123,
+    108,
+    "2026-12-21"
   ],
   "resident/documents/find-documents/doc-dl": [
     455,
     71,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/documents/find-documents/doc-row": [
     1167,
     136,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/documents/find-documents/doc-search": [
     1169,
     336,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/documents/find-documents/doc-viewer": [
     447,
     375,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/documents/find-documents/doc-viewer-phone": [
     375,
     812,
     "2026-12-21"
   ],
+  "resident/emergency/emergency-alerts/em-r": [
+    889,
+    391,
+    "2026-12-21"
+  ],
   "resident/esign/sign-document/sg-card": [
     1169,
     190,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/esign/sign-document/sg-field": [
     1288,
     641,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/esign/sign-document/sg-finish": [
     392,
     101,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/esign/sign-document/sg-modal": [
     552,
     453,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/getting-started/community-digest/dig-card": [
     869,
     213,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/getting-started/getting-around/gs-help": [
     166,
     71,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/getting-started/getting-around/gs-helppanel": [
     1040,
     797,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/getting-started/getting-around/gs-nav-r": [
     266,
     652,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/getting-started/getting-around/gs-nav-r-phone": [
     375,
@@ -1387,122 +1402,132 @@
   "resident/getting-started/getting-around/gs-search": [
     472,
     71,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/getting-started/join-community/gs-join-comm": [
     1169,
     437,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/getting-started/join-community/gs-join-submit": [
     1169,
     519,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/getting-started/join-community/gs-join-unit": [
     1169,
     519,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/getting-started/join-community/gs-switch": [
     304,
     247,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/getting-started/your-dashboard/dash-ann": [
     1169,
     187,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/getting-started/your-dashboard/dash-board": [
     591,
     402,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/getting-started/your-dashboard/dash-r": [
     1161,
     698,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/getting-started/your-dashboard/dash-sign": [
     1169,
     190,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/getting-started/your-dashboard/dash-week": [
     1169,
     510,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/maintenance/maintenance-request/mr-cat": [
     469,
     215,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/maintenance/maintenance-request/mr-desc": [
     469,
     199,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/maintenance/maintenance-request/mr-photos": [
     469,
     132,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/maintenance/maintenance-request/mr-prio": [
     469,
     116,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/maintenance/maintenance-request/mr-send": [
     469,
     163,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/maintenance/maintenance-request/mr-submit": [
     1018,
     97,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/maintenance/track-request/mr-list": [
     1161,
     209,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/meetings/meeting-notices/mt-day": [
-    1103,
-    146,
-    "2026-12-15"
+    1131,
+    691,
+    "2026-12-21"
   ],
   "resident/meetings/meeting-notices/mt-detail": [
     796,
     490,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/meetings/meeting-notices/mt-past": [
     1161,
     211,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/meetings/meeting-notices/mt-views": [
     1169,
     88,
-    "2026-12-15"
+    "2026-12-21"
+  ],
+  "resident/payments/balance/bal-clear": [
+    1159,
+    212,
+    "2026-12-21"
   ],
   "resident/payments/balance/bal-up": [
     1159,
     228,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/payments/pay-dues/pay-cards": [
     1161,
     145,
-    "2026-12-15"
+    "2026-12-21"
+  ],
+  "resident/payments/pay-dues/pay-form": [
+    670,
+    691,
+    "2026-12-22"
   ],
   "resident/payments/pay-dues/pay-hist": [
     1159,
     184,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/payments/pay-dues/pay-list-phone": [
     345,
@@ -1512,51 +1537,51 @@
   "resident/payments/pay-dues/pay-now": [
     1167,
     136,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/violations/arc-request/arc-mine": [
     1161,
     350,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/violations/arc-request/arc-new": [
     794,
     643,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/violations/arc-request/arc-send": [
     203,
     60,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/violations/report-violation/vr-cat": [
     1131,
     197,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/violations/report-violation/vr-desc": [
     1131,
     233,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/violations/report-violation/vr-send": [
     190,
     84,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/violations/review-violations/vi-inbox": [
     614,
     546,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/violations/review-violations/vi-notice": [
     1169,
     156,
-    "2026-12-15"
+    "2026-12-21"
   ],
   "resident/violations/violation-notice/vn-notice": [
     1161,
     508,
-    "2026-12-15"
+    "2026-12-21"
   ]
 }

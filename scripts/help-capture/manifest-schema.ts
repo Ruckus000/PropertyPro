@@ -35,8 +35,14 @@ export const captureShotSchema = z.object({
   /** Output name without extension; the `shot` name the article uses. */
   name: z.string().regex(/^[a-z0-9-]+$/),
   kind: z.enum(['still', 'clip']),
-  /** App route. `{cid}` is replaced with the seeded community's id. */
-  route: z.string().startsWith('/'),
+  /**
+   * App route. `{cid}` is replaced with the seeded community's id. A route
+   * that starts with `{site}/` is a page of the community's public website,
+   * opened on its own host (captureUrl in capture-helpers.ts).
+   */
+  route: z
+    .string()
+    .refine((route) => route.startsWith('/') || route.startsWith('{site}/'), 'route must start with / or {site}/'),
   /** /dev/agent-login role, e.g. "cam", "owner", "board_member", "site_manager". */
   role: z.string().min(1),
   /** Which seeded community `{cid}` resolves to. */

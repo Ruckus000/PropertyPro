@@ -15,7 +15,8 @@ export type DevRole =
   | 'founding_admin'
   | 'site_manager'
   | 'root_sunset'
-  | 'root_sunsetridge';
+  | 'root_sunsetridge'
+  | 'apt_tenant';
 
 type AgentLoginPayload = {
   ok: boolean;
