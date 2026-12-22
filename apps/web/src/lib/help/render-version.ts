@@ -7,7 +7,7 @@
  * bump this constant whenever a component change alters rendered output, or
  * stale markup will be served for every article whose MDX didn't change.
  */
-export const HELP_RENDER_VERSION = 3;
+export const HELP_RENDER_VERSION = 4;
 
 /**
  * Rendered HTML varies by section (same slug, different article), by the

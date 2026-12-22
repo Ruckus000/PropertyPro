@@ -6,13 +6,15 @@
  *     dangerouslySetInnerHTML. Static, inert markup; the delegation
  *     enhancer in HelpArticleBody provides all interactivity via the
  *     data-zoomable / data-media-kind / data-media-play hooks.
- *  2. Route pages: compileMDX live render (same markup, also inert).
+ *  2. Route pages: compileMDX live render (same markup, also inert); the
+ *     page wraps its article in HelpClipRegion, which plays the clips.
  *
  * HARD CONSTRAINTS (pinned by sanitize-help-html.test.ts):
  *  - No inline styles: the sanitizer strips `style`. Aspect ratio comes
  *    from width/height attributes (native intrinsic-size behavior).
- *  - No `autoplay` attribute: playback is owned by the enhancer so
- *    prefers-reduced-motion users never see motion (no pre-JS flash).
+ *  - No `autoplay` attribute: playback is owned by enhanceHelpClips
+ *    (clip-playback.ts), so prefers-reduced-motion users never see motion
+ *    (no pre-JS flash).
  *  - No next/image: unexercised under renderToStaticMarkup, and it would
  *    bake /_next/image URLs into long-lived cached HTML.
  *  - No hooks/handlers: the static pipeline drops them silently.
@@ -73,11 +75,13 @@ export function MediaFrame({ src, alt, width, height, caption, src2x, poster }: 
             >
               <source src={src} type={src.toLowerCase().endsWith('.webm') ? 'video/webm' : 'video/mp4'} />
             </video>
+            {/* `hidden` while the clip plays (clip-playback.ts). `flex` would
+                otherwise beat the [hidden] rule and leave it over the clip. */}
             <button
               type="button"
               data-media-play
               aria-label={`Play: ${alt}`}
-              className="absolute left-1/2 top-1/2 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-edge bg-surface-card text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="absolute left-1/2 top-1/2 flex h-12 w-12 [&[hidden]]:hidden -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-edge bg-surface-card text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
               <Play size={20} aria-hidden="true" />
             </button>

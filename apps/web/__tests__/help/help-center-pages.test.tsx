@@ -173,6 +173,27 @@ describe('Help Center pages', () => {
     expect(at('aria-label="Legal notice"')).toBeGreaterThan(at('data-feedback-stub'));
   });
 
+  it('article: a featured guide opens with its clip, under the title and above the legal notice', async () => {
+    membership.current = MANAGER;
+    const html = await render(
+      HelpArticlePage({
+        params: params({ category: 'documents', slug: 'upload-document' }),
+        searchParams: params({ communityId: '2' }),
+      }),
+    );
+    const doc = new DOMParser().parseFromString(content(html), 'text/html');
+    const video = doc.querySelector('article video[data-media-kind="clip"]');
+    expect(video).not.toBeNull();
+    expect(video!.querySelector('source')?.getAttribute('src')).toBe('/help/manager/documents/upload-document/hero.mp4');
+    expect(video!.getAttribute('poster')).toBe('/help/manager/documents/upload-document/hero-poster.webp');
+    // Inert markup: playback belongs to HelpClipRegion, which honours reduced motion.
+    expect(video!.hasAttribute('autoplay')).toBe(false);
+    expect(video!.closest('[data-help-clips]')).not.toBeNull();
+    const at = (needle: string) => html.indexOf(needle);
+    expect(at('hero.mp4')).toBeGreaterThan(at('<h1'));
+    expect(at('hero.mp4')).toBeLessThan(at('aria-label="Legal notice (summary)"'));
+  });
+
   it('article: an old URL redirects to the reader’s replacement', async () => {
     await expect(
       HelpArticlePage({
