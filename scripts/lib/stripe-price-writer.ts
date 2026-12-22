@@ -12,6 +12,7 @@ import {
   allCombos,
   describeCombo,
   ensurePrice,
+  planForExisting,
   type Combo,
   type ComboOutcome,
 } from './stripe-price-catalog';
@@ -69,13 +70,21 @@ export async function seedPriceCatalog(options: {
         active: true,
         limit: 1,
       });
-      outcomes.push(describeCombo(combo, existing.data[0] ? 'reuse-existing' : 'would-create'));
+      const plan = planForExisting(existing.data[0], combo);
+      outcomes.push(
+        describeCombo(
+          combo,
+          plan === 'reuse' ? 'reuse-existing' : plan === 'reprice' ? 'would-reprice' : 'would-create',
+        ),
+      );
       continue;
     }
 
-    const { priceId, created } = await ensurePrice(stripe, combo, seededBy);
+    const { priceId, plan } = await ensurePrice(stripe, combo, seededBy);
     await upsertPriceRow(db, combo, priceId);
-    outcomes.push(describeCombo(combo, created ? 'created' : 'reused'));
+    outcomes.push(
+      describeCombo(combo, plan === 'reuse' ? 'reused' : plan === 'reprice' ? 'repriced' : 'created'),
+    );
   }
 
   return outcomes;

@@ -38,7 +38,7 @@ export const PLANS: Plan[] = [
   {
     key: 'essentials',
     name: 'Essentials',
-    amount: '$199',
+    amount: '$99',
     perMonth: true,
     forWhom: 'Self-managed condos and HOAs getting compliant',
     cta: {
@@ -51,7 +51,7 @@ export const PLANS: Plan[] = [
   {
     key: 'professional',
     name: 'Professional',
-    amount: '$349',
+    amount: '$199',
     perMonth: true,
     forWhom: 'The full single-community toolkit',
     cta: {
@@ -68,7 +68,7 @@ export const PLANS: Plan[] = [
     amount: '10–20% off',
     perMonth: false,
     forWhom: 'Essentials or Professional for each association: 10% off from 3, 15% from 6, 20% from 11',
-    example: '10 associations on Essentials: $1,691.50/mo',
+    example: '10 associations on Essentials: $841.50/mo',
     cta: { label: 'Talk to us', href: '/contact', primary: false },
   },
 ];

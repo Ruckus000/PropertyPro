@@ -34,14 +34,14 @@ describe('signup plan options', () => {
       {
         id: 'essentials',
         label: 'Essentials',
-        monthlyPriceUsd: 199,
+        monthlyPriceUsd: 99,
         description:
           'Website, statutory document posting, owner portal, and announcements.',
       },
       {
         id: 'professional',
         label: 'Professional',
-        monthlyPriceUsd: 349,
+        monthlyPriceUsd: 199,
         description: 'Full platform with e-sign, violations, ARC, finance, and more.',
       },
     ]);

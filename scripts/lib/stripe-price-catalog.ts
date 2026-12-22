@@ -95,35 +95,65 @@ export function allCombos(): Combo[] {
   );
 }
 
-/** Reuse an active price with this lookup_key, or create product + price. */
+/** What `ensurePrice` does with the active price (if any) under this lookup_key. */
+export type PricePlan = 'reuse' | 'create' | 'reprice';
+
+/**
+ * Reuse only a price that already bills the catalog amount. A Stripe price's
+ * amount can never change, so a different amount means a NEW price.
+ */
+export function planForExisting(
+  existing: Pick<Stripe.Price, 'unit_amount'> | undefined,
+  combo: Combo,
+): PricePlan {
+  if (!existing) return 'create';
+  return existing.unit_amount === combo.unitAmountCents ? 'reuse' : 'reprice';
+}
+
+/**
+ * Reuse an active price with this lookup_key at the catalog amount; otherwise
+ * create one. On a reprice the new price joins the SAME product and takes the
+ * lookup_key over (`transfer_lookup_key`). The old price stays active, so
+ * subscriptions already on it keep billing at their amount until someone moves
+ * them; the webhook resolves them through the price's `metadata.planId`.
+ */
 export async function ensurePrice(
   stripe: Stripe,
   combo: Combo,
   seededBy: string,
-): Promise<{ priceId: string; created: boolean }> {
+): Promise<{ priceId: string; plan: PricePlan }> {
   const existing = await stripe.prices.list({
     lookup_keys: [combo.lookupKey],
     active: true,
     limit: 1,
   });
   const found = existing.data[0];
-  if (found) return { priceId: found.id, created: false };
+  const plan = planForExisting(found, combo);
+  if (plan === 'reuse') return { priceId: found!.id, plan };
 
-  const product = await stripe.products.create({
-    name: `PropertyPro ${PLAN_LABELS[combo.planId]} — ${TYPE_LABELS[combo.communityType]}`,
-    metadata: { planId: combo.planId, communityType: combo.communityType, seededBy },
-  });
+  const productId =
+    plan === 'reprice'
+      ? typeof found!.product === 'string'
+        ? found!.product
+        : found!.product.id
+      : (
+          await stripe.products.create({
+            name: `PropertyPro ${PLAN_LABELS[combo.planId]} — ${TYPE_LABELS[combo.communityType]}`,
+            metadata: { planId: combo.planId, communityType: combo.communityType, seededBy },
+          })
+        ).id;
 
   const price = await stripe.prices.create({
-    product: product.id,
+    product: productId,
     currency: 'usd',
     unit_amount: combo.unitAmountCents,
     recurring: { interval: combo.billingInterval },
     lookup_key: combo.lookupKey,
+    transfer_lookup_key: plan === 'reprice',
     metadata: { planId: combo.planId, communityType: combo.communityType },
   });
 
-  return { priceId: price.id, created: true };
+  return { priceId: price.id, plan };
 }
 
 /** What a single combo would do / did. Rendered with `console.table`. */
@@ -133,7 +163,13 @@ export interface ComboOutcome extends Record<string, string | number> {
   interval: string;
   amount_usd: number;
   lookup_key: string;
-  action: 'would-create' | 'reuse-existing' | 'created' | 'reused';
+  action:
+    | 'would-create'
+    | 'would-reprice'
+    | 'reuse-existing'
+    | 'created'
+    | 'repriced'
+    | 'reused';
 }
 
 export function describeCombo(combo: Combo, action: ComboOutcome['action']): ComboOutcome {

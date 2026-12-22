@@ -22,7 +22,8 @@ import {
   databaseHost,
   isLoopbackDatabase,
 } from '../lib/stripe-guards';
-import { allCombos, lookupKeyFor } from '../lib/stripe-price-catalog';
+import type Stripe from 'stripe';
+import { allCombos, ensurePrice, lookupKeyFor, planForExisting } from '../lib/stripe-price-catalog';
 
 const probe = (over: Partial<PriceProbe> = {}): PriceProbe => ({
   lookupKey: 'essentials_condo_718_monthly',
@@ -246,5 +247,48 @@ describe('price catalog', () => {
     // or the subscription webhook silently drops to its DB-read fallback.
     expect(lookupKeyFor('essentials', 'condo_718', 'month')).toBe('essentials_condo_718_monthly');
     expect(lookupKeyFor('essentials', 'condo_718', 'year')).toBe('essentials_condo_718_yearly');
+  });
+});
+
+describe('repricing', () => {
+  // A Stripe price's amount is immutable. Reusing any active price under the
+  // lookup_key would leave checkout on the old amount after a price change.
+  const combo = allCombos().find((c) => c.lookupKey === 'essentials_condo_718_monthly')!;
+
+  it('reuses only a price at the catalog amount', () => {
+    expect(planForExisting(undefined, combo)).toBe('create');
+    expect(planForExisting({ unit_amount: combo.unitAmountCents }, combo)).toBe('reuse');
+    expect(planForExisting({ unit_amount: combo.unitAmountCents + 10000 }, combo)).toBe('reprice');
+  });
+
+  it('reprices onto the same product and takes the lookup_key over', async () => {
+    const created: Record<string, unknown>[] = [];
+    const stripe = {
+      prices: {
+        list: async () => ({
+          data: [{ id: 'price_old', unit_amount: combo.unitAmountCents + 10000, product: 'prod_1' }],
+        }),
+        create: async (params: Record<string, unknown>) => {
+          created.push(params);
+          return { id: 'price_new' };
+        },
+      },
+      products: {
+        create: async () => {
+          throw new Error('a reprice must not create a product');
+        },
+      },
+    } as unknown as Stripe;
+
+    const result = await ensurePrice(stripe, combo, 'test');
+    expect(result).toEqual({ priceId: 'price_new', plan: 'reprice' });
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({
+      product: 'prod_1',
+      unit_amount: combo.unitAmountCents,
+      lookup_key: combo.lookupKey,
+      transfer_lookup_key: true,
+      metadata: { planId: combo.planId },
+    });
   });
 });

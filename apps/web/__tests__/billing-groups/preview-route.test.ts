@@ -9,7 +9,7 @@
  * `expect.any(Array)`).
  *
  * `PLAN_MONTHLY_PRICES_USD` is intentionally NOT mocked — the test asserts
- * concrete prices flowing through the route (essentials=199, professional=349)
+ * concrete prices flowing through the route (essentials=99, professional=199)
  * to lock in the wire behavior.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -72,9 +72,9 @@ describe('GET /api/v1/billing-groups/[id]/preview', () => {
       previousTier: 'tier_1',
       newTier: 'tier_2',
       perCommunityBreakdown: [
-        { basePriceUsd: 199, discountedPriceUsd: 199, discountPercent: 0 },
+        { basePriceUsd: 99, discountedPriceUsd: 99, discountPercent: 0 },
       ],
-      portfolioMonthlyDeltaUsd: 349,
+      portfolioMonthlyDeltaUsd: 199,
     };
     calculatePricingImpactMock.mockReturnValue(impact);
 
@@ -92,12 +92,12 @@ describe('GET /api/v1/billing-groups/[id]/preview', () => {
     expect(requireAuthenticatedUserIdMock).toHaveBeenCalledTimes(1);
     expect(getBillingGroupByOwnerMock).toHaveBeenCalledWith('user-1');
     expect(listSiblingCommunityPlansMock).toHaveBeenCalledWith(7);
-    // existing: [{planKey:'essentials'}, {planKey:null}] → basePrices = [199, 0]
-    // query.planId = 'professional' → newPrice = 349
-    // basePricesUsd = [...existing, newPrice] = [199, 0, 349]
+    // existing: [{planKey:'essentials'}, {planKey:null}] → basePrices = [99, 0]
+    // query.planId = 'professional' → newPrice = 199
+    // basePricesUsd = [...existing, newPrice] = [99, 0, 199]
     // currentGroupSize = existing.length = 2
     expect(calculatePricingImpactMock).toHaveBeenCalledWith({
-      basePricesUsd: [199, 0, 349],
+      basePricesUsd: [99, 0, 199],
       currentGroupSize: 2,
       changeType: 'add',
     });

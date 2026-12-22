@@ -21,7 +21,7 @@ export type PlanId = (typeof PLAN_IDS)[number];
  * This is the single source of truth for the type→plan relationship. Anything
  * that recommends, offers, or validates a plan must filter through it:
  * `PLAN_FEATURES` alone is type-blind, so a naive "cheapest plan with feature
- * X" search will happily recommend Professional ($349) to an apartment
+ * X" search will happily recommend Professional to an apartment
  * community whose only purchasable plan is Operations Plus — a plan the
  * checkout route then rejects.
  */
