@@ -228,8 +228,9 @@ describe('conversion routing', () => {
     expect(html).toContain('Essentials');
     expect(html).toContain('Professional');
     expect(html).toContain('Property Manager');
+    expect(html).toContain('$99');
     expect(html).toContain('$199');
-    expect(html).toContain('$349');
+    expect(html).not.toContain('$349');
     expect(html).toContain('10–20% off');
   });
 });

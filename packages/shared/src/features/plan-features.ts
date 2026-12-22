@@ -61,7 +61,7 @@ export const PLAN_FEATURES: Record<PlanId, PlanFeatureConfig> = {
     },
     maxAdmins: 3,
     displayName: PLAN_LABELS.essentials,
-    monthlyPriceUsd: 199,
+    monthlyPriceUsd: 99,
     siteAssetsQuotaBytes: 100 * 1024 * 1024, // 100 MB
   },
 
@@ -106,7 +106,7 @@ export const PLAN_FEATURES: Record<PlanId, PlanFeatureConfig> = {
     },
     maxAdmins: Infinity,
     displayName: PLAN_LABELS.professional,
-    monthlyPriceUsd: 349,
+    monthlyPriceUsd: 199,
     siteAssetsQuotaBytes: 500 * 1024 * 1024, // 500 MB
   },
 
@@ -155,8 +155,8 @@ export const PLAN_FEATURES: Record<PlanId, PlanFeatureConfig> = {
  * Authoritative pricing still lives in the stripe_prices table.
  */
 export const PLAN_MONTHLY_PRICES_USD = {
-  essentials: 199,
-  professional: 349,
+  essentials: 99,
+  professional: 199,
   operations_plus: 499,
 } as const satisfies Record<PlanId, number>;
 

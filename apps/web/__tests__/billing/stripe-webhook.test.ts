@@ -1648,6 +1648,65 @@ describe('POST /api/v1/webhooks/stripe', () => {
 
       expect(resolvePlanIdFromStripePriceIdMock).toHaveBeenCalledWith('price_unknown_999');
     });
+
+    describe('a subscription on a superseded price (repricing)', () => {
+      // stripe_prices keeps one row per (plan, type, interval), so repricing repoints it
+      // and a subscription still on the old price is no longer in the table. The price's
+      // own metadata.planId (stamped by scripts/lib/stripe-price-catalog.ts) names the plan.
+      async function runWithMetadata(metadata: Record<string, string>) {
+        constructEventMock.mockReturnValue(
+          makeEvent('customer.subscription.updated', sub, 'evt_upd_superseded'),
+        );
+        retrieveSubscriptionMock.mockResolvedValue({
+          id: sub.id,
+          status: 'active',
+          items: { data: [{ price: { lookup_key: null, id: 'price_old_199', metadata } }] },
+        });
+        const { AppError } = await import('../../src/lib/api/errors/AppError');
+        resolvePlanIdFromStripePriceIdMock.mockRejectedValue(
+          new AppError('No Stripe price configured', 500, 'STRIPE_PRICE_CONFIG_MISSING'),
+        );
+        let callIdx = 0;
+        const selectSequence: unknown[][] = [
+          [],
+          [{ id: 42, name: 'Palm Gardens', communityType: 'condo_718' }],
+        ];
+        const capturedSets: Record<string, unknown>[] = [];
+        createUnscopedClientMock.mockReturnValue({
+          select: vi.fn(() => ({
+            from: vi.fn(() => ({
+              where: vi.fn(() => ({
+                limit: vi.fn(() => Promise.resolve(selectSequence[callIdx++] ?? [])),
+              })),
+            })),
+          })),
+          insert: vi.fn(() => ({
+            values: vi.fn(() => ({ onConflictDoNothing: vi.fn().mockResolvedValue([]) })),
+          })),
+          update: vi.fn(() => ({
+            set: vi.fn((vals: Record<string, unknown>) => {
+              capturedSets.push(vals);
+              return { where: vi.fn(() => Promise.resolve([])) };
+            }),
+          })),
+        });
+        const res = await POST(makeRequest());
+        return { status: res.status, capturedSets };
+      }
+
+      it('resolves the plan from the price metadata', async () => {
+        const { status, capturedSets } = await runWithMetadata({ planId: 'professional' });
+        expect(status).toBe(200);
+        const communitySet = capturedSets.find((s) => s.subscriptionStatus === 'active');
+        expect(communitySet?.subscriptionPlan).toBe('professional');
+      });
+
+      it('still refuses (500, nothing written) when the metadata is not a plan', async () => {
+        const { status, capturedSets } = await runWithMetadata({ planId: 'price_old_199' });
+        expect(status).toBe(500);
+        expect(capturedSets.find((s) => 'subscriptionPlan' in s)).toBeUndefined();
+      });
+    });
   });
 
   // -------------------------------------------------------------------------

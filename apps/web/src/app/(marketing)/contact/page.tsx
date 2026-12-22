@@ -44,7 +44,7 @@ export default function ContactPage() {
                 support@getpropertypro.com
               </a>
               . Running a single association?{' '}
-              <a href="/#pricing">Self-serve plans start at $199/mo.</a>
+              <a href="/#pricing">Self-serve plans start at $99/mo.</a>
             </div>
           </div>
         </div>

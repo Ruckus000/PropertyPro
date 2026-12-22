@@ -47,8 +47,8 @@ export function PricingSection() {
           {/* Desktop and tablet. Below 900px CSS hides it for the switcher. */}
           <table className="mk-ptbl">
             <caption className="sr-only">
-              PropertyPro plans compared. Essentials is $199 a month and Professional is
-              $349 a month. Property Manager is either plan for each association, 10 to
+              PropertyPro plans compared. Essentials is $99 a month and Professional is
+              $199 a month. Property Manager is either plan for each association, 10 to
               20 percent off from three associations.
             </caption>
             <thead>

@@ -12,6 +12,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { captureException } from '@sentry/nextjs';
 import type Stripe from 'stripe';
+import { AppError } from '@/lib/api/errors/AppError';
 import {
   getExpectedLivemode,
   getStripeClient,
@@ -392,16 +393,27 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription): Pro
     //
     // Primary: price.lookup_key if it's a canonical PlanId.
     // Fallback: resolvePlanIdFromStripePriceId looks up our stripe_prices table.
-    // If neither works, the AppError bubbles → 500 to Stripe, triggering a retry.
+    // Last resort: the price's own `metadata.planId`, which the price catalog
+    // stamps on every price it creates. stripe_prices holds ONE row per
+    // (plan, type, interval), so a repricing repoints that row and a
+    // subscription still on the superseded price is no longer in the table.
+    // If none works, the AppError bubbles → 500 to Stripe, triggering a retry.
     const priceItem = fresh.items.data[0]?.price;
     const lookupKey = priceItem?.lookup_key ?? null;
     const priceId = priceItem?.id ?? null;
+    const metadataPlan = priceItem?.metadata?.planId ?? null;
 
     let resolvedPlan: PlanId | null;
     if (lookupKey && PLAN_IDS.includes(lookupKey as PlanId)) {
       resolvedPlan = lookupKey as PlanId;
     } else if (priceId) {
-      resolvedPlan = await resolvePlanIdFromStripePriceId(priceId);
+      try {
+        resolvedPlan = await resolvePlanIdFromStripePriceId(priceId);
+      } catch (err) {
+        const missing = err instanceof AppError && err.code === 'STRIPE_PRICE_CONFIG_MISSING';
+        if (!missing || !metadataPlan || !PLAN_IDS.includes(metadataPlan as PlanId)) throw err;
+        resolvedPlan = metadataPlan as PlanId;
+      }
     } else {
       resolvedPlan = null;
     }
