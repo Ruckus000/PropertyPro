@@ -8,6 +8,40 @@
   },
   "shots": [
     {
+      "name": "hero",
+      "kind": "clip",
+      "route": "/dashboard/leases?communityId={cid}",
+      "role": "site_manager",
+      "community": "apartment",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "[aria-label=\"Filter units\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "button[aria-label^=\"Open Unit\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 1500
+        },
+        {
+          "type": "click",
+          "selector": "button[aria-label=\"Open Unit 101\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "[role=\"dialog\"]:has(h2:text-is(\"Unit 101\"))"
+        },
+        {
+          "type": "wait",
+          "ms": 600
+        }
+      ],
+      "durationMs": 2200
+    },
+    {
       "name": "step-1",
       "kind": "still",
       "route": "/dashboard/leases?communityId={cid}",

@@ -4,6 +4,44 @@
   "slug": "your-dashboard",
   "shots": [
     {
+      "name": "hero",
+      "kind": "clip",
+      "route": "/dashboard?communityId={cid}",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=heading[name=\"Needs attention\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 1600
+        },
+        {
+          "type": "scrollTo",
+          "selector": "section[aria-label=\"Needs attention\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 1300
+        },
+        {
+          "type": "scrollTo",
+          "selector": "section[aria-label=\"This week\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 1300
+        },
+        {
+          "type": "scrollTo",
+          "selector": "section:has(h2:text-is(\"Recent Announcements\"))"
+        }
+      ],
+      "durationMs": 1300
+    },
+    {
       "name": "dash-m",
       "kind": "still",
       "route": "/dashboard?communityId={cid}",

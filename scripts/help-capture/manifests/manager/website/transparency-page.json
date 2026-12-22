@@ -54,7 +54,7 @@
     {
       "name": "tp-public",
       "kind": "still",
-      "route": "/transparency?communityId={cid}",
+      "route": "{site}/transparency",
       "role": "cam",
       "community": "condo",
       "actions": [

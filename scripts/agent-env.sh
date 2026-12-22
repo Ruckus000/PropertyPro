@@ -296,7 +296,10 @@ sandbox_db_is_prepared() {
 }
 
 fingerprint() {
-  (cd "$repo_root" && { find packages/db/migrations -type f -print; printf '%s\n' scripts/seed-demo.ts scripts/config/demo-data.ts; } | sort | xargs shasum -a 256) | shasum -a 256 | awk '{print $1}'
+  # LC_ALL=C: `sort` orders by locale, so the same files hashed to two values
+  # (a shell with no locale vs the desktop app's en_US.UTF-8), and every switch
+  # between the two re-seeded the database, wiping the help-capture fixtures.
+  (cd "$repo_root" && { find packages/db/migrations -type f -print; printf '%s\n' scripts/seed-demo.ts scripts/config/demo-data.ts; } | LC_ALL=C sort | xargs shasum -a 256) | shasum -a 256 | awk '{print $1}'
 }
 
 prepare() {

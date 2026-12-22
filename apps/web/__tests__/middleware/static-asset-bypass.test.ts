@@ -126,6 +126,16 @@ describe('static-asset fast path', () => {
     expect(res.headers.get('location')).toBeNull();
     expect(createMiddlewareClientMock).not.toHaveBeenCalled();
   });
+
+  it('passes a help clip through unchanged (no redirect to pick a community)', async () => {
+    const res = await middleware(
+      new NextRequest('http://localhost:3000/help/manager/announcements/post-announcement/hero.mp4'),
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('location')).toBeNull();
+    expect(createMiddlewareClientMock).not.toHaveBeenCalled();
+  });
 });
 
 /**

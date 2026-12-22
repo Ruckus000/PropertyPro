@@ -59,6 +59,17 @@ describe('MediaFrame', () => {
     expect(out).toContain('GIF');
   });
 
+  it('keeps both the play and the pause icon through the sanitizer', () => {
+    const out = renderSanitized(
+      <MediaFrame src="/help/x/flow.mp4" poster="/help/x/p.webp" alt="Walkthrough" width={1440} height={900} />,
+    );
+    const button = new DOMParser().parseFromString(out, 'text/html').querySelector('[data-media-play]')!;
+    expect(button.getAttribute('aria-label')).toBe('Play: Walkthrough');
+    expect(button.querySelectorAll('svg')).toHaveLength(2);
+    // Lucide's pause icon is two bars; an empty svg would be an invisible control.
+    expect(button.querySelectorAll('svg')[1]!.children.length).toBeGreaterThan(0);
+  });
+
   it('renders a caption in a figcaption', () => {
     const out = renderSanitized(
       <MediaFrame src="/h.webp" alt="x" width={720} height={450} caption="The gaps panel" />,

@@ -4,6 +4,44 @@
   "slug": "compliance-dashboard",
   "shots": [
     {
+      "name": "hero",
+      "kind": "clip",
+      "route": "/communities/{cid}/compliance",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "section[aria-label=\"Compliance summary\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 1500
+        },
+        {
+          "type": "scrollTo",
+          "selector": "section[aria-labelledby=\"queue-heading\"] >> tr:has-text(\"Current Insurance Policies\")"
+        },
+        {
+          "type": "wait",
+          "ms": 1200
+        },
+        {
+          "type": "click",
+          "selector": "section[aria-labelledby=\"queue-heading\"] >> tr:has-text(\"Current Insurance Policies\") >> role=button"
+        },
+        {
+          "type": "waitFor",
+          "selector": "role=dialog[name=\"Upload Document\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 600
+        }
+      ],
+      "durationMs": 1800
+    },
+    {
       "kind": "still",
       "route": "/communities/{cid}/compliance",
       "role": "cam",

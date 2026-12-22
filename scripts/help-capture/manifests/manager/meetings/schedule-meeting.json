@@ -4,6 +4,59 @@
   "slug": "schedule-meeting",
   "shots": [
     {
+      "name": "hero",
+      "kind": "clip",
+      "route": "/communities/{cid}/meetings",
+      "role": "cam",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "[data-page-header] >> role=button[name=\"Create Meeting\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 1200
+        },
+        {
+          "type": "click",
+          "selector": "[data-page-header] >> role=button[name=\"Create Meeting\"]"
+        },
+        {
+          "type": "waitFor",
+          "selector": "role=dialog >> form"
+        },
+        {
+          "type": "wait",
+          "ms": 700
+        },
+        {
+          "type": "fill",
+          "selector": "role=dialog >> label:has(> span:text-is(\"Start\")) >> input",
+          "value": "{datetime+21}"
+        },
+        {
+          "type": "wait",
+          "ms": 400
+        },
+        {
+          "type": "fill",
+          "selector": "role=dialog >> label:has(> span:text-is(\"Title\")) >> input",
+          "value": "Board meeting"
+        },
+        {
+          "type": "wait",
+          "ms": 400
+        },
+        {
+          "type": "fill",
+          "selector": "role=dialog >> label:has(> span:text-is(\"Location\")) >> input",
+          "value": "Clubhouse and Zoom (link in the notice)"
+        }
+      ],
+      "durationMs": 1800
+    },
+    {
       "name": "mt-create",
       "kind": "still",
       "route": "/communities/{cid}/meetings",

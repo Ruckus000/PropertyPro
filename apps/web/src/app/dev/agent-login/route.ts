@@ -41,6 +41,9 @@ const ROLE_EMAIL_MAP: Record<string, string> = {
   // covers Palm Shores.
   root_sunset: 'root.manager@sunset.local',
   root_sunsetridge: 'root.manager@sunsetridge.local',
+  // An apartment tenant with a lease and unit (Sunset Ridge 101). `tenant` is a
+  // condo tenant with no unit, so apartment resident screens had no persona.
+  apt_tenant: 'tenant.apt101@sunsetridge.local',
 };
 
 // board_member is a resident owner with a board seat (seed-demo.ts), so it

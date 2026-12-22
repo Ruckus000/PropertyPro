@@ -4,6 +4,48 @@
   "slug": "meeting-notices",
   "shots": [
     {
+      "name": "hero",
+      "kind": "clip",
+      "route": "/communities/{cid}/meetings?view=schedule",
+      "role": "owner",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=/Monthly Board Meeting/] >> nth=0"
+        },
+        {
+          "type": "wait",
+          "ms": 1200
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=/Monthly Board Meeting/] >> nth=0"
+        },
+        {
+          "type": "waitFor",
+          "selector": "text=Attached documents"
+        },
+        {
+          "type": "wait",
+          "ms": 1800
+        },
+        {
+          "type": "press",
+          "key": "Escape"
+        },
+        {
+          "type": "wait",
+          "ms": 500
+        },
+        {
+          "type": "click",
+          "selector": "role=button[name=/^Past/]"
+        }
+      ],
+      "durationMs": 1500
+    },
+    {
       "name": "mt-views",
       "kind": "still",
       "route": "/communities/{cid}/meetings",
@@ -33,14 +75,26 @@
         {
           "type": "waitFor",
           "selector": "role=button[name=\"Details\"]"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "role=button[name=\"Details\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 800
         }
       ],
       "clipTo": [
         "button[aria-label]:has-text(\"Board Meeting\") >> nth=0",
-        "role=button[name=\"Details\"]"
+        "div.rounded-md:has(> div :text-matches(\"events? on this day\")) div.rounded-md:has(button:text-is(\"Details\"))"
       ],
       "highlight": "button[aria-label]:has-text(\"Board Meeting\") >> nth=0",
-      "step": 2
+      "step": 2,
+      "viewport": {
+        "width": 1440,
+        "height": 1200
+      }
     },
     {
       "name": "mt-detail",

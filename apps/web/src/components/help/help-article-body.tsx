@@ -6,16 +6,18 @@
  *
  * The html prop is server-rendered, sanitized static markup. React event
  * handlers inside it do not exist — ALL interactivity is provided here by
- * delegation on the content container:
+ * delegation on the whole article, so the hero clip above the body is
+ * covered too:
  *   - [data-zoomable] click  → lightbox
- *   - [data-media-play]      → toggle clip playback (reduced-motion path)
+ *   - [data-media-play]      → toggle clip playback (clip-playback.ts)
  *   - a[href^="#"]           → scroll within the modal, never mutate the URL
  *   - a[data-help-article]   → open the linked article in the modal
- *   - clips autoplay via IntersectionObserver unless prefers-reduced-motion
+ *   - clips autoplay in view unless prefers-reduced-motion (clip-playback.ts)
  */
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { MediaFrame } from '@/components/help/media-frame';
+import { enhanceHelpClips } from '@/components/help/clip-playback';
 import { HelpMediaLightbox, type LightboxMedia } from '@/components/help/help-media-lightbox';
 import { ArticleFeedback } from '@/components/help/article-feedback';
 import { ArticleViewTracker } from '@/components/help/article-view-tracker';
@@ -50,7 +52,7 @@ export function HelpArticleBody({
   onOpenArticle,
   onLightboxOpenChange,
 }: HelpArticleBodyProps) {
-  const contentRef = useRef<HTMLDivElement>(null);
+  const articleRef = useRef<HTMLDivElement>(null);
   const [lightbox, setLightbox] = useState<LightboxMedia | null>(null);
   const formattedUpdatedAt = formatUpdatedAt(metadata.updatedAt);
 
@@ -60,22 +62,14 @@ export function HelpArticleBody({
 
   // Delegated interactivity over the injected static HTML.
   useEffect(() => {
-    const root = contentRef.current;
+    const root = articleRef.current;
     if (!root) return;
 
     function onClick(e: MouseEvent) {
       const target = e.target as HTMLElement;
 
-      const playButton = target.closest<HTMLElement>('[data-media-play]');
-      if (playButton) {
-        e.preventDefault();
-        const video = playButton.parentElement?.querySelector('video');
-        if (video) {
-          if (video.paused) void video.play().catch(() => {});
-          else video.pause();
-        }
-        return;
-      }
+      // Play buttons are handled by enhanceHelpClips, below.
+      if (target.closest('[data-media-play]')) return;
 
       const zoomable = target.closest<HTMLElement>('[data-zoomable]');
       if (zoomable) {
@@ -118,51 +112,15 @@ export function HelpArticleBody({
     return () => root.removeEventListener('click', onClick);
   }, [html, onOpenArticle]);
 
-  // Clip playback: autoplay in-viewport unless reduced motion; sync the
-  // play-button overlay to playback state either way.
+  // Clip playback, shared with the help center pages (clip-playback.ts).
   useEffect(() => {
-    const root = contentRef.current;
+    const root = articleRef.current;
     if (!root) return;
-    const videos = Array.from(root.querySelectorAll<HTMLVideoElement>('video[data-media-kind="clip"]'));
-    if (videos.length === 0) return;
-
-    const cleanups: Array<() => void> = [];
-    for (const video of videos) {
-      const button = video.parentElement?.querySelector<HTMLElement>('[data-media-play]');
-      if (button) {
-        const sync = () => {
-          button.toggleAttribute('hidden', !video.paused);
-        };
-        video.addEventListener('play', sync);
-        video.addEventListener('pause', sync);
-        cleanups.push(() => {
-          video.removeEventListener('play', sync);
-          video.removeEventListener('pause', sync);
-        });
-      }
-    }
-
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!reducedMotion && typeof IntersectionObserver !== 'undefined') {
-      const io = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            const video = entry.target as HTMLVideoElement;
-            if (entry.isIntersecting) void video.play().catch(() => {});
-            else video.pause();
-          }
-        },
-        { threshold: 0.4 },
-      );
-      videos.forEach((v) => io.observe(v));
-      cleanups.push(() => io.disconnect());
-    }
-
-    return () => cleanups.forEach((fn) => fn());
-  }, [html]);
+    return enhanceHelpClips(root);
+  }, [html, metadata.heroMedia?.src]);
 
   return (
-    <div className="space-y-6 pb-4">
+    <div ref={articleRef} className="space-y-6 pb-4">
       <ArticleViewTracker
         communityId={communityId}
         articleSlug={metadata.slug}
@@ -218,7 +176,6 @@ export function HelpArticleBody({
       <HelpArticleDisclaimer variant="short" />
 
       <div
-        ref={contentRef}
         data-help-article-content
         className={HELP_ARTICLE_BODY_CLASS}
         dangerouslySetInnerHTML={{ __html: html }}

@@ -4,6 +4,44 @@
   "slug": "pay-dues",
   "shots": [
     {
+      "name": "hero",
+      "kind": "clip",
+      "route": "/communities/{cid}/payments",
+      "role": "owner",
+      "community": "condo",
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "text=Total Due"
+        },
+        {
+          "type": "waitFor",
+          "selector": "role=button[name=\"Pay Now\"]"
+        },
+        {
+          "type": "wait",
+          "ms": 1600
+        },
+        {
+          "type": "scrollTo",
+          "selector": "role=button[name=\"Pay Now\"] >> nth=0"
+        },
+        {
+          "type": "wait",
+          "ms": 1600
+        },
+        {
+          "type": "click",
+          "selector": "button:has-text(\"Payment History\")"
+        },
+        {
+          "type": "waitFor",
+          "selector": "th:text-is(\"Paid on\"), p:text-is(\"No payment history yet.\")"
+        }
+      ],
+      "durationMs": 1800
+    },
+    {
       "name": "pay-cards",
       "kind": "still",
       "route": "/communities/{cid}/payments",
@@ -92,6 +130,33 @@
         "nav:has(button:has-text(\"Payment History\"))",
         "table:has(th:text-is(\"Paid on\")), div:has(> p:text-is(\"No payment history yet.\"))"
       ]
+    },
+    {
+      "name": "pay-list-phone",
+      "kind": "still",
+      "route": "/communities/{cid}/payments",
+      "role": "owner",
+      "community": "condo",
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "actions": [
+        {
+          "type": "waitFor",
+          "selector": "table tbody tr"
+        },
+        {
+          "type": "scrollTo",
+          "selector": "table"
+        },
+        {
+          "type": "wait",
+          "ms": 400
+        }
+      ],
+      "clipTo": "table",
+      "pad": 2
     }
   ]
 }

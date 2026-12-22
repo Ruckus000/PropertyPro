@@ -5,6 +5,8 @@ import { cn } from '@/lib/utils';
 import { ArticleFeedback } from '@/components/help/article-feedback';
 import { ArticleViewTracker } from '@/components/help/article-view-tracker';
 import { HelpArticleDisclaimer } from '@/components/help/help-article-disclaimer';
+import { HelpClipRegion } from '@/components/help/help-clip-region';
+import { MediaFrame } from '@/components/help/media-frame';
 import {
   HELP_FOCUS,
   HelpBreadcrumb,
@@ -80,6 +82,7 @@ export default async function HelpArticlePage({ params, searchParams }: HelpArti
       <div className="cq">
       <div className="grid grid-cols-1 gap-x-8 gap-y-8 cq-md:grid-cols-[minmax(0,1fr)_13rem]">
         <div className="flex min-w-0 flex-col gap-8">
+        <HelpClipRegion>
         <article className="flex max-w-[44rem] flex-col gap-5 text-content">
           <header className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-[0.375rem]">
@@ -106,11 +109,23 @@ export default async function HelpArticlePage({ params, searchParams }: HelpArti
             <p className="m-0 text-pretty text-base leading-[1.55] text-content-secondary">{article.description}</p>
           </header>
 
+          {article.heroMedia ? (
+            <MediaFrame
+              src={article.heroMedia.src}
+              alt={article.heroMedia.alt}
+              caption={article.heroMedia.caption}
+              width={article.heroMedia.width}
+              height={article.heroMedia.height}
+              poster={article.heroMedia.poster}
+            />
+          ) : null}
+
           {/* Injected on every article, never authored — see HelpArticleDisclaimer. */}
           <HelpArticleDisclaimer variant="short" />
 
           <div className={cn(HELP_ARTICLE_BODY_CLASS, 'text-base')}>{content}</div>
         </article>
+        </HelpClipRegion>
 
         <ArticleFeedback communityId={context.communityId} articleSlug={article.slug} articleCategory={article.category} />
 
